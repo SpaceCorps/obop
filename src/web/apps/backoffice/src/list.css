@@ -359,6 +359,11 @@ tr:hover .refgo,
 .colmenu .colreset {
   margin: 0.35rem 0.4rem 0.15rem;
 }
+/* A field that did not fit the list says so at the end of its row (U207). */
+.colmenu .noroom {
+  margin-inline-start: auto;
+  padding-inline-start: var(--space-3);
+}
 .sortmenu {
   display: flex;
   flex-direction: column;

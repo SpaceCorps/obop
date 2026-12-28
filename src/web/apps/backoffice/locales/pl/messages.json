@@ -2145,6 +2145,8 @@
   "No records to add up.": "Brak rekordów do zsumowania.",
   "No records yet.": "Nie ma jeszcze rekordów.",
   "No release notes.": "Brak informacji o wydaniu.",
+  "no room": "brak miejsca",
+  "No room for: {names}": "Brak miejsca na: {names}",
   "No route": "Brak trasy",
   "No route: this trip has no points.": "Brak trasy: ten przejazd nie ma punktów.",
   "No service accounts.": "Brak kont usług.",

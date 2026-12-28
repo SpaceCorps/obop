@@ -154,9 +154,9 @@ export function ListView(p: ViewProps) {
   // until the rest fit, never the title, the first amount or the status. Columns the person picked
   // all stay; the table then scrolls sideways inside its box.
   const stateName = stateFieldOf(model)?.name;
-  const { cols, widths } = useMemo(() => {
+  const { cols, widths, noRoom } = useMemo(() => {
     const ranked = chooseColumns(model, fields, 100_000, rows, custom);
-    return fitColumns(
+    const fit = fitColumns(
       ranked,
       custom ? Infinity : width,
       fieldTitle,
@@ -164,6 +164,8 @@ export function ListView(p: ViewProps) {
       measureColumn(model, ranked),
       nameColumn(model, ranked),
     );
+    // What there is no room for (U207); never a column the person chose, as those all stay.
+    return { ...fit, noRoom: ranked.filter((f) => !fit.cols.includes(f)) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model, fields, width, rows, custom, stateName, d.lang]);
   const mode = firstColumnMode(model, cols);
@@ -970,14 +972,24 @@ export function ListView(p: ViewProps) {
     </button>
   );
 
+  // The columns that did not fit are counted on the button, named in its tooltip and marked in its
+  // menu, so that none looks as if somebody had switched it off (U207).
+  const noRoomText = noRoom.length
+    ? t("No room for: {names}", { names: fmt.list(noRoom.map(fieldTitle)) })
+    : "";
   const columnsMenu = (
     <Popover
       label={
         <>
           <Icon name="columns" size={14} /> {t("Columns")}
+          {noRoom.length > 0 && (
+            <span className="chip" title={noRoomText}>
+              +{fmt.integer(noRoom.length)}
+            </span>
+          )}
         </>
       }
-      ariaLabel={t("Choose columns")}
+      ariaLabel={noRoomText ? `${t("Choose columns")}. ${noRoomText}` : t("Choose columns")}
       align="end"
       className="btn small"
     >
@@ -994,6 +1006,9 @@ export function ListView(p: ViewProps) {
                   onChange={(e) => toggleColumn(f, e.target.checked)}
                 />
                 <span>{fieldTitle(f)}</span>
+                {noRoom.some((c) => c.name === f.name) && (
+                  <span className="hint noroom">{t("no room")}</span>
+                )}
               </label>
             );
           })}

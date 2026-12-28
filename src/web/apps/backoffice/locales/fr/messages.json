@@ -2145,6 +2145,8 @@
   "No records to add up.": "Aucun enregistrement à additionner.",
   "No records yet.": "Aucun enregistrement pour l’instant.",
   "No release notes.": "Pas de notes de version.",
+  "no room": "pas de place",
+  "No room for: {names}": "Pas de place pour : {names}",
   "No route": "Aucun itinéraire",
   "No route: this trip has no points.": "Pas d’itinéraire : ce trajet n’a aucun point.",
   "No service accounts.": "Aucun compte de service.",

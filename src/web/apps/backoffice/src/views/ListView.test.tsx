@@ -528,6 +528,83 @@ describe("a card on a phone", () => {
   });
 });
 
+/** A list `px` wide: jsdom measures nothing, so the box of the table says it. */
+function listWidth(px: number) {
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get: () => px,
+  });
+}
+
+describe("columns there is no room for", () => {
+  afterEach(() => {
+    delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+  });
+  const lead: ModelMeta = {
+    ...model,
+    name: "lead",
+    fields: [
+      field("title", { required: true }),
+      field("customer_id", { kind: "ref", to: "party" }),
+      field("contact_name"),
+      field("revenue_minor", { kind: "money" }),
+      field("closes_on", { kind: "date", ui: { warn_before_days: 7 } }),
+      field("stage", { kind: "select", governed: true, options: ["new", "won"] }),
+    ],
+    ui: {
+      title: "{title}",
+      list: ["title", "customer_id", "contact_name", "revenue_minor", "closes_on", "stage"],
+    },
+  };
+  const leads: Row[] = [
+    {
+      id: "l1",
+      title: "Twenty bikes",
+      customer_id: "p1",
+      contact_name: "Ann Carter",
+      revenue_minor: 500,
+      closes_on: "2099-01-15",
+      stage: "new",
+    },
+  ];
+  const mods: ModuleMeta[] = [{ id: "crm", name: "CRM", models: [lead] }, modules[1]!];
+  const columns = () =>
+    [...container.querySelectorAll("button")].find((b) =>
+      b.textContent!.trim().startsWith("Columns"),
+    )!;
+  const counted = () => columns().textContent!.trim();
+
+  it("are counted on the Columns button, marked in its menu, and shown when ticked (U207)", async () => {
+    listWidth(1008);
+    await mount({ rows: leads, total: 1 }, lead, mods);
+    expect(counted()).toBe("Columns+1");
+    expect(columns().getAttribute("aria-label")).toBe("Choose columns. No room for: Contact name");
+    expect(columns().querySelector("[title]")!.getAttribute("title")).toBe(
+      "No room for: Contact name",
+    );
+    await click(columns());
+    const item = [...container.querySelectorAll<HTMLLabelElement>(".colmenu label")].find((l) =>
+      l.textContent!.startsWith("Contact name"),
+    )!;
+    expect(item.textContent).toBe("Contact nameno room");
+    const box = item.querySelector("input")!;
+    expect(box.checked).toBe(false);
+    await act(async () => box.click());
+    const heads = [...container.querySelectorAll("thead th .thlabel")].map((e) => e.textContent);
+    expect(heads).toContain("Contact name");
+    // A column the person chose is never one there is no room for.
+    expect(counted()).toBe("Columns");
+    expect(columns().getAttribute("aria-label")).toBe("Choose columns");
+  });
+
+  it("are not counted when every column fits", async () => {
+    listWidth(1600);
+    await mount({ rows: leads, total: 1 }, lead, mods);
+    expect(counted()).toBe("Columns");
+    expect(columns().getAttribute("aria-label")).toBe("Choose columns");
+  });
+});
+
 describe("a draft without its number", () => {
   const invoice: ModelMeta = {
     ...model,

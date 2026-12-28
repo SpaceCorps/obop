@@ -2145,6 +2145,8 @@
   "No records to add up.": "No hay registros que sumar.",
   "No records yet.": "Todavía no hay registros.",
   "No release notes.": "Sin notas de la versión.",
+  "no room": "sin espacio",
+  "No room for: {names}": "Sin espacio para: {names}",
   "No route": "Sin ruta",
   "No route: this trip has no points.": "Sin ruta: este viaje no tiene puntos.",
   "No service accounts.": "Sin cuentas de servicio.",

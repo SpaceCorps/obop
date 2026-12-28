@@ -2145,6 +2145,8 @@
   "No records to add up.": "Ei yhteenlaskettavia tietueita.",
   "No records yet.": "Ei vielä tietueita.",
   "No release notes.": "Ei julkaisutietoja.",
+  "no room": "ei tilaa",
+  "No room for: {names}": "Ei tilaa: {names}",
   "No route": "Ei reittiä",
   "No route: this trip has no points.": "Ei reittiä: tällä matkalla ei ole pisteitä.",
   "No service accounts.": "Ei palvelutilejä.",
