@@ -2271,7 +2271,7 @@
   "Oldest waiting": "Najstarsze oczekujące",
   "On": "Włączone",
   "On hand": "Na stanie",
-  "On hand comes from stock moves: import receipts under Stock moves (Type Receipt, To), then validate them.": "Stan bierze się z ruchów magazynowych: zaimportuj przyjęcia w Ruchach magazynowych (Rodzaj Przyjęcie, Lokalizacja docelowa), a potem je zrealizuj.",
+  "On hand comes from stock moves: import receipts under Stock moves (Kind Receipt, To location), then validate them.": "Stan bierze się z ruchów magazynowych: zaimportuj przyjęcia w Ruchach magazynowych (Rodzaj Przyjęcie, Lokalizacja docelowa), a potem je zrealizuj.",
   "On hand here: {count}": "Na stanie tutaj: {count}",
   "On my way": "Jestem w drodze",
   "On the sign-in page you can then choose “Sign in with a passkey” and skip the password. Only passkeys that verify you (PIN, fingerprint or face) count.": "Na stronie logowania możesz wtedy wybrać „Zaloguj się kluczem dostępu” i pominąć hasło. Liczą się tylko klucze, które Cię weryfikują (PIN, odcisk palca lub twarz).",

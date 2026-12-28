@@ -2271,7 +2271,7 @@
   "Oldest waiting": "Vanhin odottava",
   "On": "Käytössä",
   "On hand": "Varastossa",
-  "On hand comes from stock moves: import receipts under Stock moves (Type Receipt, To), then validate them.": "Varastossa oleva määrä syntyy varastotapahtumista: tuo vastaanotot kohdassa Varastotapahtumat (Tyyppi Vastaanotto, Mihin) ja vahvista ne sitten.",
+  "On hand comes from stock moves: import receipts under Stock moves (Kind Receipt, To location), then validate them.": "Varastossa oleva määrä syntyy varastotapahtumista: tuo vastaanotot kohdassa Varastotapahtumat (Tyyppi Vastaanotto, Mihin) ja vahvista ne sitten.",
   "On hand here: {count}": "Varastossa täällä: {count}",
   "On my way": "Olen matkalla",
   "On the sign-in page you can then choose “Sign in with a passkey” and skip the password. Only passkeys that verify you (PIN, fingerprint or face) count.": "Kirjautumissivulla voit sitten valita ”Kirjaudu pääsyavaimella” ja ohittaa salasanan. Vain pääsyavaimet, jotka tunnistavat sinut (PIN, sormenjälki tai kasvot), kelpaavat.",

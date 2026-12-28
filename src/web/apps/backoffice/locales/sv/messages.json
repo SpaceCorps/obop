@@ -2271,7 +2271,7 @@
   "Oldest waiting": "Äldsta väntande",
   "On": "På",
   "On hand": "I lager",
-  "On hand comes from stock moves: import receipts under Stock moves (Type Receipt, To), then validate them.": "Antalet i lager kommer från lagerrörelser: importera inleveranser under Lagerrörelser (Typ Inleverans, Till) och bekräfta dem sedan.",
+  "On hand comes from stock moves: import receipts under Stock moves (Kind Receipt, To location), then validate them.": "Antalet i lager kommer från lagerrörelser: importera inleveranser under Lagerrörelser (Typ Inleverans, Till) och bekräfta dem sedan.",
   "On hand here: {count}": "I lager här: {count}",
   "On my way": "Jag åker nu",
   "On the sign-in page you can then choose “Sign in with a passkey” and skip the password. Only passkeys that verify you (PIN, fingerprint or face) count.": "På inloggningssidan kan du sedan välja ”Logga in med en passkey” och hoppa över lösenordet. Bara passkeys som verifierar dig (PIN-kod, fingeravtryck eller ansikte) räknas.",

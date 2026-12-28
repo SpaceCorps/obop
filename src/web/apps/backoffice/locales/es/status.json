@@ -2271,7 +2271,7 @@
   "Oldest waiting": "machine-drafted",
   "On": "machine-drafted",
   "On hand": "machine-drafted",
-  "On hand comes from stock moves: import receipts under Stock moves (Type Receipt, To), then validate them.": "machine-drafted",
+  "On hand comes from stock moves: import receipts under Stock moves (Kind Receipt, To location), then validate them.": "machine-drafted",
   "On hand here: {count}": "machine-drafted",
   "On my way": "machine-drafted",
   "On the sign-in page you can then choose “Sign in with a passkey” and skip the password. Only passkeys that verify you (PIN, fingerprint or face) count.": "machine-drafted",

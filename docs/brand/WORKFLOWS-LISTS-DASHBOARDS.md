@@ -105,10 +105,11 @@ Each has a specimen in the Brand book (Components).
   carries `?lang=` and `Accept-Language`, which the server words its refusals by. In the body,
   `search()` adds the `lang` that picks the collation only with an `order`; an unsorted query, or one
   sorted by dates and numbers only, does not ask again. `aggregate()` always adds it, and the server orders the keys of
-  a text group by it. That does not matter for the groups a person picks, because only select, ref, bool
-  and date fields can be chosen for grouping (`GROUPABLE` in `query.ts`), and the views put those keys
-  in order on the client (`orderKeys`, through `domainOf`, in memos that carry `d.lang`), so a switch
-  does not ask the aggregates again. `GROUPABLE` limits only what is picked: the Kanban column totals
+  a text group by it. That does not matter for the groups a person picks, because only select, ref,
+  bool and date fields and text fields named for a person can be chosen for grouping (`GROUPABLE` and
+  `groupable` in `query.ts`; a person by the employee's name), and the views put those keys in order
+  on the client (`orderKeys`, through `domainOf`, in memos that carry `d.lang`), so a switch does not
+  ask the aggregates again. `GROUPABLE` limits only what is picked: the Kanban column totals
   and `useCurrencyOf` also group by the `currency` field (both accept a text or a select field of
   that name; it is text in the bundled sales and invoicing models). `useCurrencyOf` collects the codes
   in a set, so their order does not matter. The per-currency sums of a Kanban column (`columnTotals`)

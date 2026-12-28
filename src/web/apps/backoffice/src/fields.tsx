@@ -405,8 +405,9 @@ function FieldInputBare(p: InputProps) {
   // A person field suggests the employees by name and stores their login (U240); free text stays.
   const data = useDataIfAny();
   const peopleId = useId();
+  // Not a `user` field (as in `holdsLogin`): an employee's login belongs to one employee only.
   const people =
-    !readOnly && isPersonField(f) && data?.models.has("hr_employee")
+    !readOnly && isPersonField(f) && f.name !== "user" && data?.models.has("hr_employee")
       ? (data.store.peek("hr_employee") ?? []).filter((e) => typeof e.user === "string" && e.user)
       : [];
   const readText = readOnly && p.shown !== undefined ? p.shown : String(value);

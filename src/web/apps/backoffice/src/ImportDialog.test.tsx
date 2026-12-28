@@ -539,7 +539,9 @@ describe("what the dialog says and offers (U108, U123)", () => {
 
   it("says how Stock gets its quantity", async () => {
     await mount(model("inventory_item", [field("lot"), field("quantity", { readonly: true })]));
+    // The names are those of the columns a file of stock moves has.
     expect(text()).toContain("On hand comes from stock moves");
+    expect(text()).toContain("(Kind Receipt, To location)");
   });
 
   it("counts one row as one row", async () => {

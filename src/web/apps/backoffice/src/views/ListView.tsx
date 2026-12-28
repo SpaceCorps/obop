@@ -1577,7 +1577,6 @@ function RefText({ field, id }: { field: FieldMeta; id: string }) {
   );
 }
 
-/** A date that is a deadline: red when past, amber when close (`ui.warn_before_days`). */
 /**
  * A record on a phone: the title in bold with the status on the right; under it the number, the
  * main ref and the date, muted, with the amount on the right.

@@ -66,6 +66,7 @@ describe("a person field", () => {
         >
           <FieldInput field={f("assignee")} value="" onChange={() => {}} />
           <FieldInput field={f("title")} value="" onChange={() => {}} />
+          <FieldInput field={f("user")} value="" onChange={() => {}} />
           <Cell field={f("assignee")} value="klara.brandt" />
         </DataProvider>,
       );
@@ -74,12 +75,14 @@ describe("a person field", () => {
       await act(async () => {
         await new Promise((done) => setTimeout(done, 0));
       });
-    const [assignee, title] = [...container.querySelectorAll("input")];
+    const [assignee, title, user] = [...container.querySelectorAll("input")];
     const list = document.getElementById(assignee!.getAttribute("list")!)!;
     expect([...list.querySelectorAll("option")].map((o) => [o.value, o.textContent])).toEqual([
       ["klara.brandt", "Klara Brandt"],
     ]);
     expect(title!.getAttribute("list")).toBeNull();
+    // An employee's login belongs to one employee: none is suggested for it.
+    expect(user!.getAttribute("list")).toBeNull();
     // The cell names the person, with the login as its tooltip (U235).
     const cell = container.querySelector("[title='klara.brandt']");
     expect(cell?.textContent).toBe("Klara Brandt");

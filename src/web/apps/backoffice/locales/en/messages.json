@@ -2275,7 +2275,7 @@
   "Oldest waiting": "Oldest waiting",
   "On": "On",
   "On hand": "On hand",
-  "On hand comes from stock moves: import receipts under Stock moves (Type Receipt, To), then validate them.": "On hand comes from stock moves: import receipts under Stock moves (Type Receipt, To), then validate them.",
+  "On hand comes from stock moves: import receipts under Stock moves (Kind Receipt, To location), then validate them.": "On hand comes from stock moves: import receipts under Stock moves (Kind Receipt, To location), then validate them.",
   "On hand here: {count}": "On hand here: {count}",
   "On my way": "On my way",
   "On the sign-in page you can then choose “Sign in with a passkey” and skip the password. Only passkeys that verify you (PIN, fingerprint or face) count.": "On the sign-in page you can then choose “Sign in with a passkey” and skip the password. Only passkeys that verify you (PIN, fingerprint or face) count.",

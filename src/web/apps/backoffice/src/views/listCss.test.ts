@@ -10,6 +10,11 @@ it("draws a yes in the ordinary text colour", () => {
   expect(rule).toMatch(/color:\s*var\(--text\);/);
 });
 
+it("keeps no room for the floating button where the bar has New (U120)", () => {
+  const rule = /\.main:has\(\.listview > \.list-foot\) \.listview > \.tablewrap\s*\{([^}]*)\}/;
+  expect(rule.exec(css)?.[1]).toMatch(/padding-block-end:\s*0;/);
+});
+
 it("ends a long badge with dots inside its pill, in a list cell (U073)", () => {
   expect(/^\.list td > \.badge\s*\{([^}]*)\}/m.exec(css)?.[1]).toMatch(/max-inline-size:\s*100%;/);
   expect(/^\.badge-text\s*\{([^}]*)\}/m.exec(css)?.[1]).toMatch(/text-overflow:\s*ellipsis;/);

@@ -2271,7 +2271,7 @@
   "Oldest waiting": "Ältester wartender Job",
   "On": "Ein",
   "On hand": "Vorrätig",
-  "On hand comes from stock moves: import receipts under Stock moves (Type Receipt, To), then validate them.": "Die vorrätige Menge kommt aus Lagerbewegungen: Importieren Sie Wareneingänge unter „Lagerbewegungen“ (Art Wareneingang, Nach) und buchen Sie sie dann.",
+  "On hand comes from stock moves: import receipts under Stock moves (Kind Receipt, To location), then validate them.": "Die vorrätige Menge kommt aus Lagerbewegungen: Importieren Sie Wareneingänge unter „Lagerbewegungen“ (Art Wareneingang, Nach) und buchen Sie sie dann.",
   "On hand here: {count}": "Hier vorrätig: {count}",
   "On my way": "Ich bin unterwegs",
   "On the sign-in page you can then choose “Sign in with a passkey” and skip the password. Only passkeys that verify you (PIN, fingerprint or face) count.": "Auf der Anmeldeseite können Sie dann „Mit einem Passkey anmelden“ wählen und das Passwort überspringen. Nur Passkeys, die Sie verifizieren (PIN, Fingerabdruck oder Gesicht), zählen.",

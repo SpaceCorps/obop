@@ -377,7 +377,7 @@ export function ImportDialog({
             {model.name === "inventory_item" && (
               <p className="hint">
                 {t(
-                  "On hand comes from stock moves: import receipts under Stock moves (Type Receipt, To), then validate them.",
+                  "On hand comes from stock moves: import receipts under Stock moves (Kind Receipt, To location), then validate them.",
                 )}
               </p>
             )}

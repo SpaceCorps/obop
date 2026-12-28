@@ -573,6 +573,10 @@ tr:hover .refgo,
   .main:has(.listview > .list-foot) > .controlpanel > .cp-fab {
     display: none;
   }
+  /* No room is kept for it under the last card. */
+  .main:has(.listview > .list-foot) .listview > .tablewrap {
+    padding-block-end: 0;
+  }
 }
 /* Without hover (touch), the arrow of a ref is not offered: a tap opens the row. */
 @media (hover: none) {
