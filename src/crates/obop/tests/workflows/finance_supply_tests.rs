@@ -6,6 +6,7 @@
 use crate::app::App;
 use obop_commands::{ADMIN_GROUP, CallError, Principal, Surface, Value, Vault};
 use obop_pkg::{Bundled, Marketplace};
+use obop_storage::Fields;
 use serde_json::{Value as J, json};
 
 /// 2026-09-14 (UTC), so `today` is 2026-09-14 and numbers carry 2026.
@@ -645,6 +646,103 @@ fn the_currency_of_a_purchase_order_with_lines_is_not_changed() {
         json!({ "id": line }),
     );
     ok(&app, &root, update, currency(json!("SEK")));
+}
+
+/// A purchase order buys: a line has at least one unit, when it is made and when it is changed.
+#[test]
+fn a_purchase_order_line_has_at_least_one_unit() {
+    let app = app_with(&["inventory", "purchase"]);
+    let root = admin();
+    let made = |model: &str, input: J| id(&ok(&app, &root, &format!("{model}.create"), input));
+    let product = made("product", json!({"name": "Desk", "cost_minor": 70_000}));
+    let party = made("party", json!({"name": "Tisch GmbH"}));
+    let vendor = made("purchase_vendor", json!({ "party_id": party }));
+    let po = made("purchase_order", json!({ "vendor_id": vendor }));
+    let of = |quantity: i64| json!({"order_id": po, "product_id": product, "quantity": quantity});
+    for quantity in [-1, 0] {
+        let why = refused(
+            &app,
+            &root,
+            "purchase_order_line.create",
+            of(quantity),
+            "limit_violated",
+        );
+        assert!(
+            why.contains("purchase_order_line.quantity must be at least 1"),
+            "{why}"
+        );
+    }
+    let line = made("purchase_order_line", of(1));
+    for quantity in [-1, 0] {
+        let why = refused(
+            &app,
+            &root,
+            "purchase_order_line.update",
+            json!({"id": line, "quantity": quantity}),
+            "limit_violated",
+        );
+        assert!(
+            why.contains("purchase_order_line.quantity must be at least 1"),
+            "{why}"
+        );
+    }
+    assert_eq!(
+        get(&app, &root, "purchase_order_line", &line)["quantity"],
+        1
+    );
+    assert_eq!(get(&app, &root, "purchase_order", &po)["total"], 70_000);
+}
+
+/// A line stored before that limit keeps its quantity while its other fields change, and is put
+/// right by writing a quantity that fits.
+#[test]
+fn an_old_purchase_order_line_below_one_unit_is_kept_until_its_quantity_changes() {
+    let app = app_with(&["inventory", "purchase"]);
+    let root = admin();
+    let made = |model: &str, input: J| id(&ok(&app, &root, &format!("{model}.create"), input));
+    let product = made("product", json!({"name": "Desk", "cost_minor": 70_000}));
+    let party = made("party", json!({"name": "Tisch GmbH"}));
+    let vendor = made("purchase_vendor", json!({ "party_id": party }));
+    let po = made("purchase_order", json!({ "vendor_id": vendor }));
+    let line = made(
+        "purchase_order_line",
+        json!({"order_id": po, "product_id": product, "quantity": 2}),
+    );
+    let old = Fields::from_iter([("quantity".to_string(), json!(-2))]);
+    assert!(
+        app.store
+            .backend()
+            .update("purchase_order_line", &line, &old)
+            .unwrap()
+    );
+    let update = "purchase_order_line.update";
+    // Another field, alone and beside the stored quantity, as a form may send it.
+    ok(
+        &app,
+        &root,
+        update,
+        json!({"id": line, "description": "Oak desk"}),
+    );
+    ok(
+        &app,
+        &root,
+        update,
+        json!({"id": line, "unit_price": 65_000, "quantity": -2}),
+    );
+    let kept = get(&app, &root, "purchase_order_line", &line);
+    assert_eq!(kept["description"], "Oak desk");
+    assert_eq!(kept["quantity"], -2);
+    assert_eq!(kept["amount"], -130_000);
+    // Another quantity that does not fit is refused, one that fits puts the line right.
+    refused(
+        &app,
+        &root,
+        update,
+        json!({"id": line, "quantity": -1}),
+        "limit_violated",
+    );
+    ok(&app, &root, update, json!({"id": line, "quantity": 2}));
+    assert_eq!(get(&app, &root, "purchase_order", &po)["total"], 130_000);
 }
 
 /// A confirmed order is what was approved: nothing that changes what is owed can be edited, and
