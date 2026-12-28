@@ -91,7 +91,9 @@
 
 .searchwrap {
   position: relative;
-  flex: 1 1 14rem;
+  /* The search takes the spare room of its row (up to its maximum) before the spacer does, so a
+     long placeholder ("Angebote und Aufträge durchsuchen") is whole. */
+  flex: 100 1 14rem;
   min-inline-size: 0;
   max-inline-size: 34rem;
 }
