@@ -8,14 +8,14 @@ import { ControlPanel, type ViewDef } from "./ControlPanel.tsx";
 import { useData, useRows } from "./data.tsx";
 import { loadFavorites, readPref, writePref, type Favorite } from "./favorites.ts";
 import { defaultFilter } from "./filters.ts";
-import { loadCurrencySources, recordsCsv } from "./exportCsv.ts";
+import { exportColumns, loadCurrencySources, recordsCsv } from "./exportCsv.ts";
 import { download, visibleFields } from "./format.ts";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { ModelActions } from "./ModelActions.tsx";
 import { actionTitle, fieldTitle, fieldTitleByName, modelTitle } from "./labels.ts";
 import { PHONE_QUERY, useMedia } from "./media.ts";
 import { pluralTitle } from "./plural.ts";
-import { defaultView, listColumns, newDefaults } from "./presentation.ts";
+import { defaultView, newDefaults } from "./presentation.ts";
 import { serverMessage } from "./serverMessage.ts";
 import {
   applyFacets,
@@ -483,9 +483,7 @@ export function ModelPage({
         }, EXPORT_CAP);
     if ("error" in got) return d.notify(serverMessage(got.error), "error");
     const chosen = readPref<string[] | null>(`obop-list-cols:${model.name}`, null);
-    const cols = chosen
-      ? fields.filter((f) => chosen.includes(f.name))
-      : listColumns(model, 1920, { fields });
+    const cols = exportColumns(model, fields, chosen);
     const modelOf = (m: string) => d.models.get(m)?.model;
     await loadCurrencySources(model, cols, modelOf, d.store);
     const csv = recordsCsv(model, cols, got.rows, {

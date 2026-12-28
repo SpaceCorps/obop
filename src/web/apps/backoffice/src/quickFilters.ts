@@ -3,11 +3,12 @@
 // overview counts them. Each is a list search (query.ts Cond facets) and the same conditions as
 // `<model>.search` filters, so the count on a card is what the list behind it shows.
 import { msgx } from "@obop/ui";
-import type { FieldMeta, ModelMeta, Row, ServerFilter } from "./api.ts";
+import type { FieldMeta, ModelMeta, ServerFilter } from "./api.ts";
 import { encodeState, type Cond } from "./query.ts";
-import { nextActions, stateFieldOf, isIdLike, toneOf } from "./presentation.ts";
+import { stateFieldOf, isIdLike } from "./presentation.ts";
 import { governedNames } from "./workflow.ts";
-import { DUE, EXPIRY } from "./filters.ts";
+import { DUE, EXPIRY, waitingStates } from "./filters.ts";
+import { dueStates } from "./views/listLayout.ts";
 
 /** The governed status field of a model (a select an action moves), or undefined. */
 export function statusOf(model: ModelMeta): FieldMeta | undefined {
@@ -15,19 +16,10 @@ export function statusOf(model: ModelMeta): FieldMeta | undefined {
   return s && (s.governed === true || governedNames(model).has(s.name)) ? s : undefined;
 }
 
-/**
- * The states in which a record still waits for someone: those from which an action moves it on
- * (the forward step nextActions would make the primary button). A record that is done, posted,
- * won, lost or cancelled has no such step, so it is not open: a step that starts from any state
- * ("Mark won") is none out of a bad end.
- */
+/** The states in which a record still waits (`waitingStates`); none without a status. */
 export function openStates(model: ModelMeta): string[] {
   const s = statusOf(model);
-  if (!s) return [];
-  return (s.options ?? []).filter((v) => {
-    const p = nextActions(model, { id: "", [s.name]: v } as Row).primary;
-    return !!p && (p.from === v || toneOf(s, v, model) !== "bad");
-  });
+  return s ? waitingStates(model, s) : [];
 }
 
 /**
@@ -111,15 +103,25 @@ export function quickFilters(model: ModelMeta, user: string, day = today()): Qui
   if (s && open.length && open.length < (s.options?.length ?? 0))
     out.push({ key: "open", label: LABELS.open, facets: openFacet, filter: openFilter });
   const due = dueFieldOf(model);
-  // Where a draft is the only open state, a date that has passed says nothing is overdue (posting
-  // an invoice does not pay it, so the list of its open records cannot say it is).
-  if (due && openFacet.length && !(open.length === 1 && open[0] === "draft")) {
+  // The states in which the date still counts, the same for everyone. Where a draft is the only
+  // one, a date that has passed says nothing is overdue (posting an invoice does not pay it).
+  const still = s && due ? (dueStates(model, due) ?? []) : [];
+  if (s && due && still.length && !(still.length === 1 && still[0] === "draft")) {
     const max = dayBefore(day);
+    const all = still.length === (s.options?.length ?? 0);
+    const facets: Cond[] = all ? [] : [{ op: "is", f: s.name, v: still }];
+    const filter: ServerFilter[] = all
+      ? []
+      : [
+          still.length === 1
+            ? { field: s.name, op: "eq", value: still[0] }
+            : { field: s.name, op: "in", value: still },
+        ];
     out.push({
       key: "overdue",
       label: EXPIRY.test(due.name) ? LABELS.expired : LABELS.overdue,
-      facets: [...openFacet, { op: "range", f: due.name, max }],
-      filter: [...openFilter, { field: due.name, op: "lte", value: max }],
+      facets: [...facets, { op: "range", f: due.name, max }],
+      filter: [...filter, { field: due.name, op: "lte", value: max }],
     });
   }
   const person = personFieldOf(model);

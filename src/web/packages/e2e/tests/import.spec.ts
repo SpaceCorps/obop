@@ -91,6 +91,40 @@ test.describe("CSV import", () => {
     expect((await api.list("root", "lead")).some((l) => l.title === b)).toBe(false);
   });
 
+  test("a file that is not UTF-8 is refused, and the same data saved as UTF-8 imports", async ({
+    page,
+    api,
+    signIn,
+    uid,
+  }) => {
+    const id = uid("Encoded");
+    const title = `Kühlhaus Süd ${id}`;
+    const body = `title\r\n${title}\r\n`;
+    const stored = async () =>
+      (await api.list("root", "lead")).map((l) => String(l.title)).filter((x) => x.includes(id));
+    await signIn("dana");
+    const dialog = await importDialog(page);
+    const bulk = requests(page, "/api/lead/bulk_create");
+    // The bytes that Excel's plain "CSV" writes on Windows: ü is the one byte FC.
+    await dialog
+      .getByLabel("Choose a CSV file")
+      .setInputFiles({ ...csvFile(""), buffer: Buffer.from(body, "latin1") });
+    await expect(dialog.getByText(/^The file is not saved as UTF-8/)).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
+    expect(bulk).toHaveLength(0);
+    expect(await stored()).toEqual([]);
+
+    // Saved again under the same name, as UTF-8: it is read afresh and imports.
+    await dialog.getByLabel("Choose a CSV file").setInputFiles(csvFile(body));
+    await expect(dialog.getByText(/Rows ready: 1\. Rows with problems: 0\./)).toBeVisible();
+    await expect(dialog.getByText(/^The file is not saved as UTF-8/)).toHaveCount(0);
+    await dialog.getByRole("button", { name: /^Import 1 rows?$/ }).click();
+    await expect(dialog.getByText(/Created: 1\. Skipped: 0\./)).toBeVisible();
+    expect(await stored()).toEqual([title]);
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(leadRow(page, title)).toBeVisible();
+  });
+
   test("a person who may read but not create sees no Import button", async ({
     page,
     api,
@@ -117,8 +151,8 @@ test.describe("CSV import", () => {
 // dialog looks the names up among the records the person may read and sends their ids; a name it
 // cannot be sure of stays as written, so the server refuses that row and the dialog says why.
 // The server takes 12 bulk calls a minute from one person, dry runs included. This file makes
-// 5 as root (3 of them in the first describe), 5 as sam and 4 as dana, so it can run twice in a
-// row on one instance (`--repeat-each=2`). A new case here counts its calls against that.
+// 5 as root (3 of them in the first describe), 5 as sam and 6 as dana (2 of them there), so it can
+// run twice in a row on one instance (`--repeat-each=2`). A new case here counts its calls too.
 test.describe("CSV import with names in a reference column", () => {
   test("a name in a reference column is looked up and the rows import", async ({
     page,

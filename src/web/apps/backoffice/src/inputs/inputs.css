@@ -196,11 +196,12 @@ li[data-current] .rp-title {
   display: flex;
   align-items: center;
 }
-.datefield input {
+/* Child selectors: the calendar and its Time box sit inside the field and take none of this (U169). */
+.datefield > input {
   padding-inline-end: 2.5rem;
   font-variant-numeric: tabular-nums;
 }
-.datefield.datetime:has(.zone) input {
+.datefield.datetime:has(> .zone) > input {
   padding-inline-end: 9rem;
 }
 .datefield .calbtn {
@@ -230,13 +231,33 @@ li[data-current] .rp-title {
   .rp-pop li {
     min-block-size: 2.75rem;
   }
-  .datefield input {
+  .datefield > input {
     padding-inline-end: 2.9rem;
   }
   .datefield .calbtn {
     inset-inline-end: 0;
     inline-size: var(--control-h);
     block-size: var(--control-h);
+  }
+  .datefield .zone {
+    inset-inline-end: calc(var(--control-h) + 0.1rem);
+  }
+}
+/* On a phone the zone goes under its field, so that the date and the time fit in it. */
+@media (max-width: 40rem) {
+  .datefield.datetime:has(> .zone) {
+    flex-wrap: wrap;
+  }
+  .datefield.datetime:has(> .zone) > input {
+    padding-inline-end: 2.9rem;
+  }
+  .datefield.datetime > .zone {
+    position: static;
+    flex-basis: 100%;
+    max-inline-size: none;
+  }
+  .datefield.datetime:has(> .zone) > .calbtn {
+    inset-block-start: 0;
   }
 }
 .cal-pop {

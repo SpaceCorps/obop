@@ -23,6 +23,7 @@ import {
   searchFieldsOf,
   subtitleOf,
   summable,
+  titleChoices,
   titleOf,
   toneClassOf,
   toneOf,
@@ -177,6 +178,14 @@ describe("titleOf", () => {
     });
     expect(t).toBe(`Draft · Bank · ${short(`${Y}-11-14`)}`);
   });
+  it("says which fields the winning alternative used, and no others", () => {
+    const hinted = { ...move, ui: { title: "{number} | Draft · {journal_id} · {date}" } };
+    const draft = row({ journal_id: "j1", date: `${Y}-11-14`, state: "draft" });
+    const [first] = titleChoices(hinted, draft, { refText });
+    expect(first!.used).toEqual(["journal_id", "date"]);
+    const numbered = titleChoices(hinted, { ...draft, number: "JE/1" }, { refText });
+    expect(numbered.map((c) => c.used)).toEqual([["number"], ["journal_id", "date"]]);
+  });
   it("names a record by its main ref and date, never by its currency", () => {
     const t = titleOf(
       subscription,
@@ -275,6 +284,19 @@ describe("listColumns", () => {
   it("follows the list hint", () => {
     const m = { ...ticket, ui: { list: ["number", "subject"] } };
     expect(listColumns(m, 1440).map((x) => x.name)).toEqual(["number", "subject", "state"]);
+  });
+  it("keeps debit with credit, else the card_sum amount, else the first", () => {
+    const money = (n: string) => f(n, "money");
+    const lines = model("journal_line", [f("label", "text"), money("debit"), money("credit")]);
+    expect(listColumns(lines, 100).map((x) => x.name)).toEqual(["label", "debit", "credit"]);
+    const vat = model(
+      "vat_report",
+      [f("name", "text"), money("output_vat"), money("input_vat"), money("vat_to_pay")],
+      { ui: { card_sum: "vat_to_pay" } },
+    );
+    expect(listColumns(vat, 100).map((x) => x.name)).toEqual(["name", "vat_to_pay"]);
+    const { ui: _, ...plain } = vat;
+    expect(listColumns(plain, 100).map((x) => x.name)).toEqual(["name", "output_vat"]);
   });
 });
 
@@ -433,6 +455,23 @@ describe("nextActions", () => {
     const posted = nextActions(move, row({ state: "posted" }));
     expect(posted.primary).toBeUndefined();
     expect(posted.secondary.map((a) => a.id)).toEqual(["accounting_move.reverse"]);
+  });
+  it("makes no action without a start state the button of a record that ended badly", () => {
+    const lead = model(
+      "lead",
+      [f("stage", "select", { options: ["new", "won", "lost"], ui: { tones: { lost: "bad" } } })],
+      {
+        actions: [
+          act("lead.mark_won", "stage", null, "won", { ui: { primary: true } }),
+          act("lead.reopen", "stage", "lost", "new"),
+        ],
+      },
+    );
+    expect(nextActions(lead, row({ stage: "new" })).primary?.id).toBe("lead.mark_won");
+    const lost = nextActions(lead, row({ stage: "lost" }));
+    expect(lost.primary).toBeUndefined();
+    // Still there, in the menu.
+    expect(lost.secondary.map((a) => a.id)).toEqual(["lead.mark_won", "lead.reopen"]);
   });
   it("shows one entry per group and follows primary and danger hints", () => {
     const sub = model(

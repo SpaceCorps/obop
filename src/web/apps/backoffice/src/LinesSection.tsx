@@ -30,7 +30,7 @@ import type { ChildMeta, FieldMeta, ModelMeta, Row, ServerOrder } from "./api.ts
 import { BlobThumb } from "./BlobFields.tsx";
 import { useData } from "./data.tsx";
 import { fromEdit, toEdit, type Edit } from "./edit.ts";
-import { Cell, FieldFormProvider, FieldInput, type FieldFormApi } from "./fields.tsx";
+import { Cell, FieldFormProvider, FieldInput, notChosen, type FieldFormApi } from "./fields.tsx";
 import type { LinesSlotProps } from "./FormBody.tsx";
 import { isEmpty, optionLabel } from "./format.ts";
 import { fieldTitle, modelTitle } from "./labels.ts";
@@ -42,6 +42,8 @@ import {
   editableField,
   fillsFor,
   fitColumns,
+  foreignCurrency,
+  isQuantity,
   lineColumns,
   lineDefaults,
   lineFrozen,
@@ -134,16 +136,22 @@ type Lines = {
   invalid: Map<string, Set<string>>;
   /** The server's words, by row. */
   errors: Map<string, string>;
+  /** Text typed into a row's picker that picks no record yet, by row and field (U194). */
+  held: Map<string, Record<string, string>>;
   saving: Set<string>;
   /** Rows made here that the search has not returned yet. */
   created: Row[];
   /** Rows deleted here that the search still returns. */
   deleted: Set<string>;
   seq: number;
-  /** New rows the person has typed in; an untouched new row is dropped when left. */
+  /** New rows the person has typed in; an untouched one that holds no text is dropped when left. */
   touched: Set<string>;
-  /** The row (and column) that takes the focus after the next render. */
-  focus: { key: string; col?: number; select?: boolean } | null;
+  /**
+   * The row (and column) that takes the focus after the next render; `from`: only while the focus
+   * is still in that column's cell (a pick made by leaving a picker, by Tab or a press elsewhere,
+   * leaves it where it went).
+   */
+  focus: { key: string; col?: number; select?: boolean; from?: number } | null;
 };
 
 const freshKey = (k: string) => k.startsWith("new-");
@@ -165,6 +173,7 @@ function ChildSection(props: SectionProps) {
     auto: new Map(),
     invalid: new Map(),
     errors: new Map(),
+    held: new Map(),
     saving: new Set(),
     created: [],
     deleted: new Set(),
@@ -245,19 +254,40 @@ function ChildSection(props: SectionProps) {
       return g ? val(key, g) : undefined;
     },
     fill: () => {},
+    fillsPicks: true,
+    held: (name) => s.held.get(key)?.[name],
+    hold: (name, text) => hold(key, name, text),
   });
+  /** A row's picker holds a text that picks no record (the row waits for a choice), or drops it. */
+  function hold(key: string, name: string, text: string | null) {
+    const now = s.held.get(key) ?? {};
+    if (text === null ? !(name in now) : now[name] === text) return;
+    const next = { ...now };
+    if (text === null) {
+      delete next[name];
+      // The mark that said the name was not chosen goes with the name.
+      s.invalid.get(key)?.delete(name);
+    } else next[name] = text;
+    if (Object.keys(next).length) s.held.set(key, next);
+    else s.held.delete(key);
+    render();
+  }
   const changedFields = (key: string) => {
     const dr = s.drafts.get(key);
     return dr ? edits.filter((f) => f.name in dr && dr[f.name] !== base(key, f)) : [];
   };
-  const dirty = (key: string) => freshKey(key) || changedFields(key).length > 0;
+  const dirty = (key: string) => freshKey(key) || s.held.has(key) || changedFields(key).length > 0;
+  // A new row is worth keeping once something was set in it, or while it holds a typed text: a text
+  // that is taken back again leaves the row as it was.
+  const used = (key: string) => s.touched.has(key) || s.held.has(key);
 
   // The panel asks whether a line edit is waiting (leaving, closing the tab) and saves it on Save.
   // An untouched new row (Enter opened it) is nothing to lose.
   const regKey = `${model.name}.${via}`;
   const pendingRows = () =>
-    [...new Set([...s.drafts.keys(), ...s.fresh])].filter(
-      (k) => (freshKey(k) ? s.touched.has(k) : changedFields(k).length > 0) && !s.saving.has(k),
+    [...new Set([...s.drafts.keys(), ...s.held.keys(), ...s.fresh])].filter(
+      (k) =>
+        (freshKey(k) ? used(k) : s.held.has(k) || changedFields(k).length > 0) && !s.saving.has(k),
     );
   const regRef = useRef({ pendingRows, commit: (_k: string) => Promise.resolve(true) });
   regRef.current.pendingRows = pendingRows;
@@ -286,16 +316,19 @@ function ChildSection(props: SectionProps) {
     draft?: Record<string, Edit>;
     touched: boolean;
     auto?: Set<string>;
+    held?: Record<string, string>;
     madeHere: boolean;
   } | null>(null);
   const openSheet = (key: string, madeHere = false) => {
     const dr = s.drafts.get(key);
     const auto = s.auto.get(key);
+    const held = s.held.get(key);
     sheetSnap.current = {
       key,
       ...(dr ? { draft: { ...dr } } : {}),
       touched: s.touched.has(key),
       ...(auto ? { auto: new Set(auto) } : {}),
+      ...(held ? { held } : {}),
       madeHere,
     };
     setSheet(key);
@@ -311,6 +344,8 @@ function ChildSection(props: SectionProps) {
     else s.drafts.delete(key);
     if (snap.auto) s.auto.set(key, snap.auto);
     else s.auto.delete(key);
+    if (snap.held) s.held.set(key, snap.held);
+    else s.held.delete(key);
     if (snap.touched) s.touched.add(key);
     else s.touched.delete(key);
     s.invalid.delete(key);
@@ -345,10 +380,11 @@ function ChildSection(props: SectionProps) {
     s.errors.delete(key);
     if (f.kind === "ref" && f.to && typeof v === "string") {
       const picked = v ? d.store.peek(f.to)?.find((r) => r.id === v) : undefined;
+      const target = index.get(f.to);
       const fills = fillsFor({
         child: model,
         ref: f,
-        target: index.get(f.to),
+        target,
         picked,
         label: picked ? d.recordLabel(f.to, picked) : "",
       });
@@ -362,36 +398,68 @@ function ChildSection(props: SectionProps) {
         ? fillsFor({
             child: model,
             ref: f,
-            target: index.get(f.to),
+            target,
             picked: was,
             label: d.recordLabel(f.to, was),
           })
         : {};
+      // Amounts are not copied into a document of another currency: the person gives them (D122).
+      const foreign = foreignCurrency(target, picked, currency, ctx);
+      const wasForeign = foreignCurrency(target, was, currency, ctx);
+      let left = false;
       const auto = s.auto.get(key) ?? new Set<string>();
       for (const [name, value] of Object.entries(fills)) {
         const g = fieldOf(name);
         if (!g || !editableField(model, g, via)) continue;
         const now = name in draft ? draft[name]! : base(key, g);
-        const followed = name in wasFills && now === toEdit(g, wasFills[name], currency);
+        const money = g.kind === "money";
+        const followed =
+          !(money && wasForeign) && name in wasFills && now === toEdit(g, wasFills[name], currency);
         if (now === "" || now === false || auto.has(name) || followed) {
+          if (money && foreign) {
+            draft[name] = "";
+            auto.delete(name);
+            left = true;
+            continue;
+          }
           draft[name] = toEdit(g, value, currency);
           auto.add(name);
+          hold(key, name, null);
         }
       }
       s.auto.set(key, auto);
-      // In the table, a pick moves on to the next cell of the row still empty (a journal line's
-      // debit), its text selected; a row the pick completed keeps the focus, for Enter.
+      if (left)
+        d.notify(
+          t(
+            "The price to copy is in {from}, but this record is in {to}. Enter the price in {to}.",
+            {
+              from: foreign!,
+              to: currency,
+            },
+          ),
+          "info",
+        );
+      // In the table, a pick moves on to the line's quantity (it starts at 1, so it would never
+      // count as empty), else to the next cell of the row still empty (a journal line's debit), its
+      // text selected; a row the pick completed keeps the focus, for Enter.
       if (v && !cards) {
         const at = fit.shown.indexOf(f);
-        const next = fit.shown.findIndex((g, i) => {
-          if (i <= at || !editableField(model, g, via)) return false;
-          const now = g.name in draft ? draft[g.name]! : base(key, g);
-          return (
-            now === "" ||
-            ((g.kind === "money" || g.kind === "number") && numeric(fromEditNumber(g, now)) === 0)
-          );
-        });
-        if (next > at) s.focus = { key, col: next, select: true };
+        const qty = fit.shown.findIndex(
+          (g, i) => i > at && isQuantity(g) && editableField(model, g, via),
+        );
+        const next =
+          qty > at
+            ? qty
+            : fit.shown.findIndex((g, i) => {
+                if (i <= at || !editableField(model, g, via)) return false;
+                const now = g.name in draft ? draft[g.name]! : base(key, g);
+                return (
+                  now === "" ||
+                  ((g.kind === "money" || g.kind === "number") &&
+                    numeric(fromEditNumber(g, now)) === 0)
+                );
+              });
+        if (next > at) s.focus = { key, col: next, select: true, from: at };
       }
     }
     s.drafts.set(key, draft);
@@ -406,6 +474,7 @@ function ChildSection(props: SectionProps) {
 
   function revert(key: string) {
     s.drafts.delete(key);
+    s.held.delete(key);
     s.auto.delete(key);
     s.invalid.delete(key);
     s.errors.delete(key);
@@ -469,6 +538,13 @@ function ChildSection(props: SectionProps) {
    */
   async function commit(key: string, explicit: boolean): Promise<boolean> {
     if (s.saving.has(key) || !parentId) return false;
+    const held = s.held.get(key);
+    if (held) {
+      s.invalid.set(key, new Set(Object.keys(held)));
+      d.notify(notChosen(Object.values(held)[0]!), "error");
+      render();
+      return false;
+    }
     const isNew = freshKey(key);
     if (!isNew && changedFields(key).length === 0) return true;
     const check = isNew ? edits : changedFields(key);
@@ -570,6 +646,7 @@ function ChildSection(props: SectionProps) {
       const el = scope.querySelector<HTMLElement>(
         "input:not([readonly]):not([type=hidden]), select:not(:disabled), textarea:not([readonly])",
       );
+      if (want.from !== undefined && !cells[want.from]?.contains(document.activeElement)) return;
       el?.focus();
       if (want.select && el instanceof HTMLInputElement) el.select();
     });
@@ -681,6 +758,8 @@ function ChildSection(props: SectionProps) {
       row={byId.get(sheetKey) ?? null}
       value={(f) => val(sheetKey, f)}
       invalid={s.invalid.get(sheetKey)}
+      held={s.held.get(sheetKey)}
+      onHold={(name, text) => hold(sheetKey, name, text)}
       error={s.errors.get(sheetKey)}
       editable={rowEditable(sheetKey)}
       deletable={rowDeletable(sheetKey) && !freshKey(sheetKey)}
@@ -861,6 +940,9 @@ function ChildSection(props: SectionProps) {
                         if (e.currentTarget.contains(e.target as Node)) onKey(key, e);
                       }}
                       onBlur={(e) => {
+                        // So does the focus moving inside such a dialog (its Create turns busy and
+                        // loses it): it left the row when the dialog opened.
+                        if (!e.currentTarget.contains(e.target as Node)) return;
                         const next = e.relatedTarget as Node | null;
                         if (next && e.currentTarget.contains(next)) return;
                         if (sheet === key) return;
@@ -870,7 +952,7 @@ function ChildSection(props: SectionProps) {
                           next instanceof Element && next.closest('[role="dialog"], .overlay');
                         if (dialog && !dialog.contains(e.currentTarget)) return;
                         // A new line nobody typed in (Enter on the last row opened it) goes away.
-                        if (freshKey(key) && !s.touched.has(key)) revert(key);
+                        if (freshKey(key) && !used(key)) revert(key);
                         else void commit(key, false);
                       }}
                     >
@@ -1355,6 +1437,9 @@ function LineSheet(p: {
   row: Row | null;
   value: (f: FieldMeta) => Edit;
   invalid?: Set<string>;
+  /** Text typed into pickers of this line that picks no record yet, by field. */
+  held?: Record<string, string>;
+  onHold: (name: string, text: string | null) => void;
   error?: string;
   editable: boolean;
   deletable: boolean;
@@ -1376,6 +1461,9 @@ function LineSheet(p: {
       return g ? p.value(g) : undefined;
     },
     fill: () => {},
+    fillsPicks: true,
+    held: (name) => p.held?.[name],
+    hold: p.onHold,
   };
   // A new line starts in its first field (the product), after the dialog placed its focus.
   const fresh = p.row === null;
@@ -1388,6 +1476,27 @@ function LineSheet(p: {
     );
     return () => cancelAnimationFrame(id);
   }, [fresh]);
+  // A picked product: what is typed next is its quantity, not a new search (U161). The move waits
+  // until the sheet is drawn with the pick: "Create and edit…" picks from a dialog above the sheet,
+  // and the focus is back in the product only when that dialog has closed.
+  const justPicked = useRef<FieldMeta | null>(null);
+  useEffect(() => {
+    const picked = justPicked.current;
+    if (!picked) return;
+    justPicked.current = null;
+    const at = p.fields.indexOf(picked);
+    const qty = p.fields.find((g, i) => i > at && isQuantity(g) && editableField(model, g, via));
+    if (!qty) return;
+    requestAnimationFrame(() => {
+      const el = document.getElementById(`${base}-${qty.name}`);
+      // A pick made by leaving the picker (a press or Tab elsewhere) leaves the focus where it went.
+      const stayed = document.activeElement?.id === `${base}-${picked.name}`;
+      if (stayed && el instanceof HTMLInputElement) {
+        el.focus();
+        el.select();
+      }
+    });
+  });
   return (
     <Dialog
       title={p.title}
@@ -1419,7 +1528,8 @@ function LineSheet(p: {
           // The sheet is drawn in a portal: its submit must not reach the parent's form.
           e.preventDefault();
           e.stopPropagation();
-          if (p.editable) p.onSave();
+          // Nor does the form of a record made from a picker here ("Create and edit…") save the line.
+          if (e.target === e.currentTarget && p.editable) p.onSave();
         }}
       >
         {p.fields.map((f) => {
@@ -1443,7 +1553,10 @@ function LineSheet(p: {
                     value={p.value(f)}
                     currency={p.currency}
                     invalid={p.invalid?.has(f.name)}
-                    onChange={(v) => p.onChange(f, v)}
+                    onChange={(v) => {
+                      p.onChange(f, v);
+                      if (f.kind === "ref" && v) justPicked.current = f;
+                    }}
                   />
                 </FieldFormProvider>
               ) : (

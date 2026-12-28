@@ -9,10 +9,11 @@ import {
   isGone,
   movable,
   movePatch,
+  byDay,
   newOnDay,
+  openHour,
   placeDay,
   timed,
-  visibleHours,
   weekSegments,
   type CalEvent,
 } from "./calendarModel.ts";
@@ -248,11 +249,48 @@ describe("a week: the time grid", () => {
     expect(overflow[0]!.events).toHaveLength(3);
   });
 
-  it("opens on the working day, wider when events are earlier or later", () => {
-    expect(visibleHours([])).toEqual({ from: 8, to: 18 });
-    expect(visibleHours([ev("a", "d", "d", 360, 420), ev("b", "d", "d", 1200, 1260)])).toEqual({
-      from: 5,
-      to: 22,
+  it("opens an hour before the first event, or where most of the events fit the height", () => {
+    const night = [1140, 1200, 1260, 1320].map((m, i) => ev(`n${i}`, "d", "d", m, m + 60));
+    expect(openHour([], 11)).toBe(8);
+    expect(openHour([ev("a", "d", "d", 360, 420), ev("b", "d", "d", 600, 660)], 11)).toBe(5);
+    // Six evening shows: not 08:00, and held back so that the grid reaches midnight.
+    expect(openHour(night, 11)).toBe(13);
+    expect(openHour([ev("early", "d", "d", 540, 600), ...night], 11)).toBe(13);
+    // A short grid: from the hour before the second show three of them fit, before the first two.
+    expect(openHour(night, 3)).toBe(19);
+  });
+});
+
+describe("an event past midnight", () => {
+  const fields = [f("starts", { kind: "datetime" }), f("ends", { kind: "datetime" })];
+  const spec = calendarSpec(model(fields), fields)!;
+  const night = (from: string, to: string) =>
+    eventOf(spec, { id: "n", starts: from, ends: to }, "UTC")!;
+
+  it("shorter than a day keeps its times and is drawn as two blocks", () => {
+    const e = night("2026-12-26T23:00:00Z", "2026-12-27T05:00:00Z");
+    expect(e).toMatchObject({
+      start: "2026-12-26",
+      end: "2026-12-27",
+      startMin: 1380,
+      endMin: 300,
     });
+    expect(byDay(e)).toMatchObject([
+      { start: "2026-12-26", end: "2026-12-26", startMin: 1380, endMin: 1440 },
+      { start: "2026-12-27", end: "2026-12-27", startMin: 0, endMin: 300 },
+    ]);
+  });
+
+  it("that ends at midnight is one block of its own day", () => {
+    expect(night("2026-12-26T22:00:00Z", "2026-12-27T00:00:00Z")).toMatchObject({
+      end: "2026-12-26",
+      endMin: 1440,
+    });
+  });
+
+  it("of a day or more stays a bar without times", () => {
+    const e = night("2026-12-26T09:00:00Z", "2026-12-27T09:00:00Z");
+    expect([e.start, e.end, e.startMin]).toEqual(["2026-12-26", "2026-12-27", undefined]);
+    expect(byDay(e)).toEqual([e]);
   });
 });

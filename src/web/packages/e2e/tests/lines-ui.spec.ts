@@ -195,6 +195,8 @@ test.describe("lines picked with the mouse", () => {
       await signIn("root", "/sales/sale_order?id=new&full=1");
       const panel = page.getByRole(role, { name: "Quotation / Order record" });
       await panel.getByLabel("Customer").click();
+      // Typed, because the list shows only the first 50 contacts and a full run has more.
+      await page.keyboard.type(customer.name);
       await page.getByRole("option", { name: customer.name }).click();
       const lines = linesOf(panel);
       await lines.getByRole("button", { name: "Add a line" }).click();

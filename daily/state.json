@@ -155,6 +155,18 @@
   "knowledge-base-package": {
    "date": "2026-12-26",
    "slug": "obop-knowledge-base-package"
+  },
+  "expense-claims": {
+   "date": "2026-12-27",
+   "slug": "expense-claims-in-obop"
+  },
+  "point-of-sale": {
+   "date": "2026-12-27",
+   "slug": "point-of-sale-in-obop"
+  },
+  "manufacturing-orders": {
+   "date": "2026-12-27",
+   "slug": "manufacturing-orders-in-obop"
   }
  }
 }

@@ -9,6 +9,8 @@ import {
   cardMeta,
   cardRoles,
   chooseColumns,
+  measureColumn,
+  nameColumn,
   droppable,
   dueLevel,
   columnWidth,
@@ -242,7 +244,7 @@ describe("the widths of the columns", () => {
       f("working_days", "number"),
       f("state", "select", { options: ["draft", "requested", "approved", "refused"], ...states }),
     ];
-    const l = fitColumns(leave, 560, head, "state", leave[1]);
+    const l = fitColumns(leave, 560, head, "state", [leave[1]!]);
     expect(l.widths.reduce((a, b) => a + b, 52)).toBeLessThanOrEqual(560);
     // The title gets what the number and the badge do not need.
     expect(l.widths[0]).toBeGreaterThanOrEqual(240);
@@ -256,9 +258,98 @@ describe("the widths of the columns", () => {
         ...states,
       }),
     ];
-    const t = fitColumns(trips, 560, head, "state", trips[1]);
+    const t = fitColumns(trips, 560, head, "state", [trips[1]!]);
     expect(names(t.cols)).toEqual(["driver", "distance_m", "state"]);
     expect(t.widths.reduce((a, b) => a + b, 52)).toBeLessThanOrEqual(560);
+  });
+});
+
+describe("the column that names a row behind a number", () => {
+  const head = (x: FieldMeta) => x.name;
+  const number = (name: string) => f(name, "text", { sequence: true });
+  const moves = model(
+    "inventory_move",
+    [
+      number("reference"),
+      f("product_id", "ref", { to: "product" }),
+      f("from_id", "ref", { to: "location" }),
+      f("to_id", "ref", { to: "location" }),
+      f("quantity", "decimal", { ui: { aggregate: "sum" } }),
+      f("state", "select", { options: ["draft", "done"], governed: true }),
+    ],
+    { ui: { title: "{reference}" } },
+  );
+  const orders = model(
+    "purchase_order",
+    [
+      number("number"),
+      f("vendor_id", "ref", { to: "party" }),
+      f("ordered_on", "date"),
+      f("total", "money"),
+      f("state", "select", { options: ["draft", "confirmed"], governed: true }),
+    ],
+    { ui: { title: "{number} · {vendor_id}" } },
+  );
+  const fit = (m: ModelMeta, width: number) =>
+    fitColumns(m.fields, width, head, "state", measureColumn(m, m.fields), nameColumn(m, m.fields));
+
+  it("is the ref of the title, else the first ref, when the first column is a number", () => {
+    expect(nameColumn(moves, moves.fields)?.name).toBe("product_id");
+    expect(nameColumn(orders, orders.fields)?.name).toBe("vendor_id");
+    const party = model("party", [f("name", "text"), f("parent_id", "ref", { to: "party" })]);
+    expect(nameColumn(party, party.fields)).toBeUndefined();
+  });
+
+  it("stays beside the number, the measure and the status, also in a narrow list", () => {
+    expect(names(fit(moves, 520).cols)).toEqual(["reference", "product_id", "quantity", "state"]);
+    expect(names(fit(orders, 520).cols)).toEqual(["number", "vendor_id", "total", "state"]);
+  });
+
+  it("gets the larger share of the spare room", () => {
+    const { cols, widths } = fit(moves, 1400);
+    const width = (n: string) => widths[names(cols).indexOf(n)]!;
+    expect(width("product_id")).toBeGreaterThan(width("from_id") + 50);
+    expect(width("reference")).toBe(160);
+  });
+});
+
+describe("amounts that stay as the width shrinks", () => {
+  const head = (x: FieldMeta) => x.name;
+  const money = (n: string) => f(n, "money");
+  // The journal items list, in the order of packages/accounting.toml.
+  const items = model(
+    "accounting_move_line",
+    [
+      f("move_id", "ref", { to: "accounting_move" }),
+      f("account_id", "ref", { to: "accounting_account" }),
+      f("label", "text"),
+      f("partner_id", "ref", { to: "party" }),
+      money("debit"),
+      money("credit"),
+      f("due_on", "date"),
+    ],
+    {
+      ui: {
+        list: ["move_id", "account_id", "label", "partner_id", "debit", "credit", "due_on"],
+      },
+    },
+  );
+
+  it("are debit and credit together: a laptop shows both, and the contact goes first", () => {
+    const ranked = chooseColumns(items, items.fields, 100_000, [], null);
+    // 1018 px: what the list has at a window 1280 wide.
+    const { cols } = fitColumns(ranked, 1018, head, undefined, measureColumn(items, ranked));
+    expect(names(cols)).toEqual(["move_id", "account_id", "label", "debit", "credit"]);
+  });
+
+  it("are the card_sum amount when the package names one", () => {
+    const vat = model(
+      "vat_report",
+      [f("name", "text"), money("output_vat"), money("input_vat"), money("vat_to_pay")],
+      { ui: { card_sum: "vat_to_pay" } },
+    );
+    const kept = measureColumn(vat, vat.fields);
+    expect(names(trimColumns(vat.fields, 99, undefined, kept))).toEqual(["name", "vat_to_pay"]);
   });
 });
 
@@ -483,5 +574,59 @@ describe("what a list may be sorted by (#89, R13)", () => {
     expect(toServer({ facets: [], group: [], sort }, trip.fields, fallback).order).toEqual(
       fallback,
     );
+  });
+});
+
+describe("what a phone card says", () => {
+  it("takes its title from the title fields, so another first column is still said", () => {
+    const attendee = model(
+      "events_attendee",
+      [f("event_id", "ref", { to: "events_event" }), f("name", "text", { required: true })],
+      { ui: { title: "{name}", list: ["event_id", "name"] } },
+    );
+    const r = cardRoles(attendee, attendee.fields, []);
+    expect(names(cardMeta(r, row({ event_id: "e1", name: "Ann" })))).toEqual(["event_id"]);
+  });
+
+  it("puts the package's subtitle first, then the reference and the date", () => {
+    const visit = model(
+      "visit",
+      [
+        f("title", "text", { required: true }),
+        f("resource_id", "ref", { to: "resource" }),
+        f("attendee_name", "text"),
+        f("contact_id", "ref", { to: "party" }),
+        f("day", "date", { required: true }),
+        f("consent", "select", { options: ["yes", "no"], ui: { tones: { yes: "ok" } } }),
+      ],
+      { ui: { title: "{title}", subtitle: "{attendee_name} · {resource_id}" } },
+    );
+    const r = cardRoles(visit, visit.fields, []);
+    // A select with colours is the badge where the model has no state.
+    expect(r.state?.name).toBe("consent");
+    const full = { title: "Fit", attendee_name: "Ann", resource_id: "r1", contact_id: "p1" };
+    expect(names(cardMeta(r, row({ ...full, day: "2026-12-12" })))).toEqual([
+      "attendee_name",
+      "resource_id",
+      "contact_id",
+      "day",
+    ]);
+  });
+});
+
+describe("a record that is over has no date left", () => {
+  const order = model("purchase_order", [
+    f("state", "select", {
+      options: ["draft", "confirmed", "cancelled"],
+      ui: { tones: { cancelled: "neutral" } },
+    }),
+    f("due_on", "date"),
+  ]);
+  const late = (state: string) =>
+    dueLevel(order, order.fields[1]!, row({ state, due_on: "2026-01-01" }), "2026-12-24", "");
+
+  it("is not red once cancelled, although the badge is grey", () => {
+    expect(late("draft")).toBe("past");
+    expect(late("cancelled")).toBeNull();
   });
 });
