@@ -1277,3 +1277,443 @@ fn the_sale_flow_is_atomic_on_a_real_sqlite_file() {
     );
     assert!(list(&app, &admin(), "invoice_line").is_empty());
 }
+
+// ---- appointments: cancelling a confirmed appointment (U173) ------------------------------------
+
+#[test]
+fn a_confirmed_appointment_can_be_cancelled() {
+    let app = app_with(&["appointments"]);
+    let a = admin();
+    let room = id(&ok(
+        &app,
+        &a,
+        "appointments_resource.create",
+        json!({"name": "Room 2", "kind": "room"}),
+    ));
+    let visit = id(&ok(
+        &app,
+        &a,
+        "appointments_appointment.create",
+        json!({"resource_id": room, "title": "Check-up", "day": "2026-09-20",
+               "start_minute": 540, "end_minute": 600, "attendee_name": "Test Person"}),
+    ));
+    ok(
+        &app,
+        &a,
+        "appointments_appointment.confirm",
+        json!({"id": visit}),
+    );
+    ok(
+        &app,
+        &a,
+        "appointments_appointment.cancel_confirmed",
+        json!({"id": visit}),
+    );
+    assert_eq!(
+        get(&app, &a, "appointments_appointment", &visit)["state"],
+        "cancelled"
+    );
+}
+
+// ---- point of sale: settings nothing reads are not offered (U012) ------------------------------
+
+#[test]
+fn the_till_settings_nothing_reads_are_not_on_its_screens() {
+    let app = app_with(&["pos"]);
+    let meta = app.dispatcher.meta(Surface::Rest, &admin());
+    let till = meta
+        .iter()
+        .flat_map(|m| m.models.iter())
+        .find(|m| m.name == "pos_config")
+        .unwrap();
+    for name in ["cash_control", "allow_refunds"] {
+        let field = till.fields.iter().find(|f| f.name == name).unwrap();
+        assert!(
+            field.hints.as_ref().is_some_and(|h| h.ui.hidden),
+            "{name} is hidden"
+        );
+        assert!(
+            !till.ui.as_ref().unwrap().list.iter().any(|c| c == name),
+            "{name} is no list column"
+        );
+    }
+}
+
+// ---- projects and helpdesk: the working columns come first (U229) --------------------------------
+
+#[test]
+fn the_lists_show_the_columns_worked_from_first() {
+    let app = app_with(&["projects", "helpdesk"]);
+    let meta = app.dispatcher.meta(Surface::Rest, &admin());
+    let list_of = |model: &str| {
+        meta.iter()
+            .flat_map(|m| m.models.iter())
+            .find(|m| m.name == model)
+            .and_then(|m| m.ui.as_ref())
+            .unwrap()
+            .list
+            .clone()
+    };
+    assert_eq!(
+        list_of("projects_project"),
+        [
+            "code",
+            "name",
+            "deadline",
+            "progress",
+            "project_manager",
+            "budget",
+            "start_on",
+            "state"
+        ]
+    );
+    assert_eq!(
+        list_of("projects_task"),
+        [
+            "title",
+            "assignee",
+            "due_on",
+            "project_id",
+            "priority",
+            "milestone_id",
+            "estimate_minutes",
+            "state"
+        ]
+    );
+    assert_eq!(
+        list_of("helpdesk_ticket"),
+        [
+            "number",
+            "subject",
+            "assignee",
+            "due_on",
+            "requester_name",
+            "priority",
+            "state"
+        ]
+    );
+}
+
+// ---- purchase: an order without lines goes nowhere (U129) ----------------------------------------
+
+#[test]
+fn a_purchase_order_without_lines_is_neither_sent_nor_confirmed() {
+    let app = app_with(&["purchase"]);
+    let a = admin();
+    let party = id(&ok(&app, &a, "party.create", json!({"name": "Vendor Ltd"})));
+    let vendor = id(&ok(
+        &app,
+        &a,
+        "purchase_vendor.create",
+        json!({"party_id": party}),
+    ));
+    let order = id(&ok(
+        &app,
+        &a,
+        "purchase_order.create",
+        json!({"vendor_id": vendor}),
+    ));
+    let bolt = id(&ok(
+        &app,
+        &a,
+        "product.create",
+        json!({"name": "Bolt", "cost_minor": 5}),
+    ));
+    let e = run(&app, &a, "purchase_order.send", json!({"id": order})).unwrap_err();
+    assert!(
+        e.contains("Add at least one line before sending the order"),
+        "{e}"
+    );
+    let line = id(&ok(
+        &app,
+        &a,
+        "purchase_order_line.create",
+        json!({"order_id": order, "product_id": bolt}),
+    ));
+    ok(&app, &a, "purchase_order.send", json!({"id": order}));
+    ok(&app, &a, "purchase_order_line.delete", json!({"id": line}));
+    let e = run(&app, &a, "purchase_order.confirm", json!({"id": order})).unwrap_err();
+    assert!(
+        e.contains("Add at least one line before confirming the order"),
+        "{e}"
+    );
+}
+
+// ---- email addresses, contacts and campaigns (U177) ----------------------------------------------
+
+#[test]
+fn an_email_field_holds_an_address_and_a_list_holds_each_contact_once() {
+    let app = app_with(&["email_marketing"]);
+    let a = admin();
+    let list = id(&ok(
+        &app,
+        &a,
+        "email_marketing_list.create",
+        json!({"name": "News"}),
+    ));
+    for bad in [
+        "nobody",
+        "a@b",
+        "a b@example.test",
+        "a@@example.test",
+        "a@example..test",
+    ] {
+        let e = run(
+            &app,
+            &a,
+            "email_marketing_contact.create",
+            json!({"list_id": list, "email": bad}),
+        )
+        .unwrap_err();
+        assert!(e.contains("email address"), "{bad}: {e}");
+    }
+    let contact = json!({"list_id": list, "email": "ada@example.test"});
+    ok(&app, &a, "email_marketing_contact.create", contact.clone());
+    let e = run(&app, &a, "email_marketing_contact.create", contact).unwrap_err();
+    assert!(e.contains("must be unique"), "{e}");
+    let other = id(&ok(
+        &app,
+        &a,
+        "email_marketing_list.create",
+        json!({"name": "Offers"}),
+    ));
+    ok(
+        &app,
+        &a,
+        "email_marketing_contact.create",
+        json!({"list_id": other, "email": "ada@example.test"}),
+    );
+}
+
+#[test]
+fn a_campaign_is_scheduled_complete_and_counts_no_more_than_it_sent() {
+    let app = app_with(&["email_marketing"]);
+    let a = admin();
+    let list = id(&ok(
+        &app,
+        &a,
+        "email_marketing_list.create",
+        json!({"name": "News"}),
+    ));
+    let campaign = id(&ok(
+        &app,
+        &a,
+        "email_marketing_campaign.create",
+        json!({"list_id": list, "name": "Autumn", "subject": "News"}),
+    ));
+    let schedule = |fields: J| {
+        ok(&app, &a, "email_marketing_campaign.update", fields);
+        run(
+            &app,
+            &a,
+            "email_marketing_campaign.schedule",
+            json!({"id": campaign}),
+        )
+    };
+    let e = schedule(json!({"id": campaign, "name": "Autumn"})).unwrap_err();
+    for need in ["day", "sender", "content"] {
+        assert!(e.to_lowercase().contains(need), "{need}: {e}");
+    }
+    let e = schedule(json!({"id": campaign, "scheduled_for": "2026-10-01"})).unwrap_err();
+    assert!(!e.contains("day"), "{e}");
+    schedule(json!({"id": campaign, "from_email": "news@example.test", "body": "Hello"})).unwrap();
+    // Counts: not negative, and none above what was sent; an empty count passes.
+    for field in ["sent_count", "delivered_count", "unsubscribed_count"] {
+        let e = run(
+            &app,
+            &a,
+            "email_marketing_campaign.update",
+            json!({"id": campaign, field: -1}),
+        )
+        .unwrap_err();
+        assert!(e.contains("at least 0"), "{field}: {e}");
+    }
+    ok(
+        &app,
+        &a,
+        "email_marketing_campaign.update",
+        json!({"id": campaign, "opened_count": 3}),
+    );
+    ok(
+        &app,
+        &a,
+        "email_marketing_campaign.update",
+        json!({"id": campaign, "sent_count": 10}),
+    );
+    for field in [
+        "delivered_count",
+        "opened_count",
+        "clicked_count",
+        "bounced_count",
+        "unsubscribed_count",
+    ] {
+        let e = run(
+            &app,
+            &a,
+            "email_marketing_campaign.update",
+            json!({"id": campaign, field: 11}),
+        )
+        .unwrap_err();
+        assert!(e.contains("number of emails sent"), "{field}: {e}");
+        ok(
+            &app,
+            &a,
+            "email_marketing_campaign.update",
+            json!({"id": campaign, field: 10}),
+        );
+    }
+}
+
+// ---- appointments and mailing lists: a contact record can be picked (U191) -----------------------
+
+#[test]
+fn a_contact_gives_an_appointment_and_a_list_entry_its_name_and_email() {
+    let app = app_with(&["appointments", "email_marketing"]);
+    let a = admin();
+    let party = id(&ok(
+        &app,
+        &a,
+        "party.create",
+        json!({"name": "Ada Example", "email": "ada@example.test"}),
+    ));
+    let room = id(&ok(
+        &app,
+        &a,
+        "appointments_resource.create",
+        json!({"name": "Room 2", "kind": "room"}),
+    ));
+    let visit = ok(
+        &app,
+        &a,
+        "appointments_appointment.create",
+        json!({"resource_id": room, "title": "Check-up", "start_minute": 540, "end_minute": 600,
+               "party_id": party}),
+    );
+    assert_eq!(visit["attendee_name"], "Ada Example");
+    assert_eq!(visit["attendee_email"], "ada@example.test");
+    let list = id(&ok(
+        &app,
+        &a,
+        "email_marketing_list.create",
+        json!({"name": "News"}),
+    ));
+    let contact = ok(
+        &app,
+        &a,
+        "email_marketing_contact.create",
+        json!({"list_id": list, "party_id": party}),
+    );
+    assert_eq!(contact["name"], "Ada Example");
+    assert_eq!(contact["email"], "ada@example.test");
+}
+
+#[test]
+fn a_contact_whose_address_is_none_still_gives_an_appointment() {
+    let app = app_with(&["appointments", "email_marketing"]);
+    let a = admin();
+    // A contact record's own address is not checked, so it may hold anything.
+    let party = id(&ok(
+        &app,
+        &a,
+        "party.create",
+        json!({"name": "Front Desk", "email": "ask at the door"}),
+    ));
+    let room = id(&ok(
+        &app,
+        &a,
+        "appointments_resource.create",
+        json!({"name": "Room 2", "kind": "room"}),
+    ));
+    let book = |start: i64, typed: Option<&str>| {
+        let mut input = json!({"resource_id": room, "title": "Check-up", "party_id": party,
+                               "start_minute": start, "end_minute": start + 60});
+        if let Some(email) = typed {
+            input["attendee_email"] = json!(email);
+        }
+        run(&app, &a, "appointments_appointment.create", input)
+    };
+    // Left out, it stays empty. The form sends nothing for a cleared field, so a copy that the
+    // field refuses could not be taken out again.
+    let visit = book(540, None).unwrap();
+    assert_eq!(visit["attendee_name"], "Front Desk");
+    assert!(visit["attendee_email"].is_null(), "{visit}");
+    // Typed, it is refused like any other value that is not an address.
+    let e = book(660, Some("ask at the door")).unwrap_err();
+    assert!(e.contains("email address"), "{e}");
+    // A mailing list entry cannot be saved without an address: the refusal keeps saying what is
+    // wrong with the contact's.
+    let list = id(&ok(
+        &app,
+        &a,
+        "email_marketing_list.create",
+        json!({"name": "News"}),
+    ));
+    let e = run(
+        &app,
+        &a,
+        "email_marketing_contact.create",
+        json!({"list_id": list, "party_id": party}),
+    )
+    .unwrap_err();
+    assert!(e.contains("email address"), "{e}");
+}
+
+// ---- a period does not end before it starts (U233) -----------------------------------------------
+
+#[test]
+fn a_project_does_not_end_before_it_starts() {
+    let app = app_with(&["projects"]);
+    let a = admin();
+    let e = run(
+        &app,
+        &a,
+        "projects_project.create",
+        json!({"name": "Launch", "start_on": "2026-10-10", "deadline": "2026-10-01"}),
+    )
+    .unwrap_err();
+    assert!(e.contains("The deadline is before the start"), "{e}");
+    for dates in [
+        json!({"name": "One day", "start_on": "2026-10-10", "deadline": "2026-10-10"}),
+        json!({"name": "Open start", "deadline": "2026-10-01"}),
+        json!({"name": "Open end", "start_on": "2026-10-10"}),
+    ] {
+        ok(&app, &a, "projects_project.create", dates);
+    }
+}
+
+#[test]
+fn a_discount_code_does_not_end_before_it_starts() {
+    let app = app_with(&["ecommerce"]);
+    let a = admin();
+    let code = |code: &str, from: &str, to: &str| {
+        run(
+            &app,
+            &a,
+            "ecommerce_discount_code.create",
+            json!({"code": code, "kind": "percent", "value": 1000, "starts_on": from, "ends_on": to}),
+        )
+    };
+    let e = code("SPRING10", "2026-04-01", "2026-03-01").unwrap_err();
+    assert!(e.contains("The code ends before it starts"), "{e}");
+    code("SPRING20", "2026-03-01", "2026-04-01").unwrap();
+    code("ONEDAY", "2026-03-01", "2026-03-01").unwrap();
+}
+
+// ---- projects: finishing asks first (U232) --------------------------------------------------------
+
+#[test]
+fn finishing_a_project_asks_first() {
+    let app = app_with(&["projects"]);
+    let meta = app.dispatcher.meta(Surface::Rest, &admin());
+    let finish = meta
+        .iter()
+        .flat_map(|m| m.models.iter())
+        .flat_map(|m| m.actions.iter())
+        .find(|c| c.id == "projects_project.finish")
+        .unwrap();
+    let asked = finish.ui.as_ref().and_then(|u| u.confirm.as_deref());
+    assert_eq!(
+        asked,
+        Some("Finish this project? Tasks that are still open stay open.")
+    );
+}

@@ -429,7 +429,7 @@ description = "Ein Steuersatz, den der Shop auf Artikel anwendet, auf dem Server
 
 [labels.de.model.ecommerce_tax_rate.field.name]
 label = "Name"
-description = "Name auf der Bestellung, zum Beispiel MwSt."
+description = "Name auf der Bestellung, zum Beispiel MwSt., ohne den Prozentsatz; der Shop fügt ihn hinzu"
 
 [labels.de.model.ecommerce_tax_rate.field.rate_bp]
 label = "Steuersatz"
@@ -610,3 +610,6 @@ label = "Zu versenden"
 
 [labels.de.model.ecommerce_order.filter.waiting_for_payment]
 label = "Wartet auf Zahlung"
+
+[labels.de.model.ecommerce_discount_code.rule.ends_after_start]
+message = "Der Code endet, bevor er beginnt: Setzen Sie einen letzten Tag am oder nach dem ersten Tag"

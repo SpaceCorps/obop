@@ -123,6 +123,9 @@ pub enum Pattern {
     /// member state (VIES); another prefix takes 2 to 13 letters and digits. Spaces are allowed.
     /// The number is not looked up.
     VatId,
+    /// An email address: one `@` with something before it, a dot in the domain with text on
+    /// both sides of every dot, and no spaces. Whether it receives mail is not looked up.
+    Email,
 }
 
 impl Pattern {
@@ -131,6 +134,7 @@ impl Pattern {
             "currency_code" => Some(Self::CurrencyCode),
             "iban" => Some(Self::Iban),
             "vat_id" => Some(Self::VatId),
+            "email" => Some(Self::Email),
             _ => None,
         }
     }
@@ -140,6 +144,7 @@ impl Pattern {
             Self::CurrencyCode => "currency_code",
             Self::Iban => "iban",
             Self::VatId => "vat_id",
+            Self::Email => "email",
         }
     }
 
@@ -149,6 +154,7 @@ impl Pattern {
             Self::CurrencyCode => "a currency code of ISO 4217, such as EUR",
             Self::Iban => "a valid IBAN, such as DE89 3704 0044 0532 0130 00",
             Self::VatId => "a VAT number with its country prefix, such as DE123456789",
+            Self::Email => "an email address, such as name@example.com",
         }
     }
 
@@ -161,8 +167,21 @@ impl Pattern {
             Self::CurrencyCode => is_currency_code(s),
             Self::Iban => iban_ok(s),
             Self::VatId => vat_ok(s),
+            Self::Email => email_ok(s),
         }
     }
+}
+
+fn email_ok(s: &str) -> bool {
+    if s.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return false;
+    }
+    s.split_once('@').is_some_and(|(local, domain)| {
+        !local.is_empty()
+            && !domain.contains('@')
+            && domain.contains('.')
+            && domain.split('.').all(|label| !label.is_empty())
+    })
 }
 
 /// The currency codes of ISO 4217 (list one, as published by SIX), sorted: the current ones, the

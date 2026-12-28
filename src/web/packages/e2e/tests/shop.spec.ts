@@ -180,6 +180,11 @@ test("buying with a discount code and tax through the demo provider, end to end"
   await expect(page).toHaveURL(/\/cart\?items=/);
   await expect(page.getByRole("heading", { name: "Your cart" })).toBeVisible();
 
+  // Details typed before a code is applied stay where they are.
+  await page.getByLabel("Full name").fill("Ada Example");
+  await page.getByLabel("Email address").fill("ada@example.test");
+  await page.getByLabel("Delivery address").fill("1 Example Street\n10115 Berlin");
+
   // A wrong code is refused with a message that says nothing about codes; the right one works.
   await page.getByLabel("Discount code").fill("NOPE123");
   await page.getByRole("button", { name: "Apply" }).click();
@@ -198,10 +203,10 @@ test("buying with a discount code and tax through the demo provider, end to end"
   await expect(page.locator("[data-totals]")).toContainText("€4.37");
   await expect(page.locator("[data-totals] .grand").last()).toHaveText("€27.40");
 
-  // Fill in the details and pay with the demo provider.
-  await page.getByLabel("Full name").fill("Ada Example");
-  await page.getByLabel("Email address").fill("ada@example.test");
-  await page.getByLabel("Delivery address").fill("1 Example Street\n10115 Berlin");
+  // The details typed earlier are still there; pay with the demo provider.
+  await expect(page.getByLabel("Full name")).toHaveValue("Ada Example");
+  await expect(page.getByLabel("Email address")).toHaveValue("ada@example.test");
+  await expect(page.getByLabel("Delivery address")).toHaveValue("1 Example Street\n10115 Berlin");
   await page.getByLabel("Demo payment (no money moves)").check();
   await page.getByRole("button", { name: "Order with obligation to pay" }).click();
   await expect(page).toHaveURL(/\/shop\/fake-pay\/[0-9a-f]{64}$/);

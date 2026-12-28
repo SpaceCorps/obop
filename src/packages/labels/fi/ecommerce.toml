@@ -429,7 +429,7 @@ description = "Verokanta, jota kauppa soveltaa tuotesivuihin; vero lasketaan pal
 
 [labels.fi.model.ecommerce_tax_rate.field.name]
 label = "Nimi"
-description = "Tilauksella näkyvä nimi, esimerkiksi Alv"
+description = "Tilauksella näkyvä nimi, esimerkiksi Alv, ilman prosenttia; kauppa lisää sen"
 
 [labels.fi.model.ecommerce_tax_rate.field.rate_bp]
 label = "Verokanta"
@@ -610,3 +610,6 @@ label = "Lähetettävät"
 
 [labels.fi.model.ecommerce_order.filter.waiting_for_payment]
 label = "Odottaa maksua"
+
+[labels.fi.model.ecommerce_discount_code.rule.ends_after_start]
+message = "Koodi päättyy ennen kuin se alkaa: aseta viimeinen päivä aloituspäivään tai sen jälkeen"

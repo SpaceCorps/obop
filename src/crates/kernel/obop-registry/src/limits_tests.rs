@@ -717,6 +717,42 @@ fn an_iban_has_the_length_of_its_country_and_its_check_digits() {
 }
 
 #[test]
+fn an_email_address_has_one_at_a_dot_in_the_domain_and_no_spaces() {
+    let c = patterned(Pattern::parse("email").expect("a known pattern"));
+    assert_eq!(c.check_text(""), Ok(()));
+    for ok in [
+        "ada@example.test",
+        "a.b+tag@shop.example.co",
+        "o'neill@example.ie",
+        "x@sub-domain.example.test",
+    ] {
+        assert_eq!(c.check_text(ok), Ok(()), "{ok}");
+    }
+    for bad in [
+        "nobody",
+        "a@b",
+        "@example.test",
+        "a@",
+        "a@@example.test",
+        "a@b@example.test",
+        "a b@example.test",
+        "a@exa mple.test",
+        "a@example.test\n",
+        "a@.example.test",
+        "a@example.test.",
+        "a@example..test",
+    ] {
+        assert!(c.check_text(bad).is_err(), "{bad:?}");
+    }
+    assert_eq!(
+        c.check_text("nobody")
+            .unwrap_err()
+            .message("m", "email", "nobody"),
+        "m.email must be an email address, such as name@example.com"
+    );
+}
+
+#[test]
 fn a_vat_number_has_the_shape_of_its_country() {
     let c = patterned(Pattern::VatId);
     for ok in [

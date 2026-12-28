@@ -737,3 +737,258 @@ fn the_cart_shows_the_code_the_tax_and_works_without_javascript() {
     assert!(page.contains(GENERIC));
     assert!(!page.contains("Discount ("));
 }
+
+#[test]
+fn another_country_shows_and_orders_the_same_total() {
+    let s = shop();
+    let std = std_method(&s);
+    let sencha = listing(&s, "sencha-green-tea"); // 1250
+    set_site(&s, json!({"default_country": "DE"}));
+    add_rate(&s, "VAT", 1900, "DE", None, false);
+    let items = format!("/cart?items={}.2&ship={std}", sencha.id);
+    // Without a country the shop's default applies.
+    let frag = text(&get(&s, &format!("{items}&part=totals")));
+    assert!(frag.contains("VAT 19%"), "{frag}");
+    // A country sent empty is "another country", not the default.
+    let frag = text(&get(&s, &format!("{items}&country=&part=totals")));
+    assert!(!frag.contains("VAT"), "{frag}");
+    assert!(frag.contains("€29.90"), "{frag}");
+    let page = text(&get(&s, &format!("{items}&country=")));
+    assert!(
+        page.contains("<input type=\"hidden\" name=\"country\" value=\"\">"),
+        "the other forms carry the empty choice on: {page}"
+    );
+    let r = buy(
+        &s,
+        &[(&sencha.id, "2")],
+        &[("shipping_method_id", &std), ("country", "")],
+    );
+    assert_eq!(r.status, 303, "{}", text(&r));
+    let o = last_order(&s);
+    assert_eq!(o["tax_total"], 0);
+    assert_eq!(o["total"], 2500 + 490, "the total that was shown");
+}
+
+#[test]
+fn the_cart_starts_on_the_only_country_with_a_rate() {
+    let s = shop();
+    let sencha = listing(&s, "sencha-green-tea");
+    add_rate(&s, "VAT", 1900, "DE", None, false);
+    let cart = format!("/cart?items={}.1", sencha.id);
+    let page = text(&get(&s, &cart));
+    assert!(
+        page.contains("<option value=\"DE\" selected>Germany</option>"),
+        "{page}"
+    );
+    assert!(page.contains("VAT 19%"), "{page}");
+    assert!(!page.contains("Choose your country"), "{page}");
+    assert!(
+        page.contains("<input type=\"hidden\" name=\"country\" value=\"DE\">"),
+        "{page}"
+    );
+    // "Another country" is still a choice, and it keeps being one on the next page.
+    let page = text(&get(&s, &format!("{cart}&country=other")));
+    assert!(
+        page.contains("<option value=\"other\" selected>Another country</option>"),
+        "{page}"
+    );
+    assert!(!page.contains("VAT 19%"), "{page}");
+    assert!(
+        page.contains("<input type=\"hidden\" name=\"country\" value=\"other\">"),
+        "{page}"
+    );
+    // The shop's default wins, and is listed even without a rate of its own.
+    set_site(&s, json!({"default_country": "AT"}));
+    let page = text(&get(&s, &cart));
+    assert!(
+        page.contains("<option value=\"AT\" selected>Austria</option>"),
+        "{page}"
+    );
+    assert!(!page.contains("VAT 19%"), "{page}");
+}
+
+#[test]
+fn removing_a_line_keeps_the_country_chosen() {
+    let s = shop();
+    let sencha = listing(&s, "sencha-green-tea");
+    let pot = listing(&s, "stoneware-teapot");
+    add_rate(&s, "VAT", 1900, "DE", None, false);
+    let page = text(&get(
+        &s,
+        &format!("/cart?items={}.1~{}.1&country=other", sencha.id, pot.id),
+    ));
+    // Without the script, "Remove" is a link: it must not lead back to the shop's own choice.
+    let links: Vec<String> = page
+        .split("href=\"/cart?items=")
+        .skip(1)
+        .filter_map(|r| Some(r.split('"').next()?.replace("&amp;", "&")))
+        .collect();
+    assert_eq!(links.len(), 2, "{page}");
+    let after = text(&get(&s, &format!("/cart?items={}", links[0])));
+    assert!(
+        after.contains("<option value=\"other\" selected>Another country</option>"),
+        "{after}"
+    );
+    assert!(!after.contains("VAT 19%"), "{after}");
+}
+
+#[test]
+fn a_general_rate_is_not_passed_over_for_the_one_country_with_its_own() {
+    let start = |general: i64| {
+        let s = shop();
+        let sencha = listing(&s, "sencha-green-tea");
+        add_rate(&s, "Home", general, "", None, false);
+        add_rate(&s, "Austria", 2000, "AT", None, false);
+        text(&get(&s, &format!("/cart?items={}.1", sencha.id)))
+    };
+    // The general rate is charged to everyone else: nobody is put in Austria unasked.
+    let page = start(1900);
+    assert!(
+        page.contains("<option value=\"other\" selected>Another country</option>"),
+        "{page}"
+    );
+    assert!(page.contains("Home 19%"), "{page}");
+    // A general rate of nothing is for export: the one country with tax is where the cart starts.
+    let page = start(0);
+    assert!(
+        page.contains("<option value=\"AT\" selected>Austria</option>"),
+        "{page}"
+    );
+}
+
+#[test]
+fn with_rates_for_several_countries_the_buyer_has_to_choose_one() {
+    let s = shop();
+    let std = std_method(&s);
+    let sencha = listing(&s, "sencha-green-tea");
+    add_rate(&s, "VAT", 1900, "DE", None, false);
+    add_rate(&s, "USt", 2000, "AT", None, false);
+    let page = text(&get(&s, &format!("/cart?items={}.1", sencha.id)));
+    assert!(
+        page.contains("<option value=\"\" selected>Choose your country</option>"),
+        "{page}"
+    );
+    assert!(!page.contains("value=\"DE\" selected"), "{page}");
+    assert!(page.contains(">Another country</option>"), "{page}");
+    // None chosen, sent empty, sent as nonsense or not sent: no order, and the field says why.
+    for country in [Some(""), Some("<b>"), None] {
+        let mut extra = vec![("shipping_method_id", std.as_str())];
+        extra.extend(country.map(|c| ("country", c)));
+        let r = buy(&s, &[(&sencha.id, "1")], &extra);
+        let page = text(&r);
+        assert_eq!(r.status, 400, "{country:?}: {page}");
+        assert!(
+            page.contains("<a href=\"#country\">Choose your country.</a>"),
+            "{country:?}: {page}"
+        );
+        assert!(page.contains("aria-invalid=\"true\""), "{page}");
+        assert!(!page.contains("<b>"), "{page}");
+        assert!(orders(&s).is_empty(), "{country:?}");
+    }
+    // A country with a rate, or "another country", is a choice.
+    let r = buy(
+        &s,
+        &[(&sencha.id, "1")],
+        &[("shipping_method_id", &std), ("country", "AT")],
+    );
+    assert_eq!(r.status, 303, "{}", text(&r));
+    assert_eq!(last_order(&s)["total"], 1250 + 250 + 490 + 98);
+    let r = buy(
+        &s,
+        &[(&sencha.id, "1")],
+        &[("shipping_method_id", &std), ("country", "other")],
+    );
+    assert_eq!(r.status, 303, "{}", text(&r));
+}
+
+#[test]
+fn the_footer_says_tax_is_added_when_a_rate_goes_on_top() {
+    let s = shop();
+    assert!(text(&get(&s, "/shop")).contains("Prices include tax."));
+    add_rate(&s, "VAT", 1900, "DE", None, true);
+    assert!(text(&get(&s, "/shop")).contains("Prices include tax."));
+    add_rate(&s, "Sales tax", 825, "US", None, false);
+    let page = text(&get(&s, "/shop"));
+    assert!(page.contains("Tax is added at checkout."), "{page}");
+    assert!(!page.contains("Prices include tax."), "{page}");
+    let page = text(&get(&s, "/shop?lang=de"));
+    assert!(
+        page.contains("Die Steuer wird an der Kasse hinzugerechnet."),
+        "{page}"
+    );
+}
+
+#[test]
+fn the_footer_offers_no_markdown_link_and_the_feed_only_on_the_blog() {
+    let s = shop();
+    let l = listing(&s, "sencha-green-tea");
+    let footer = |page: &str| page[page.find("<footer").unwrap()..].to_string();
+    for path in [
+        "/".to_string(),
+        "/shop".into(),
+        format!("/cart?items={}.1", l.id),
+        "/contact".into(),
+    ] {
+        let page = text(&get(&s, &path));
+        let foot = footer(&page);
+        assert!(!foot.contains("format=md"), "{path}: {foot}");
+        assert!(!foot.contains("/feed.xml"), "{path}: {foot}");
+        // Programs still find the Markdown version.
+        assert!(
+            page.contains("<link rel=\"alternate\" type=\"text/markdown\""),
+            "{path}: {page}"
+        );
+    }
+    for path in ["/blog", "/blog/how-we-pick-our-teas"] {
+        let foot = footer(&text(&get(&s, path)));
+        assert!(!foot.contains("format=md"), "{path}: {foot}");
+        assert!(foot.contains("href=\"/feed.xml\""), "{path}: {foot}");
+    }
+}
+
+#[test]
+fn a_rate_whose_name_says_its_percentage_is_not_given_it_twice() {
+    let cart_of = |s: &Shop| {
+        let sencha = listing(s, "sencha-green-tea");
+        text(&get(s, &format!("/cart?items={}.1", sencha.id)))
+    };
+    let s = shop();
+    let std = std_method(&s);
+    let sencha = listing(&s, "sencha-green-tea");
+    add_rate(&s, "VAT 19 %", 1900, "", None, true);
+    let cart = cart_of(&s);
+    assert!(cart.contains(">Includes VAT 19 %</dt>"), "{cart}");
+    let r = buy(&s, &[(&sencha.id, "1")], &[("shipping_method_id", &std)]);
+    assert_eq!(r.status, 303, "{}", text(&r));
+    let token = last_order(&s)["access_token"].as_str().unwrap().to_string();
+    let page = text(&get(&s, &format!("/shop/order/{token}")));
+    assert!(page.contains(">Includes VAT 19 %</dt>"), "{page}");
+    assert!(page.contains(" · VAT 19 %</div>"), "{page}");
+    assert!(!page.contains("19%"), "{page}");
+    for (name, bp, line) in [
+        ("VAT", 1900, "Includes VAT 19%"),
+        ("USt 7,5%", 750, "Includes USt 7,5%"),
+        ("Food rate 7.50 %", 750, "Includes Food rate 7.50 %"),
+        // Another number is not this rate's percentage.
+        ("VAT 9%", 1900, "Includes VAT 9% 19%"),
+        ("Zone 19", 1900, "Includes Zone 19 19%"),
+    ] {
+        let s = shop();
+        add_rate(&s, name, bp, "", None, true);
+        let cart = cart_of(&s);
+        assert!(cart.contains(&format!(">{line}</dt>")), "{name}: {cart}");
+    }
+}
+
+#[test]
+fn the_cart_keeps_the_code_box_apart_and_the_cart_button_at_the_right() {
+    let s = shop();
+    let css = text(&get(&s, "/assets/site.css"));
+    assert!(css.contains(".codeform{margin:24px 0}"), "{css}");
+    let button = css
+        .split(".cartlink{")
+        .nth(1)
+        .and_then(|r| r.split('}').next())
+        .unwrap();
+    assert!(button.contains("margin-left:auto"), "{button}");
+}

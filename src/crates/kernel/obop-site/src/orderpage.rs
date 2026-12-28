@@ -6,7 +6,7 @@
 //! without it changes nothing; the state shown is the one the server holds, refreshed from the
 //! provider when the page is opened.
 
-use crate::checkout::{percent, redirect_ok};
+use crate::checkout::{rate_suffix, redirect_ok, tax_label};
 use crate::countries;
 use crate::http::Resp;
 use crate::layout::{self, Ctx, Page};
@@ -252,11 +252,12 @@ impl Site {
                 ));
             }
             if !l.text("tax_name").is_empty() {
-                each.push_str(&format!(
-                    " · {} {}",
-                    esc(l.text("tax_name")),
-                    esc(&percent(ctx, l.int("tax_rate_bp").unwrap_or(0)))
-                ));
+                let name = l.text("tax_name");
+                let rate = rate_suffix(ctx, name, l.int("tax_rate_bp").unwrap_or(0));
+                each.push_str(&format!(" · {}", esc(name)));
+                if !rate.is_empty() {
+                    each.push_str(&format!(" {}", esc(&rate)));
+                }
             }
             h.push_str(&format!(
                 "<li class=\"line\"><div><div class=\"name\">{}</div><div class=\"each\">{each}</div></div><div class=\"sum\">{}</div></li>",
@@ -302,7 +303,7 @@ impl Site {
             };
             h.push_str(&format!(
                 "<dt class=\"tax\">{}</dt><dd class=\"tax\">{}</dd>",
-                esc(&ctx.tf(key, &[("name", &name), ("rate", &percent(ctx, bp))])),
+                esc(&tax_label(ctx, key, &name, bp)),
                 esc(&ctx.money(amount, &cur))
             ));
         }

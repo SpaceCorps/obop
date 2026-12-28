@@ -178,3 +178,9 @@ done = "Zamówienie anulowane"
 [labels.pl.model.purchase_order_line.field.received_amount]
 label = "Kwota przyjęta"
 description = "Przyjęte sztuki razy cena jednostkowa (w najmniejszych jednostkach waluty)"
+
+[labels.pl.model.purchase_order.action.send.assert.has_lines]
+message = "Przed wysłaniem zamówienia dodaj co najmniej jedną pozycję"
+
+[labels.pl.model.purchase_order.action.confirm.assert.has_lines]
+message = "Przed potwierdzeniem zamówienia dodaj co najmniej jedną pozycję"

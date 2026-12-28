@@ -230,6 +230,76 @@
       "pattern": "currency_code",
       "value": "eur",
       "ok": false
+    },
+    {
+      "pattern": "email",
+      "value": "ada@example.test",
+      "ok": true
+    },
+    {
+      "pattern": "email",
+      "value": "a.b+tag@mail.example.co",
+      "ok": true
+    },
+    {
+      "pattern": "email",
+      "value": "",
+      "ok": true
+    },
+    {
+      "pattern": "email",
+      "value": "paul.example",
+      "ok": false
+    },
+    {
+      "pattern": "email",
+      "value": "a@b",
+      "ok": false
+    },
+    {
+      "pattern": "email",
+      "value": "a b@example.test",
+      "ok": false
+    },
+    {
+      "pattern": "email",
+      "value": "ada@exa\u00a0mple.test",
+      "ok": false
+    },
+    {
+      "pattern": "email",
+      "value": "ada\u0007@example.test",
+      "ok": false
+    },
+    {
+      "pattern": "email",
+      "value": "a@@example.test",
+      "ok": false
+    },
+    {
+      "pattern": "email",
+      "value": "@example.test",
+      "ok": false
+    },
+    {
+      "pattern": "email",
+      "value": "ada@",
+      "ok": false
+    },
+    {
+      "pattern": "email",
+      "value": "a@example..test",
+      "ok": false
+    },
+    {
+      "pattern": "email",
+      "value": "ada@.example.test",
+      "ok": false
+    },
+    {
+      "pattern": "email",
+      "value": "ada@example.test.",
+      "ok": false
     }
   ]
 }

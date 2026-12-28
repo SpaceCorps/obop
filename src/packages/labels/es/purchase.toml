@@ -178,3 +178,9 @@ done = "Pedido cancelado"
 [labels.es.model.purchase_order_line.field.received_amount]
 label = "Importe recibido"
 description = "Unidades recibidas por el precio unitario (en la unidad mínima de la moneda)"
+
+[labels.es.model.purchase_order.action.send.assert.has_lines]
+message = "Añade al menos una línea antes de enviar el pedido"
+
+[labels.es.model.purchase_order.action.confirm.assert.has_lines]
+message = "Añade al menos una línea antes de confirmar el pedido"

@@ -287,8 +287,13 @@ export function RecordPanel({
   const label = row ? titleOf(model, row, ctx) : "";
   const figures = keyFigures(model, fields, row);
   const shownInHeader = new Set(figures.filter((f) => f.computed).map((f) => f.name));
+  // `ui.hidden` keeps a field out of the form too (docs/MODULES.md).
   const bodyFields = fields.filter(
-    (f) => f !== statusField && !(creating && serverSet(f)) && !shownInHeader.has(f.name),
+    (f) =>
+      f !== statusField &&
+      !f.ui?.hidden &&
+      !(creating && serverSet(f)) &&
+      !shownInHeader.has(f.name),
   );
   const shownSections = useRef(new Set<string>()).current;
   // The field the address names (`&field=`, Q19): also a later link to another field of the
@@ -433,8 +438,9 @@ export function RecordPanel({
   /** A refusal of the server's: at the field it names, else above the form. */
   function showRefusal(message: string) {
     const prefix = `${model.name}.`;
+    // A field that is not drawn cannot carry the words: the banner says them.
     const f = message.startsWith(prefix)
-      ? fields.find((x) => message.startsWith(`${prefix}${x.name} `))
+      ? fields.find((x) => !x.ui?.hidden && message.startsWith(`${prefix}${x.name} `))
       : undefined;
     // The server's English is matched first, then shown in the person's language (when drawn).
     if (f) {
