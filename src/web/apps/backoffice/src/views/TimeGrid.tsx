@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { fmt, t } from "@obop/ui";
+import { companyMinute, minuteOfDay } from "../format.ts";
 import { byDay, clockOf, openHour, placeDay, snap, type CalEvent } from "./calendarModel.ts";
 import { CardMenu } from "./CardMenu.tsx";
 
@@ -27,6 +28,8 @@ export type TimeGridProps = {
   days: string[];
   events: CalEvent[];
   today: string;
+  /** The zone whose clock the grid shows; none: the company's. */
+  zone?: string | null;
   selectedId: string;
   /** The text and the tone class of an event. */
   label: (ev: CalEvent) => string;
@@ -127,7 +130,7 @@ export function TimeGrid(p: TimeGridProps) {
     const id = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(id);
   }, []);
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const nowMin = p.zone ? minuteOfDay(p.zone, now) : companyMinute(now);
 
   const geometry = () => {
     const b = body.current!.getBoundingClientRect();

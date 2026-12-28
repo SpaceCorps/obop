@@ -3389,6 +3389,7 @@
   "Time": "Horaire",
   "time unknown": "heure inconnue",
   "Time zone of the instance": "Fuseau horaire de l’instance",
+  "Times in {zone}.": "Heures dans le fuseau {zone}.",
   "Title": "Titre",
   "Titles on the pages of connected apps": "Titres sur les pages des applications connectées",
   "TLS": "TLS",

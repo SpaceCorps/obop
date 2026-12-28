@@ -4,6 +4,7 @@
 // `<model>.search` filters, so the count on a card is what the list behind it shows.
 import { msgx } from "@obop/ui";
 import type { FieldMeta, ModelMeta, ServerFilter } from "./api.ts";
+import { companyDay } from "./format.ts";
 import { encodeState, type Cond } from "./query.ts";
 import { stateFieldOf, isIdLike } from "./presentation.ts";
 import { governedNames } from "./workflow.ts";
@@ -50,10 +51,9 @@ export function mainDateOf(model: ModelMeta): FieldMeta | undefined {
   return dates.find((f) => f.required) ?? dates[0];
 }
 
-/** Today in the browser's zone, `YYYY-MM-DD`. */
+/** The company's day, `YYYY-MM-DD`. */
 export function today(now = new Date()): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
+  return companyDay(now);
 }
 
 /** The day before `day`. */

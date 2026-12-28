@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
-import type { FieldMeta, ModelMeta, Row } from "../api.ts";
+import { setTime, type FieldMeta, type ModelMeta, type Row } from "../api.ts";
 import { DataProvider } from "../data.tsx";
 import { emptyState } from "../query.ts";
 import { CalendarView } from "./CalendarView.tsx";
@@ -261,5 +261,23 @@ describe("an appointment in the week", () => {
     await click(day);
     expect(container.querySelector(".weeklist")).not.toBeNull();
     expect(chips().join()).toContain("Fitting a");
+  });
+});
+
+describe("the calendar's clock (U184)", () => {
+  afterEach(() => setTime(undefined));
+
+  it("marks the company's today and minute, and names its zone", async () => {
+    // 11:00 UTC is 01:00 the next day in Kiritimati, whatever the device's zone is.
+    setTime("Pacific/Kiritimati");
+    vi.setSystemTime(new Date("2026-12-24T11:00:00Z"));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ value: { rows: [], total: 0 } }))),
+    );
+    await mount(appointment, [], [resource]);
+    expect(container.querySelector(".tg-dayhead.today b")!.textContent).toBe("25");
+    expect(container.querySelector<HTMLElement>(".tg-now")!.style.insetBlockStart).toBe("48px");
+    expect(container.textContent).toContain("Times in Pacific/Kiritimati.");
   });
 });

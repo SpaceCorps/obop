@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { firstDayOfWeek, fmt, inSentence, t } from "@obop/ui";
 import { LOAD_LIMIT, getTime, search, type Row, type ServerFilter } from "../api.ts";
-import { fromZonedInput } from "../instants.ts";
+import { dayInZone, fromZonedInput } from "../instants.ts";
 import { matches, PHONE_QUERY, useMedia } from "../media.ts";
 import { useData } from "../data.tsx";
-import { isoDate, optionLabel } from "../format.ts";
+import { companyDay, isoDate, optionLabel } from "../format.ts";
 import { fieldTitle } from "../labels.ts";
 import { fillTemplate, toneClassOf, toneOf } from "../presentation.ts";
 import { serverMessage } from "../serverMessage.ts";
@@ -41,6 +41,9 @@ function weekStart(d: Date): Date {
   return x;
 }
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+/** The local date of a `YYYY-MM-DD` day, for the calendar's arithmetic. */
+const dateOfDay = (day: string) =>
+  new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)));
 
 /** Bars a day of the month shows before "+n more". */
 const LANES = 3;
@@ -149,9 +152,17 @@ export function CalendarView(p: ViewProps) {
   const [mode, setMode] = useState<"month" | "week">(() =>
     matches(PHONE_QUERY) || timed(calendarSpec(model, p.fields)) ? "week" : "month",
   );
-  const [cursor, setCursor] = useState(() => new Date());
+  // Dates and minutes of day follow the company's clock (D127); a date and time is shown in the
+  // instance's zone, so its today and now are too (U184).
+  const instance = getTime().zone;
+  const zone = df.kind === "datetime" ? instance : null;
+  const today = zone ? dayInZone(new Date().toISOString(), zone) : companyDay();
+  // The zone of the times shown, named when it is not this device's.
+  const named = zone ?? (instance === "UTC" ? null : instance);
+  const otherZone =
+    timed(spec) && named !== Intl.DateTimeFormat().resolvedOptions().timeZone ? named : null;
+  const [cursor, setCursor] = useState(() => dateOfDay(today));
   const [showGone, setShowGone] = useState(false);
-  const today = isoDate(new Date());
   const layout = useMemo(() => boardLayout(model, p.fields), [model, p.fields]);
 
   const start =
@@ -437,6 +448,7 @@ export function CalendarView(p: ViewProps) {
 
   const grid = () => (
     <TimeGrid
+      zone={zone}
       days={isoDays}
       events={shown}
       today={today}
@@ -478,7 +490,7 @@ export function CalendarView(p: ViewProps) {
           <button className="icon-btn" aria-label={t("Previous")} onClick={() => step(-1)}>
             <Icon name="chevron-left" size={16} />
           </button>
-          <button className="btn small" onClick={() => setCursor(new Date())}>
+          <button className="btn small" onClick={() => setCursor(dateOfDay(today))}>
             {t("Today")}
           </button>
           <button className="icon-btn" aria-label={t("Next")} onClick={() => step(1)}>
@@ -488,6 +500,7 @@ export function CalendarView(p: ViewProps) {
         <h2 className="calhead" aria-live="polite">
           {heading}
         </h2>
+        {otherZone && <span className="hint">{t("Times in {zone}.", { zone: otherZone })}</span>}
         <span className="grow" />
         {(goneCount > 0 || showGone) && (
           <label className="check cal-gone">

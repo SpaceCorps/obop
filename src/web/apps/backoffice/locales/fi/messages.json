@@ -3389,6 +3389,7 @@
   "Time": "Aika",
   "time unknown": "aika tuntematon",
   "Time zone of the instance": "Instanssin aikavyöhyke",
+  "Times in {zone}.": "Kellonajat aikavyöhykkeellä {zone}.",
   "Title": "Otsikko",
   "Titles on the pages of connected apps": "Otsikot yhdistettyjen sovellusten sivuilla",
   "TLS": "TLS",
