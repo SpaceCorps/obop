@@ -2879,6 +2879,7 @@
   "Shop currency": "Kaupan valuutta",
   "Shop settings": "Kaupan asetukset",
   "Short name": "Lyhytnimi",
+  "Show {states} ({count})": "Näytä myös: {states} ({count})",
   "Show all": "Näytä kaikki",
   "Show all ({count})": "Näytä kaikki ({count})",
   "Show all {model}": "Näytä kaikki: {model}",

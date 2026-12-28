@@ -400,3 +400,42 @@ describe("the week list on a phone", () => {
     expect(scrolled).toEqual([]);
   });
 });
+
+describe("the week's heading, colours and hidden records", () => {
+  it("names both years over New Year (D10)", async () => {
+    vi.setSystemTime(new Date("2026-12-29T12:00:00Z"));
+    await mount(show, []);
+    expect(container.querySelector(".calhead")!.textContent).toBe("Dec 27, 2026 – Jan 2, 2027");
+  });
+
+  it("keeps a resource's colour from one week to the next (D11)", async () => {
+    vi.setSystemTime(new Date("2026-12-23T12:00:00Z"));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ value: { rows: bays, total: 2 } }))),
+    );
+    const later = { ...booked("d", 540, "b3", "scheduled"), day: "2026-12-30" };
+    await mount(appointment, [booked("b", 660, "b2", "done"), later], [resource]);
+    await vi.waitFor(() => expect(block("b").classList.contains("t-1")).toBe(true));
+    await click(container.querySelector('[aria-label="Next"]')!);
+    expect(block("d").classList.contains("t-2")).toBe(true);
+  });
+
+  it("says that the box brings back the no-show too (D19)", async () => {
+    const withCancel: ModelMeta = {
+      ...appointment,
+      fields: appointment.fields.map((f) =>
+        f.name === "state" ? { ...f, options: ["scheduled", "done", "no_show", "cancelled"] } : f,
+      ),
+    };
+    vi.setSystemTime(new Date("2026-12-23T12:00:00Z"));
+    await mount(
+      withCancel,
+      [booked("c", 780, "b2", "no_show"), booked("x", 900, "b2", "cancelled")],
+      [resource],
+    );
+    expect(container.querySelector(".cal-gone")!.textContent).toBe(
+      "Show no show and cancelled (2)",
+    );
+  });
+});

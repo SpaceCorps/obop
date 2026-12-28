@@ -7,7 +7,7 @@ import { useData } from "../data.tsx";
 import { companyDay, isoDate, optionLabel } from "../format.ts";
 import { fieldTitle } from "../labels.ts";
 import { lockOf } from "../recordLayout.ts";
-import { fillTemplate, toneClassOf, toneOf } from "../presentation.ts";
+import { fillTemplate, stateFieldOf, toneClassOf, toneOf } from "../presentation.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { EmptyState, Icon } from "../ui.tsx";
 import { cardTitle, usePresentCtx } from "./BoardCard.tsx";
@@ -194,7 +194,15 @@ export function CalendarView(p: ViewProps) {
   const inView = events.filter(
     (e) => e.end >= isoDays[0]! && e.start <= isoDays[isoDays.length - 1]!,
   );
-  const goneCount = inView.filter((e) => isGone(model, e.row)).length;
+  const gone = inView.filter((e) => isGone(model, e.row));
+  const goneCount = gone.length;
+  // What the box brings back, in words, when it is not only what was cancelled (D19).
+  const stateField = stateFieldOf(model);
+  const goneStates = stateField
+    ? [...new Set(gone.map((e) => String(e.row[stateField.name])))].sort(
+        (a, b) => (stateField.options?.indexOf(a) ?? 0) - (stateField.options?.indexOf(b) ?? 0),
+      )
+    : [];
   const shown = showGone ? events : events.filter((e) => !isGone(model, e.row));
   const undated = p.server ? visible.undated : p.rows.length - events.length;
 
@@ -205,8 +213,10 @@ export function CalendarView(p: ViewProps) {
   // A record that is over (held, done, not happening) is dimmed.
   const over = (e: CalEvent) => isOver(model, e.row);
 
-  // A colour field without options of its own (a resource, a person) gives each value in view a
-  // tint in turn, so that neighbours differ; a state keeps its tone. The legend names them.
+  // A colour field without options of its own gives each value a tint; a state keeps its tone. A
+  // record (a resource, a person) takes it from its place among the records of its model, in the
+  // order they were made (ids are time-ordered), so it keeps its colour week after week (D11). The
+  // legend names the values in view.
   const color = spec.color;
   const colorOf = (e: CalEvent) => String((color && e.row[color.name]) ?? "");
   const colorName = (v: string) =>
@@ -225,10 +235,20 @@ export function CalendarView(p: ViewProps) {
         ),
       ].sort((a, b) => colorName(a).localeCompare(colorName(b)))
     : [];
+  const made =
+    color?.kind === "ref" && color.to
+      ? d.store
+          .peek(color.to)
+          ?.map((r) => r.id)
+          .sort()
+      : undefined;
   const toneFor = (v: string) => {
     if (!color) return "t-accent";
     if (color.options?.length || toneOf(color, v, model)) return toneClassOf(color, v, model);
-    return v ? `t-${(Math.max(0, values.indexOf(v)) % 6) + 1}` : "t-neutral";
+    if (!v) return "t-neutral";
+    const at = made?.indexOf(v) ?? -1;
+    // Not among the records read (a text, a long list): the tint the value has elsewhere.
+    return at >= 0 ? `t-${(at % 6) + 1}` : toneClassOf(color, v, model);
   };
   const tone = (e: CalEvent) => toneFor(colorOf(e));
   const text = (e: CalEvent, head = true) => {
@@ -238,11 +258,13 @@ export function CalendarView(p: ViewProps) {
     return `${clockOf(e.startMin)}${night} ${label(e)}`;
   };
 
+  // A week over New Year names both years (D10).
+  const fromYear = days[0]!.getFullYear() !== days[6]!.getFullYear() ? "numeric" : undefined;
   const heading =
     mode === "month"
       ? fmt.dateOf(cursor, { month: "long", year: "numeric" })
       : t("{from} – {to}", {
-          from: fmt.dateOf(days[0]!, { day: "numeric", month: "short" }),
+          from: fmt.dateOf(days[0]!, { day: "numeric", month: "short", year: fromYear }),
           to: fmt.dateOf(days[6]!, { day: "numeric", month: "short", year: "numeric" }),
         });
   const step = (dir: number) =>
@@ -546,7 +568,14 @@ export function CalendarView(p: ViewProps) {
               checked={showGone}
               onChange={(e) => setShowGone(e.target.checked)}
             />
-            <span>{t("Show cancelled ({count})", { count: goneCount })}</span>
+            <span>
+              {goneStates.every((s) => /^cancell?ed$/i.test(s))
+                ? t("Show cancelled ({count})", { count: goneCount })
+                : t("Show {states} ({count})", {
+                    states: fmt.list(goneStates.map((s) => inSentence(optionLabel(s, stateField)))),
+                    count: goneCount,
+                  })}
+            </span>
           </label>
         )}
         {dfs.length > 1 && (

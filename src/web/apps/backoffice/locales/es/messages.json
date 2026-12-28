@@ -2879,6 +2879,7 @@
   "Shop currency": "Moneda de la tienda",
   "Shop settings": "Ajustes de la tienda",
   "Short name": "Nombre corto",
+  "Show {states} ({count})": "Mostrar también: {states} ({count})",
   "Show all": "Mostrar todo",
   "Show all ({count})": "Mostrar todo ({count})",
   "Show all {model}": "Mostrar todos: {model}",
