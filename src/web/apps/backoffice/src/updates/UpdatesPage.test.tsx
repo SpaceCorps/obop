@@ -117,6 +117,23 @@ describe("opening the page", () => {
   });
 });
 
+describe("a check that failed", () => {
+  it("is shown again later with the time it was tried", async () => {
+    const page = await opened({
+      ...value,
+      feed_error: "the feed did not answer",
+      update_available: false,
+      latest_version: null,
+      releases: [],
+    });
+    const notice = [...page.container.querySelectorAll("*")]
+      .filter((e) => e.textContent?.includes("the feed did not answer"))
+      .at(-1)!;
+    expect(notice.textContent).toContain("2027");
+    page.close();
+  });
+});
+
 describe("the update by hand", () => {
   it("has a box for each command and keeps the words outside", async () => {
     const page = await opened(value);

@@ -453,6 +453,8 @@ export function UpdatesPage({
           }
         >
           {u.feed_error}
+          {/* The error is kept from the last check: say when that was. */}
+          {u.checked_at > 0 && ` (${when(u.checked_at)})`}
         </Notice>
       )}
       {error && (
