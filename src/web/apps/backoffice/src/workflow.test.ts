@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 import type { Command, FieldMeta, ModelMeta } from "./api.ts";
+import { nextActions } from "./presentation.ts";
 import {
   canMove,
   governedNames,
@@ -9,6 +10,7 @@ import {
   notForRecord,
   pickAction,
   moveRecord,
+  registerParentLock,
 } from "./workflow.ts";
 
 const field = (name: string, kind: FieldMeta["kind"], options?: string[]): FieldMeta => ({
@@ -327,5 +329,51 @@ describe("pausing and resuming in the Jobs app (U030)", () => {
       "campaign.pause",
       "campaign.resume",
     ]);
+  });
+});
+
+describe("a child of a locked parent (a guest of a finished event)", () => {
+  const why = "A done or cancelled event cannot be changed.";
+  const attendee: ModelMeta = {
+    ...model([]),
+    name: "events_attendee",
+    fields: [field("event_id", "ref"), field("state", "select", ["expected", "checked_in"])],
+    guard: { children_of: "event_id" },
+    actions: [
+      {
+        id: "events_attendee.check_in",
+        description: "",
+        needs_approval: false,
+        field: "state",
+        from: "expected",
+        to: "checked_in",
+        ui: { primary: true },
+      },
+    ],
+  };
+  const checkIn = attendee.actions[0]!;
+  const row = { id: "a1", event_id: "e1", state: "expected" };
+  afterEach(() => registerParentLock(() => ""));
+
+  it("has no next step, and says why", () => {
+    expect(notForRecord(attendee, checkIn, row)).toBe("");
+    expect(nextActions(attendee, row).primary?.id).toBe(checkIn.id);
+    registerParentLock(() => why);
+    expect(notForRecord(attendee, checkIn, row)).toBe(why);
+    expect(nextActions(attendee, row).primary).toBeUndefined();
+    expect(nextActions(attendee, row).secondary).toEqual([checkIn]);
+  });
+
+  it("keeps an exit of its own guard and a move of a field that may still change", () => {
+    registerParentLock(() => why);
+    const exits = {
+      ...attendee,
+      guard: { children_of: "event_id", exit_to: [{ to: "checked_in", action: "check_in" }] },
+    };
+    expect(notForRecord(exits, checkIn, row)).toBe("");
+    const open = { ...attendee, guard: { children_of: "event_id", mutable_fields: ["state"] } };
+    expect(notForRecord(open, checkIn, row)).toBe("");
+    // A model that is no child is never asked about a parent.
+    expect(notForRecord({ ...attendee, guard: {} }, checkIn, row)).toBe("");
   });
 });

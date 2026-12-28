@@ -132,10 +132,35 @@ export function hiddenForRecord(
 }
 
 /**
+ * Why the parent of a child record (the field its guard names in `children_of`) keeps the child
+ * from changing, or an empty string. The data layer registers the lookup (data.tsx), since the
+ * parent is another record that has to be loaded.
+ */
+type ParentLock = (model: ModelMeta, row: Record<string, unknown>) => string;
+let parentLock: ParentLock = () => "";
+export function registerParentLock(fn: ParentLock): void {
+  parentLock = fn;
+}
+
+/**
+ * The reason a locked parent gives for this action, or an empty string. The server freezes a
+ * child with its parent; only the child's own exit edges and a move of a field that may still
+ * change go through.
+ */
+function lockedByParent(model: ModelMeta, action: Command, row: Record<string, unknown>): string {
+  const guard = model.guard;
+  if (!guard?.children_of) return "";
+  if (guard.exit_to?.some((x) => `${model.name}.${x.action}` === action.id)) return "";
+  if (action.field && guard.mutable_fields?.includes(action.field)) return "";
+  return parentLock(model, row);
+}
+
+/**
  * Why an action that is listed must not be run on this record although its state fits, or an empty
- * string. `send` is for a request made from a template and `send_document` for a request about a
- * document; the other one is greyed out with the reason instead of failing when it is pressed. The
- * same for marking a request signed by hand when it is about a document.
+ * string. A child of a locked record (a guest of a finished event) has no action. `send` is for a
+ * request made from a template and `send_document` for a request about a document; the other one is
+ * greyed out with the reason instead of failing when it is pressed. The same for marking a request
+ * signed by hand when it is about a document.
  */
 export function notForRecord(
   model: ModelMeta,
@@ -146,6 +171,8 @@ export function notForRecord(
   // only "Customer signs" until then, and the kanban card offers no Complete job (S4).
   if (model.name === JOB && action.id === `${JOB}.complete` && needsSignature(row))
     return t("The customer has to sign off this job first.");
+  const locked = lockedByParent(model, action, row);
+  if (locked) return locked;
   if (model.name !== "sign_request") return "";
   if (hiddenForRecord(model, action, row))
     return t(

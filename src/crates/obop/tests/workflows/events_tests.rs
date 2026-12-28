@@ -580,6 +580,24 @@ fn an_event_holds_its_programme_and_its_attendee_list() {
     );
 }
 
+#[test]
+fn the_attendee_list_opens_on_the_expected_guests() {
+    let app = app();
+    let meta = app.dispatcher.meta(Surface::Rest, &door());
+    let ui = meta
+        .iter()
+        .flat_map(|m| &m.models)
+        .find(|m| m.name == "events_attendee")
+        .and_then(|m| m.ui.clone())
+        .expect("events_attendee has ui");
+    assert_eq!(ui.default_filter.as_deref(), Some("Expected"));
+    let filter = ui.filters.iter().find(|f| f.label == "Expected");
+    assert_eq!(
+        filter.map(|f| f.filter.source.as_str()),
+        Some("state = expected")
+    );
+}
+
 // ── E5. Build the programme ─────────────────────────────────────────────────
 
 #[test]

@@ -372,6 +372,7 @@ write_group = "events.manager"
   quick_create = ["event_id", "name", "party_size"]
   order = "name asc"
   default_view = "list"
+  default_filter = "Expected"
   menu = "main"
   menu_order = 3
   report = { rows = "event_id" }

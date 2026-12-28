@@ -21,7 +21,9 @@ import { getCurrency, t, useI18n, type ToastAction } from "@obop/ui";
 import type { App } from "./Chrome.tsx";
 import { isEmpty, registerPeople, shownLabel } from "./format.ts";
 import { registerOwnFields, titleOf } from "./presentation.ts";
+import { lockOf } from "./recordLayout.ts";
 import { registerMeta } from "./serverMessage.ts";
+import { registerParentLock } from "./workflow.ts";
 import { netDown } from "./net.ts";
 import type { Lookup } from "./query.ts";
 
@@ -284,6 +286,19 @@ export function DataProvider(props: {
     if (!modelsRef.current.has("hr_employee")) return undefined;
     const name = store.peek("hr_employee")?.find((r) => r.user === login)?.name;
     return typeof name === "string" && name ? name : undefined;
+  });
+  // Why a child's parent keeps it from changing (a guest of a finished event): the parent's rows
+  // are loaded when a child's actions are first looked at, and read again for one not among them.
+  registerParentLock((model, row) => {
+    const via = model.guard?.children_of;
+    const to = model.fields.find((f) => f.name === via)?.to;
+    const parent = to ? modelsRef.current.get(to)?.model : undefined;
+    const id = String((via && row[via]) ?? "");
+    if (!to || !parent?.guard || !id) return "";
+    const rows = store.peek(to);
+    const found = rows?.find((r) => r.id === id);
+    if (rows && !found) store.seek(to, id);
+    return found ? (lockOf(parent, found)?.message ?? "") : "";
   });
   const version = useSyncExternalStore(store.subscribe, store.getVersion);
   const [mutations, setMutations] = useState(0);
