@@ -31,6 +31,7 @@ import {
 } from "./productDocs.ts";
 import { MissedPage } from "./MissedPage.tsx";
 import { href } from "./route.ts";
+import { MODEL_TABS, TABS } from "./customizeTabs.ts";
 import { ContrastReport } from "./brand/ContrastReport.tsx";
 import { ACCENTS, applyTheme, hasPersonalTheme, rememberTheme, resolveTheme } from "./theme.ts";
 import {
@@ -50,7 +51,6 @@ import {
   compareText,
   fmt,
   isPseudo,
-  msg,
   panelId,
   setInstanceDefaults,
   t,
@@ -90,37 +90,6 @@ type Props = {
   onSettings: (s: Settings) => void;
   onModulesChanged: () => void;
   notify: (t: string, tone?: "ok" | "error" | "info", opts?: { action?: ToastAction }) => void;
-};
-
-const TABS = [
-  { id: "theme", label: msg("Theme"), icon: "sun" },
-  { id: "apps", label: msg("Apps"), icon: "grid" },
-  { id: "identity", label: msg("Identity"), icon: "star" },
-  { id: "modules", label: msg("Modules"), icon: "plug" },
-  { id: "updates", label: msg("Updates"), icon: "arrow-up" },
-  { id: "build", label: msg("Build a module"), icon: "edit" },
-  { id: "security", label: msg("Security"), icon: "shield-check" },
-  { id: "ai", label: msg("AI agents"), icon: "sparkle" },
-  { id: "mail", label: msg("Mail"), icon: "mail" },
-  { id: "brand", label: msg("Brand book"), icon: "sparkle" },
-  { id: "guide", label: msg("Guide"), icon: "help" },
-] as const;
-
-/**
- * The models of the platform module and where each is managed in Customize: the tab, and the
- * heading of its section there. `#/customize/user_account` (a link, the palette, a related record)
- * opens People under Security instead of falling back to the first tab (B6).
- */
-const MODEL_TABS: Record<string, { tab: (typeof TABS)[number]["id"]; heading?: string }> = {
-  user_account: { tab: "security", heading: msg("People") },
-  service_account: { tab: "security", heading: msg("Service accounts") },
-  service_key: { tab: "security", heading: msg("Service accounts") },
-  device: { tab: "security", heading: msg("Devices") },
-  security_event: { tab: "security", heading: msg("Security log") },
-  sso_provider: { tab: "security" },
-  google_sign_in: { tab: "security" },
-  module: { tab: "modules" },
-  marketplace_listing: { tab: "modules" },
 };
 
 /**

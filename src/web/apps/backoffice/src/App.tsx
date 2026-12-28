@@ -9,7 +9,15 @@ import {
   useSyncExternalStore,
   type ComponentProps,
 } from "react";
-import { describeFor, setInstanceDefaults, t, tx, useI18n, type ToastAction } from "@obop/ui";
+import {
+  describeFor,
+  pageBrand,
+  setInstanceDefaults,
+  t,
+  tx,
+  useI18n,
+  type ToastAction,
+} from "@obop/ui";
 import {
   call,
   discardSsoReturn,
@@ -96,6 +104,7 @@ import {
   type ShownToast,
 } from "./ui.tsx";
 import { MissedPage } from "./MissedPage.tsx";
+import { customizePage, pageTitle } from "./pageTitle.ts";
 import { applyTheme, resolveTheme } from "./theme.ts";
 import { applyBrandToPage } from "./brandPage.ts";
 import { clearInstanceTheme, sessionCounter } from "./sessionGuard.ts";
@@ -433,6 +442,32 @@ export function App() {
     app?.module.models.find((m) => m.name === route.model) ??
     (app && app.id !== "customize" ? homeModel(app.module) : undefined);
   const Page = (model && modelPageOf(model.name)) ?? ModelPage;
+
+  // The tab of the browser says where the person is (U052): page, app and workspace, never the
+  // text of a record. The sign-in page, the gates and the loading screen name the workspace only.
+  const title = pageTitle(
+    !token || !ready || mustChange || limited ? [] : titleParts(),
+    pageBrand()?.name || "obop",
+  );
+  useEffect(() => {
+    document.title = title;
+  }, [title]);
+
+  /** The names of the page shown, in the order of the choice of the page below. */
+  function titleParts(): string[] {
+    if (app?.id === "customize" || personalCustomize)
+      return [customizePage(route.tab || route.model), tx("app", "Customize")];
+    if (route.app === AI_PAGE) return [app?.name ?? t("AI assistant")];
+    if (isApprovals(route)) return [t("Approvals")];
+    if (!app) return [];
+    if (extPage) {
+      const links = [...(ext.navBefore ?? []), ...(ext.navMain ?? []), ...(ext.navAfter ?? [])];
+      return [links.find((l) => l.current)?.label ?? "", app.name];
+    }
+    // An app's home (its overview or its main list) is named by the app alone.
+    if (isOverview(route) || atHome || !route.model || !model) return [app.name];
+    return [pluralTitle(model, app.module.id), app.name];
+  }
 
   const linkFor = useCallback(
     (name: string, opts?: { id?: string; st?: string }) => {
