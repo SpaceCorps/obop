@@ -19,6 +19,14 @@ const visit = {
   fields: [
     { name: "title", kind: "text", required: true, class: "none", description: "" },
     { name: "day", kind: "date", required: true, class: "none", description: "" },
+    {
+      name: "state",
+      kind: "select",
+      options: ["open", "done"],
+      required: true,
+      class: "none",
+      description: "",
+    },
   ],
   actions: [],
   can_create: false,
@@ -136,5 +144,26 @@ describe("the default filter of a model whose home is the calendar", () => {
     await choose("Calendar");
     await choose("List");
     expect(at.st).toBe("");
+  });
+});
+
+describe("a default filter that is not about days", () => {
+  const before = { filter: visit.ui!.filter, preset: visit.ui!.default_filter };
+  beforeEach(() => {
+    visit.ui!.filter = [{ label: "Named", where: "state != done" }];
+    visit.ui!.default_filter = "Named";
+  });
+  afterEach(() => {
+    visit.ui!.filter = before.filter;
+    visit.ui!.default_filter = before.preset;
+  });
+
+  it("applies on the calendar as on the list", async () => {
+    await mount();
+    expect(at.st).toContain('"state"');
+    await choose("List");
+    expect(at.st).toContain('"state"');
+    await choose("Calendar");
+    expect(at.st).toContain('"state"');
   });
 });

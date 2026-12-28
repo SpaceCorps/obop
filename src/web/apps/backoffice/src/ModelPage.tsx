@@ -301,8 +301,16 @@ export function ModelPage({
     const preset = defaultFilter(model, fields, { user, today: today() });
     return preset ? encodeState({ ...decodeState(""), facets: preset }) : "";
   };
+  // Whether view `v` leaves that filter out: a view of past days (calendar, week grid) does when
+  // the filter is about days ("Coming up"), which would leave the past empty. A filter on anything
+  // else ("Not refused") applies there as on the list.
+  const leftOut = (v: string) =>
+    showsPastDays(v) &&
+    !!defaultFilter(model, fields, { user, today: today() })?.some(
+      (c) => "f" in c && /^date(time)?$/.test(model.fields.find((f) => f.name === c.f)?.kind ?? ""),
+    );
   const applyPreset = () => {
-    const st = showsPastDays(view) ? "" : presetState();
+    const st = leftOut(view) ? "" : presetState();
     // The field a link names (`&field=`, Q19) stays, so the record it opens still focuses it.
     if (st) put({ st, field: route.field }, true);
   };
@@ -311,7 +319,7 @@ export function ModelPage({
   // package's default filter (`ui.default_filter`), which the person removes like any other. It
   // applies again whenever the address loses its search from outside (the sidebar entry of the
   // model, a link), not when the person cleared the search on this page (`chose`). A calendar or a
-  // week grid shows past days too, so the package's filter is left out there.
+  // week grid shows past days too, so a filter about days is left out there (`leftOut`).
   useEffect(() => {
     if (route.st) {
       chose.current = false;
@@ -340,7 +348,7 @@ export function ModelPage({
     }
     // The package's filter, left as it was, does not follow into a view of past days.
     const untouched =
-      showsPastDays(v) &&
+      leftOut(v) &&
       !!route.st &&
       route.st === presetState() &&
       !loadFavorites(model.name).some((f) => f.isDefault);
