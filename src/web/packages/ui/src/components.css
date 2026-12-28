@@ -1297,7 +1297,7 @@ button.avatar {
 }
 @media (max-width: 48rem) {
   .toasts {
-    inset-block: calc(env(safe-area-inset-top, 0px) + 3.75rem) auto;
+    inset-block: calc(env(safe-area-inset-top, 0px) + var(--toast-top, 3.75rem)) auto;
     inset-inline: 0;
     align-items: center;
     max-inline-size: none;
