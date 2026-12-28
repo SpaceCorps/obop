@@ -65,6 +65,18 @@ export function withSpoken(
   return { text: room ? base + gap + said.slice(0, room).join("") : base, full: true };
 }
 
+/**
+ * The words that came back into the box in front of what was written into it last: a message that
+ * could not be sent is given back while the person is talking. Null when the box was changed some
+ * other way.
+ */
+export function cameBack(now: string, wrote: string): string | null {
+  if (!now.endsWith(wrote)) return null;
+  const front = now.slice(0, now.length - wrote.length);
+  // Set apart as a message before typed words is, also before the first spoken word.
+  return wrote || !front ? front : `${front}\n\n`;
+}
+
 /** Why listening failed, as far as the person can do something about it. */
 export type DictationError = "not-allowed" | "audio-capture" | "network" | "other";
 
@@ -106,6 +118,8 @@ export function useDictation() {
       lang: string;
       /** What is in the box already: the words go after it. */
       base: string;
+      /** What the box holds now. */
+      current: () => string;
       max: number;
       apply: (text: string) => void;
     }) => {
@@ -135,13 +149,24 @@ export function useDictation() {
         r.continuous = true;
         r.interimResults = true;
         if (onDevice) r.processLocally = true;
+        // What the words go after, and what was written into the box last.
+        let base = o.base;
+        let wrote = o.base;
         r.onresult = (e) => {
           if (!mine.live) return;
+          const now = o.current();
+          if (now !== wrote) {
+            const front = cameBack(now, wrote);
+            // The box was changed by something else: it is left as it is, and listening ends.
+            if (front === null) return abort();
+            base = front + base;
+          }
           // All results so far, final and interim: an interim one is replaced by the next event.
           const spoken = Array.from(e.results, (x) => x[0]?.transcript.trim() ?? "")
             .filter(Boolean)
             .join(" ");
-          const { text, full } = withSpoken(o.base, spoken, o.max);
+          const { text, full } = withSpoken(base, spoken, o.max);
+          wrote = text;
           o.apply(text);
           if (full) stop();
         };

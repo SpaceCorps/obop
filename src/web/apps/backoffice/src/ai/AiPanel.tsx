@@ -41,9 +41,14 @@ import {
   type Autonomy,
 } from "./aiApi.ts";
 import {
+  answerArrived,
+  draftOf,
+  dropUnlisted,
   forgetChat,
   learnModels,
+  markRead,
   movePick,
+  nameChat,
   noteRunning,
   sendTurn,
   setActive,
@@ -51,6 +56,7 @@ import {
   setNote,
   setPick,
   stopTurn,
+  unseenChats,
   useAiState,
   watchChat,
   type Note,
@@ -150,6 +156,7 @@ export function AiPanel({
     unseen,
     picks,
     models: chatModels,
+    titles,
   } = useAiState();
   const draft = drafts[active ?? ""] ?? "";
   const turn = active ? turns[active] : undefined;
@@ -206,6 +213,7 @@ export function AiPanel({
         }
         return;
       }
+      const marked = unseenChats();
       const r = await sessionList(token, { archived: shownArchived });
       if (queryRef.current !== q || archivedRef.current !== shownArchived) return;
       setListing(false);
@@ -215,6 +223,7 @@ export function AiPanel({
         setSessions(r.value.rows);
         setMoreChats(r.value.next);
         learnModels(r.value.rows);
+        if (!shownArchived) dropUnlisted(marked, r.value.rows);
       }
     },
     [token],
@@ -310,6 +319,12 @@ export function AiPanel({
     setChatFailed(!r.ok);
     setMessages(r.ok ? r.value.rows : []);
     setOlder(r.ok ? r.value.next : null);
+    if (r.ok) noteAnswer(id, r.value.rows);
+  }
+  /** The chat as read ends in something else than the person's message: its answer is there. */
+  function noteAnswer(chat: string, rows: readonly AiMessage[]) {
+    const last = rows[rows.length - 1];
+    if (last && last.role !== "user") answerArrived(chat);
   }
   /** Begin a new chat. */
   function fresh() {
@@ -398,6 +413,7 @@ export function AiPanel({
       const had = messages.some((m) => typeof m.seq === "number");
       setMessages((m) => joined(mineOff(m), page));
       setOlder((o) => (next === null || (o === null && had) ? null : Math.min(o ?? next, next)));
+      noteAnswer(chat, page);
     } else {
       // The read failed: what the turn's own reply carried stands in for it. It holds the person's
       // message too, so the bubble made at once gives way to it and the question shows once.
@@ -428,6 +444,7 @@ export function AiPanel({
     const r = await sessionList(token, { archived: shown, offset });
     setLoadingChats(false);
     if (!r.ok || archivedRef.current !== shown || queryRef.current.trim()) return;
+    learnModels(r.value.rows);
     setSessions((rows) => {
       const have = new Set(rows.map((x) => x.id));
       return [...rows, ...r.value.rows.filter((x) => !have.has(x.id))];
@@ -539,6 +556,8 @@ export function AiPanel({
       chat = made.value.id;
       known = new Set();
       movePick(chat);
+      // The list reads it before the server has stored the message and named it.
+      nameChat(chat, body);
       if (typed) setDraft(null, "");
       if (reads.current === looking) {
         setActive(chat);
@@ -571,6 +590,7 @@ export function AiPanel({
     void dictation.start({
       lang: speechLang(lang),
       base: draft,
+      current: () => draftOf(chat),
       max: MESSAGE_MAX,
       apply: (text) => setDraft(chat, text),
     });
@@ -606,7 +626,8 @@ export function AiPanel({
 
   const history = (
     <SessionList
-      rows={sessions}
+      // A new chat is named after its first message until a read of the list brings its name.
+      rows={sessions.map((s) => (s.title || !titles[s.id] ? s : { ...s, title: titles[s.id]! }))}
       activeId={active ?? undefined}
       working={{ ...remote, ...turns }}
       unread={unseen}
@@ -633,7 +654,11 @@ export function AiPanel({
         land();
       }}
       onRename={(id, title) => void change(sessionRename(token, id, title))}
-      onArchive={(id, a) => void change(sessionArchive(token, id, a))}
+      onArchive={(id, a) =>
+        void change(sessionArchive(token, id, a)).then((ok) => {
+          if (ok && a) markRead(id);
+        })
+      }
       onDelete={(id) =>
         void change(sessionDelete(token, id)).then((ok) => {
           if (!ok) return;

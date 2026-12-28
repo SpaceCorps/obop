@@ -6,7 +6,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import { AiEntry } from "./AiEntry.tsx";
-import { speechLang, withSpoken } from "./dictation.ts";
+import { titleOf } from "./aiState.ts";
+import { cameBack, speechLang, withSpoken } from "./dictation.ts";
 import { chosenModel, modelHint, modelName } from "./model.ts";
 import { answerOf, askingOf, composeAnswers, questionsOf, type AiQuestion } from "./questions.ts";
 
@@ -17,6 +18,8 @@ let root: Root;
 let calls: { command: string; body: Record<string, unknown> }[];
 let status: Record<string, unknown>;
 let sessions: Record<string, unknown>[];
+/** The page of the history after the first one. */
+let earlier: Record<string, unknown>[];
 let messages: Record<string, Record<string, unknown>[]>;
 let sendAnswer: () => Response | Promise<Response>;
 
@@ -36,6 +39,7 @@ beforeEach(async () => {
     { id: "s1", title: "Overdue invoices", modified_at: now(), archived: false },
     { id: "s2", title: "Old plan", modified_at: "2020-01-02T10:00:00Z", archived: false },
   ];
+  earlier = [];
   messages = {};
   sendAnswer = () => reply();
   vi.stubGlobal(
@@ -50,7 +54,9 @@ beforeEach(async () => {
         case "ai.status":
           return json(200, { value: status });
         case "ai_session.list":
-          return json(200, { value: sessions });
+          return json(200, { value: body.offset ? earlier : sessions });
+        case "ai_session.update":
+          return json(200, { value: body });
         case "ai_session.create":
           return json(200, { value: { id: "s-new", title: "", modified_at: now() } });
         case "ai_message.list": {
@@ -256,6 +262,24 @@ describe("the model of a chat", () => {
     expect(picker().disabled).toBe(false);
   });
 
+  it("shows the model of a chat from a later page of the history", async () => {
+    localStorage.setItem("obop-ai-model", "claude-haiku-5-5");
+    sessions = Array.from({ length: 200 }, (_, i) => ({
+      id: `p${i}`,
+      title: `Chat ${i}`,
+      modified_at: now(),
+      archived: false,
+    }));
+    earlier = [{ id: "old", title: "Older chat", modified_at: now(), model: "claude-opus-5-5" }];
+    await openSheet();
+    await click(button("Chat history"));
+    await click(button("Show earlier chats"));
+    await settleAll();
+    await click(chatRow("Older chat"));
+    await settleAll();
+    expect(picker().textContent).toBe("Claude Opus 5.5");
+  });
+
   it("is not drawn where there is one model", async () => {
     status = { ...status, models: ["claude-sonnet-5-5"] };
     await openSheet();
@@ -423,6 +447,83 @@ describe("which chats are busy or have news", () => {
     await settleAll();
     expect(reads()).toBe(after);
   });
+
+  it("keeps asking after a call with no answer, while the server is still at work", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    await openSheet();
+    await open("Overdue invoices");
+    const answer = hold();
+    await say("Slow question");
+    // A gateway gives up on the call; the server has the message and goes on answering it.
+    const question = { id: "m8", role: "user", content: "Slow question", seq: 1 };
+    messages.s1 = [question];
+    status = { ...status, running: ["s1"] };
+    await click(button("Chat history"));
+    await answer(json(504, {}));
+    expect(chatRow("Overdue invoices").querySelector(".ai-state .spinner")).toBeTruthy();
+    expect(chatRow("Overdue invoices").textContent).not.toContain("New answer");
+    messages.s1 = [question, { id: "m9", role: "assistant", content: "Done", seq: 2 }];
+    status = { ...status, running: [] };
+    await act(async () => void vi.advanceTimersByTime(5000));
+    await settleAll();
+    expect(chatRow("Overdue invoices").querySelector(".spinner")).toBeNull();
+    expect(chatRow("Overdue invoices").textContent).toContain("New answer");
+    await click(chatRow("Overdue invoices"));
+    await settleAll();
+    // The answer is shown, and what was said of the call that failed is over with it.
+    expect(q("[role=dialog]")!.textContent).toContain("Done");
+    expect(q("[role=dialog]")!.textContent).not.toContain("The answer did not arrive");
+  });
+
+  it("does not call a refused message an answer", async () => {
+    await openSheet();
+    await open("Overdue invoices");
+    const answer = hold();
+    await say("Too fast");
+    await click(button("Chat history"));
+    await answer(
+      json(200, {
+        value: { status: "rate_limited", notice: "Slow down.", messages: [], plan_ids: [] },
+      }),
+    );
+    expect(chatRow("Overdue invoices").textContent).not.toContain("New answer");
+    expect(entry().getAttribute("aria-label")).toBe("AI assistant");
+    await click(chatRow("Overdue invoices"));
+    await settleAll();
+    expect(box().value).toBe("Too fast");
+  });
+
+  it("names a new chat after its first message while it is answered", async () => {
+    expect(titleOf("  What\n is   overdue? ")).toBe("What is overdue?");
+    expect(titleOf("x".repeat(70))).toBe(`${"x".repeat(60)}...`);
+    await openSheet();
+    const answer = hold();
+    // The list holds the new chat without a name until the server has stored the message.
+    sessions = [{ id: "s-new", title: "", modified_at: now() }, ...sessions];
+    await say("What   is overdue?");
+    await click(button("Chat history"));
+    expect(chatRow("What is overdue?").querySelector(".ai-state .spinner")).toBeTruthy();
+    sessions = [{ id: "s-new", title: "Overdue", modified_at: now() }, ...sessions.slice(1)];
+    await answer();
+    expect(chatRow("Overdue")).toBeTruthy();
+    expect(chatRow("What is overdue?")).toBeUndefined();
+  });
+
+  it("drops the news of a chat that is archived, or that the list no longer has", async () => {
+    status = { ...status, running: ["s2", "deleted-elsewhere"] };
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    await openSheet();
+    status = { ...status, running: [] };
+    await act(async () => void vi.advanceTimersByTime(5000));
+    await settleAll();
+    expect(entry().getAttribute("aria-label")).toBe("AI assistant (new answer)");
+    await click(button("Chat history"));
+    await click(button("Chat actions: Old plan"));
+    sessions = sessions.filter((s) => s.id !== "s2");
+    await click(named<HTMLButtonElement>('[role="menuitem"]', "Archive"));
+    await settleAll();
+    expect(entry().getAttribute("aria-label")).toBe("AI assistant");
+  });
 });
 
 class FakeRecognition {
@@ -556,6 +657,25 @@ describe("voice input", () => {
     await click(mic());
     await open("Old plan");
     expect(recognition().state).toBe("aborted");
+  });
+
+  it("keeps the words of a message that comes back while the person is talking", async () => {
+    expect(cameBack("Message one\n\nsecond", "second")).toBe("Message one\n\n");
+    expect(cameBack("Message one", "")).toBe("Message one\n\n");
+    expect(cameBack("draft", "draft")).toBe("");
+    expect(cameBack("something else", "draft")).toBeNull();
+    await openSheet();
+    await open("Overdue invoices");
+    const answer = hold();
+    await say("Message one");
+    await click(mic());
+    await hear(["second", false]);
+    await answer(
+      json(200, { value: { status: "rate_limited", notice: "", messages: [], plan_ids: [] } }),
+    );
+    expect(box().value).toBe("Message one\n\nsecond");
+    await hear(["second thought", true]);
+    expect(box().value).toBe("Message one\n\nsecond thought");
   });
 
   it("stops when the recogniser ends", async () => {
