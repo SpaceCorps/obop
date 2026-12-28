@@ -281,3 +281,89 @@ describe("the calendar's clock (U184)", () => {
     expect(container.textContent).toContain("Times in Pacific/Kiritimati.");
   });
 });
+
+describe("a drag in the week (U187)", () => {
+  const frozenWhenDone: ModelMeta = {
+    ...appointment,
+    guard: { immutable_when: { field: "state", values: ["done", "no_show"] } },
+  };
+  /** A mouse drag of a block, `by` pixels down, within its day. */
+  const drag = async (el: Element, by: number) => {
+    const at = (target: Element, type: string, y: number) =>
+      act(async () => {
+        const init = { bubbles: true, cancelable: true, clientX: 350, clientY: y, button: 0 };
+        target.dispatchEvent(new MouseEvent(type, init));
+      });
+    const body = container.querySelector(".tg-body")!;
+    await at(el, "pointerdown", 400);
+    await at(body, "pointermove", 400 + by);
+    await at(body, "pointerup", 400 + by);
+  };
+
+  beforeEach(() => {
+    Object.assign(HTMLElement.prototype, { setPointerCapture() {} });
+    vi.spyOn(HTMLElement.prototype, "getBoundingClientRect").mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const width = this.classList.contains("tg-day") ? 100 : 700;
+      return { top: 0, left: 0, width, height: 0, right: width, bottom: 0 } as DOMRect;
+    });
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    delete (HTMLElement.prototype as { setPointerCapture?: unknown }).setPointerCapture;
+  });
+
+  it("leaves a frozen record where it is, and says where the others went, with Undo", async () => {
+    vi.setSystemTime(new Date("2026-12-23T12:00:00Z"));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ value: { rows: bays, total: 2 } }))),
+    );
+    const updates: Record<string, unknown>[] = [];
+    const toasts: { text: string; action?: { label: string; onClick?: () => void } }[] = [];
+    await act(async () => {
+      root.render(
+        <DataProvider
+          token="t"
+          modules={[{ id: "events", name: "Events", models: [frozenWhenDone, resource] }]}
+          apps={[]}
+          notify={(text, _tone, opts) => toasts.push({ text, action: opts?.action })}
+          confirm={async () => true}
+          linkFor={() => null}
+        >
+          <CalendarView
+            {...({
+              model: frozenWhenDone,
+              title: "Appointment",
+              fields: frozenWhenDone.fields,
+              rows: [booked("a", 540, "b3", "scheduled"), booked("b", 660, "b2", "done")],
+              state: emptyState(),
+              setState: () => {},
+              selectedId: "",
+              onOpen: () => {},
+              canCreate: true,
+              canUpdate: true,
+              update: async (_id: string, patch: Record<string, unknown>) => {
+                updates.push(patch);
+                return null;
+              },
+              newWith: () => {},
+            } as unknown as ViewProps)}
+          />
+        </DataProvider>,
+      );
+    });
+    expect(block("a").classList.contains("movable")).toBe(true);
+    expect(block("b").classList.contains("movable")).toBe(false);
+    expect(block("b").querySelector(".tg-resize")).toBeNull();
+
+    await drag(block("a"), 48);
+    expect(updates).toEqual([{ day: "2026-12-23", start_minute: 600, end_minute: 660 }]);
+    expect(toasts.map((x) => [x.text, x.action?.label])).toEqual([
+      ["Moved to 10:00–11:00", "Undo"],
+    ]);
+    await act(async () => toasts[0]!.action!.onClick!());
+    expect(updates[1]).toEqual({ day: "2026-12-23", start_minute: 540, end_minute: 600 });
+  });
+});

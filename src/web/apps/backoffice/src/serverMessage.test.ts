@@ -728,3 +728,73 @@ describe("the errors of an import", () => {
     );
   });
 });
+
+describe("a frozen record (U187)", () => {
+  const id = "01a2a8e8-6b1c-7c01-9d1f-000000000001";
+  const state: FieldMeta = {
+    name: "state",
+    kind: "select",
+    description: "",
+    class: "none",
+    personal_data: false,
+    required: true,
+    options: ["draft", "done", "no_show"],
+  };
+  const of = (name: string, guard: ModelMeta["guard"]): ModelMeta => ({
+    name,
+    description: "",
+    can_create: true,
+    can_update: true,
+    can_delete: true,
+    actions: [],
+    fields: [state],
+    guard,
+  });
+  const events: ModuleMeta[] = [
+    {
+      id: "events",
+      name: "Events",
+      models: [
+        of("events_event", {
+          immutable_when: { field: "state", values: ["done"] },
+          message: "A done or cancelled event cannot be changed.",
+        }),
+        of("events_attendee", { children_of: "event_id" }),
+        of("appointments_appointment", { immutable_when: { field: "state", values: ["no_show"] } }),
+      ],
+    },
+  ];
+  const FROZEN = [
+    `events_attendee ${id} belongs to events_event ${id}, which is locked and can no longer be changed: events_attendee.state is fixed`,
+    `appointments_appointment ${id} is no_show and can no longer be changed: appointments_appointment.end_minute is fixed`,
+    `appointments_appointment ${id} is no_show: only reopen can move it on`,
+    `appointments_appointment ${id} is no_show and cannot be deleted`,
+    `appointments_appointment ${id} is dated in a locked period and can no longer be changed: appointments_appointment.day is fixed`,
+    `appointments_appointment ${id} is in a state that is final: no action takes it back`,
+    `appointments_appointment ${id} keeps what it was created with and can no longer be changed: appointments_appointment.day is fixed (only state can still change)`,
+    `events_attendee ${id} cannot be changed: events_attendee records are kept as they were written`,
+    `appointments_appointment ${id} belongs to events_attendee ${id}, which is locked and cannot be deleted`,
+  ];
+
+  it("is answered with the package's words or its state, never with ids", async () => {
+    await setLanguage("en", false);
+    registerMeta(events);
+    expect(serverMessage(FROZEN[0])).toBe("A done or cancelled event cannot be changed.");
+    expect(serverMessage(FROZEN[1])).toBe("This record is No show and can no longer be changed.");
+    expect(serverMessage(FROZEN[3])).toBe("This record is No show and cannot be deleted.");
+    for (const raw of FROZEN) expect(serverMessage(raw)).not.toMatch(/01a2|_/);
+  });
+
+  for (const lang of LANGS) {
+    it(`${lang}: is translated`, async () => {
+      provideCatalogue(lang, read(lang));
+      await setLanguage(lang, false);
+      registerMeta(events);
+      const untranslated = FROZEN.filter((raw) => {
+        const out = serverMessage(raw);
+        return out === raw || /01a2|[{}]|events_|appointments_/.test(out);
+      });
+      expect(untranslated).toEqual([]);
+    });
+  }
+});

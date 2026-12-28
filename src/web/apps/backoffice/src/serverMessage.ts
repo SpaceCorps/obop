@@ -5,7 +5,7 @@
 import { getLang, t, tx } from "@obop/ui";
 import type { FieldMeta, ModelMeta, ModuleMeta } from "./api.ts";
 import { formatDate, label, optionLabel } from "./format.ts";
-import { appTitle, fieldTitle, modelTitle } from "./labels.ts";
+import { appTitle, fieldTitle, guardMessage, modelTitle } from "./labels.ts";
 import { showNumber, tooBig, tooLong, tooShort, tooSmall } from "./limits.ts";
 
 let modules: ModuleMeta[] = [];
@@ -29,6 +29,19 @@ export function findModel(name: string): { model: ModelMeta; module: ModuleMeta 
     if (model) return { model, module };
   }
   return undefined;
+}
+
+/** What the guard of a model says about its lock, in the person's language, if it says. */
+const lockWords = (model: string) => guardMessage(findModel(model)?.model.guard);
+
+/** A state of the field a guard rule reads, in that field's words. */
+function stateWords(model: string, raw: string, rule: "immutable_when" | "no_delete_when") {
+  const found = findModel(model)?.model;
+  const field = found?.guard?.[rule]?.field ?? found?.guard?.immutable_when?.field;
+  return opt(
+    raw,
+    found?.fields.find((f) => f.name === field),
+  );
 }
 
 /** The field of a model as `/api/meta` described it, or `undefined` when either is unknown. */
@@ -337,6 +350,50 @@ const FIELD_RULES: Rule[] = [
  * never a model name or a uuid. Applied in English too.
  */
 const GUARD_RULES: Rule[] = [
+  // A frozen record (engine/frozen.rs): the sentence names the model and an id, and a person needs
+  // the package's own words for the lock, or the state the record is in (U187).
+  [
+    /^(\w+) \S+ belongs to (\w+) \S+, which is locked(?: and |: )/,
+    (m) =>
+      lockWords(m[1]!) ??
+      lockWords(m[2]!) ??
+      t("This {parent} can no longer be changed, so nothing in it can be changed.", {
+        parent: modelName(m[2]!),
+      }),
+  ],
+  [
+    /^(\w+) \S+ is dated in a locked period(?: and |: )/,
+    () => t("This record is in a closed period and can no longer be changed."),
+  ],
+  [
+    /^(\w+) \S+ is in a state that is final(?: and |: )/,
+    (m) => lockWords(m[1]!) ?? t("This record can no longer be changed."),
+  ],
+  [
+    /^(\w+) \S+ keeps what it was created with(?: and |: )/,
+    (m) => lockWords(m[1]!) ?? t("Once saved, only some fields of this record can change."),
+  ],
+  [
+    /^(\w+) \S+ is (.+?) and cannot be deleted$/,
+    (m) =>
+      t("This record is {state} and cannot be deleted.", {
+        state: stateWords(m[1]!, m[2]!, "no_delete_when"),
+      }),
+  ],
+  [
+    /^(\w+) \S+ is (.+?)(?: and can no longer be changed: |: (?:only .+ can move it on|no action takes it back)$)/,
+    (m) =>
+      lockWords(m[1]!) ??
+      t("This record is {state} and can no longer be changed.", {
+        state: stateWords(m[1]!, m[2]!, "immutable_when"),
+      }),
+  ],
+  [
+    /^(\w+) \S+ cannot be changed: \w+ records are kept as they were written$/,
+    (m) =>
+      lockWords(m[1]!) ??
+      t("Records of this kind are kept as written and can no longer be changed."),
+  ],
   [
     /^(\w+)\.(\w+) falls in a locked period; choose a later date$/,
     (m) =>

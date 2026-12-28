@@ -6,6 +6,7 @@ import { matches, PHONE_QUERY, useMedia } from "../media.ts";
 import { useData } from "../data.tsx";
 import { companyDay, isoDate, optionLabel } from "../format.ts";
 import { fieldTitle } from "../labels.ts";
+import { lockOf } from "../recordLayout.ts";
 import { fillTemplate, toneClassOf, toneOf } from "../presentation.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { EmptyState, Icon } from "../ui.tsx";
@@ -261,6 +262,45 @@ export function CalendarView(p: ViewProps) {
     setJump("");
   }, [jump, mode]);
   const canMove = p.canUpdate && movable(spec);
+  // A drag writes these fields; a frozen record that keeps any of them is not dragged (U187).
+  const dragged = [spec.start, spec.startMinute, spec.endMinute, spec.duration].flatMap((f) =>
+    f ? [f.name] : [],
+  );
+  const locked = (e: CalEvent) => {
+    const lock = lockOf(model, e.row);
+    return !!lock && !dragged.every((name) => lock.mutable.has(name));
+  };
+  /** Writes a move, showing it at once; false when the server refused it. */
+  const move = async (id: string, patch: Record<string, unknown>) => {
+    setMoved((m) => ({ ...m, [id]: patch }));
+    const err = await p.update(id, patch);
+    if (!err) return true;
+    setMoved((m) => {
+      const rest = { ...m };
+      delete rest[id];
+      return rest;
+    });
+    d.notify(err(), "error");
+    return false;
+  };
+  /** A dragged event is saved and said, with a way back. */
+  const drop = async (e: CalEvent, day: string, s: number, end: number) => {
+    const patch = movePatch(spec, day, s, end);
+    const before = Object.fromEntries(Object.keys(patch).map((k) => [k, e.row[k] ?? null]));
+    if (!(await move(e.row.id, patch))) return;
+    const range = `${clockOf(s)}–${clockOf(end)}`;
+    const time =
+      day === e.start
+        ? range
+        : `${fmt.dateOf(dateOfDay(day), { weekday: "short", day: "numeric", month: "short" })}, ${range}`;
+    const said =
+      day === e.start && s === e.startMin
+        ? t("Changed to {time}", { time })
+        : t("Moved to {time}", { time });
+    d.notify(said, "ok", {
+      action: { label: t("Undo"), onClick: () => void move(e.row.id, before) },
+    });
+  };
   const full = (e: CalEvent) => [text(e), second(e)].filter(Boolean).join(" · ");
   const chip = (
     e: CalEvent,
@@ -458,23 +498,8 @@ export function CalendarView(p: ViewProps) {
       second={second}
       over={over}
       onOpen={p.onOpen}
-      onMove={
-        canMove
-          ? (e, day, s, end) => {
-              const patch = movePatch(spec, day, s, end);
-              setMoved((m) => ({ ...m, [e.row.id]: patch }));
-              void p.update(e.row.id, patch).then((err) => {
-                if (!err) return;
-                setMoved((m) => {
-                  const rest = { ...m };
-                  delete rest[e.row.id];
-                  return rest;
-                });
-                d.notify(err(), "error");
-              });
-            }
-          : undefined
-      }
+      onMove={canMove ? (e, day, s, end) => void drop(e, day, s, end) : undefined}
+      locked={locked}
       onCreate={
         p.canCreate
           ? (day, s, end) => p.newWith(movePatch(spec, day, s, end, getTime().zone))
