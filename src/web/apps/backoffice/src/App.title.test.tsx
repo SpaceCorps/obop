@@ -36,6 +36,11 @@ beforeEach(() => {
           modules: [
             { id: "crm", name: "CRM", models: [lead] },
             {
+              id: "connectors",
+              name: "Connectors",
+              models: [{ ...lead, name: "connection", plural: "Connections" }],
+            },
+            {
               id: "platform",
               name: "Platform",
               models: [{ name: "module", description: "", fields: [], actions: [] }],
@@ -98,6 +103,15 @@ describe("the title of the tab", () => {
     expect(await go("#/customize/user_account")).toBe("People · Customize · obop");
     expect(await go("#/nothing/here")).toBe("obop");
     expect(await go("#/")).toBe("obop");
+  });
+
+  it("names the pages of Connectors, which draws its own sidebar", async () => {
+    await start();
+    expect(await go("#/connectors/catalog")).toBe("Catalog · Connectors · obop");
+    expect(await go("#/connectors/connection")).toBe("Connections · Connectors · obop");
+    // The app's home and a page it does not have show the overview, which the app alone names.
+    expect(await go("#/connectors")).toBe("Connectors · obop");
+    expect(await go("#/connectors/nothing")).toBe("Connectors · obop");
   });
 
   it("names the workspace of the brand", async () => {

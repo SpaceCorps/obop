@@ -472,7 +472,7 @@ export function App() {
       const links = [ext.navBefore, ext.navMain, ext.navConfig, ext.navAfter].flatMap(
         (l) => l ?? [],
       );
-      return [links.find((l) => l.current)?.label ?? "", app.name];
+      return [ext.title ?? links.find((l) => l.current)?.label ?? "", app.name];
     }
     // An app's home (its overview or its main list) is named by the app alone.
     if (isOverview(route) || atHome || !route.model || !model) return [app.name];

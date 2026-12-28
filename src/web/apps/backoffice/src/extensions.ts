@@ -204,6 +204,11 @@ export type AppPagesResult = {
    * it does on the generic overview. Absent: an app page marks no entry.
    */
   overview?: boolean;
+  /**
+   * The name of the page shown, for the tab's title, for an app whose own sidebar (`nav`) marks
+   * no entry the shell can read. Absent: the current entry of the lists above; "": the app alone.
+   */
+  title?: string;
 };
 
 export type AppPages = {
