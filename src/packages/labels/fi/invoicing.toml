@@ -57,6 +57,12 @@ description = "Kirjaa laskuluonnos ja anna sille sarjan seuraava numero"
 confirm = "Kirjataanko tämä lasku? Se saa numeronsa, eikä sitä voi enää muuttaa."
 done = "Lasku kirjattu"
 
+[labels.fi.model.invoice.action.post.assert.has_amount]
+message = "Lisää vähintään yksi rivi, jolla on summa, ennen laskun kirjaamista (hyvityslaskun summa on negatiivinen)."
+
+[labels.fi.model.invoice.action.post.assert.due_date]
+message = "Aseta ennen laskun kirjaamista eräpäivä, joka ei ole ennen laskun päivää."
+
 [labels.fi.model.invoice.action.post.assert.has_customer]
 message = "Valitse asiakas ennen laskun kirjaamista."
 

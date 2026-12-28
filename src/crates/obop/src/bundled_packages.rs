@@ -1145,6 +1145,43 @@ fn every_bundled_package_and_builtin_module_is_translated_in_all_six_languages()
     );
 }
 
+/// Every refusal of an action can be translated (U068): each assertion of a built-in module, of
+/// a bundled package and of the equipment package has a key. The equipment package is not
+/// bundled, so the test above does not see it: it carries its own six translations of them.
+#[test]
+fn every_refusal_of_an_action_can_be_translated() {
+    let equipment = Manifest::parse(include_str!("../../../packages/equipment.toml")).unwrap();
+    let equipment = equipment.to_module().unwrap();
+    let mut modules = App::new().modules.clone();
+    modules.extend(all_manifests().iter().map(|m| m.to_module().unwrap()));
+    modules.push(equipment.clone());
+    let mut unkeyed = Vec::new();
+    for model in modules.iter().flat_map(|m| &m.models) {
+        for c in &model.commands {
+            for a in c.asserts.iter().filter(|a| a.key.is_none()) {
+                unkeyed.push(format!("{}.{}: {}", model.name, c.name, a.source));
+            }
+        }
+    }
+    assert!(unkeyed.is_empty(), "{unkeyed:#?}");
+    for model in &equipment.models {
+        for c in &model.commands {
+            for key in c.asserts.iter().filter_map(|a| a.key.as_deref()) {
+                let texts = equipment
+                    .translations
+                    .models
+                    .get(model.name)
+                    .and_then(|m| m.asserts.get(c.name))
+                    .and_then(|a| a.get(key));
+                for lang in LANGS {
+                    let found = texts.is_some_and(|t| t.contains_key(lang));
+                    assert!(found, "{lang}: {}.{}.assert.{key}", model.name, c.name);
+                }
+            }
+        }
+    }
+}
+
 /// A title template has no words of its own: no label table translates them, so "Draft" or "on"
 /// would be English in every language (U116, U178). The words of a title come from the fields.
 #[test]

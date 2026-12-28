@@ -149,15 +149,17 @@ pub fn module() -> Module {
                         "Choose a customer before posting the invoice.",
                         "has_customer",
                     )
-                    .assertion_msg(
+                    .assertion_keyed(
                         "total_minor != 0",
                         "Add at least one line with an amount before posting the invoice (a credit invoice has a negative total).",
+                        "has_amount",
                     )
                     // An invoice without an issue date gets the day it is posted (below), so a
                     // due date is not before that day either.
-                    .assertion_msg(
+                    .assertion_keyed(
                         "!is_set(due_date) || if(is_set(issue_date), due_date >= issue_date, due_date >= now())",
                         "Set a due date on or after the issue date before posting the invoice.",
+                        "due_date",
                     )
                     // The date of issue is part of an invoice, and a posted one is frozen: it is
                     // set now or never.

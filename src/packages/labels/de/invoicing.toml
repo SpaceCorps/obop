@@ -57,6 +57,12 @@ description = "Einen Rechnungsentwurf buchen und ihm die nächste Nummer aus dem
 confirm = "Diese Rechnung buchen? Sie erhält ihre Nummer und kann nicht mehr geändert werden."
 done = "Rechnung gebucht"
 
+[labels.de.model.invoice.action.post.assert.has_amount]
+message = "Erfassen Sie vor dem Buchen mindestens eine Position mit einem Betrag (eine Gutschrift hat eine negative Summe)."
+
+[labels.de.model.invoice.action.post.assert.due_date]
+message = "Setzen Sie vor dem Buchen ein Fälligkeitsdatum, das nicht vor dem Rechnungsdatum liegt."
+
 [labels.de.model.invoice.action.post.assert.has_customer]
 message = "Wählen Sie einen Kunden, bevor Sie die Rechnung buchen."
 

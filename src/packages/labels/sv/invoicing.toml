@@ -57,6 +57,12 @@ description = "Utfärda ett fakturautkast och ge fakturan nästa nummer i serien
 confirm = "Utfärda den här fakturan? Den får sitt nummer och kan inte längre ändras."
 done = "Fakturan utfärdad"
 
+[labels.sv.model.invoice.action.post.assert.has_amount]
+message = "Lägg till minst en rad med ett belopp innan du utfärdar fakturan (en kreditfaktura har en negativ summa)."
+
+[labels.sv.model.invoice.action.post.assert.due_date]
+message = "Ange ett förfallodatum som inte är före fakturadatum innan du utfärdar fakturan."
+
 [labels.sv.model.invoice.action.post.assert.has_customer]
 message = "Välj en kund innan du utfärdar fakturan."
 

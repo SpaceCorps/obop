@@ -39,6 +39,12 @@ label = "Confirmar"
 description = "Confirmar un pedido en borrador"
 done = "Pedido confirmado; ya hay un borrador de factura"
 
+[labels.es.model.sale_order.action.confirm.assert.has_customer]
+message = "Elija un cliente antes de confirmar el pedido."
+
+[labels.es.model.sale_order.action.confirm.assert.has_lines]
+message = "Añada al menos una línea antes de confirmar el pedido."
+
 [labels.es.model.sale_order.action.cancel]
 label = "Cancelar"
 description = "Cancelar un pedido"

@@ -40,6 +40,12 @@ label = "Bekräfta"
 description = "Bekräfta en order i utkast"
 done = "Ordern bekräftad; ett fakturautkast är klart"
 
+[labels.sv.model.sale_order.action.confirm.assert.has_customer]
+message = "Välj en kund innan du bekräftar ordern."
+
+[labels.sv.model.sale_order.action.confirm.assert.has_lines]
+message = "Lägg till minst en rad innan du bekräftar ordern."
+
 [labels.sv.model.sale_order.action.cancel]
 label = "Annullera"
 description = "Annullera en order"

@@ -57,6 +57,12 @@ description = "Valide une facture en brouillon et lui attribue le numéro suivan
 confirm = "Valider cette facture ? Elle reçoit son numéro et ne pourra plus être modifiée."
 done = "Facture validée"
 
+[labels.fr.model.invoice.action.post.assert.has_amount]
+message = "Ajoutez au moins une ligne avec un montant avant de valider la facture (un avoir a un total négatif)."
+
+[labels.fr.model.invoice.action.post.assert.due_date]
+message = "Indiquez une date d’échéance égale ou postérieure à la date d’émission avant de valider la facture."
+
 [labels.fr.model.invoice.action.post.assert.has_customer]
 message = "Choisissez un client avant de valider la facture."
 

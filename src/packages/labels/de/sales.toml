@@ -39,6 +39,12 @@ label = "Bestätigen"
 description = "Einen Auftragsentwurf bestätigen"
 done = "Auftrag bestätigt; ein Rechnungsentwurf liegt bereit"
 
+[labels.de.model.sale_order.action.confirm.assert.has_customer]
+message = "Wählen Sie einen Kunden, bevor Sie den Auftrag bestätigen."
+
+[labels.de.model.sale_order.action.confirm.assert.has_lines]
+message = "Fügen Sie mindestens eine Position hinzu, bevor Sie den Auftrag bestätigen."
+
 [labels.de.model.sale_order.action.cancel]
 label = "Stornieren"
 description = "Einen Auftrag stornieren"
