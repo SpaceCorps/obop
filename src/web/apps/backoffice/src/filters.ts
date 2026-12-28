@@ -188,7 +188,7 @@ export const DUE =
   /^(due_on|due_date|due_at|deadline|date_deadline|expected_on|close_on|closing_on)$/;
 export const EXPIRY = /^(expires_on|expires_at|expiry_date|valid_until|valid_to)$/;
 const PERSON =
-  /^(owner|user|user_name|username|login|requested_by|created_by|salesperson|assignee|assigned_to|responsible)$/;
+  /^(owner|user|user_name|username|login|requested_by|created_by|salesperson|assignee|assigned_to|responsible|project_manager)$/;
 
 const isDate = (f: FieldMeta) => f.kind === "date" || f.kind === "datetime";
 

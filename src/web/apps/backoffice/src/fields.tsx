@@ -4,7 +4,7 @@
 import { useId, type KeyboardEvent, type ReactNode } from "react";
 import { PrefixBox, fmt, t } from "@obop/ui";
 import type { FieldMeta, Row } from "./api.ts";
-import { useData } from "./data.tsx";
+import { useData, useDataIfAny } from "./data.tsx";
 import type { Edit } from "./edit.ts";
 import {
   decimalText,
@@ -23,7 +23,7 @@ import { matchesPattern, patternWords } from "./patterns.ts";
 import { BlobInput, BlobThumb, FileChip } from "./BlobFields.tsx";
 import { epochToInstant } from "./instants.ts";
 import { parseInline, plain } from "./markdown.ts";
-import { displayOf, titleFieldsOf, titleOf } from "./presentation.ts";
+import { displayOf, isPersonField, titleFieldsOf, titleOf } from "./presentation.ts";
 import { Badge, Icon } from "./ui.tsx";
 import type { CommonAttrs } from "./inputs/common.ts";
 import { DateInput, DatetimeInput } from "./inputs/DateInput.tsx";
@@ -393,6 +393,13 @@ const INPUT_MODE: Record<string, "tel" | "email" | "url"> = {
 function FieldInputBare(p: InputProps) {
   const { field: f, value, onChange, readOnly } = p;
   const form = useFieldForm();
+  // A person field suggests the employees by name and stores their login (U240); free text stays.
+  const data = useDataIfAny();
+  const peopleId = useId();
+  const people =
+    !readOnly && isPersonField(f) && data?.models.has("hr_employee")
+      ? (data.store.peek("hr_employee") ?? []).filter((e) => typeof e.user === "string" && e.user)
+      : [];
   const readText = readOnly && p.shown !== undefined ? p.shown : String(value);
   // How full a text is (D90), shown only near the limit, and only where it can still be edited.
   const counterId = `${useId()}-count`;
@@ -598,6 +605,7 @@ function FieldInputBare(p: InputProps) {
                     .join(" ") || undefined
                 }
                 type="text"
+                list={people.length ? peopleId : undefined}
                 inputMode={mode}
                 autoComplete={mode === "email" ? "email" : mode === "tel" ? "tel" : undefined}
                 spellCheck={mode ? false : undefined}
@@ -607,6 +615,15 @@ function FieldInputBare(p: InputProps) {
               />
               {mode && !p.compact && <ValueLink display={display} value={value} />}
             </div>,
+          )}
+          {people.length > 0 && (
+            <datalist id={peopleId}>
+              {people.map((e) => (
+                <option key={String(e.id)} value={String(e.user)}>
+                  {String(e.name ?? e.user)}
+                </option>
+              ))}
+            </datalist>
           )}
           <CharCounter id={counterId} state={counter} max={limited} />
           {offPattern && !p.compact && (

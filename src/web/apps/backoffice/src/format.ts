@@ -161,6 +161,14 @@ export function companyDay(now = new Date()): string {
   return zone === "UTC" ? isoDate(now) : dayInZone(now.toISOString(), zone);
 }
 
+let nameOf: (login: string) => string | undefined = () => undefined;
+/** The data layer says who a login is, from the employee linked to it. */
+export function registerPeople(lookup: (login: string) => string | undefined): void {
+  nameOf = lookup;
+}
+/** The person's name for a login, else the text as it is. */
+export const personName = (login: string): string => nameOf(login) ?? login;
+
 /** The minute of the day on the clock of `zone`. */
 export function minuteOfDay(zone: string, now = new Date()): number {
   const at = / (\d{2}):(\d{2})/.exec(toZonedInput(now.toISOString(), zone));

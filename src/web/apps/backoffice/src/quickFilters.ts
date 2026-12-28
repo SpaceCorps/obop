@@ -6,7 +6,7 @@ import { msgx } from "@obop/ui";
 import type { FieldMeta, ModelMeta, ServerFilter } from "./api.ts";
 import { companyDay } from "./format.ts";
 import { encodeState, type Cond } from "./query.ts";
-import { stateFieldOf, isIdLike } from "./presentation.ts";
+import { stateFieldOf, isIdLike, isPersonField } from "./presentation.ts";
 import { governedNames } from "./workflow.ts";
 import { DUE, EXPIRY, waitingStates } from "./filters.ts";
 import { dueStates } from "./views/listLayout.ts";
@@ -37,12 +37,10 @@ export function dueFieldOf(model: ModelMeta): FieldMeta | undefined {
  * (`access.own`), else a field named for a person (assignee, responsible, employee, ...). Holds a
  * user name, so it can be compared with the person signed in.
  */
-const PERSON =
-  /^(assignee|assigned_to|responsible|owner|employee|driver|worker|requested_by|user|salesperson|technician)$/;
 export function personFieldOf(model: ModelMeta): FieldMeta | undefined {
   const own = model.access?.own;
   const byRule = own ? model.fields.find((f) => f.name === own && f.kind === "text") : undefined;
-  return byRule ?? model.fields.find((f) => f.kind === "text" && PERSON.test(f.name));
+  return byRule ?? model.fields.find(isPersonField);
 }
 
 /** The date a record is filed under: the first required date, else the first date. */

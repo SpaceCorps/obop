@@ -19,7 +19,7 @@ import {
 } from "./api.ts";
 import { getCurrency, t, useI18n, type ToastAction } from "@obop/ui";
 import type { App } from "./Chrome.tsx";
-import { isEmpty, shownLabel } from "./format.ts";
+import { isEmpty, registerPeople, shownLabel } from "./format.ts";
 import { titleOf } from "./presentation.ts";
 import { registerMeta } from "./serverMessage.ts";
 import { netDown } from "./net.ts";
@@ -273,6 +273,12 @@ export function DataProvider(props: {
   const modelsRef = useRef(models);
   modelsRef.current = models;
   const store = useMemo(() => new RowStore(token, (n) => modelsRef.current.get(n)?.model), [token]);
+  // Who a login is (U240): the employee linked to it, loaded when a login is first shown.
+  registerPeople((login) => {
+    if (!modelsRef.current.has("hr_employee")) return undefined;
+    const name = store.peek("hr_employee")?.find((r) => r.user === login)?.name;
+    return typeof name === "string" && name ? name : undefined;
+  });
   const version = useSyncExternalStore(store.subscribe, store.getVersion);
   const [mutations, setMutations] = useState(0);
   // When what is shown was last asked for again, and each model's last `askAgain`.

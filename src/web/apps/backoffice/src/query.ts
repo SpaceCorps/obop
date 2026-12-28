@@ -12,12 +12,13 @@ import {
   money,
   monthLabel,
   optionLabel,
+  personName,
   plainText,
   rowCurrency,
   validDate,
 } from "./format.ts";
 import { fieldTitle } from "./labels.ts";
-import { displayOf } from "./presentation.ts";
+import { displayOf, isPersonField } from "./presentation.ts";
 
 /** One search condition. A list of them is the "facets"; the facets are ANDed. */
 export type Cond =
@@ -78,7 +79,9 @@ export function decodeState(raw: string): ViewState {
 }
 
 export const GROUPABLE: Kind[] = ["select", "ref", "bool", "date"];
-export const groupable = (fields: FieldMeta[]) => fields.filter((f) => GROUPABLE.includes(f.kind));
+/** The fields a view can group by: choices, links, dates, and who the record belongs to (U240). */
+export const groupable = (fields: FieldMeta[]) =>
+  fields.filter((f) => GROUPABLE.includes(f.kind) || isPersonField(f));
 export const measurable = (fields: FieldMeta[]) =>
   fields.filter((f) => f.kind === "number" || f.kind === "money");
 
@@ -106,6 +109,7 @@ export function orderKeys(f: FieldMeta, keys: string[], lk: Lookup): string[] {
     const d = rank(a) - rank(b);
     if (d) return d;
     if (f.kind === "ref" && f.to) return compareText(lk.refText(f.to, a), lk.refText(f.to, b));
+    if (isPersonField(f)) return compareText(personName(a), personName(b));
     return compareText(a, b);
   });
 }
@@ -122,7 +126,7 @@ export function groupLabel(f: FieldMeta, key: string, lk: Lookup): string {
     case "ref":
       return f.to ? lk.refText(f.to, key) : key;
     default:
-      return key;
+      return isPersonField(f) ? personName(key) : key;
   }
 }
 

@@ -690,6 +690,11 @@ export function showable(model: ModelMeta, f: FieldMeta): boolean {
   return !!fieldOf(model, f.name);
 }
 
+const PERSON =
+  /^(assignee|assigned_to|responsible|owner|employee|driver|worker|requested_by|user|salesperson|technician|project_manager)$/;
+/** A text field named for a person: it holds a login, or a name typed in. */
+export const isPersonField = (f: FieldMeta) => f.kind === "text" && PERSON.test(f.name);
+
 /** A field whose date is a deadline: its name says so, or the field carries `ui.warn_before_days`. */
 export function isDueLike(f: FieldMeta): boolean {
   if (f.kind !== "date" && f.kind !== "datetime") return false;
