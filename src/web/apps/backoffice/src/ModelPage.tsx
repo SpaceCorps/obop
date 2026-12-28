@@ -4,12 +4,15 @@ import { sentText } from "./approvals/sent.ts";
 import { search, type FieldMeta, type ModelMeta, type Row } from "./api.ts";
 import { collect, EXPORT_CAP } from "./bulk.ts";
 import type { App } from "./Chrome.tsx";
-import { ControlPanel, type ViewDef } from "./ControlPanel.tsx";
+import { ControlPanel, type ViewDef, type PageAction } from "./ControlPanel.tsx";
 import { useData, useRows } from "./data.tsx";
 import { loadFavorites, readPref, writePref, type Favorite } from "./favorites.ts";
 import { defaultFilter } from "./filters.ts";
 import { exportColumns, loadCurrencySources, recordsCsv } from "./exportCsv.ts";
+import { recordExtensionOf } from "./extensions.ts";
 import { download, visibleFields } from "./format.ts";
+import { NeededFirst, neededFirst } from "./neededFirst.tsx";
+import type { CopySource } from "./linesCopy.ts";
 import { ImportDialog } from "./ImportDialog.tsx";
 import { ModelActions } from "./ModelActions.tsx";
 import { actionTitle, fieldTitle, fieldTitleByName, modelTitle } from "./labels.ts";
@@ -55,6 +58,8 @@ type Props = {
   go: Go;
   /** Extra controls next to the search box (an app adds its own button). */
   extra?: ReactNode;
+  /** Buttons in the top row, beside Import and New (Documents: Upload). */
+  actions?: PageAction[];
   /** Replaces the generic "New" form, for a record an app creates with its own guided flow. */
   onNew?: () => void;
   /**
@@ -70,6 +75,11 @@ type Props = {
    * empty review queue is good news). `null`: the generic one. Not asked while text is typed.
    */
   noMatch?: (state: ViewState) => ReactNode | null;
+  /**
+   * The first step of a model with no record at all, in place of "Create the first one": a sentence
+   * and its main button; creating by hand and importing stay beside it (Stock receives goods).
+   */
+  firstStep?: { hint: string; label: string; onClick: () => void };
 };
 
 const VIEWS: Record<string, ViewDef> = Object.fromEntries(
@@ -110,14 +120,18 @@ export function ModelPage({
   route,
   go,
   extra: appExtra,
+  actions,
   onNew,
   takeNewDefaults,
   after,
   noMatch,
+  firstStep,
 }: Props) {
   const d = useData();
   const title = modelTitle(model, app.module.id);
   const plural = pluralTitle(model, title);
+  // What one new record is called, where the menu's name is no word for it (U201).
+  const noun = recordExtensionOf(model.name).noun?.(null) ?? title;
   const user = useMemo(signedInUser, []);
   const phone = useMedia(PHONE_QUERY);
   const state = useMemo(() => decodeState(route.st), [route.st]);
@@ -151,6 +165,13 @@ export function ModelPage({
     () => visibleFields(model.fields).filter((f) => !denied.includes(`${model.name}.${f.name}`)),
     [model, denied],
   );
+  // Nobody can read a secret field, so the bar and the record do not name one as withheld (U020).
+  const named = useMemo(() => {
+    const secret = new Set(
+      model.fields.filter((f) => f.class === "secret").map((f) => `${model.name}.${f.name}`),
+    );
+    return denied.filter((w) => !secret.has(w));
+  }, [model, denied]);
 
   const available = useMemo(() => {
     const ids = ["list"];
@@ -371,6 +392,8 @@ export function ModelPage({
   const [newValues, setNewValues] = useState<Record<string, unknown>>(() =>
     route.id === "new" ? startValues(takeNewDefaults?.() ?? {}) : {},
   );
+  // The record a new one is a copy of (Duplicate): its lines are made with the copy.
+  const [copyOf, setCopyOf] = useState<CopySource>();
   // `id=new` reached without openNew (the palette, a link): start from the search all the same.
   const openedHere = useRef(route.id === "new");
   useEffect(() => {
@@ -378,7 +401,10 @@ export function ModelPage({
       openedHere.current = false;
       return;
     }
-    if (!openedHere.current) setNewValues(startValues(takeNewDefaults?.() ?? {}));
+    if (!openedHere.current) {
+      setNewValues(startValues(takeNewDefaults?.() ?? {}));
+      setCopyOf(undefined);
+    }
     openedHere.current = true;
     // only when the route turns to a new record
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -388,9 +414,10 @@ export function ModelPage({
   const asPage = useMemo(() => prefersFullPage(model, indexModels(d.modules)), [model, d.modules]);
   const open = (id: string) => put({ id, full: asPage ? "1" : "" });
   const close = useCallback(() => put({ id: "", full: "" }), [put]);
-  const openNew = (given: Record<string, unknown> = {}) => {
+  const openNew = (given: Record<string, unknown> = {}, from?: CopySource) => {
     if (onNew) return onNew();
     openedHere.current = true;
+    setCopyOf(from);
     setNewValues(startValues({ ...takeNewDefaults?.(), ...given }));
     put({ id: "new", full: asPage ? "1" : "" });
   };
@@ -443,6 +470,21 @@ export function ModelPage({
 
   const applyFavorite = (f: Favorite) =>
     put({ st: encodeState(f.state), view: available.includes(f.view) ? f.view : view, page: "" });
+
+  // The record's pager counts over the whole list (U206): past the loaded page it reads the one
+  // record at that place and opens it with its page of the list.
+  const openAt = async (index: number) => {
+    let id = filtered[index]?.id;
+    if (serverMode) {
+      const q: Record<string, unknown> = { offset: index, limit: 1 };
+      if (plan.filter.length) q.filter = plan.filter;
+      if (order.length) q.order = order;
+      const r = await search(d.token, model.name, q);
+      if ("error" in r) return d.notify(serverMessage(r.error), "error");
+      id = r.rows[0]?.id;
+    }
+    if (id) put({ id, page: String(Math.floor(index / pageSize) + 1) });
+  };
 
   /** Every record the search matches, fetched page by page up to the cap (D1). */
   const fetchAll: ViewProps["fetchAll"] = async (o) => {
@@ -512,8 +554,8 @@ export function ModelPage({
     fields,
     rows: shown,
     setDialog: setExtraDialog,
-    // A board's cards and a calendar keep the server's order unless the search sorts them; the
-    // list's default order (newest first) is the list's.
+    // A calendar keeps the server's order unless the search sorts it. Without a sort a board takes
+    // the model's default order itself, as the gallery does (KanbanView.tsx, GalleryView.tsx).
     server: aggMode ? { filter: plan.filter, order: query.sort ? plan.order : [] } : undefined,
     state: query,
     setState: setViewState,
@@ -545,11 +587,13 @@ export function ModelPage({
   };
 
   const View = viewOf(view).component;
-  const kf = view === "kanban" ? kanbanField(fields, state.group[0]) : undefined;
+  const kf = view === "kanban" ? kanbanField(fields, state.group[0], model) : undefined;
   const loaded = serverMode || aggMode ? srv.loaded : store.loaded;
   const error = serverMode || aggMode ? srv.error : store.error;
   const withheldError = !!error && isWithheldError(error);
   const truncated = !serverMode && !aggMode && store.loaded && store.total > rows.length;
+  // A board with no record and no search has nothing to group (U097).
+  const nothingToGroup = loaded && total === 0 && query.facets.length === 0;
   const canImport = !!model.can_bulk_create;
   const parent = parentFacet(state.facets, fields);
   const clearSearch = () => {
@@ -559,39 +603,49 @@ export function ModelPage({
 
   /** What the page shows when nothing matches: the first record, a child's first, or no match. */
   const empty = (): ReactNode => {
-    if (query.facets.length === 0)
-      return (
+    if (query.facets.length === 0) {
+      const create = model.can_create
+        ? {
+            label: t("Create the first {model}", { model: inSentence(noun) }),
+            onClick: () => openNew(),
+          }
+        : undefined;
+      const importing = canImport
+        ? { label: t("Import a CSV file"), onClick: () => setImporting(true) }
+        : undefined;
+      const usual = (
         <EmptyState
           icon="sparkle"
           title={t("No {model} yet", { model: inSentence(plural) })}
           hint={
-            model.access && !model.access.sees_all
-              ? t("You see only the records that are yours or shared with you.")
-              : model.can_create
-                ? canImport
-                  ? t("Create the first one, or bring them in from a spreadsheet.")
-                  : t("Create the first one to get started.")
-                : model.read_only
-                  ? t("The app that owns these records has not published any yet.")
-                  : t(
-                      "Nobody has added one yet. You can see them here, but adding one needs another permission.",
-                    )
+            firstStep
+              ? firstStep.hint
+              : model.access && !model.access.sees_all
+                ? t("You see only the records that are yours or shared with you.")
+                : model.can_create
+                  ? canImport
+                    ? t("Create the first one, or bring them in from a spreadsheet.")
+                    : t("Create the first one to get started.")
+                  : model.read_only
+                    ? t("The app that owns these records has not published any yet.")
+                    : t(
+                        "Nobody has added one yet. You can see them here, but adding one needs another permission.",
+                      )
           }
-          action={
-            model.can_create
-              ? {
-                  label: t("Create the first {model}", { model: inSentence(title) }),
-                  onClick: () => openNew(),
-                }
-              : undefined
-          }
-          secondary={
-            canImport
-              ? { label: t("Import a CSV file"), onClick: () => setImporting(true) }
-              : undefined
-          }
+          action={firstStep ? { label: firstStep.label, onClick: firstStep.onClick } : create}
+          secondary={firstStep ? create : importing}
+          other={firstStep ? importing : undefined}
         />
       );
+      const needed = neededFirst(model, app);
+      return needed ? (
+        <NeededFirst needed={needed} app={app} plural={plural}>
+          {usual}
+        </NeededFirst>
+      ) : (
+        usual
+      );
+    }
     if (parent && !liveCond) {
       const owner = d.refText(parent.field.to!, parent.id);
       return (
@@ -602,7 +656,7 @@ export function ModelPage({
           action={
             model.can_create
               ? {
-                  label: t("Add {model}", { model: inSentence(title) }),
+                  label: t("Add {model}", { model: inSentence(noun) }),
                   onClick: () => openNew(),
                 }
               : undefined
@@ -642,6 +696,9 @@ export function ModelPage({
           fields={fields}
           canCreate={model.can_create}
           onNew={() => openNew()}
+          // A phone's list has New in its bottom bar. While it loads there is none either: the
+          // floating button would show and then jump away from under a finger.
+          newInFoot={view === "list" && !error && (!loaded || total > 0)}
           onImport={canImport ? () => setImporting(true) : undefined}
           onExport={() => void exportCsv()}
           state={state}
@@ -654,9 +711,10 @@ export function ModelPage({
           count={total}
           onLive={onLive}
           user={user}
+          actions={actions}
           extra={
             <>
-              {kf && !phone && (
+              {kf && !phone && !nothingToGroup && (
                 <label className="inline-field">
                   <span>{t("Group by")}</span>
                   <select
@@ -685,10 +743,10 @@ export function ModelPage({
             )}
           </p>
         )}
-        {denied.length > 0 && (
+        {named.length > 0 && (
           <p className="notice-bar">
             {t("Withheld from you: {fields}", {
-              fields: denied
+              fields: named
                 .map((w) => fieldTitleByName(w.split(".")[1] ?? w, model.fields))
                 .join(", "),
             })}
@@ -736,19 +794,21 @@ export function ModelPage({
       )}
       {selected && (
         <RecordPanel
-          key={route.id === "new" ? `new-${JSON.stringify(newValues)}` : route.id}
+          key={route.id === "new" ? `new-${copyOf?.id}-${JSON.stringify(newValues)}` : route.id}
           model={model}
           fields={fields}
           row={selected === "new" ? null : selected}
           defaults={newValues}
-          withheld={denied}
+          withheld={named}
           title={title}
           onClose={close}
           siblings={shown.map((r) => r.id)}
+          position={paging ? { offset, total, openAt: (i) => void openAt(i) } : undefined}
           onOpen={(id) => put({ id })}
           full={isFull(route)}
           onFull={(on) => put({ full: on ? "1" : "" }, true)}
-          onDuplicate={(values) => openNew(values)}
+          onDuplicate={(values, from) => openNew(values, from)}
+          copyOf={route.id === "new" ? copyOf : undefined}
           onSaved={(id) =>
             // A list in its default order shows the newest first: a new record is on the first page.
             // The new form's address is replaced by the record's: Back leaves it and does not open

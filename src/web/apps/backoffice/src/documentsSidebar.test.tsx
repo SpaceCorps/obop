@@ -57,7 +57,7 @@ async function sidebar(s: Record<string, boolean>, token: string) {
   status = s;
   await act(async () => root.render(<Probe token={token} />));
   await act(async () => new Promise((r) => setTimeout(r, 0)));
-  return (result.navAfter ?? []).map((l) => [l.label, l.href]);
+  return (result.navMain ?? []).map((l) => [l.label, l.href]);
 }
 
 describe("the Documents sidebar", () => {

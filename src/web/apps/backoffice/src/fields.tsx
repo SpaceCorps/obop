@@ -4,7 +4,7 @@
 import { useId, type KeyboardEvent, type ReactNode } from "react";
 import { PrefixBox, fmt, t } from "@obop/ui";
 import type { FieldMeta, Row } from "./api.ts";
-import { useData } from "./data.tsx";
+import { useData, useDataIfAny } from "./data.tsx";
 import type { Edit } from "./edit.ts";
 import {
   decimalText,
@@ -15,6 +15,7 @@ import {
   isMasked,
   money,
   optionLabel,
+  personName,
   shownLabel,
 } from "./format.ts";
 import { fieldTitle } from "./labels.ts";
@@ -23,12 +24,12 @@ import { matchesPattern, patternWords } from "./patterns.ts";
 import { BlobInput, BlobThumb, FileChip } from "./BlobFields.tsx";
 import { epochToInstant } from "./instants.ts";
 import { parseInline, plain } from "./markdown.ts";
-import { displayOf, titleFieldsOf, titleOf } from "./presentation.ts";
+import { displayOf, holdsLogin, isPersonField, titleFieldsOf, titleOf } from "./presentation.ts";
 import { Badge, Icon } from "./ui.tsx";
 import type { CommonAttrs } from "./inputs/common.ts";
 import { DateInput, DatetimeInput } from "./inputs/DateInput.tsx";
-import { linkOf, percentShare, shownNumber, titleFromFileName, urlSlug } from "./inputs/display.ts";
-import { useFieldForm } from "./inputs/form.ts";
+import { linkOf, percentShare, shownNumber, titleFromFileName } from "./inputs/display.ts";
+import { useFieldForm, withSlug } from "./inputs/form.ts";
 import { MarkdownField, MarkdownView } from "./inputs/MarkdownField.tsx";
 import { CurrencySelect, MoneyInput } from "./inputs/MoneyInput.tsx";
 import { RefPicker } from "./inputs/RefPicker.tsx";
@@ -154,6 +155,7 @@ export function Cell({
       return <>{shownLabel(field, value, row) ?? s}</>;
     }
     default: {
+      if (holdsLogin(field)) return <PersonName login={String(value)} />;
       const text =
         shownLabel(field, value, row) ??
         (typeof value === "object" ? JSON.stringify(value) : String(value));
@@ -172,6 +174,13 @@ export function Cell({
       );
     }
   }
+}
+
+/** A login as the person's name, the login its tooltip (U235); drawn again when names load. */
+function PersonName({ login }: { login: string }) {
+  useDataIfAny();
+  const name = personName(login);
+  return name === login ? <>{login}</> : <span title={login}>{name}</span>;
 }
 
 /** The first paragraph of Markdown as plain words, for a list or a card. */
@@ -234,14 +243,15 @@ export function useRefTitle(to: string, id: string): string {
 }
 
 /**
- * The order of the fields on a form: a picture first (it heads the record, like an avatar), then a
- * required file with its preview, then the rest as declared, then an optional file.
+ * The order of the fields on a form: a picture first (it heads the record, like an avatar), then,
+ * unless the package `declared` the section's order, a required file with its preview, then the
+ * rest as declared, then an optional file.
  */
-export function formOrder(fields: readonly FieldMeta[]): FieldMeta[] {
+export function formOrder(fields: readonly FieldMeta[], declared = false): FieldMeta[] {
   // A required file (a document is its file) comes first; an optional one (an expense's receipt)
   // waits after what is typed.
   const rank = (f: FieldMeta) =>
-    f.kind === "image" ? 0 : f.kind === "file" ? (f.required ? 1 : 3) : 2;
+    f.kind === "image" ? 0 : f.kind === "file" && !declared ? (f.required ? 1 : 3) : 2;
   return [...fields].sort((a, b) => rank(a) - rank(b));
 }
 
@@ -257,6 +267,8 @@ export type InputProps = {
   onKeyDown?: (e: KeyboardEvent) => void;
   /** A cell of a table (lines, inline edit): the control alone, tighter, no hints under it. */
   compact?: boolean;
+  /** A file without its preview, which is drawn elsewhere. */
+  noPreview?: boolean;
   /** The currency of a money field: the record's own, else the instance's. */
   currency?: string;
   /** For a ref outside a record form: the typed, unpicked text and where to keep it (U194). */
@@ -390,6 +402,14 @@ const INPUT_MODE: Record<string, "tel" | "email" | "url"> = {
 function FieldInputBare(p: InputProps) {
   const { field: f, value, onChange, readOnly } = p;
   const form = useFieldForm();
+  // A person field suggests the employees by name and stores their login (U240); free text stays.
+  const data = useDataIfAny();
+  const peopleId = useId();
+  // Not a `user` field (as in `holdsLogin`): an employee's login belongs to one employee only.
+  const people =
+    !readOnly && isPersonField(f) && f.name !== "user" && data?.models.has("hr_employee")
+      ? (data.store.peek("hr_employee") ?? []).filter((e) => typeof e.user === "string" && e.user)
+      : [];
   const readText = readOnly && p.shown !== undefined ? p.shown : String(value);
   // How full a text is (D90), shown only near the limit, and only where it can still be edited.
   const counterId = `${useId()}-count`;
@@ -440,14 +460,9 @@ function FieldInputBare(p: InputProps) {
   /** A text edit, plus the slug that follows the title until the person edits the slug. */
   const typeText = (next: string) => {
     onChange(next);
-    if (!form || f.name === "slug") return;
-    const slug = form.model.fields.find((x) => x.name === "slug" && x.kind === "text");
-    const titleName =
-      titleFieldsOf(form.model).find((n) => n !== "slug") ??
-      form.model.fields.find((x) => x.name === "title" || x.name === "name")?.name;
-    if (!slug || titleName !== f.name) return;
-    const now = String(form.peek("slug") ?? "");
-    if (!now || now === urlSlug(String(value))) form.fill({ slug: urlSlug(next) });
+    if (!form) return;
+    const more = withSlug(form.model, form.peek, { [f.name]: next });
+    if ("slug" in more && f.name !== "slug") form.fill({ slug: more.slug! });
   };
 
   switch (f.kind) {
@@ -523,6 +538,7 @@ function FieldInputBare(p: InputProps) {
           invalid={p.invalid}
           describedBy={p.describedBy}
           altHint={p.altHint}
+          noPreview={p.noPreview}
           compact={p.compact}
           onUploaded={(file) => {
             // A document is named after the file it was made from, while it has no name.
@@ -531,7 +547,7 @@ function FieldInputBare(p: InputProps) {
               form.model.fields.some((x) => x.name === n && x.kind === "text"),
             );
             if (name && !String(form.peek(name) ?? "").trim())
-              form.fill({ [name]: titleFromFileName(file.name) });
+              form.fill(withSlug(form.model, form.peek, { [name]: titleFromFileName(file.name) }));
           }}
         />
       );
@@ -599,6 +615,7 @@ function FieldInputBare(p: InputProps) {
                     .join(" ") || undefined
                 }
                 type="text"
+                list={people.length ? peopleId : undefined}
                 inputMode={mode}
                 autoComplete={mode === "email" ? "email" : mode === "tel" ? "tel" : undefined}
                 spellCheck={mode ? false : undefined}
@@ -608,6 +625,15 @@ function FieldInputBare(p: InputProps) {
               />
               {mode && !p.compact && <ValueLink display={display} value={value} />}
             </div>,
+          )}
+          {people.length > 0 && (
+            <datalist id={peopleId}>
+              {people.map((e) => (
+                <option key={String(e.id)} value={String(e.user)}>
+                  {String(e.name ?? e.user)}
+                </option>
+              ))}
+            </datalist>
           )}
           <CharCounter id={counterId} state={counter} max={limited} />
           {offPattern && !p.compact && (

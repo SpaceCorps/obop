@@ -8,10 +8,11 @@
 // draft, the open chat, the turns that are running): closing the sheet forgets none of it, and
 // signing out forgets all of it.
 import { useCallback, useEffect, useState } from "react";
-import { Dialog, IconButton, Notice, t } from "@obop/ui";
+import { Dialog, IconButton, Notice, t, Tooltip } from "@obop/ui";
 import { mayCall } from "../approvals/planApi.ts";
 import { aiStatus, type AiReply, type AiStatus } from "./aiApi.ts";
 import { holdAiState } from "./aiState.ts";
+import { isApple, shortcut } from "../keys.ts";
 import { AiPanel, aiHref, AI_PAGE } from "./AiPanel.tsx";
 import { noticeText } from "./problems.tsx";
 import "./ai.css";
@@ -112,19 +113,23 @@ export function AiEntry({ token }: { token: string }) {
   if (!status) return null;
   return (
     <>
-      <IconButton
-        icon="sparkle"
-        label={t("AI assistant")}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        iconSize={20}
-        className="ai-entry"
-        onClick={() => {
-          if (onAiPage())
-            document.querySelector<HTMLTextAreaElement>(".ai-composer textarea")?.focus();
-          else setOpen(true);
-        }}
-      />
+      <Tooltip label={t("{name} ({keys})", { name: t("AI assistant"), keys: shortcut("J") })}>
+        <IconButton
+          icon="sparkle"
+          label={t("AI assistant")}
+          tooltip={false}
+          aria-keyshortcuts={isApple() ? "Meta+J" : "Control+J"}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          iconSize={20}
+          className="ai-entry"
+          onClick={() => {
+            if (onAiPage())
+              document.querySelector<HTMLTextAreaElement>(".ai-composer textarea")?.focus();
+            else setOpen(true);
+          }}
+        />
+      </Tooltip>
       {open && (
         <Dialog
           bare

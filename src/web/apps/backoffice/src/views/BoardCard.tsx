@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
-import { Badge, fmt, getCurrency, type MenuItem } from "@obop/ui";
+import { Badge, fmt, getCurrency, inSentence, type MenuItem } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Row } from "../api.ts";
 import { ApprovalMark } from "../ApprovalMark.tsx";
 import { blobUrl, thumbWidth } from "../blobs.ts";
 import { BlobThumb } from "../BlobFields.tsx";
 import { useData } from "../data.tsx";
-import { isEmpty, isMasked, optionLabel } from "../format.ts";
+import { companyDay, isEmpty, isMasked, optionLabel } from "../format.ts";
 import { fieldTitle } from "../labels.ts";
 import {
   currencyOf,
@@ -47,12 +47,6 @@ export function cardTitle(model: ModelMeta, row: Row, layout: BoardLayout, ctx: 
     titleOf(model, row, ctx)
   );
 }
-
-const localToday = () => {
-  const d = new Date();
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
-};
 
 /** "14 – 18 Dec", or one date; the year only when it is not this year. */
 function dateText(from: unknown, to: unknown, fallback: string): string {
@@ -149,7 +143,7 @@ function figureText(f: FieldMeta, v: unknown): string {
   if (shown) return shown;
   const n = Number(v);
   const value = Number.isFinite(n) ? fmt.number(n) : String(v);
-  return `${value} ${fieldTitle(f).toLowerCase()}`;
+  return `${value} ${inSentence(fieldTitle(f))}`;
 }
 
 /** A field that names a person: a link to a party or an employee, or a role ("assignee"). */
@@ -319,7 +313,7 @@ export function BoardCard(p: BoardCardProps) {
   // finished column decides only where there is no status.
   const finished = dueF && stateFieldOf(model) ? !stillDue(model, dueF, row) : p.finished;
   const late = date
-    ? dueTone(dueF, layout.dateEnd ? row[layout.dateEnd] : row[dateF!.name], localToday(), finished)
+    ? dueTone(dueF, layout.dateEnd ? row[layout.dateEnd] : row[dateF!.name], companyDay(), finished)
     : null;
   const overline = layout.overline && !isEmpty(row[layout.overline]) ? text(layout.overline) : "";
   const progressF = byName(layout.progress);

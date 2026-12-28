@@ -10,7 +10,12 @@ import {
 import { getTime, type FieldMeta } from "./api.ts";
 import { formatDecimal } from "./decimals.ts";
 import { hostSavesFiles } from "./host/state.ts";
-import { dayInZone, formatInstant, instantShort as shortInstant } from "./instants.ts";
+import {
+  dayInZone,
+  formatInstant,
+  instantShort as shortInstant,
+  toZonedInput,
+} from "./instants.ts";
 import { shownOptionTarget } from "./shownOption.ts";
 
 /**
@@ -154,6 +159,26 @@ export const isoDate = (d: Date) =>
 export function companyDay(now = new Date()): string {
   const { zone } = getTime();
   return zone === "UTC" ? isoDate(now) : dayInZone(now.toISOString(), zone);
+}
+
+let nameOf: (login: string) => string | undefined = () => undefined;
+/** The data layer says who a login is, from the employee linked to it. */
+export function registerPeople(lookup: (login: string) => string | undefined): void {
+  nameOf = lookup;
+}
+/** The person's name for a login, else the text as it is. */
+export const personName = (login: string): string => nameOf(login) ?? login;
+
+/** The minute of the day on the clock of `zone`. */
+export function minuteOfDay(zone: string, now = new Date()): number {
+  const at = / (\d{2}):(\d{2})/.exec(toZonedInput(now.toISOString(), zone));
+  return at ? Number(at[1]) * 60 + Number(at[2]) : now.getHours() * 60 + now.getMinutes();
+}
+
+/** The minute of the company's day, on the same clock as `companyDay`. */
+export function companyMinute(now = new Date()): number {
+  const { zone } = getTime();
+  return zone === "UTC" ? now.getHours() * 60 + now.getMinutes() : minuteOfDay(zone, now);
 }
 
 export const isEmpty = (v: unknown) => v === null || v === undefined || v === "";

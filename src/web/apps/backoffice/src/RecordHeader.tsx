@@ -9,7 +9,7 @@ import type { Command, FieldMeta, ModelMeta, Row } from "./api.ts";
 import { ApprovalMark } from "./ApprovalMark.tsx";
 import { BlobThumb } from "./BlobFields.tsx";
 import type { Edit } from "./edit.ts";
-import type { RecordExtension } from "./extensions.ts";
+import type { FilledExtension } from "./extensions.ts";
 import { optionLabel } from "./format.ts";
 import { fieldTitle } from "./labels.ts";
 import type { Crumb } from "./lastRecord.ts";
@@ -45,7 +45,7 @@ export type RecordHeaderProps = {
   /** Save the changed form before an extension's own action runs (RecordExtProps). */
   saveFirst?: () => Promise<boolean>;
   /** What the model's registrations add to the action row (extensions.ts). */
-  extensions: Required<RecordExtension>;
+  extensions: FilledExtension;
   /** Delete the record (behind the confirm of DeleteDialog); absent when it may not be deleted. */
   onDelete?: () => void;
   /** Open a new record with this one's values; absent when the page offers no copy. */
@@ -92,6 +92,9 @@ function publicUrlOf(model: ModelMeta, row: Row): string | null {
     return null;
   }
 }
+
+/** States that wait for someone's decision (U136): not those that last, as a published page. */
+const WAITING = /^(submitted|requested|pending|in_review)$/;
 
 /** The title bar, the summary, the status, `between`, the lock and the action row. */
 export function RecordHeader(p: RecordHeaderProps) {
@@ -341,10 +344,13 @@ export function RecordHeader(p: RecordHeaderProps) {
       )}
       {creating && statusField && gov && (
         <p className="hint rec-starts">
-          {t("A new {noun} starts as {state}; it moves on through actions", {
-            noun,
-            state: optionLabel(initialOption(statusField), statusField),
-          })}
+          {t(
+            "A new {noun} starts as {state}. Once it is created, the buttons under its title move it on.",
+            {
+              noun,
+              state: optionLabel(initialOption(statusField), statusField),
+            },
+          )}
         </p>
       )}
       {p.between}
@@ -367,6 +373,11 @@ export function RecordHeader(p: RecordHeaderProps) {
                 {actionLabelFor(a, noun)}
               </Button>
             ))}
+        </p>
+      )}
+      {!creating && gov && !actionRow && !p.lock && WAITING.test(current) && (
+        <p className="hint">
+          {t("The next step is not yours; someone with more rights takes it.")}
         </p>
       )}
       {actionRow && (

@@ -14,6 +14,7 @@ import {
 } from "react";
 import { firstDayOfWeek, fmt, t, validDate } from "@obop/ui";
 import { getTime } from "../api.ts";
+import { companyDay } from "../format.ts";
 import { fromZonedInput } from "../instants.ts";
 import { Icon } from "../ui.tsx";
 import { useTypedText, type BaseInputProps } from "./common.ts";
@@ -26,7 +27,7 @@ const dateOf = (iso: string) => {
   const [y, m, d] = iso.split("-").map(Number) as [number, number, number];
   return new Date(y, m - 1, d);
 };
-const todayIso = () => isoOf(new Date());
+const todayIso = () => companyDay();
 
 /** The zone of this browser, to tell whether the instance's needs saying. */
 function browserZone(): string {

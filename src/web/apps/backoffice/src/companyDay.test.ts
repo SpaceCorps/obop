@@ -2,8 +2,9 @@
 // day when it was given none (UTC).
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { setTime, type ModelMeta } from "./api.ts";
-import { companyDay, isoDate } from "./format.ts";
+import { companyDay, companyMinute, isoDate } from "./format.ts";
 import { newDefaults } from "./presentation.ts";
+import { today } from "./quickFilters.ts";
 
 const entry = {
   name: "timesheets_entry",
@@ -30,5 +31,22 @@ describe("the company's day", () => {
     vi.useFakeTimers({ now: new Date("2026-11-30T23:30:00Z") });
     setTime(undefined);
     expect(newDefaults(entry).date).toBe(isoDate(new Date()));
+  });
+});
+
+describe("the company's clock (U184)", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    setTime(undefined);
+  });
+
+  it("dates the quick filters and gives the minute", () => {
+    vi.useFakeTimers({ now: new Date("2026-12-24T11:00:00Z") });
+    setTime("Pacific/Kiritimati");
+    expect(today()).toBe("2026-12-25");
+    expect(companyMinute()).toBe(60);
+    setTime(undefined);
+    const now = new Date();
+    expect(companyMinute()).toBe(now.getHours() * 60 + now.getMinutes());
   });
 });

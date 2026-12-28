@@ -6,6 +6,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { pageBrand } from "@obop/ui";
 import { IdentityTab } from "./Identity.tsx";
 import { DataProvider } from "./data.tsx";
 import { productDocsVisible, setProductDocsHidden } from "./productDocs.ts";
@@ -20,6 +21,8 @@ let refuse: string | null;
 let confirmed: boolean;
 // While set, the answer to `configure` waits for it: a save that is still running.
 let hold: Promise<void> | null;
+// The page as the server writes it now.
+let served: string;
 const notify = vi.fn();
 
 const row = (extra: Record<string, unknown> = {}) => ({
@@ -52,10 +55,12 @@ beforeEach(() => {
   refuse = null;
   confirmed = true;
   hold = null;
+  served = "<head><title>obop</title></head>";
   notify.mockClear();
   vi.stubGlobal(
     "fetch",
     vi.fn(async (url: string, init: RequestInit) => {
+      if (url === "/") return new Response(served, { headers: { "content-type": "text/html" } });
       const m = /^\/api\/([a-z_]+)\/([a-z_]+)/.exec(url);
       const command = `${m?.[1]}.${m?.[2]}`;
       const body = JSON.parse(String(init.body ?? "{}"));
@@ -367,11 +372,20 @@ describe("the Identity tab", () => {
     ]);
     expect(productDocsVisible()).toBe(true);
     expect(container.querySelector("button.danger")).toBeNull(); // nothing left to remove
-    // The tab and the top bar keep the removed name until the page loads again: the toast says so,
-    // as the one of a save does.
-    expect(notify).toHaveBeenCalledWith(
-      "Identity removed. The tab title and the logo in the top bar change when the page loads again.",
-    );
+    expect(notify).toHaveBeenCalledWith("Identity removed.");
+  });
+
+  it("draws the new name at once, without a load of the page (U039)", async () => {
+    await mount();
+    served = `<head><meta name="obop-brand" content='{"name":"Newco","slug":"newco","v":""}'>
+<title>Newco</title></head>`;
+    await type(field("Name"), "Newco");
+    await click(button("Save"));
+    await act(async () => {});
+    expect(pageBrand()?.name).toBe("Newco");
+    expect(document.title).toBe("Newco");
+    expect(notify).toHaveBeenCalledWith("Identity saved.");
+    document.head.innerHTML = "";
   });
 
   it("needs a name the first time, and offers no removal before there is anything", async () => {

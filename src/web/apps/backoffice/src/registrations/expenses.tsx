@@ -17,7 +17,7 @@ registerAppPages("expenses", {
     if (!ctx) return {};
     const on = ctx.route.model === SETTINGS;
     return {
-      navAfter: [
+      navConfig: [
         {
           key: SETTINGS,
           label: t("Settings"),

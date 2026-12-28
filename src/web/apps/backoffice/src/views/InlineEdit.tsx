@@ -1,6 +1,7 @@
-import { useWorded, type Wording } from "@obop/ui";
+import { t, useWorded, type Wording } from "@obop/ui";
 import { useRef, useState } from "react";
 import type { FieldMeta, Row } from "../api.ts";
+import { useData } from "../data.tsx";
 import { fromEdit, sameAsStored, toEdit, type Edit } from "../edit.ts";
 import { FieldInput } from "../fields.tsx";
 
@@ -25,6 +26,7 @@ export function InlineEdit(props: {
   const [value, setValue] = useState<Edit>(() => toEdit(f, row[f.name], currency));
   const [error, setError] = useWorded();
   const [busy, setBusy] = useState(false);
+  const d = useData();
   // Set once the cell is done (saved, moved on): a blur that follows must not end the next cell.
   const finished = useRef(false);
 
@@ -42,7 +44,11 @@ export function InlineEdit(props: {
     const err = await props.update(row.id, { [f.name]: r.value });
     setBusy(false);
     if (err) setError(err);
-    else finish();
+    else {
+      // A changed cell answers, as the record panel does (U112).
+      d.notify(t("Saved"));
+      finish();
+    }
   }
 
   return (

@@ -1,11 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { firstDayOfWeek, fmt, inSentence, t } from "@obop/ui";
 import { LOAD_LIMIT, getTime, search, type Row, type ServerFilter } from "../api.ts";
-import { fromZonedInput } from "../instants.ts";
+import { dayInZone, fromZonedInput } from "../instants.ts";
 import { matches, PHONE_QUERY, useMedia } from "../media.ts";
 import { useData } from "../data.tsx";
-import { isoDate, optionLabel } from "../format.ts";
+import { companyDay, isoDate, optionLabel } from "../format.ts";
 import { fieldTitle } from "../labels.ts";
+import { lockOf } from "../recordLayout.ts";
 import { fillTemplate, toneClassOf, toneOf } from "../presentation.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { EmptyState, Icon } from "../ui.tsx";
@@ -41,6 +42,9 @@ function weekStart(d: Date): Date {
   return x;
 }
 const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+/** The local date of a `YYYY-MM-DD` day, for the calendar's arithmetic. */
+const dateOfDay = (day: string) =>
+  new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)));
 
 /** Bars a day of the month shows before "+n more". */
 const LANES = 3;
@@ -149,9 +153,17 @@ export function CalendarView(p: ViewProps) {
   const [mode, setMode] = useState<"month" | "week">(() =>
     matches(PHONE_QUERY) || timed(calendarSpec(model, p.fields)) ? "week" : "month",
   );
-  const [cursor, setCursor] = useState(() => new Date());
+  // Dates and minutes of day follow the company's clock (D127); a date and time is shown in the
+  // instance's zone, so its today and now are too (U184).
+  const instance = getTime().zone;
+  const zone = df.kind === "datetime" ? instance : null;
+  const today = zone ? dayInZone(new Date().toISOString(), zone) : companyDay();
+  // The zone of the times shown, named when it is not this device's.
+  const named = zone ?? (instance === "UTC" ? null : instance);
+  const otherZone =
+    timed(spec) && named !== Intl.DateTimeFormat().resolvedOptions().timeZone ? named : null;
+  const [cursor, setCursor] = useState(() => dateOfDay(today));
   const [showGone, setShowGone] = useState(false);
-  const today = isoDate(new Date());
   const layout = useMemo(() => boardLayout(model, p.fields), [model, p.fields]);
 
   const start =
@@ -250,6 +262,45 @@ export function CalendarView(p: ViewProps) {
     setJump("");
   }, [jump, mode]);
   const canMove = p.canUpdate && movable(spec);
+  // A drag writes these fields; a frozen record that keeps any of them is not dragged (U187).
+  const dragged = [spec.start, spec.startMinute, spec.endMinute, spec.duration].flatMap((f) =>
+    f ? [f.name] : [],
+  );
+  const locked = (e: CalEvent) => {
+    const lock = lockOf(model, e.row);
+    return !!lock && !dragged.every((name) => lock.mutable.has(name));
+  };
+  /** Writes a move, showing it at once; false when the server refused it. */
+  const move = async (id: string, patch: Record<string, unknown>) => {
+    setMoved((m) => ({ ...m, [id]: patch }));
+    const err = await p.update(id, patch);
+    if (!err) return true;
+    setMoved((m) => {
+      const rest = { ...m };
+      delete rest[id];
+      return rest;
+    });
+    d.notify(err(), "error");
+    return false;
+  };
+  /** A dragged event is saved and said, with a way back. */
+  const drop = async (e: CalEvent, day: string, s: number, end: number) => {
+    const patch = movePatch(spec, day, s, end);
+    const before = Object.fromEntries(Object.keys(patch).map((k) => [k, e.row[k] ?? null]));
+    if (!(await move(e.row.id, patch))) return;
+    const range = `${clockOf(s)}–${clockOf(end)}`;
+    const time =
+      day === e.start
+        ? range
+        : `${fmt.dateOf(dateOfDay(day), { weekday: "short", day: "numeric", month: "short" })}, ${range}`;
+    const said =
+      day === e.start && s === e.startMin
+        ? t("Changed to {time}", { time })
+        : t("Moved to {time}", { time });
+    d.notify(said, "ok", {
+      action: { label: t("Undo"), onClick: () => void move(e.row.id, before) },
+    });
+  };
   const full = (e: CalEvent) => [text(e), second(e)].filter(Boolean).join(" · ");
   const chip = (
     e: CalEvent,
@@ -437,6 +488,7 @@ export function CalendarView(p: ViewProps) {
 
   const grid = () => (
     <TimeGrid
+      zone={zone}
       days={isoDays}
       events={shown}
       today={today}
@@ -446,23 +498,8 @@ export function CalendarView(p: ViewProps) {
       second={second}
       over={over}
       onOpen={p.onOpen}
-      onMove={
-        canMove
-          ? (e, day, s, end) => {
-              const patch = movePatch(spec, day, s, end);
-              setMoved((m) => ({ ...m, [e.row.id]: patch }));
-              void p.update(e.row.id, patch).then((err) => {
-                if (!err) return;
-                setMoved((m) => {
-                  const rest = { ...m };
-                  delete rest[e.row.id];
-                  return rest;
-                });
-                d.notify(err(), "error");
-              });
-            }
-          : undefined
-      }
+      onMove={canMove ? (e, day, s, end) => void drop(e, day, s, end) : undefined}
+      locked={locked}
       onCreate={
         p.canCreate
           ? (day, s, end) => p.newWith(movePatch(spec, day, s, end, getTime().zone))
@@ -478,7 +515,7 @@ export function CalendarView(p: ViewProps) {
           <button className="icon-btn" aria-label={t("Previous")} onClick={() => step(-1)}>
             <Icon name="chevron-left" size={16} />
           </button>
-          <button className="btn small" onClick={() => setCursor(new Date())}>
+          <button className="btn small" onClick={() => setCursor(dateOfDay(today))}>
             {t("Today")}
           </button>
           <button className="icon-btn" aria-label={t("Next")} onClick={() => step(1)}>
@@ -488,6 +525,7 @@ export function CalendarView(p: ViewProps) {
         <h2 className="calhead" aria-live="polite">
           {heading}
         </h2>
+        {otherZone && <span className="hint">{t("Times in {zone}.", { zone: otherZone })}</span>}
         <span className="grow" />
         {(goneCount > 0 || showGone) && (
           <label className="check cal-gone">

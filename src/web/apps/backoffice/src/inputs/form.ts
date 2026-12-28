@@ -17,6 +17,8 @@ import { createContext, useContext } from "react";
 import type { FieldMeta, ModelMeta, Row } from "../api.ts";
 import type { Edit } from "../edit.ts";
 import { isEmpty } from "../format.ts";
+import { titleFieldsOf } from "../presentation.ts";
+import { urlSlug } from "./display.ts";
 
 export type FieldFormApi = {
   /** The model of the record being edited. */
@@ -122,6 +124,28 @@ export function fillValues(
     out[field.name] = asEdit(field, v);
   }
   return out;
+}
+
+// ---- the slug ---------------------------------------------------------------------------------
+
+/**
+ * `values` with the slug that goes with them: it follows the title, typed or filled by a pick,
+ * while it is empty or still the one made from the title as it was (U016). `peek` reads the record
+ * before these values.
+ */
+export function withSlug(
+  model: ModelMeta,
+  peek: (name: string) => Edit | undefined,
+  values: Record<string, Edit>,
+): Record<string, Edit> {
+  const slug = model.fields.find((f) => f.name === "slug" && f.kind === "text");
+  const title =
+    titleFieldsOf(model).find((n) => n !== "slug") ??
+    model.fields.find((f) => f.name === "title" || f.name === "name")?.name;
+  if (!slug || !title || "slug" in values || !(title in values)) return values;
+  const now = String(peek("slug") ?? "");
+  if (now && now !== urlSlug(String(peek(title) ?? ""))) return values;
+  return { ...values, slug: urlSlug(String(values[title])) };
 }
 
 // ---- ref_filter -------------------------------------------------------------------------------

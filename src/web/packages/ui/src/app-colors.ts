@@ -30,6 +30,7 @@ const ALIASES: Record<string, AppIconName> = {
   kb: "knowledge",
   wiki: "knowledge",
   trip: "mileage",
+  mail: "mailbox",
 };
 
 /**
@@ -94,6 +95,12 @@ const TILE: Record<string, [number, number, number]> = {
   connectors: [0.53, 0.12, 192],
   mileage: [0.56, 0.12, 105],
   customize: [0.5, 0.04, 265],
+  events: [0.52, 0.18, 2],
+  venue_bookings: [0.52, 0.09, 45],
+  files: [0.5, 0.08, 230],
+  jobs: [0.5, 0.11, 285],
+  mailbox: [0.52, 0.14, 243],
+  ai: [0.54, 0.2, 300],
   app: [0.5, 0.04, 265],
 };
 

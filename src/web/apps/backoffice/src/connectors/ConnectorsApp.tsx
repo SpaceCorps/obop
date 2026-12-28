@@ -5,6 +5,7 @@ import { useData, useRows } from "../data.tsx";
 import { modelTitle } from "../labels.ts";
 import { ModelPage } from "../ModelPage.tsx";
 import { OutboundNotice } from "../outbound.tsx";
+import { pluralTitle } from "../plural.ts";
 import { href, type Go, type Route } from "../route.ts";
 import { Button, Icon } from "../ui.tsx";
 import { Catalog } from "./Catalog.tsx";
@@ -56,22 +57,23 @@ export function ConnectorsNav({ app, route }: { app: App; route: Route }) {
       {label}
     </a>
   );
+  // A list is named as its page's heading names it (U042).
   const record = (m: string) => {
     const info = d.models.get(m);
-    return info ? link(m, modelTitle(info.model, info.module.id)) : null;
+    return info ? link(m, pluralTitle(info.model, modelTitle(info.model, info.module.id))) : null;
   };
   return (
     <>
       {link("overview", title("overview"))}
       {link("catalog", title("catalog"))}
-      {link("connection", t("Connections"))}
+      {record("connection")}
       {link("preview", title("preview"))}
       <span className="overline side-label" aria-hidden="true">
         {t("Records")}
       </span>
-      {has("data_flow_log") && link("data_flow_log", t("Data flow log"))}
-      {has("sync_run") && link("sync_run", t("Sync runs"))}
-      {has("consent") && link("consent", t("Legal basis records"))}
+      {record("data_flow_log")}
+      {record("sync_run")}
+      {record("consent")}
       {has("processing_register") && (
         <>
           <span className="overline side-label" aria-hidden="true">

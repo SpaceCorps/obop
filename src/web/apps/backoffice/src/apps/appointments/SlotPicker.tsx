@@ -6,21 +6,12 @@
 // places are left. When the times chosen are full it says who is there, before the form is saved.
 import { useEffect, useState } from "react";
 import { Icon, t } from "@obop/ui";
-import { getTime, search, type Row } from "../../api.ts";
+import { search, type Row } from "../../api.ts";
 import { useData } from "../../data.tsx";
 import type { RecordSectionProps } from "../../extensions.ts";
-import { todayIn } from "../../filters.ts";
-import { formatDate, validDate } from "../../format.ts";
+import { companyDay, companyMinute, formatDate, validDate } from "../../format.ts";
 import { useFieldForm } from "../../inputs/form.ts";
-import {
-  APPOINTMENT,
-  freeSlots,
-  minuteIn,
-  mostAtOnce,
-  overlaps,
-  slotTime,
-  type Booking,
-} from "./slots.ts";
+import { APPOINTMENT, freeSlots, mostAtOnce, overlaps, slotTime, type Booking } from "./slots.ts";
 import "./appointments.css";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -96,9 +87,8 @@ export function SlotPicker(p: RecordSectionProps) {
       left: Math.max(0, capacity - mostAtOnce(taken ?? [], from, to)),
       capacity,
     });
-  // On today's date (in the instance's zone) the slots that have begun are past.
-  const zone = getTime().zone;
-  const now = day === todayIn(zone) ? minuteIn(zone) : undefined;
+  // On today's date (on the company's clock, as the calendar) the slots that have begun are past.
+  const now = day === companyDay() ? companyMinute() : undefined;
   const slots = taken ? freeSlots(taken, length, now, capacity) : [];
 
   return (

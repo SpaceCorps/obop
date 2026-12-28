@@ -226,6 +226,30 @@ describe("the service accounts section", () => {
     expect(offered).toEqual(["reports.read", "sales.user"]);
   });
 
+  it("marks a name that does not fit or is taken at its field, and sends nothing (U034)", async () => {
+    await click(button("New service account"));
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    const said = () => dialog.textContent ?? "";
+    const inDialog = (label: string) =>
+      [...dialog.querySelectorAll("button")].find((b) => b.textContent?.trim() === label);
+    const name = dialog.querySelector<HTMLInputElement>("input")!;
+    await type(name, "Lager Süd");
+    await click(inDialog("Create service account"));
+    expect(calls.some((c) => c.path === "/api/service_account/add")).toBe(false);
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(name);
+    expect(said()).toContain(
+      "Use up to 48 lower case letters, digits and . _ -, and start with a letter or a digit.",
+    );
+    await click(inDialog("Use “lager-sud”"));
+    expect(name.value).toBe("lager-sud");
+    expect(name.getAttribute("aria-invalid")).toBeNull();
+    await type(name, "Report");
+    await click(inDialog("Create service account"));
+    expect(calls.some((c) => c.path === "/api/service_account/add")).toBe(false);
+    expect(said()).toContain("There is already a service account with this name.");
+  });
+
   it("shows the refusal of the server in the dialog and does not close it", async () => {
     refuse = "hr.admin is an administrative group";
     await click(button("Keys"));

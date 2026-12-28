@@ -8,6 +8,7 @@ import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { ModelMeta, ModuleMeta } from "./api.ts";
 import type { App } from "./Chrome.tsx";
 import { DataProvider } from "./data.tsx";
+import { registerRecordExtension } from "./extensions.ts";
 import { ModelPage } from "./ModelPage.tsx";
 import type { Route } from "./route.ts";
 
@@ -62,7 +63,7 @@ afterEach(() => {
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 
-async function emptyPage(extra: Partial<ModelMeta>): Promise<string> {
+async function emptyPage(extra: Partial<ModelMeta>, at: Partial<Route> = {}): Promise<string> {
   const m = model(extra);
   const module = { id: "x", name: "X", models: [m] } as unknown as ModuleMeta;
   const app: App = { id: "x", name: "X", color: "#000000", module };
@@ -76,7 +77,7 @@ async function emptyPage(extra: Partial<ModelMeta>): Promise<string> {
         confirm={async () => true}
         linkFor={() => null}
       >
-        <ModelPage app={app} model={m} route={route} go={() => {}} />
+        <ModelPage app={app} model={m} route={{ ...route, ...at }} go={() => {}} />
       </DataProvider>,
     );
   });
@@ -107,5 +108,35 @@ describe("the empty list", () => {
     const text = await emptyPage({ can_create: false });
     expect(text).toContain(NOBODY);
     expect(text).not.toContain("Records you create show up here");
+  });
+
+  it("offers the first record by the noun an app gives it, not by its name (U201)", async () => {
+    registerRecordExtension("named_thing", { noun: () => "Quotation" });
+    const text = await emptyPage({ name: "named_thing", can_create: true });
+    expect(text).toContain("Create the first quotation");
+  });
+});
+
+describe("an empty board", () => {
+  const stages = {
+    fields: [
+      {
+        name: "stage",
+        kind: "select",
+        required: false,
+        class: "none",
+        description: "",
+        options: ["new", "done"],
+      },
+    ],
+  } as unknown as Partial<ModelMeta>;
+
+  it("offers no Group by while there is nothing to group (U097)", async () => {
+    expect(await emptyPage(stages, { view: "kanban" })).not.toContain("Group by");
+  });
+
+  it("keeps Group by where a search is what leaves it empty (U097)", async () => {
+    const st = JSON.stringify({ q: [{ op: "is", f: "stage", v: ["new"] }] });
+    expect(await emptyPage(stages, { view: "kanban", st })).toContain("Group by");
   });
 });

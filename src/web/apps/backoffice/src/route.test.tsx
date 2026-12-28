@@ -84,6 +84,7 @@ beforeEach(async () => {
   nav.ask = null;
   nav.dirty = null;
   nav.saving = null;
+  nav.save = null;
   container = document.createElement("div");
   document.body.append(container);
   root = createRoot(container);
@@ -98,6 +99,7 @@ afterEach(async () => {
   nav.ask = null;
   nav.dirty = null;
   nav.saving = null;
+  nav.save = null;
 });
 
 describe("go(): the palette, the panel's close button", () => {
@@ -597,6 +599,39 @@ describe("two readers of the route: the shell and an open record (App.tsx, Recor
     await change();
     await answer(false);
     expect(location.hash).toBe(now);
+  });
+});
+
+describe("leaving what can be saved (U106)", () => {
+  const leaveTo = async () => {
+    await act(async () => go({ app: "crm", model: "lead" }));
+    await settle();
+  };
+  const unsaved = (saved: boolean) => {
+    const save = vi.fn(async () => saved);
+    const ask = vi.fn(
+      async (_m: string, _l: string, _s: string, _save?: string) => "save" as const,
+    );
+    nav.ask = ask;
+    nav.dirty = () => true;
+    nav.save = save;
+    return { ask, save };
+  };
+
+  it("offers to save and goes on once it is saved", async () => {
+    const { ask, save } = unsaved(true);
+    await leaveTo();
+    expect(ask.mock.calls).toEqual([
+      ["Your changes are not saved yet.", "Discard changes", "Keep editing", "Save and continue"],
+    ]);
+    expect(save).toHaveBeenCalledTimes(1);
+    expect(text()).toBe("elsewhere");
+  });
+
+  it("stays when the save did not go through", async () => {
+    unsaved(false);
+    await leaveTo();
+    expect(text()).toBe("here");
   });
 });
 

@@ -59,7 +59,9 @@ test.describe("sales print", () => {
     await page.setViewportSize({ width: 1440, height: 900 });
     const { customer, order } = await aQuotation(api, uid);
     await signIn("root", `/sales/sale_order?id=${order.id}`);
-    await expect(page.getByRole("button", { name: "Print" })).toBeVisible();
+    // The list beside the panel has a Print of its own.
+    const record = page.getByRole("complementary", { name: /record$/ });
+    await expect(record.getByRole("button", { name: "Print" })).toBeVisible();
 
     const paper = await onPaper(page);
     expect(paper.shown).toEqual(["print-sheet"]);

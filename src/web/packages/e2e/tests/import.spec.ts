@@ -55,7 +55,7 @@ test.describe("CSV import", () => {
     await page.getByRole("button", { name: "Import", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: /^Import .* from a CSV file$/ });
     await expect(dialog).toBeVisible();
-    await expect(dialog.getByText(/Fields you can fill:.*title/)).toBeVisible();
+    await expect(dialog.getByText(/^Required: Title/)).toBeVisible();
     // The import button is not offered before a file has been checked.
     await expect(dialog.getByRole("button", { name: "Import", exact: true })).toBeDisabled();
 
@@ -164,8 +164,9 @@ test.describe("CSV import with names in a reference column", () => {
     const title = uid("Named lead");
     await signIn("root");
     const dialog = await importDialog(page);
+    await dialog.getByText("All columns").click();
     await expect(
-      dialog.getByText(/A column that points to another record \(.*party_id/),
+      dialog.getByText(/A column that points to another record \(.*Customer/),
     ).toBeVisible();
     const bulk = requests(page, "/api/lead/bulk_create");
     // Another case and spaces round it: still the same name.

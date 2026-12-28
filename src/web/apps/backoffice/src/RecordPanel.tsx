@@ -3,10 +3,10 @@
 // UI plan); what an app adds to it is registered in extensions.ts. Lane L5 (plan 2.6): the header
 // from presentation.ts, actions that save first and ask what they need, sections, the full page,
 // the pager and the trail, locks and read-only values.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { fmt, getCurrency, inSentence, t, useFocusTrap, useI18n } from "@obop/ui";
 import { notifySent } from "./approvals/sent.ts";
-import type { Command, FieldMeta, ModelMeta, Row } from "./api.ts";
+import { search, type Command, type FieldMeta, type ModelMeta, type Row } from "./api.ts";
 import { ActionDialog } from "./ActionDialog.tsx";
 import { useData } from "./data.tsx";
 import {
@@ -57,6 +57,7 @@ import {
   sectionsOf,
   serverSet,
 } from "./recordLayout.ts";
+import { copiedLines, copiedRows, type CopySource } from "./linesCopy.ts";
 import { readonlyByState } from "./readonlyWhen.ts";
 import { RecordHeader } from "./RecordHeader.tsx";
 import { RelatedChips } from "./RelatedChips.tsx";
@@ -89,11 +90,15 @@ type Props = {
   siblings?: readonly string[];
   /** Open another record of the same model (the pager). */
   onOpen?: (id: string) => void;
+  /** Where the list's loaded page stands in the whole of it, and how to open a record by place. */
+  position?: { offset: number; total: number; openAt: (index: number) => void };
   /** Whether the record fills the page (`&full=1`), and how to switch. */
   full?: boolean;
   onFull?: (on: boolean) => void;
-  /** Open a new record with these values (Duplicate). */
-  onDuplicate?: (values: Record<string, unknown>) => void;
+  /** Open a new record with these values (Duplicate), a copy of the record `from`. */
+  onDuplicate?: (values: Record<string, unknown>, from: CopySource) => void;
+  /** The record this new one is a copy of: its lines are made with the copy (U195). */
+  copyOf?: CopySource;
 };
 
 const without = <V,>(m: Record<string, V>, name: string): Record<string, V> =>
@@ -133,18 +138,27 @@ export function RecordPanel({
   row,
   defaults: given,
   withheld,
-  title,
+  title: modelName,
   onClose,
   onSaved,
   onKept,
   startError,
   siblings,
   onOpen,
+  position,
   full = false,
   onFull,
   onDuplicate,
+  copyOf,
 }: Props) {
-  const d = useData();
+  const data = useData();
+  // Every toast of this form is about it, so a newer one replaces its refusals: a refused Create
+  // does not stay beside the "created" that followed it (U158).
+  const about = useId();
+  const d: typeof data = {
+    ...data,
+    notify: (text, tone, opts) => data.notify(text, tone, { ...opts, about }),
+  };
   const creating = row === null;
   const [draft, setDraft] = useState<Record<string, Edit>>({});
   // A number typed before a change of language or region is written again with the new
@@ -170,6 +184,8 @@ export function RecordPanel({
   // change of language (the panel keeps its state through one).
   const [invalid, setInvalid] = useState<Record<string, true>>({}); // failed the check at Save
   const [refused, setRefused] = useState<Record<string, string>>({}); // the server's words, by field
+  // The record that already has a value refused as taken, by field (U135).
+  const [clash, setClash] = useState<Record<string, { href: string; label: string }>>({});
   const [error, setError] = useState<{ raw: string } | null>(null); // the server's words, for the form
   // Text typed into a picker that picks no record yet: the save waits for a choice (U194).
   const [held, setHeld] = useState<Record<string, string>>({});
@@ -209,6 +225,8 @@ export function RecordPanel({
   const canEdit = creating ? model.can_create : model.can_update;
   // What the model's registrations add (extensions.ts): the Sign app's signing links.
   const ext = recordExtensionOf(model.name);
+  // The word for this one record in the panel's sentences.
+  const title = ext.noun?.(row) ?? modelName;
   const moduleId = d.models.get(model.name)?.module.id ?? "";
   const index = useMemo(() => indexModels(d.modules), [d.modules]);
   const ctx: PresentCtx = {
@@ -272,9 +290,12 @@ export function RecordPanel({
   const lines = useRef(newLinesRegistry()).current;
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
-  const unsaved = () => dirtyRef.current || linesDirty(lines);
+  // A deleted record has nothing left to save: closing it asks nothing.
+  const gone = useRef(false);
+  const unsaved = () => !gone.current && (dirtyRef.current || linesDirty(lines));
   // The save that is on its way: leaving waits for it instead of asking about it (`nav.saving`).
   const saving = useRef<Promise<void> | null>(null);
+  const saveAll = useRef<() => Promise<boolean>>(async () => false);
 
   // A frozen record (meta `guard`) keeps only its mutable fields; the server says the same. A field
   // whose `ui.readonly_when` holds on the saved record is shown read-only too (R6).
@@ -288,12 +309,15 @@ export function RecordPanel({
   const figures = keyFigures(model, fields, row);
   const shownInHeader = new Set(figures.filter((f) => f.computed).map((f) => f.name));
   // `ui.hidden` keeps a field out of the form too (docs/MODULES.md).
+  // A number that is the title is not said again as a field (U216).
+  const isTitle = (f: FieldMeta) => !!f.sequence && !!row && String(row[f.name] ?? "") === label;
   const bodyFields = fields.filter(
     (f) =>
       f !== statusField &&
       !f.ui?.hidden &&
       !(creating && serverSet(f)) &&
-      !shownInHeader.has(f.name),
+      !shownInHeader.has(f.name) &&
+      !isTitle(f),
   );
   const shownSections = useRef(new Set<string>()).current;
   // The field the address names (`&field=`, Q19): also a later link to another field of the
@@ -338,15 +362,23 @@ export function RecordPanel({
   }, [label]);
   const shownCrumbs = crumbs.length > 1 && crumbs[crumbs.length - 1]?.key === key ? crumbs : [];
 
-  // The pager: the neighbours in the list's order.
+  // The pager: the neighbours in the list's order, across the list's pages.
   const at = row && siblings ? siblings.indexOf(row.id) : -1;
+  const offset = position?.offset ?? 0;
+  const total = position?.total ?? siblings?.length ?? 0;
+  const openAt = (index: number) => {
+    const here = siblings?.[index - offset];
+    if (here) onOpen?.(here);
+    else position?.openAt(index);
+  };
+  const place = offset + at;
   const pager =
-    at >= 0 && siblings && siblings.length > 1 && onOpen
+    at >= 0 && total > 1 && onOpen
       ? {
-          index: at,
-          total: siblings.length,
-          prev: at > 0 ? () => onOpen(siblings[at - 1]!) : undefined,
-          next: at < siblings.length - 1 ? () => onOpen(siblings[at + 1]!) : undefined,
+          index: place,
+          total,
+          prev: place > 0 ? () => openAt(place - 1) : undefined,
+          next: place < total - 1 ? () => openAt(place + 1) : undefined,
         }
       : undefined;
   const pagerRef = useRef(pager);
@@ -361,6 +393,11 @@ export function RecordPanel({
     const belowSaving = nav.saving;
     const mineSaving = () => saving.current ?? belowSaving?.() ?? null;
     nav.saving = mineSaving;
+    // Leaving may save first (U106). Not with a panel below: a picker's dialog is over it, and the
+    // record made there would still have to be picked and saved with that one.
+    const belowSave = nav.save;
+    const mineSave = below ? null : () => saveAll.current();
+    nav.save = mineSave;
     const before = (e: BeforeUnloadEvent) => {
       if (unsaved()) e.preventDefault();
     };
@@ -368,6 +405,7 @@ export function RecordPanel({
     return () => {
       if (nav.dirty === mine) nav.dirty = below ?? null;
       if (nav.saving === mineSaving) nav.saving = belowSaving ?? null;
+      if (nav.save === mineSave) nav.save = belowSave ?? null;
       removeEventListener("beforeunload", before);
     };
   }, []);
@@ -392,6 +430,10 @@ export function RecordPanel({
 
   const saveRef = useRef<() => void>(() => {});
   saveRef.current = () => void save();
+  saveAll.current = async () => {
+    if (linesDirty(lines) && !(await flushLines(lines))) return false;
+    return !dirtyRef.current || (await save()) !== null;
+  };
   useEffect(() => {
     const me = {};
     openPanels.push(me);
@@ -425,9 +467,9 @@ export function RecordPanel({
     };
   }, [onClose, creating]);
 
-  function failure(message: string) {
+  function failure(message: string, sent?: Record<string, unknown>) {
     d.notify(serverMessage(message), "error");
-    showRefusal(message);
+    showRefusal(message, sent);
   }
   // What refused the one-click create that opened this form (U087), said in the form.
   useEffect(() => {
@@ -436,7 +478,7 @@ export function RecordPanel({
   }, []);
 
   /** A refusal of the server's: at the field it names, else above the form. */
-  function showRefusal(message: string) {
+  function showRefusal(message: string, sent: Record<string, unknown> = defaults) {
     const prefix = `${model.name}.`;
     // A field that is not drawn cannot carry the words: the banner says them.
     const f = message.startsWith(prefix)
@@ -446,6 +488,7 @@ export function RecordPanel({
     if (f) {
       setRefused((e) => ({ ...e, [f.name]: message }));
       setAttempt((n) => n + 1);
+      void findClash(f, message, sent);
     } else {
       setError({ raw: message });
       // The error banner is at the top of the panel; scroll there so the person sees it.
@@ -453,11 +496,30 @@ export function RecordPanel({
     }
   }
 
+  /** The record that already has a value refused as taken, found as the person may find it. */
+  async function findClash(f: FieldMeta, message: string, sent: Record<string, unknown>) {
+    if (!/ must be unique: (?!that value )/.test(message)) return;
+    const scope = / with the same ([\w ]+)$/.exec(message)?.[1]?.split(" and ") ?? [];
+    const filter = [f.name, ...scope].map((field) => ({
+      field,
+      op: "eq" as const,
+      value: sent[field] ?? row?.[field],
+    }));
+    if (filter.some((c) => c.value === undefined || c.value === null)) return;
+    const found = await search(d.token, model.name, { filter, limit: 2 });
+    const other = "error" in found ? undefined : found.rows.find((r) => r.id !== row?.id);
+    const href = other && d.linkTo(model.name, { id: other.id });
+    if (other && href)
+      setClash((c) => ({ ...c, [f.name]: { href, label: d.recordLabel(model.name, other) } }));
+  }
+
   /**
    * Save or create; the id of the saved record, or null when nothing was saved. `more`: a line is
    * added next, so a panel that closes on a save (a picker's dialog) stays open (`onKept`).
    */
   async function save(more = false): Promise<string | null> {
+    // A second Ctrl+S or Create while a new record is on its way makes no second record.
+    if (creating && saving.current) return null;
     setError(null);
     const editable = fields.filter(writable);
     const errs = validate(
@@ -472,10 +534,13 @@ export function RecordPanel({
       if (held[f.name] !== undefined) errs[f.name] = notChosen(held[f.name]!);
     setInvalid(Object.fromEntries(Object.keys(errs).map((name) => [name, true as const])));
     setRefused({});
+    setClash({});
     const wrong = Object.values(errs);
     if (wrong.length) {
       // One wrong field is named in the toast, as it may be out of sight.
-      d.notify(wrong.length === 1 ? wrong[0]! : t("Fix the highlighted fields first"), "error");
+      d.notify(wrong.length === 1 ? wrong[0]! : t("Fix the highlighted fields first"), "error", {
+        untilOk: true,
+      });
       setAttempt((n) => n + 1);
       return null;
     }
@@ -511,24 +576,67 @@ export function RecordPanel({
       const r = creating
         ? await d.run(`${model.name}.create`, body)
         : await d.run(`${model.name}.update`, { id: row.id, ...body });
-      answered();
-      setBusy(false);
+      let id: string | null = null;
       if (r.kind === "ok") {
         d.notify(creating ? t("{model} created", { model: title }) : t("Saved"));
         setDraft({});
         dirtyRef.current = false;
-        const id = String((r.value as Row).id ?? row?.id);
+        id = String((r.value as Row).id ?? row?.id);
+        // The lines of a copy are part of saving it: Create stays off and a way out waits until
+        // they are made (U195).
+        if (creating && copyOf) await copyLines(copyOf, id);
+      }
+      answered();
+      setBusy(false);
+      if (id !== null) {
         if (more && onKept) onKept(id);
         else onSaved(id);
-        return id;
       } else if (r.kind === "approval") {
         notifySent(d.notify, r.planId);
-      } else failure(r.message);
-      return null;
+      } else if (r.kind === "error") failure(r.message, body);
+      return id;
     } finally {
       answered();
       over();
     }
+  }
+
+  /** Make the original's lines on the copy `id`, one bulk create for each kind of line. */
+  async function copyLines(from: CopySource, id: string) {
+    // Amounts are not copied into a record of another currency (D122).
+    const into = currency ?? getCurrency();
+    const was = from.currency ?? getCurrency();
+    const notCopied = (reason: string) =>
+      d.notify(
+        t("The lines of {name} were not copied: {reason}", { name: from.label, reason }),
+        "error",
+      );
+    for (const { child, via } of copiedLines(model, index)) {
+      const priced = child.fields.some((f) => f.kind === "money");
+      if (priced && into !== was)
+        return d.notify(
+          t(
+            "The lines of {name} are priced in {from}, so they were not copied to a record in {to}.",
+            {
+              name: from.label,
+              from: was,
+              to: into,
+            },
+          ),
+          "error",
+        );
+      const read = await copiedRows(d.token, child, via, from.id, id);
+      if ("error" in read) return notCopied(serverMessage(read.error));
+      if (!read.rows.length) continue;
+      const made = await d.run(`${child.name}.bulk_create`, {
+        rows: read.rows,
+        mode: "all_or_nothing",
+      });
+      if (made.kind === "approval") notifySent(d.notify, made.planId);
+      else if (made.kind === "error") notCopied(serverMessage(made.message));
+    }
+    // The record's totals are computed from its lines: read it again.
+    void d.changed(model.name);
   }
 
   /**
@@ -687,7 +795,20 @@ export function RecordPanel({
           onDelete={mayDelete ? () => setDeleting(true) : undefined}
           onDuplicate={
             row && onDuplicate && model.can_create
-              ? () => onDuplicate(copyValues(model, fields, row, governed))
+              ? () => {
+                  // The copy is taken from what is saved: saved on the way out, unsaved changes
+                  // would be in the original and in the copy's lines but not in its fields.
+                  if (unsaved())
+                    return d.notify(
+                      t("You have unsaved changes. Save or discard them first."),
+                      "info",
+                    );
+                  onDuplicate(copyValues(model, fields, row, governed), {
+                    id: row.id,
+                    label: label || d.recordLabel(model.name, row),
+                    currency: storedCurrency,
+                  });
+                }
               : undefined
           }
           onClose={onClose}
@@ -744,6 +865,7 @@ export function RecordPanel({
           currency={currency}
           withheld={withheld}
           error={error}
+          clash={clash}
           invalid={invalid}
           refused={refused}
           held={held}
@@ -754,6 +876,7 @@ export function RecordPanel({
           changed={changed}
           governed={governed}
           sections={sections}
+          copyOf={copyOf}
           fixed={fixed}
           editable={editable}
           locked={!!lock}
@@ -806,7 +929,10 @@ export function RecordPanel({
             noun={inSentence(title)}
             records={[{ id: row.id, label: label || d.recordLabel(model.name, row) }]}
             onClose={() => setDeleting(false)}
-            onDone={() => onClose()}
+            onDone={(results) => {
+              gone.current = results.every((r) => r.status === "deleted");
+              onClose();
+            }}
           />
         )}
       </aside>

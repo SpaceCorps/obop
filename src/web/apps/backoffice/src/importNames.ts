@@ -6,10 +6,22 @@
 // Line numbers are the person's; a file with nothing to look up is sent as the very same string.
 // A name it cannot be sure of is never guessed: it stays as written, the server refuses that row,
 // and the dialog says why in its own words. Pure, so it is tested without a server.
+import { fmt, t } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Row } from "./api.ts";
-import { hasWords, isEmpty, unguardCell } from "./format.ts";
+import {
+  csvCell,
+  decimalToMinor,
+  hasWords,
+  isEmpty,
+  label,
+  optionKey,
+  optionLabel,
+  unguardCell,
+} from "./format.ts";
 import { nameKey } from "./inputs/refFind.ts";
+import { fieldTitle } from "./labels.ts";
 import { displayOf, stateFieldOf, titleFieldsOf, templateFields } from "./presentation.ts";
+import { isGoverned } from "./workflow.ts";
 
 // ---- reading the file as the server does --------------------------------------------------------
 
@@ -17,6 +29,8 @@ import { displayOf, stateFieldOf, titleFieldsOf, templateFields } from "./presen
 export type Span = { start: number; end: number; value: string };
 export type Sheet = {
   delimiter: "," | ";";
+  /** The cells of the first line, as written; `headers` are their values, trimmed. */
+  head: Span[];
   headers: string[];
   /** The kept data records: `row` counts from 1 among them, `line` is where each starts in the file. */
   records: { row: number; line: number; cells: Span[] }[];
@@ -71,7 +85,7 @@ function utf8Length(s: string): number {
  * refuses the file, for its structure or its limits (size, rows, columns, cell length). Then the
  * text is sent unchanged and the server says why: no name is looked up in a file it refuses.
  */
-export function readSheet(text: string): Sheet | null {
+export function readSheet(text: string, loose = false): Sheet | null {
   if (overLimit(text)) return null;
   const from = text.startsWith("\ufeff") ? 1 : 0;
   if (text.includes("\0")) return null;
@@ -163,10 +177,12 @@ export function readSheet(text: string): Sheet | null {
       if (c.value.length > MAX_CELL_BYTES / 3 && utf8Length(c.value) > MAX_CELL_BYTES) return null;
   const headers = head.cells.map((s) => rustTrim(s.value));
   for (let i = 0; i < headers.length; i++)
-    if (headers[i] === "" || headers.indexOf(headers[i]!) < i) return null;
+    // `loose`: an empty or repeated heading is left for the column choices to sort out.
+    if (!loose && (headers[i] === "" || headers.indexOf(headers[i]!) < i)) return null;
   if (data.some((r) => r.cells.length !== headers.length)) return null;
   return {
     delimiter: delim,
+    head: head.cells,
     headers,
     records: data.map((r, i) => ({ row: i + 1, line: r.line, cells: r.cells })),
   };
@@ -219,6 +235,194 @@ export function fromExport(text: string, model: ModelMeta): string {
     }),
   );
   return splice(text, edits);
+}
+
+// ---- which field each column fills ------------------------------------------------------------
+
+/** A field a file may fill: not one the system sets, nor a picture or a file. */
+export const importable = (model: ModelMeta, f: FieldMeta): boolean =>
+  !f.computed &&
+  !f.sequence &&
+  !f.readonly &&
+  !isGoverned(model, f) &&
+  f.kind !== "image" &&
+  f.kind !== "file";
+
+export type Column = {
+  header: string;
+  /**
+   * "name": headed by the field's own name, sent as written. "title": by its title, or chosen by
+   * the person, and read as the lists write it. "currency": the export's currency of the amounts
+   * beside it (`field`: one of them). "system": a field a file cannot set. "blank": no heading
+   * and nothing in it. "unknown": no field. Only "name" and "title" are sent.
+   */
+  as: "name" | "title" | "currency" | "system" | "blank" | "unknown";
+  field?: FieldMeta;
+};
+
+/** The English titles a header may carry for a field, as labels.ts words them. */
+function englishTitles(f: FieldMeta): string[] {
+  const en = label(f.name);
+  const time = en.replace(/ minute( of day)?$| minutes$/i, " time");
+  return [en, `${en} ID`, time, en.replace(/ m$/, ""), en === "Minutes" ? "Duration" : en];
+}
+
+/**
+ * The field each column of a file fills: its name, else the one the person chose for it, else the
+ * field whose title it carries, in the person's language or in English.
+ */
+export function matchColumns(
+  sheet: Sheet,
+  model: ModelMeta,
+  chosen: Readonly<Record<number, string>>,
+): Column[] {
+  const blank = (i: number) => sheet.records.every((r) => !rustTrim(r.cells[i]!.value));
+  const out = sheet.headers.map((header, i): Column => ({
+    header,
+    as: header === "" && blank(i) ? "blank" : "unknown",
+  }));
+  const taken = new Set<string>();
+  const set = (i: number, field: FieldMeta, as: Column["as"]) => {
+    out[i] = { header: sheet.headers[i]!, as, field };
+    taken.add(field.name);
+  };
+  const open = (i: number) => out[i]!.as === "unknown" && !(i in chosen);
+  sheet.headers.forEach((h, i) => {
+    const f = model.fields.find((x) => x.name === h);
+    if (f && !taken.has(f.name)) set(i, f, "name");
+  });
+  sheet.headers.forEach((_, i) => {
+    const f = model.fields.find((x) => x.name === chosen[i]);
+    if (out[i]!.as === "unknown" && f && !taken.has(f.name)) set(i, f, "title");
+  });
+  for (const titles of [(f: FieldMeta) => [fieldTitle(f)], englishTitles]) {
+    sheet.headers.forEach((h, i) => {
+      if (!open(i)) return;
+      const key = importKey(h);
+      const f = model.fields.find(
+        (x) => !taken.has(x.name) && titles(x).some((s) => importKey(s) === key),
+      );
+      if (f) set(i, f, importable(model, f) ? "title" : "system");
+    });
+  }
+  // "Currency", or "Currency (Total)" where the amounts take theirs from several places.
+  const words = [t("Currency"), "Currency"].map(importKey);
+  sheet.headers.forEach((h, i) => {
+    const m = /^(.*?)(?: \((.*)\))?$/.exec(h)!;
+    if (!open(i) || !words.includes(importKey(m[1]!))) return;
+    const of = m[2] === undefined ? undefined : importKey(m[2]);
+    const field = model.fields.find(
+      (x) =>
+        x.kind === "money" && [fieldTitle(x), ...englishTitles(x)].some((s) => importKey(s) === of),
+    );
+    if (of === undefined || field) out[i] = { header: h, as: "currency", ...(field && { field }) };
+  });
+  return out;
+}
+
+/** Where an amount takes its currency from, as the export groups them (exportCsv.ts). */
+const currencySource = (model: ModelMeta, f: FieldMeta): string =>
+  f.ui?.currency_from ??
+  model.fields.find((x) => x.kind === "money" && x.ui?.currency_from)?.ui?.currency_from ??
+  "";
+
+/** A written amount ("12.50", or "12,50") in the smallest unit of `currency`. */
+function minorUnits(v: string, currency: string): string | undefined {
+  const exponent = fmt.exponent(currency);
+  const comma = /^-?\d+,(\d+)$/.exec(v);
+  const s = comma && comma[1]!.length <= exponent ? v.replace(",", ".") : v;
+  return decimalToMinor(s, exponent)?.toString();
+}
+
+/** A value written as the lists write it, as the server takes it; `undefined`: as written. */
+function asStored(f: FieldMeta, value: string, currency: () => string): string | undefined {
+  const v = rustTrim(value);
+  if (v === "") return undefined;
+  const key = importKey(unguardCell(v));
+  switch (f.kind) {
+    case "money":
+      return minorUnits(v, currency());
+    case "bool":
+      return key === importKey(t("Yes"))
+        ? "true"
+        : key === importKey(t("No"))
+          ? "false"
+          : undefined;
+    case "select":
+      return f.options?.find((o) =>
+        [o, optionKey(o), optionLabel(o, f)].some((s) => importKey(s) === key),
+      );
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The file with its columns headed by field names, without the columns that fill no field, and with
+ * the values of the columns headed otherwise written as the server takes them (`fromExport` and
+ * the name lookup come after). The very same string when every column is headed by a field's name.
+ */
+export function mapColumns(
+  text: string,
+  sheet: Sheet,
+  model: ModelMeta,
+  columns: readonly Column[],
+  instance: string,
+  /** Filled with the currency read for each row of the amounts written as the lists do. */
+  seen?: Map<string, string[]>,
+): string {
+  if (columns.every((c) => c.as === "name")) return text;
+  const sent = columns.flatMap((c, i) =>
+    c.field && (c.as === "name" || c.as === "title") ? [{ i, field: c.field, as: c.as }] : [],
+  );
+  if (sent.length === 0) return text;
+  const own = columns.findIndex((c) => c.field?.name === "currency");
+  /** The column that names the currency of an amount field, else -1: the instance's. */
+  const currencyColumn = (f: FieldMeta): number => {
+    const beside = columns.findIndex(
+      (c) =>
+        c.as === "currency" &&
+        (!c.field || currencySource(model, c.field) === currencySource(model, f)),
+    );
+    return beside >= 0 ? beside : own;
+  };
+  const record = (cells: readonly Span[], value: (i: number) => string) => ({
+    start: cells[0]!.start,
+    end: cells.at(-1)!.end,
+    text: sent.map((c) => value(c.i)).join(sheet.delimiter),
+  });
+  const raw = (cell: Span) => text.slice(cell.start, cell.end);
+  const head = record(sheet.head, (i) =>
+    columns[i]!.as === "name" ? raw(sheet.head[i]!) : columns[i]!.field!.name,
+  );
+  const data = (r: Sheet["records"][number], row: number) =>
+    record(r.cells, (i) => {
+      const column = columns[i]!;
+      const cell = r.cells[i]!;
+      if (column.as !== "title") return raw(cell);
+      const field = column.field!;
+      const currency = () => {
+        const at = currencyColumn(field);
+        const named = at < 0 ? "" : rustTrim(r.cells[at]!.value);
+        const code = /^[A-Z]{3}$/.test(named) ? named : instance;
+        let codes = seen?.get(field.name);
+        if (!codes) seen?.set(field.name, (codes = []));
+        if (codes) codes[row] = code;
+        return code;
+      };
+      const stored = asStored(field, cell.value, currency);
+      return stored === undefined ? raw(cell) : csvCell(stored);
+    });
+  // One column is left: the server then splits at commas whatever the file used, and skips a line
+  // with nothing on it, which would drop the row without a word.
+  const lone = (s: string) =>
+    s === "" || s === '""' ? " " : !s.startsWith('"') && s.includes(",") ? `"${s}"` : s;
+  const rows = sheet.records.map((r, row) => {
+    const out = data(r, row);
+    if (sent.length === 1) out.text = lone(out.text);
+    return out;
+  });
+  return splice(text, [head, ...rows]);
 }
 
 // ---- what needs a lookup ----------------------------------------------------------------------

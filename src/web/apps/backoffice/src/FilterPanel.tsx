@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import { PrefixBox, firstDayOfWeek, fmt, getCurrency, msg, t, useI18n } from "@obop/ui";
 import { getTime, type FieldMeta, type ModelMeta } from "./api.ts";
+import { useDataIfAny } from "./data.tsx";
 import { loadFavorites, saveFavorites, type Favorite } from "./favorites.ts";
 import { FieldInput } from "./fields.tsx";
 import {
@@ -521,11 +522,13 @@ function FavoritesSection({ model, state, view, setState, applyFavorite }: Props
     setFavs(next);
     saveFavorites(model, next);
   };
+  const data = useDataIfAny();
   const save = () => {
     const n = name.trim();
     if (!n) return;
     const fav: Favorite = { id: crypto.randomUUID(), name: n, view, state, isDefault };
     persist([...favs.map((f) => (isDefault ? { ...f, isDefault: false } : f)), fav]);
+    data?.notify(t("Search “{name}” saved", { name: n }));
     setName("");
     setIsDefault(false);
   };
@@ -589,6 +592,7 @@ function FavoritesSection({ model, state, view, setState, applyFavorite }: Props
           {t("Save current search")}
         </button>
       </form>
+      <p className="hint">{t("Saved searches are kept in this browser.")}</p>
       {(state.facets.length > 0 || state.group.length > 0) && (
         <button className="linkbtn" onClick={() => setState({ facets: [], group: [] })}>
           {t("Clear all")}

@@ -19,8 +19,8 @@ import {
 } from "./api.ts";
 import { getCurrency, t, useI18n, type ToastAction } from "@obop/ui";
 import type { App } from "./Chrome.tsx";
-import { isEmpty, shownLabel } from "./format.ts";
-import { titleOf } from "./presentation.ts";
+import { isEmpty, registerPeople, shownLabel } from "./format.ts";
+import { registerOwnFields, titleOf } from "./presentation.ts";
 import { registerMeta } from "./serverMessage.ts";
 import { netDown } from "./net.ts";
 import type { Lookup } from "./query.ts";
@@ -181,8 +181,16 @@ type Ctx = {
   locale: string;
   /** Counts successful writes, so server-side queries know when to ask again. */
   mutations: number;
-  /** A toast; `opts.action` adds a link or a button at its end ("Open" the record an action made). */
-  notify: (text: string, tone?: Tone, opts?: { action?: ToastAction }) => void;
+  /**
+   * A toast; `opts.action` adds a link or a button at its end ("Open" the record an action made).
+   * `opts.about` names what it speaks of, a form say: a newer one about the same replaces its
+   * refusals. `opts.untilOk` marks a note that any later success takes back.
+   */
+  notify: (
+    text: string,
+    tone?: Tone,
+    opts?: { action?: ToastAction; about?: string; untilOk?: boolean },
+  ) => void;
   confirm: (message: string, confirmLabel?: string, cancelLabel?: string) => Promise<boolean>;
   /** The name of one record, as its form names it (presentation.ts titleOf). */
   recordLabel: (model: string, row: Row) => string;
@@ -264,12 +272,19 @@ export function DataProvider(props: {
     const m = new Map<string, ModelInfo>();
     for (const module of modules)
       for (const model of module.models) m.set(model.name, { model, module });
+    registerOwnFields([...m.values()].map((x) => x.model));
     return m;
   }, [modules]);
   registerMeta(modules);
   const modelsRef = useRef(models);
   modelsRef.current = models;
   const store = useMemo(() => new RowStore(token, (n) => modelsRef.current.get(n)?.model), [token]);
+  // Who a login is (U240): the employee linked to it, loaded when a login is first shown.
+  registerPeople((login) => {
+    if (!modelsRef.current.has("hr_employee")) return undefined;
+    const name = store.peek("hr_employee")?.find((r) => r.user === login)?.name;
+    return typeof name === "string" && name ? name : undefined;
+  });
   const version = useSyncExternalStore(store.subscribe, store.getVersion);
   const [mutations, setMutations] = useState(0);
   // When what is shown was last asked for again, and each model's last `askAgain`.

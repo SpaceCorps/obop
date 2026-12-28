@@ -26,7 +26,9 @@
 /* ---------- Toolbar ---------- */
 .mods-toolbar {
   display: grid;
-  grid-template-columns: minmax(12rem, 1fr) minmax(13rem, auto) minmax(15rem, auto);
+  /* The two choices take the width their longest text needs, in every language, and shrink only
+     when the row runs out; the search takes the rest. */
+  grid-template-columns: minmax(12rem, 1fr) minmax(0, max-content) minmax(0, max-content);
   gap: var(--space-3);
   align-items: end;
 }

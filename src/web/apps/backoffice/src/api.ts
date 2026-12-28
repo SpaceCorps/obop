@@ -402,7 +402,9 @@ export type Reply =
  * its generated create and import. `equipment_assignment` is written by handing an item out
  * (`equipment_item.assign`) and `equipment_price_change` by correcting a price
  * (`equipment_item.correct_price`), `equipment_software_seat` by giving a seat
- * (`equipment_software_tool.give_seat`); the package refuses one made by hand.
+ * (`equipment_software_tool.give_seat`); the package refuses one made by hand. A sale
+ * (`pos_order`) is rung up at the register and a web payment (`ecommerce_payment`) comes from the
+ * checkout; a blank form for either is never what a person wants (U015).
  */
 export const ACTION_ONLY_MODELS: ReadonlySet<string> = new Set([
   "sign_link",
@@ -411,6 +413,8 @@ export const ACTION_ONLY_MODELS: ReadonlySet<string> = new Set([
   "equipment_assignment",
   "equipment_price_change",
   "equipment_software_seat",
+  "pos_order",
+  "ecommerce_payment",
 ]);
 
 /** Turn off the generic New and Import of the models in `ACTION_ONLY_MODELS`, and remember the right. */

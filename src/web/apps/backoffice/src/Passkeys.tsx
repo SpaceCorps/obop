@@ -203,6 +203,32 @@ type View =
  * the same policy as an authenticator app, and, when you allow it, a way to sign in without a
  * password. Adding, renaming and removing one asks for your password again.
  */
+/**
+ * Why passkeys cannot be used at this address, in the reader's words (U045). The server refuses a
+ * number address and one without https with a sentence for operators; the page words it from the
+ * host the server saw, and only an administrator is told the setting's name.
+ */
+function addressProblem(list: PasskeyList): string {
+  const host = list.rp_id.replace(/^\[|\]$/g, "");
+  const number = !host || host.includes(":") || /^[\d.]+$/.test(host);
+  const setting = { name: "OBOP_PUBLIC_URL" };
+  if (number)
+    return list.is_admin
+      ? t(
+          "Passkeys work only when this workspace is opened by its name, not by a number address. Set {name} to that address and open it there.",
+          setting,
+        )
+      : t(
+          "Passkeys work only when this workspace is opened by its name, not by a number address. Ask your administrator for that address.",
+        );
+  return list.is_admin
+    ? t(
+        "Passkeys need a secure connection. Set {name} to the https address and open it there.",
+        setting,
+      )
+    : t("Passkeys need a secure connection. Ask your administrator for the https address.");
+}
+
 export function PasskeysSection({
   token,
   notify,
@@ -309,7 +335,7 @@ export function PasskeysSection({
       )}
       {supported && !list.available && (
         <Notice tone="warning" title={t("Passkeys are not available at this address")}>
-          {list.unavailable_reason ?? ""}
+          {addressProblem(list)}
         </Notice>
       )}
 

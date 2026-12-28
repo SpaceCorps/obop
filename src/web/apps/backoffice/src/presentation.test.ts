@@ -238,6 +238,15 @@ describe("second lines and search", () => {
     );
     expect(pickerSecondLine(product, row({ name: "Jigsaw", list_price: 12345 }))).toContain("123");
   });
+  it("names the amount it shows, which alone reads as a price (U090)", () => {
+    const category = model("equipment_category", [
+      f("name", "text"),
+      f("asset_threshold", "money"),
+    ]);
+    expect(pickerSecondLine(category, row({ name: "Laptop", asset_threshold: 80000 }))).toMatch(
+      /^Asset threshold .*800/,
+    );
+  });
   it("search fields: the title, the number and codes, no private or id-like field", () => {
     expect(searchFieldsOf(ticket)).toEqual(["subject", "number"]);
     expect(searchFieldsOf(account)).toEqual(["code", "name"]);
@@ -395,6 +404,11 @@ describe("views and order", () => {
     expect(defaultView(move)).toBe("list");
     expect(defaultView(ticket, ["list"])).toBe("list");
     expect(defaultView({ ...move, ui: { default_view: "gallery" } })).toBe("gallery");
+  });
+  it("a view the package asks for and the page does not have opens the list (U154)", () => {
+    // No tree view yet: not the board that the guesses below would pick.
+    const tree = { ...ticket, ui: { default_view: "tree" as never } };
+    expect(defaultView(tree, ["list", "kanban"])).toBe("list");
   });
   it("a model planned by date and time opens on the calendar", () => {
     const appt = model("appointments_appointment", [

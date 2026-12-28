@@ -109,6 +109,9 @@
 /* ---------- Stat ---------- */
 .stat {
   display: grid;
+  /* A tile stretched to the height of a neighbour with a hint keeps its rows at the top, so the
+     figures of a row stand on one line. */
+  align-content: start;
   gap: var(--space-1);
   min-inline-size: 0;
 }

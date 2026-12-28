@@ -72,6 +72,11 @@ export type QuickFilter = {
   key: string;
   /** Translated already. */
   label: string;
+  /**
+   * The English words behind `label`: the package's own label of a saved filter, else the message
+   * id. `withoutCovered` compares these, so that it answers alike in every language (U077).
+   */
+  source?: string;
   conds: Cond[];
   kind: "saved" | "open" | "overdue" | "mine" | "archived" | "date";
   /** A date range: the field it is on, and the range's own name ("This month"). */
@@ -183,7 +188,7 @@ export const DUE =
   /^(due_on|due_date|due_at|deadline|date_deadline|expected_on|close_on|closing_on)$/;
 export const EXPIRY = /^(expires_on|expires_at|expiry_date|valid_until|valid_to)$/;
 const PERSON =
-  /^(owner|user|user_name|username|login|requested_by|created_by|salesperson|assignee|assigned_to|responsible)$/;
+  /^(owner|user|user_name|username|login|requested_by|created_by|salesperson|assignee|assigned_to|responsible|project_manager)$/;
 
 const isDate = (f: FieldMeta) => f.kind === "date" || f.kind === "datetime";
 
@@ -298,6 +303,7 @@ export function quickFilters(model: ModelMeta, fields: FieldMeta[], ctx: QuickCt
         key: `saved:${i}`,
         // The package's own translation of the label (U10), else its English label.
         label: labelFor({ labels: s.labels ?? {} }, getLang(), s.label),
+        source: s.label,
         conds,
         kind: "saved",
       });
@@ -308,7 +314,13 @@ export function quickFilters(model: ModelMeta, fields: FieldMeta[], ctx: QuickCt
       ? { op: "is", f: open.field.name, v: open.states }
       : undefined;
   if (openCond)
-    out.push({ key: "open", label: tx("filter", "Open"), conds: [openCond], kind: "open" });
+    out.push({
+      key: "open",
+      label: tx("filter", "Open"),
+      source: "Open",
+      conds: [openCond],
+      kind: "open",
+    });
   const due =
     fields.find((f) => isDate(f) && DUE.test(f.name)) ??
     fields.find((f) => isDate(f) && EXPIRY.test(f.name));
@@ -321,6 +333,7 @@ export function quickFilters(model: ModelMeta, fields: FieldMeta[], ctx: QuickCt
     out.push({
       key: "overdue",
       label: EXPIRY.test(due.name) ? tx("filter", "Expired") : tx("filter", "Overdue"),
+      source: EXPIRY.test(due.name) ? "Expired" : "Overdue",
       conds: [
         { op: "range", f: due.name, max: addDays(ctx.today, -1) },
         ...(still && shown.has(state!.name) && still.length < state!.options!.length
@@ -337,6 +350,7 @@ export function quickFilters(model: ModelMeta, fields: FieldMeta[], ctx: QuickCt
     out.push({
       key: "mine",
       label: tx("filter", "Mine"),
+      source: "Mine",
       conds: [{ op: "is", f: person.name, v: [ctx.user] }],
       kind: "mine",
     });
@@ -345,10 +359,11 @@ export function quickFilters(model: ModelMeta, fields: FieldMeta[], ctx: QuickCt
     out.push({
       key: "archived",
       label: t("Archived"),
+      source: "Archived",
       conds: [{ op: "bool", f: "active", v: false }],
       kind: "archived",
     });
-  return withoutCovered(out);
+  return withoutCovered(out, fields);
 }
 
 /**
@@ -369,23 +384,57 @@ export function defaultFilter(model: ModelMeta, fields: FieldMeta[], ctx: QuickC
 }
 
 /**
- * Generated filters the package already saves are left out: one with the same conditions, or
- * whose name starts a saved one's ("Mine" beside a saved "Mine", "Open" beside "Open shifts").
+ * What conditions keep, written so that equal sets read alike: for each select field of `fields`
+ * the options `is` and `isnot` let through, every other condition as it is.
  */
-export function withoutCovered<T extends { kind?: string; label: string; conds: Cond[] }>(
-  list: readonly T[],
-): T[] {
+function kept(conds: Cond[], fields: readonly FieldMeta[]): string {
+  const sets = new Map<string, string[]>();
+  const rest: string[] = [];
+  for (const c of conds) {
+    const f = "f" in c ? fields.find((x) => x.name === c.f) : undefined;
+    if (f?.kind !== "select" || (c.op !== "is" && c.op !== "isnot")) {
+      rest.push(JSON.stringify(c));
+      continue;
+    }
+    // A required or governed field always holds an option; any other may also be empty.
+    const blank = f.required || f.governed ? [] : [""];
+    const all = sets.get(f.name) ?? [...(f.options ?? []), ...blank];
+    // Filtering keeps the options' own order, so equal sets are written alike.
+    sets.set(
+      f.name,
+      all.filter((v) => c.v.includes(v) === (c.op === "is")),
+    );
+  }
+  return JSON.stringify([rest.sort(), fields.map((f) => sets.get(f.name) ?? null)]);
+}
+
+/** A saved "not ..." filter on the status that lets every state of Open through stands for it. */
+function standsForOpen(saved: Cond[], open: Cond[]): boolean {
+  const [o] = open;
+  if (o?.op !== "is") return false;
+  return saved.every((c) => c.op === "isnot" && c.f === o.f && !o.v.some((v) => c.v.includes(v)));
+}
+
+/**
+ * Generated filters the package already saves are left out: one that keeps the same records, or
+ * whose name starts a saved one's ("Mine" beside a saved "Mine", "Open" beside "Open shifts"), and
+ * Open beside a saved "not ..." filter that keeps every open state. The names are compared in
+ * English (`source`).
+ */
+export function withoutCovered<
+  T extends { kind?: string; label: string; source?: string; conds: Cond[] },
+>(list: readonly T[], fields: readonly FieldMeta[]): T[] {
   const saved = list.filter((q) => q.kind === "saved");
-  const same = (a: Cond[], b: Cond[]) => JSON.stringify(a) === JSON.stringify(b);
-  const word = (s: string) => s.trim().toLowerCase();
+  const word = (q: T) => (q.source ?? q.label).trim().toLowerCase();
   return list.filter(
     (q) =>
       q.kind === "saved" ||
       !saved.some(
         (s) =>
-          same(s.conds, q.conds) ||
-          word(s.label) === word(q.label) ||
-          word(s.label).startsWith(`${word(q.label)} `),
+          kept(s.conds, fields) === kept(q.conds, fields) ||
+          word(s) === word(q) ||
+          word(s).startsWith(`${word(q)} `) ||
+          (q.kind === "open" && standsForOpen(s.conds, q.conds)),
       ),
   );
 }

@@ -259,7 +259,11 @@ test.describe("switching the language with the account menu, on a screen that st
       await field.fill(renamed);
       await field.blur();
       await expect.poll(async () => (await names()).invoicing).toBe(renamed);
-      expect(writes.map((w) => JSON.parse(w).apps?.names)).toEqual([{ invoicing: renamed }]);
+      // Waited for, not read once: the page sends the write after reading the settings, and the
+      // server can hold the new name before the request has been reported to this test.
+      await expect
+        .poll(() => writes.map((w) => JSON.parse(w).apps?.names))
+        .toEqual([{ invoicing: renamed }]);
 
       // The saved name is in the app list now (the label of the field follows it), and the field is
       // the element the person was typing in. Made again, it would take what is typed next with it.
