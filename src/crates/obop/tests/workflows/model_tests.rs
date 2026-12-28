@@ -1314,3 +1314,27 @@ fn a_confirmed_appointment_can_be_cancelled() {
         "cancelled"
     );
 }
+
+// ---- point of sale: settings nothing reads are not offered (U012) ------------------------------
+
+#[test]
+fn the_till_settings_nothing_reads_are_not_on_its_screens() {
+    let app = app_with(&["pos"]);
+    let meta = app.dispatcher.meta(Surface::Rest, &admin());
+    let till = meta
+        .iter()
+        .flat_map(|m| m.models.iter())
+        .find(|m| m.name == "pos_config")
+        .unwrap();
+    for name in ["cash_control", "allow_refunds"] {
+        let field = till.fields.iter().find(|f| f.name == name).unwrap();
+        assert!(
+            field.hints.as_ref().is_some_and(|h| h.ui.hidden),
+            "{name} is hidden"
+        );
+        assert!(
+            !till.ui.as_ref().unwrap().list.iter().any(|c| c == name),
+            "{name} is no list column"
+        );
+    }
+}
