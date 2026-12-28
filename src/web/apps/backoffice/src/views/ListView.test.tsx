@@ -351,6 +351,41 @@ describe("the ticked records", () => {
   });
 });
 
+describe("the actions of the ticked records", () => {
+  const orders: ModelMeta = {
+    ...model,
+    fields: [
+      field("title"),
+      field("level", { kind: "number" }),
+      field("state", { kind: "select", options: ["draft", "done", "cancelled"] }),
+      field("done", { kind: "bool" }),
+    ],
+    actions: (["finish", "cancel"] as const).map((name) => ({
+      id: `deal.${name}`,
+      description: "",
+      needs_approval: false,
+      field: "state",
+      from: "draft",
+      to: name === "finish" ? "done" : "cancelled",
+    })),
+  };
+
+  it("offers the others in a menu of its own rows, behind a button of the bar's size", async () => {
+    await mount({ rows: rows.map((r) => ({ ...r, state: "draft" })) }, orders);
+    await click(rowOf("First deal").querySelector("td[data-c='0'] input")!);
+    const bar = container.querySelector(".bulkbar")!;
+    const buttons = [...bar.querySelectorAll<HTMLButtonElement>("button")];
+    const more = buttons.find((b) => b.textContent === "Actions")!;
+    expect(more.className).toBe("btn small");
+    expect(buttons.find((b) => b.textContent === "Set…")!.className).toBe("btn small");
+    await click(more);
+    const items = [...bar.querySelectorAll<HTMLButtonElement>(".menu-list > button")];
+    expect(items.map((b) => [b.textContent, b.className])).toEqual([
+      ["Cancel 1", "menu-item danger"],
+    ]);
+  });
+});
+
 describe("Edit in list", () => {
   const button = (name: string) =>
     [...container.querySelectorAll("button")].find((b) => b.textContent!.trim() === name);

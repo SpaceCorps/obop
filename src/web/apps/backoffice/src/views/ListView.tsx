@@ -892,7 +892,11 @@ export function ListView(p: ViewProps) {
         </button>
       )}
       {offered.actions.some((a) => a !== offered.primary) && (
-        <Popover label={t("Actions")} ariaLabel={t("Run an action on the selected records")}>
+        <Popover
+          label={t("Actions")}
+          ariaLabel={t("Run an action on the selected records")}
+          className="btn small"
+        >
           {(close) => (
             <div className="menu-list">
               {offered.actions
@@ -900,7 +904,8 @@ export function ListView(p: ViewProps) {
                 .map((a) => (
                   <button
                     key={a.action.id}
-                    className={a.danger ? "danger-text" : undefined}
+                    type="button"
+                    className={a.danger ? "menu-item danger" : "menu-item"}
                     onClick={() => {
                       close();
                       askAction(a);
@@ -914,7 +919,11 @@ export function ListView(p: ViewProps) {
         </Popover>
       )}
       {p.canUpdate && settableFields.length > 0 && (
-        <Popover label={t("Set…")} ariaLabel={t("Set a field on the selected records")}>
+        <Popover
+          label={t("Set…")}
+          ariaLabel={t("Set a field on the selected records")}
+          className="btn small"
+        >
           {(close) => (
             <div className="menu-list">
               {settableFields.map((f) => (
