@@ -17,7 +17,7 @@ import {
   inSentence,
   isPseudo,
   labelFor,
-  pageBrand,
+  usePageBrand,
   pseudo,
   t,
   tx,
@@ -195,6 +195,7 @@ export function TopBar(props: {
   token?: string;
 }) {
   const { current } = props;
+  const brand = usePageBrand();
   const plans = usePlanCount(props.token ?? "");
   const entry = showsApprovals(plans) ? plans : null;
   // The assistant's button is hidden on the narrowest phones, where the app's name needs the room;
@@ -234,7 +235,7 @@ export function TopBar(props: {
             onClick={props.onMenu}
           />
         )}
-        <a className="brand" href="#/" title={current ? undefined : pageBrand()?.name}>
+        <a className="brand" href="#/" title={current ? undefined : brand?.name}>
           {current ? (
             <>
               <InstanceLogo variant="mark" size={22} title="" />
@@ -250,7 +251,7 @@ export function TopBar(props: {
             <>
               <InstanceLogo variant="full" size={24} title="" />
               {/* With a brand the logo shows its name as text; without one the link is named like this. */}
-              {pageBrand() ? null : <span className="sr-only">obop</span>}
+              {brand ? null : <span className="sr-only">obop</span>}
             </>
           )}
         </a>

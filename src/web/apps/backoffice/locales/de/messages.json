@@ -1734,8 +1734,6 @@
   "I. Output VAT on imports": "I. Umsatzsteuer auf Einfuhren",
   "Ideas to start with": "Ideen für den Anfang",
   "Identity": "Identität",
-  "Identity removed. The tab title and the logo in the top bar change when the page loads again.": "Identität entfernt. Der Titel des Tabs und das Logo in der oberen Leiste ändern sich, wenn die Seite neu geladen wird.",
-  "Identity saved. The tab title and the logo in the top bar change when the page loads again.": "Identität gespeichert. Der Titel des Tabs und das Logo in der oberen Leiste ändern sich, wenn die Seite neu geladen wird.",
   "Idle": "Bereit",
   "If a row is wrong": "Wenn eine Zeile fehlerhaft ist",
   "Image": "Bild",
@@ -3838,5 +3836,7 @@
   "Sub-folders:": "Unterordner:",
   "Same access as": "Zugriff wie",
   "Choose a person": "Person wählen",
-  "Copies what they can use, not administrator access. You can still change it.": "Übernimmt, was diese Person nutzen kann, ohne Administratorrechte. Sie können es noch ändern."
+  "Copies what they can use, not administrator access. You can still change it.": "Übernimmt, was diese Person nutzen kann, ohne Administratorrechte. Sie können es noch ändern.",
+  "Identity saved.": "Identität gespeichert.",
+  "Identity removed.": "Identität entfernt."
 }

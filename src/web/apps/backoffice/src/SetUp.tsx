@@ -1,5 +1,13 @@
 import { useEffect, useRef, useState } from "react";
-import { InstanceLogo, LanguageSelect, t, twoFactorMessage, useI18n, type Wording } from "@obop/ui";
+import {
+  InstanceLogo,
+  LanguageSelect,
+  refreshPageBrand,
+  t,
+  twoFactorMessage,
+  useI18n,
+  type Wording,
+} from "@obop/ui";
 import { setupCreate, type LoginResult } from "./api.ts";
 import { aiStatus } from "./ai/aiApi.ts";
 import { AutonomyStep } from "./ai/AutonomyStep.tsx";
@@ -126,6 +134,8 @@ export function SetUp({
     setBusy(false);
     if (r.kind === "session") {
       const user = username.toLowerCase();
+      // The name just given is in the page the server writes now; draw it from here on (U039).
+      if (name) void refreshPageBrand();
       // The first administrator is asked once how much the agents may do, when AI is on here and
       // the session may use it (a session that must first set up two-factor cannot: the set-up
       // card asks later).

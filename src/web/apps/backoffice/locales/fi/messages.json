@@ -1734,8 +1734,6 @@
   "I. Output VAT on imports": "I. Maahantuonnin arvonlisävero",
   "Ideas to start with": "Ideoita alkuun",
   "Identity": "Identiteetti",
-  "Identity removed. The tab title and the logo in the top bar change when the page loads again.": "Identiteetti poistettu. Välilehden otsikko ja yläpalkin logo muuttuvat, kun sivu ladataan uudelleen.",
-  "Identity saved. The tab title and the logo in the top bar change when the page loads again.": "Identiteetti tallennettu. Välilehden otsikko ja yläpalkin logo muuttuvat, kun sivu ladataan uudelleen.",
   "Idle": "Ei käynnissä",
   "If a row is wrong": "Jos rivi on virheellinen",
   "Image": "Kuva",
@@ -3838,5 +3836,7 @@
   "Sub-folders:": "Alikansiot:",
   "Same access as": "Samat oikeudet kuin",
   "Choose a person": "Valitse henkilö",
-  "Copies what they can use, not administrator access. You can still change it.": "Kopioi sen, mitä henkilö voi käyttää, ilman ylläpitäjän oikeuksia. Voit vielä muuttaa valintoja."
+  "Copies what they can use, not administrator access. You can still change it.": "Kopioi sen, mitä henkilö voi käyttää, ilman ylläpitäjän oikeuksia. Voit vielä muuttaa valintoja.",
+  "Identity saved.": "Identiteetti tallennettu.",
+  "Identity removed.": "Identiteetti poistettu."
 }

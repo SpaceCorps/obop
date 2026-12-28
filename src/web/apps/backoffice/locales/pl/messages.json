@@ -1734,8 +1734,6 @@
   "I. Output VAT on imports": "I. VAT należny od importu",
   "Ideas to start with": "Pomysły na początek",
   "Identity": "Tożsamość",
-  "Identity removed. The tab title and the logo in the top bar change when the page loads again.": "Tożsamość usunięta. Tytuł karty i logo na górnym pasku zmienią się po ponownym załadowaniu strony.",
-  "Identity saved. The tab title and the logo in the top bar change when the page loads again.": "Tożsamość zapisana. Tytuł karty i logo na górnym pasku zmienią się po ponownym załadowaniu strony.",
   "Idle": "Bezczynny",
   "If a row is wrong": "Jeśli wiersz jest błędny",
   "Image": "Obraz",
@@ -3838,5 +3836,7 @@
   "Sub-folders:": "Podfoldery:",
   "Same access as": "Dostęp taki jak",
   "Choose a person": "Wybierz osobę",
-  "Copies what they can use, not administrator access. You can still change it.": "Kopiuje to, z czego może korzystać ta osoba, bez uprawnień administratora. Możesz to jeszcze zmienić."
+  "Copies what they can use, not administrator access. You can still change it.": "Kopiuje to, z czego może korzystać ta osoba, bez uprawnień administratora. Możesz to jeszcze zmienić.",
+  "Identity saved.": "Tożsamość zapisana.",
+  "Identity removed.": "Tożsamość usunięta."
 }

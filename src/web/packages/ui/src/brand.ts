@@ -7,6 +7,7 @@
 // A page without the tag, or with one that is not what the server writes, has no brand: every
 // reader here then answers as before the feature (`null`), and the product shows its own name.
 
+import { useSyncExternalStore } from "react";
 import { LANGS } from "./i18n/locales.ts";
 import type { PageDocument } from "./i18n/store.ts";
 
@@ -81,6 +82,40 @@ export function pageBrand(
   if (!content) return null;
   if (last?.content !== content) last = { content, brand: parseBrand(content) };
   return last.brand;
+}
+
+// Who draws the brand hears when the page takes a new one.
+const listeners = new Set<() => void>();
+const subscribe = (f: () => void) => {
+  listeners.add(f);
+  return () => void listeners.delete(f);
+};
+const current = () => pageBrand();
+
+/** The brand of this page for a component: it draws again when the page takes a new one. */
+export function usePageBrand(): PageBrand | null {
+  return useSyncExternalStore(subscribe, current, current);
+}
+
+/**
+ * Take the brand the server writes into the page now, after it was saved or removed, without a
+ * load of the page (U039): read the page again and put its brand tag, tab title and tab icons in
+ * place of this one's. Nothing changes when the page cannot be read.
+ */
+export async function refreshPageBrand(doc: Document = document): Promise<void> {
+  let served: Document;
+  try {
+    const res = await fetch(doc.location.pathname, { cache: "no-store" });
+    if (!res.ok || !res.headers.get("content-type")?.startsWith("text/html")) return;
+    served = new DOMParser().parseFromString(await res.text(), "text/html");
+  } catch {
+    return;
+  }
+  const tags = `meta[name="${BRAND_META}"], link[rel="icon"], link[rel="apple-touch-icon"]`;
+  for (const old of doc.head.querySelectorAll(tags)) old.remove();
+  for (const tag of served.head.querySelectorAll(tags)) doc.head.append(doc.importNode(tag, true));
+  if (served.title) doc.title = served.title;
+  for (const heard of listeners) heard();
 }
 
 /**

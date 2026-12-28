@@ -1734,8 +1734,6 @@
   "I. Output VAT on imports": "machine-drafted",
   "Ideas to start with": "machine-drafted",
   "Identity": "machine-drafted",
-  "Identity removed. The tab title and the logo in the top bar change when the page loads again.": "machine-drafted",
-  "Identity saved. The tab title and the logo in the top bar change when the page loads again.": "machine-drafted",
   "Idle": "machine-drafted",
   "If a row is wrong": "machine-drafted",
   "Image": "machine-drafted",
@@ -3838,5 +3836,7 @@
   "Sub-folders:": "machine-drafted",
   "Same access as": "machine-drafted",
   "Choose a person": "machine-drafted",
-  "Copies what they can use, not administrator access. You can still change it.": "machine-drafted"
+  "Copies what they can use, not administrator access. You can still change it.": "machine-drafted",
+  "Identity saved.": "machine-drafted",
+  "Identity removed.": "machine-drafted"
 }

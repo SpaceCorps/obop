@@ -1734,8 +1734,6 @@
   "I. Output VAT on imports": "I. IVA de las importaciones",
   "Ideas to start with": "Ideas para empezar",
   "Identity": "Identidad",
-  "Identity removed. The tab title and the logo in the top bar change when the page loads again.": "Identidad eliminada. El título de la pestaña y el logotipo de la barra superior cambian al volver a cargar la página.",
-  "Identity saved. The tab title and the logo in the top bar change when the page loads again.": "Identidad guardada. El título de la pestaña y el logotipo de la barra superior cambian al volver a cargar la página.",
   "Idle": "Inactivo",
   "If a row is wrong": "Si una fila es incorrecta",
   "Image": "Imagen",
@@ -3838,5 +3836,7 @@
   "Sub-folders:": "Subcarpetas:",
   "Same access as": "El mismo acceso que",
   "Choose a person": "Elige una persona",
-  "Copies what they can use, not administrator access. You can still change it.": "Copia lo que esa persona puede usar, sin el acceso de administrador. Aún puedes cambiarlo."
+  "Copies what they can use, not administrator access. You can still change it.": "Copia lo que esa persona puede usar, sin el acceso de administrador. Aún puedes cambiarlo.",
+  "Identity saved.": "Identidad guardada.",
+  "Identity removed.": "Identidad eliminada."
 }

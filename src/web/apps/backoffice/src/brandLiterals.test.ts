@@ -64,6 +64,7 @@ const ALLOWED: Allowed[] = [
   { file: `${BO}/App.tsx`, text: "obop-user", why: STORAGE },
   { file: `${BO}/AppOverview.tsx`, text: "obop-user", why: STORAGE },
   { file: `${BO}/favorites.ts`, text: "obop-fav:", why: STORAGE },
+  { file: `${BO}/filteredView.ts`, text: "obop-view-", why: STORAGE },
   { file: `${BO}/ModelPage.tsx`, text: "obop-view-", why: STORAGE },
   { file: `${BO}/ModelPage.tsx`, text: "obop-pagesize", why: STORAGE },
   { file: `${BO}/ModelPage.tsx`, text: "obop-user", why: STORAGE },
@@ -100,8 +101,13 @@ const ALLOWED: Allowed[] = [
   },
   {
     file: `${BO}/Chrome.tsx`,
-    text: '{pageBrand() ? null : <span className="sr-only">obop</span>}',
+    text: '{brand ? null : <span className="sr-only">obop</span>}',
     why: "The text a link to the home screen is named by where the page has no brand; with one, the logo shows the name.",
+  },
+  {
+    file: `${BO}/App.tsx`,
+    text: "obop",
+    why: "The tab title of a page with no brand names the product, as the shell's <title> does.",
   },
   { file: `${UI}/instance-logo.tsx`, text: "obop", why: OWN_MARK },
   { file: `${UI}/logo.tsx`, text: "obop", why: OWN_MARK },

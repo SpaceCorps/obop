@@ -1734,8 +1734,6 @@
   "I. Output VAT on imports": "I. Utgående moms på import",
   "Ideas to start with": "Förslag att börja med",
   "Identity": "Identitet",
-  "Identity removed. The tab title and the logo in the top bar change when the page loads again.": "Identiteten har tagits bort. Flikens rubrik och logotypen i det övre fältet ändras när sidan laddas om.",
-  "Identity saved. The tab title and the logo in the top bar change when the page loads again.": "Identiteten har sparats. Flikens rubrik och logotypen i det övre fältet ändras när sidan laddas om.",
   "Idle": "Inaktiv",
   "If a row is wrong": "Om en rad är fel",
   "Image": "Bild",
@@ -3838,5 +3836,7 @@
   "Sub-folders:": "Undermappar:",
   "Same access as": "Samma åtkomst som",
   "Choose a person": "Välj en person",
-  "Copies what they can use, not administrator access. You can still change it.": "Kopierar det personen kan använda, inte administratörsbehörigheten. Du kan fortfarande ändra det."
+  "Copies what they can use, not administrator access. You can still change it.": "Kopierar det personen kan använda, inte administratörsbehörigheten. Du kan fortfarande ändra det.",
+  "Identity saved.": "Identiteten har sparats.",
+  "Identity removed.": "Identiteten har tagits bort."
 }

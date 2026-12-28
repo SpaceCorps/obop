@@ -12,7 +12,7 @@ import {
 } from "react";
 import {
   describeFor,
-  pageBrand,
+  usePageBrand,
   setInstanceDefaults,
   t,
   tx,
@@ -443,9 +443,10 @@ export function App() {
 
   // The tab of the browser says where the person is (U052): page, app and workspace, never the
   // text of a record. The sign-in page, the gates and the loading screen name the workspace only.
+  const brand = usePageBrand();
   const title = pageTitle(
     !token || !ready || mustChange || limited ? [] : titleParts(),
-    pageBrand()?.name || "obop",
+    brand?.name || "obop",
   );
   useEffect(() => {
     document.title = title;
