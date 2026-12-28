@@ -83,6 +83,8 @@ type Props = {
   firstStep?: { hint: string; label: string; onClick: () => void };
   /** The address names a model the app does not have; said above the list. */
   missed?: boolean;
+  /** Said when there is no record at all, in place of how to add one: they come from elsewhere. */
+  emptyHint?: string;
 };
 
 const VIEWS: Record<string, ViewDef> = Object.fromEntries(
@@ -132,6 +134,7 @@ export function ModelPage({
   after,
   noMatch,
   firstStep,
+  emptyHint,
   missed,
 }: Props) {
   const d = useData();
@@ -657,17 +660,19 @@ export function ModelPage({
           hint={
             firstStep
               ? firstStep.hint
-              : model.access && !model.access.sees_all
-                ? t("You see only the records that are yours or shared with you.")
-                : model.can_create
-                  ? canImport
-                    ? t("Create the first one, or bring them in from a spreadsheet.")
-                    : t("Create the first one to get started.")
-                  : model.read_only
-                    ? t("The app that owns these records has not published any yet.")
-                    : t(
-                        "Nobody has added one yet. You can see them here, but adding one needs another permission.",
-                      )
+              : emptyHint
+                ? emptyHint
+                : model.access && !model.access.sees_all
+                  ? t("You see only the records that are yours or shared with you.")
+                  : model.can_create
+                    ? canImport
+                      ? t("Create the first one, or bring them in from a spreadsheet.")
+                      : t("Create the first one to get started.")
+                    : model.read_only
+                      ? t("The app that owns these records has not published any yet.")
+                      : t(
+                          "Nobody has added one yet. You can see them here, but adding one needs another permission.",
+                        )
           }
           action={firstStep ? { label: firstStep.label, onClick: firstStep.onClick } : create}
           secondary={firstStep ? create : importing}
