@@ -306,7 +306,7 @@ export function GoogleDrive() {
             {t(
               "Configure the OAuth consent screen and publish it. A project left in testing makes Google end the sign-in after 7 days.",
             )}{" "}
-            <ExternalLink href={PAGES.googleConsent}>
+            <ExternalLink href={PAGES.googleAudience}>
               {t("Open the consent screen at Google")}
             </ExternalLink>
           </li>

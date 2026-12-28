@@ -4,7 +4,14 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
-import { clientGuide, connectGuide, PAGES, type Guide } from "./providerGuides.ts";
+import {
+  clientGuide,
+  connectGuide,
+  googleSignInGuide,
+  microsoftSignInGuide,
+  PAGES,
+  type Guide,
+} from "./providerGuides.ts";
 
 const catalog = join(
   fileURLToPath(new URL(".", import.meta.url)),
@@ -40,6 +47,70 @@ describe("the guides to the providers' pages", () => {
       "microsoft_graph_mail",
       "microsoft_oauth",
     ]);
+  });
+
+  // Written out in full, not from PAGES, so that a mistyped or removed address fails here.
+  it("lead every form to exactly these pages", () => {
+    const google = "https://console.cloud.google.com";
+    const entra = "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps";
+    const googleClient = ["Create the OAuth client at Google", `${google}/auth/clients/create`];
+    const googleConsentFirst = [
+      "Set up the consent screen first, if Google asks",
+      `${google}/auth/overview`,
+    ];
+    const registration = [
+      [
+        "Register an application at Microsoft",
+        `${entra}/CreateApplicationBlade/quickStartType~/null/isMSAApp~/false`,
+      ],
+      ["Registered already? Open your app registrations", `${entra}/ApplicationsListBlade`],
+    ];
+    const pages = (guide: Guide) =>
+      [guide.link, ...(guide.also ?? [])].map((l) => [l.label, l.href]);
+    const found: Record<string, string[][]> = {
+      "sign in with Google": pages(googleSignInGuide()),
+      "sign in with Microsoft": pages(microsoftSignInGuide()),
+    };
+    for (const id of ids) {
+      const connect = connectGuide(id);
+      if (connect) found[`connect ${id}`] = pages(connect);
+      const client = clientGuide(id);
+      if (client) found[`client ${id}`] = pages(client);
+    }
+    expect(found).toEqual({
+      "sign in with Google": [googleClient, googleConsentFirst],
+      "sign in with Microsoft": registration,
+      "connect slack_webhook": [["Create a Slack app", "https://api.slack.com/apps?new_app=1"]],
+      "connect stripe": [
+        ["Create a restricted key at Stripe", "https://dashboard.stripe.com/apikeys"],
+        ["Add the shop’s webhook at Stripe", "https://dashboard.stripe.com/webhooks"],
+      ],
+      "connect sendgrid": [
+        ["Create an API key at SendGrid", "https://app.sendgrid.com/settings/api_keys"],
+      ],
+      "connect mailgun": [
+        ["Open your domains at Mailgun", "https://app.mailgun.com/app/domains"],
+        ["API keys of the whole account", "https://app.mailgun.com/settings/api_security"],
+      ],
+      "connect postmark": [
+        ["Open your servers at Postmark", "https://account.postmarkapp.com/servers"],
+      ],
+      "connect docuseal": [
+        ["Open the API keys of DocuSeal Cloud", "https://console.docuseal.com/api"],
+        ["EU account: open the EU console", "https://console.docuseal.eu/api"],
+      ],
+      "connect zapier": [["Create a Zap at Zapier", "https://zapier.com/app/editor"]],
+      "connect microsoft_files": registration,
+      "connect microsoft_graph_app": registration,
+      "client gmail_send": [
+        googleClient,
+        ["Enable the Gmail API", `${google}/apis/library/gmail.googleapis.com`],
+        ["Open the consent screen at Google", `${google}/auth/audience`],
+      ],
+      "client google_oauth": [googleClient, googleConsentFirst],
+      "client microsoft_graph_mail": registration,
+      "client microsoft_oauth": registration,
+    });
   });
 
   it("know nothing of a provider that is not in the list", () => {

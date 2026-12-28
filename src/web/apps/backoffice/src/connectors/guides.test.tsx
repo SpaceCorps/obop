@@ -85,6 +85,14 @@ const newTab = (name: string, href: string) => ({
   rel: "noopener noreferrer",
 });
 const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')!;
+const ENTRA_REGISTER =
+  "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/CreateApplicationBlade/quickStartType~/null/isMSAApp~/false";
+/** The server's answer about the redirect address, as `/api/drive/status` gives it. */
+const serverSays = (body: unknown) => {
+  const fetch = vi.fn(async (_url: string, _init?: RequestInit) => Response.json(body));
+  vi.stubGlobal("fetch", fetch);
+  return fetch;
+};
 
 beforeEach(async () => {
   provideCatalogue("en", {});
@@ -132,10 +140,8 @@ describe("the settings step of the wizard", () => {
     ["postmark", "https://account.postmarkapp.com/servers"],
     ["docuseal", "https://console.docuseal.com/api"],
     ["zapier", "https://zapier.com/app/editor"],
-    [
-      "microsoft_files",
-      "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/CreateApplicationBlade/quickStartType~/null/isMSAApp~/false",
-    ],
+    ["microsoft_files", ENTRA_REGISTER],
+    ["microsoft_graph_app", ENTRA_REGISTER],
   ])("leads %s to its page", async (id, href) => {
     await render(wizard(service(id)));
     const main = dialog().querySelector(".setup-guide a")!;
@@ -163,6 +169,12 @@ describe("the policy of an OAuth service", () => {
       onSetup={() => {}}
     />
   );
+  // A public address on another host than the one the page is open on.
+  const ADDRESS = "https://obop.example.com/oauth/callback";
+  beforeEach(() => {
+    serverSays({ settings: { redirect_uri: ADDRESS } });
+  });
+  const oauth = (id: string) => service(id, { engine: "mail", auth_kind: "oauth2" });
   const openPolicy = async (provider: Provider) => {
     world.tables = { connector_provider: [provider] };
     await render(catalog);
@@ -170,11 +182,16 @@ describe("the policy of an OAuth service", () => {
       (b) => b.textContent?.trim() === "Policy",
     );
     expect(policy).toBeTruthy();
-    await act(async () => policy!.click());
+    // The dialog asks the server for the redirect address once it is open.
+    await act(async () => {
+      policy!.click();
+      await new Promise((done) => setTimeout(done, 0));
+    });
   };
 
-  it("leads to the client at Google and names the redirect address it needs", async () => {
-    await openPolicy(service("gmail_send", { engine: "mail", auth_kind: "oauth2" }));
+  it("leads to the client at Google and names the redirect address the server sends", async () => {
+    const fetch = serverSays({ settings: { redirect_uri: ADDRESS } });
+    await openPolicy(oauth("gmail_send"));
     expect(links(dialog().querySelector(".setup-guide")!)).toEqual([
       newTab(
         "Create the OAuth client at Google",
@@ -184,21 +201,52 @@ describe("the policy of an OAuth service", () => {
         "Enable the Gmail API",
         "https://console.cloud.google.com/apis/library/gmail.googleapis.com",
       ),
-      newTab("Open the consent screen at Google", "https://console.cloud.google.com/auth/overview"),
+      newTab("Open the consent screen at Google", "https://console.cloud.google.com/auth/audience"),
     ]);
     const redirect = dialog().querySelector(".setup-guide-redirect")!;
-    expect(redirect.querySelector("code")!.textContent).toBe(`${location.origin}/oauth/callback`);
+    expect(redirect.querySelector("code")!.textContent).toBe(ADDRESS);
     expect(redirect.querySelector("button")!.textContent).toContain("Copy redirect address");
+    expect(fetch.mock.calls.map(([url, init]) => [url, init?.headers])).toEqual([
+      ["/api/drive/status", { authorization: "Bearer session-token" }],
+    ]);
+  });
+
+  it("warns, and shows no address, when the server has no public address", async () => {
+    serverSays({ settings: { redirect_uri: null } });
+    await openPolicy(oauth("gmail_send"));
+    const guide = dialog().querySelector(".setup-guide")!;
+    expect(guide.textContent).toContain("The public address is not set");
+    expect(guide.textContent).toContain("Set OBOP_PUBLIC_URL");
+    expect(guide.querySelector("code")).toBeNull();
+    expect(guide.querySelector("button")).toBeNull();
+  });
+
+  it("says how the address is made when the server does not say which it is", async () => {
+    serverSays({ connected: false });
+    await openPolicy(oauth("gmail_send"));
+    const redirect = dialog().querySelector(".setup-guide-redirect")!;
+    expect(redirect.textContent).toBe(
+      "The address to register is the server’s public address followed by /oauth/callback.",
+    );
+  });
+
+  it.each([
+    ["google_oauth", "https://console.cloud.google.com/auth/clients/create"],
+    ["microsoft_oauth", ENTRA_REGISTER],
+  ])("leads the policy of %s to its page", async (id, href) => {
+    await openPolicy(oauth(id));
+    expect(dialog().querySelector(".setup-guide a")!.getAttribute("href")).toBe(href);
+    expect(dialog().querySelector(".setup-guide code")!.textContent).toBe(ADDRESS);
   });
 
   it("asks a multitenant application of Microsoft, which signs in at the common address", async () => {
     await openPolicy(service("microsoft_graph_mail", { engine: "mail", auth_kind: "oauth2" }));
     const guide = dialog().querySelector(".setup-guide")!;
     expect(links(guide).map((l) => l.href)).toEqual([
-      "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/CreateApplicationBlade/quickStartType~/null/isMSAApp~/false",
+      ENTRA_REGISTER,
       "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
     ]);
-    expect(guide.textContent).toContain("choose the multitenant option");
+    expect(guide.textContent).toContain("choose “Multiple Entra ID tenants”");
   });
 
   it("shows no guide for a service that takes no OAuth client", async () => {
@@ -243,7 +291,7 @@ describe("the Google Drive page", () => {
       [
         newTab(
           "Open the consent screen at Google",
-          "https://console.cloud.google.com/auth/overview",
+          "https://console.cloud.google.com/auth/audience",
         ),
       ],
       [

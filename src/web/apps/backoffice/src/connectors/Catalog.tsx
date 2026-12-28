@@ -4,7 +4,7 @@ import type { App } from "../Chrome.tsx";
 import { sentText } from "../approvals/sent.ts";
 import { useData, useRows } from "../data.tsx";
 import { clientGuide } from "../providerGuides.ts";
-import { SetupGuide } from "../ProviderSetup.tsx";
+import { SetupGuide, useServerRedirect } from "../ProviderSetup.tsx";
 import { serverMessage } from "../serverMessage.ts";
 import {
   Button,
@@ -68,6 +68,7 @@ function PolicyDialog({
   const assistant = provider.engine === "ai_model";
   // Where the OAuth client that this policy stores is made, when the provider has such a page.
   const guide = provider.auth_kind === "oauth2" ? clientGuide(provider.id) : undefined;
+  const redirect = useServerRedirect(d.token, !!guide);
   const rules = useRows("egress_policy").rows[0] as { require_dpa?: boolean } | undefined;
   async function save() {
     setBusy(true);
@@ -109,7 +110,7 @@ function PolicyDialog({
             {error}
           </Notice>
         )}
-        {guide && <SetupGuide guide={guide} redirect={`${location.origin}/oauth/callback`} />}
+        {guide && <SetupGuide guide={guide} redirect={redirect} />}
         <Switch
           label={
             assistant

@@ -21,6 +21,8 @@ const ENTRA = "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps";
 export const PAGES = {
   googleClient: `${GOOGLE}/auth/clients/create`,
   googleConsent: `${GOOGLE}/auth/overview`,
+  // Where "Publish app" is: the page for the steps that publish the consent screen.
+  googleAudience: `${GOOGLE}/auth/audience`,
   googleDriveApi: `${GOOGLE}/apis/library/drive.googleapis.com`,
   gmailApi: `${GOOGLE}/apis/library/gmail.googleapis.com`,
   entraRegister: `${ENTRA}/CreateApplicationBlade/quickStartType~/null/isMSAApp~/false`,
@@ -68,6 +70,10 @@ const googleClientSteps = (): string[] => [
 
 const singleTenant = () =>
   t("Give it a name. Under “Supported account types”, choose the single tenant option.");
+const multipleTenants = () =>
+  t(
+    "Give it a name. Under “Supported account types”, choose “Multiple Entra ID tenants”: the sign-in uses Microsoft’s common address.",
+  );
 const webRedirect = () =>
   t(
     "Under “Redirect URI”, choose the platform “Web”, paste the redirect address below and choose “Register”.",
@@ -119,7 +125,7 @@ const CONNECT: Record<string, () => Guide> = {
     also: [{ href: PAGES.stripeWebhooks, label: t("Add the shop’s webhook at Stripe") }],
     steps: [
       t(
-        "Choose “Create secret key” and custom permissions: write access to “Customers” and, for the web shop, to “Checkout Sessions” and “Refunds”.",
+        "Choose “Create secret key” and custom permissions: write access to “Customers” and, for the web shop, to “Checkout Sessions” and “Charges and Refunds”.",
       ),
       t("Copy the key into the field below. In live mode Stripe shows it only once."),
       t(
@@ -158,6 +164,9 @@ const CONNECT: Record<string, () => Guide> = {
       t(
         "Copy the API key into the field below. On your own DocuSeal server, find it under “Settings”, then “API”.",
       ),
+      t(
+        "On DocuSeal Cloud, the Submissions URL is https://api.docuseal.com/submissions (EU: https://api.docuseal.eu/submissions).",
+      ),
       t("After connecting, add a webhook in DocuSeal with the header x-docuseal-secret."),
     ],
   }),
@@ -175,7 +184,11 @@ const CONNECT: Record<string, () => Guide> = {
       singleTenant(),
       copyIds(),
       t(
-        "Under “API permissions”, add the Microsoft Graph application permission “Sites.Selected” (with write access to your one site) or “Files.ReadWrite.All”, and grant admin consent.",
+        "Under “API permissions”, add the Microsoft Graph application permission “Sites.Selected” (one site only) or “Files.ReadWrite.All” (every site), and grant admin consent.",
+      ),
+      // The role on the site cannot be given on the screen above: only Microsoft Graph does that.
+      t(
+        "With “Sites.Selected”, an administrator must also give the application the role “write” on your site, once, through Microsoft Graph (see the deployment guide). Until then it reaches no site.",
       ),
       newSecret(),
     ],
@@ -200,7 +213,7 @@ const CLIENT: Record<string, () => Guide> = {
     link: googleClient(),
     also: [
       { href: PAGES.gmailApi, label: t("Enable the Gmail API") },
-      { href: PAGES.googleConsent, label: t("Open the consent screen at Google") },
+      { href: PAGES.googleAudience, label: t("Open the consent screen at Google") },
     ],
     steps: [
       t("Enable the Gmail API, then set up and publish the consent screen."),
@@ -217,9 +230,7 @@ const CLIENT: Record<string, () => Guide> = {
     link: entraRegister(),
     also: [entraApps()],
     steps: [
-      t(
-        "Give it a name. Under “Supported account types”, choose the multitenant option: the sign-in uses Microsoft’s common address.",
-      ),
+      multipleTenants(),
       webRedirect(),
       t("Under “API permissions”, add the delegated Microsoft Graph permission “Mail.Send”."),
       t("Copy “Application (client) ID” from the Overview page into the client ID field."),
@@ -230,9 +241,7 @@ const CLIENT: Record<string, () => Guide> = {
     link: entraRegister(),
     also: [entraApps()],
     steps: [
-      t(
-        "Give it a name. Under “Supported account types”, choose the multitenant option: the sign-in uses Microsoft’s common address.",
-      ),
+      multipleTenants(),
       webRedirect(),
       t("Copy “Application (client) ID” from the Overview page into the client ID field."),
       newSecret(),
