@@ -71,3 +71,11 @@ describe("a field that holds a login (U235)", () => {
     registerPeople(() => undefined);
   });
 });
+
+describe("a login the server stamps (U235)", () => {
+  it("is named too, and a setting that only ends in _by is not", () => {
+    const stamped = ["submitted_by", "verified_by", "changed_by", "reviewed_by"];
+    expect(stamped.map((n) => holdsLogin(f(n, "text")))).toEqual([true, true, true, true]);
+    expect(holdsLogin(f("group_by", "text"))).toBe(false);
+  });
+});

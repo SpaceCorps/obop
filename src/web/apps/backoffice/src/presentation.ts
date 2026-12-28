@@ -697,6 +697,9 @@ const PERSON =
 /** A text field named for a person: it holds a login, or a name typed in. */
 export const isPersonField = (f: FieldMeta) => f.kind === "text" && PERSON.test(f.name);
 
+/** Fields the server stamps with the login of who did something (`$caller`). */
+const STAMPED = /^(submitted|verified|changed|reviewed)_by$/;
+
 /** The fields a model's row rules name as the person's own (`access.own`, D58). */
 const ownFields = new WeakSet<FieldMeta>();
 export function registerOwnFields(models: Iterable<ModelMeta>): void {
@@ -712,7 +715,7 @@ export function registerOwnFields(models: Iterable<ModelMeta>): void {
 export const holdsLogin = (f: FieldMeta) =>
   f.kind === "text" &&
   f.name !== "user" &&
-  (f.default === "$user" || ownFields.has(f) || isPersonField(f));
+  (f.default === "$user" || ownFields.has(f) || isPersonField(f) || STAMPED.test(f.name));
 
 /** A field whose date is a deadline: its name says so, or the field carries `ui.warn_before_days`. */
 export function isDueLike(f: FieldMeta): boolean {
