@@ -270,7 +270,7 @@ write_group = "events.manager"
 
   [model.ui]
   title = "{title}"
-  list = ["event_id", "title", "presenter_name", "space_id", "starts_at", "ends_at"]
+  list = ["title", "event_id", "presenter_name", "space_id", "starts_at", "ends_at"]
   card = ["presenter_name", "space_id", "starts_at", "ends_at"]
   quick_create = ["event_id", "title", "presenter_name", "space_id", "starts_at", "ends_at"]
   order = "starts_at asc"
@@ -367,7 +367,7 @@ write_group = "events.manager"
 
   [model.ui]
   title = "{name}"
-  list = ["event_id", "name", "party_size", "state"]
+  list = ["name", "event_id", "party_size", "state"]
   card = ["name", "party_size"]
   quick_create = ["event_id", "name", "party_size"]
   order = "name asc"
