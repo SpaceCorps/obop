@@ -861,6 +861,9 @@ function ChildSection(props: SectionProps) {
                         if (e.currentTarget.contains(e.target as Node)) onKey(key, e);
                       }}
                       onBlur={(e) => {
+                        // So does the focus moving inside such a dialog (its Create turns busy and
+                        // loses it): it left the row when the dialog opened.
+                        if (!e.currentTarget.contains(e.target as Node)) return;
                         const next = e.relatedTarget as Node | null;
                         if (next && e.currentTarget.contains(next)) return;
                         if (sheet === key) return;
@@ -1419,7 +1422,8 @@ function LineSheet(p: {
           // The sheet is drawn in a portal: its submit must not reach the parent's form.
           e.preventDefault();
           e.stopPropagation();
-          if (p.editable) p.onSave();
+          // Nor does the form of a record made from a picker here ("Create and edit…") save the line.
+          if (e.target === e.currentTarget && p.editable) p.onSave();
         }}
       >
         {p.fields.map((f) => {

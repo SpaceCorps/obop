@@ -95,19 +95,6 @@ function haystack(target: ModelMeta, row: Row, title: string, second: string): s
 
 const toServer = (c: RefCond): ServerFilter => ({ field: c.field, op: c.op, value: c.value });
 
-/** The next control of the form after `el` (the field after a picker), or null. */
-function nextFocusable(el: HTMLElement | null): HTMLElement | null {
-  const form = el?.closest("form");
-  if (!el || !form) return null;
-  const all = [
-    ...form.querySelectorAll<HTMLElement>(
-      "input:not([type=hidden]):not([disabled]), select:not([disabled]), textarea:not([disabled])",
-    ),
-  ].filter((x) => !x.closest(".refpicker")?.contains(el) || x === el);
-  const at = all.indexOf(el);
-  return at >= 0 ? (all[at + 1] ?? null) : null;
-}
-
 /** How many archived records match what was typed (they are not offered). */
 function archivedMatches(
   rows: readonly Row[],
@@ -320,6 +307,13 @@ export function RefPicker(p: RefPickerProps) {
       ?.querySelector<HTMLElement>(`[data-index="${active}"]`)
       ?.scrollIntoView?.({ block: "nearest" });
   }, [active, open]);
+
+  // The dialog of "Create and edit…" gives the focus back to this field when it closes, which must
+  // not open the list again. This effect runs after that: from then on the focus is the person's.
+  const inDialog = useRef(false);
+  useEffect(() => {
+    inDialog.current = !!stacked;
+  }, [stacked]);
 
   useAnchored(open, input, pop, { maxHeight: 320, minWidth: 240 });
 
@@ -539,7 +533,7 @@ export function RefPicker(p: RefPickerProps) {
         }
         onFocus={(e) => {
           if (readOnly) return;
-          setOpen(true);
+          if (!inDialog.current) setOpen(true);
           e.currentTarget.select();
         }}
         onClick={() => !readOnly && setOpen(true)}
@@ -668,9 +662,6 @@ export function RefPicker(p: RefPickerProps) {
                 onSaved={(id) => {
                   setStacked(null);
                   pick(id);
-                  // Focus moves on to the next field of the form, not back into this list.
-                  const next = nextFocusable(input.current);
-                  (next ?? input.current)?.focus();
                 }}
               />
             </StartQuery.Provider>
