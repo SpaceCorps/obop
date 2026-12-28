@@ -313,7 +313,7 @@ export function App() {
       const id = ++toastId.current;
       toastAt.current.set(id, Date.now());
       const next = { id, text, tone, ...opts };
-      setToasts((t) => withToast(t, next));
+      setToasts((list) => withToast(list, next));
       setTimeout(() => dismiss(id), tone === "ok" && !opts?.action ? 3500 : 7000);
     },
     [dismiss],

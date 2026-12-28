@@ -29,8 +29,10 @@ function useCounts(): ReadonlyMap<string, number> {
 }
 
 export function FolderTree({ app, route }: { app: string; route: Route }) {
+  const { locale } = useData();
   const { rows } = useRows(FOLDER);
-  const children = useMemo(() => childrenOf(rows), [rows]);
+  // Folders are in the order of the language's names.
+  const children = useMemo(() => childrenOf(rows), [rows, locale]);
   const counts = useCounts();
   if (!rows.length) return null;
   const current = route.model === DOCUMENT ? route.st : "";
@@ -91,7 +93,7 @@ function FolderList(p: {
 export function FolderContents({ row }: RecordExtProps) {
   const d = useData();
   const { rows } = useRows(FOLDER);
-  const children = useMemo(() => childrenOf(rows), [rows]);
+  const children = useMemo(() => childrenOf(rows), [rows, d.locale]);
   const subs = children.get(row.id) ?? [];
   if (!subs.length) return null;
   const all = d.linkTo(DOCUMENT, { st: folderState(subtree(row.id, children)) });
