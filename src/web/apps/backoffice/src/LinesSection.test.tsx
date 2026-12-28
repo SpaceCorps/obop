@@ -293,6 +293,62 @@ describe("the price of a picked product", () => {
   });
 });
 
+describe("the lines of a locked document", () => {
+  const paid = (message?: string): ModelMeta => ({
+    ...model("pos_order", [field("state", { kind: "select", options: ["draft", "paid"] })]),
+    guard: {
+      immutable_when: { field: "state", values: ["paid"] },
+      ...(message ? { message } : {}),
+    },
+  });
+  const paidLine: ModelMeta = {
+    ...model("pos_order_line", [
+      field("order_id", { kind: "ref", to: "pos_order", required: true }),
+      field("quantity", { kind: "number" }),
+    ]),
+    guard: { children_of: "order_id" },
+  };
+
+  async function openPaid(parent: ModelMeta) {
+    await act(async () => {
+      root.render(
+        <DataProvider
+          token="t"
+          modules={[{ id: "pos", name: "POS", models: [parent, paidLine] }]}
+          apps={[]}
+          notify={(text) => notified.push(text)}
+          confirm={async () => true}
+          linkFor={() => null}
+        >
+          <LinesSection
+            model={parent}
+            fields={parent.fields}
+            row={{ id: "o1", state: "paid" }}
+            creating={false}
+            canEdit
+            busy={false}
+            save={async () => "o1"}
+          />
+        </DataProvider>,
+      );
+    });
+    await settle();
+  }
+
+  it("leaves the sentence of the record's banner to the banner (U011, U216)", async () => {
+    await openPaid(paid("A paid sale cannot be changed. Refund it to reverse it."));
+    expect(container.querySelector(".lines-lock")?.textContent).toContain("Locked");
+    expect(container.textContent).not.toContain("Refund it to reverse it.");
+  });
+
+  it("says it for the lines when the record's banner says something else", async () => {
+    await openPaid(paid());
+    expect(container.querySelector(".lines-locknote")?.textContent).toBe(
+      "These lines cannot be changed in this state of the order.",
+    );
+  });
+});
+
 describe("a product typed into a line and not picked", () => {
   const elsewhere = () => {
     const el = document.createElement("input");

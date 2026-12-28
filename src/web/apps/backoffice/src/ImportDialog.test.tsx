@@ -99,7 +99,7 @@ const text = () => document.body.textContent ?? "";
 const bulk = () => sent.filter((s) => s.url.includes("/bulk_create"));
 const searches = (m: string) => sent.filter((s) => s.url.includes(`/api/${m}/search`));
 
-async function mount(m: ModelMeta = lead) {
+async function mount(m: ModelMeta = lead, title = "Leads") {
   await act(async () => {
     root.render(
       <DataProvider
@@ -110,7 +110,7 @@ async function mount(m: ModelMeta = lead) {
         confirm={async () => true}
         linkFor={() => null}
       >
-        <ImportDialog model={m} title="Leads" onClose={() => {}} />
+        <ImportDialog model={m} title={title} onClose={() => {}} />
       </DataProvider>,
     );
   });
@@ -163,7 +163,7 @@ describe("the Import dialog with names in a reference column", () => {
   it("says what a reference column takes, only when the model has one", async () => {
     await mount();
     expect(text()).toContain(
-      "A column that points to another record (Party:\u00a0party_id) takes the name of that record",
+      "A column that points to another record (Party) takes the name of that record",
     );
     expect(text()).not.toContain("References are the id of the record");
     await act(async () => root.unmount());
@@ -502,6 +502,92 @@ describe("a file that is not UTF-8", () => {
   });
 });
 
+describe("what the dialog says and offers (U108, U123)", () => {
+  const item = model("item", [
+    field("party_id", { kind: "ref", to: "party", required: true }),
+    field("quantity", { kind: "number", readonly: true }),
+    field("state", { kind: "select", options: ["draft", "done"], governed: true }),
+    field("reorder_level", { kind: "number" }),
+  ]);
+  /** The text of the template the dialog offers. */
+  async function template(): Promise<string> {
+    let made: Blob | undefined;
+    URL.createObjectURL = vi.fn((b: Blob) => ((made = b), "blob:x")) as typeof URL.createObjectURL;
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    const button = [...document.body.querySelectorAll("button")].find((b) =>
+      /Download a template/.test(b.textContent ?? ""),
+    )!;
+    await act(async () => button.click());
+    return new Promise((done) => {
+      const reader = new FileReader();
+      reader.onload = () => done(String(reader.result));
+      reader.readAsText(made!);
+    });
+  }
+
+  it("names the columns by their titles, and offers none the system sets", async () => {
+    await mount(item);
+    expect(text()).toContain("The first line holds the column names.");
+    expect(text()).toContain("Required: Party");
+    const all = document.body.querySelector("details")!;
+    expect(all.querySelector("summary")!.textContent).toBe("All columns");
+    expect(all.textContent).toContain("Reorder level");
+    expect(text()).not.toMatch(/party_id|reorder_level|UTF-8|1 MiB|Quantity|State/);
+    expect(await template()).toBe("Party,Reorder level\r\n");
+  });
+
+  it("says how Stock gets its quantity", async () => {
+    await mount(model("inventory_item", [field("lot"), field("quantity", { readonly: true })]));
+    // The names are those of the columns a file of stock moves has.
+    expect(text()).toContain("On hand comes from stock moves");
+    expect(text()).toContain("(Kind Receipt, To location)");
+  });
+
+  it("counts one row as one row", async () => {
+    await mount();
+    await choose("title\r\nA\r\n");
+    expect(text()).toContain("Import 1 row");
+    expect(text()).not.toContain("Import 1 rows");
+  });
+});
+
+describe("a file as the list exports it (U107, U171)", () => {
+  const contact = model("contact", [
+    field("name", { required: true }),
+    field("email"),
+    field("list_id", { kind: "ref", to: "party" }),
+  ]);
+  const column = () =>
+    [...document.body.querySelectorAll<HTMLSelectElement>(".import-dialog select")].find((s) =>
+      [...s.options].some((o) => o.textContent === "Leave this column out"),
+    );
+
+  it("is read by its titles, and asks what an unknown column fills", async () => {
+    await mount(contact);
+    await choose("Name,E-Mail,List\r\nAnna,anna@example.com,Acme Example\r\n");
+    expect(bulk()[0]!.body.csv).toBe(`name,list_id\r\nAnna,${ACME}\r\n`);
+    const select = column()!;
+    expect(select.parentElement!.parentElement!.textContent).toContain("E-Mail");
+    await act(async () => {
+      select.value = "email";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    for (let i = 0; i < 40 && bulk().length < 2; i++) await settle();
+    expect(bulk()[1]!.body.csv).toBe(`name,email,list_id\r\nAnna,anna@example.com,${ACME}\r\n`);
+    expect(column()!.value).toBe("email");
+  });
+
+  it("says in the person's words which line and column a problem is in", async () => {
+    await mount(contact);
+    rowErrors = [{ row: 1, line: 2, error: "contact.list_id: there is no party Nobody" }];
+    await choose('Extra,Name,List\r\n"two\nlines",Anna,Nobody\r\n');
+    expect(bulk()[0]!.body.csv).toBe("name,list_id\r\nAnna,Nobody\r\n");
+    expect(problemCells()[0]).toContain("(column List)");
+    expect(document.body.querySelector('td[data-label="Line"]')!.textContent).toBe("2");
+  });
+});
+
 describe("amounts in a file", () => {
   beforeEach(async () => {
     await setInstanceDefaults({ currency: "EUR" });
@@ -512,13 +598,18 @@ describe("amounts in a file", () => {
     field("list_price_minor", { kind: "money" }),
   ]);
 
-  it("says how money is written only where the file has a money column", async () => {
-    await mount(lead);
-    expect(text()).not.toContain("smallest unit");
-    await act(async () => root.unmount());
-    root = createRoot(container);
+  it("asks for amounts as people write them, not in the smallest unit (U108)", async () => {
     await mount(product);
-    expect(text()).toContain("2490 means €24.90.");
+    expect(text()).not.toContain("smallest unit");
+    await choose('Name,List price\nDrill,"24,90"\n', "prices.csv");
+    expect(bulk()[0]!.body.csv).toBe("name,list_price_minor\nDrill,2490\n");
+  });
+
+  it("reads an amount in the currency its Currency column names", async () => {
+    await mount(product);
+    await choose("Name,List price,Currency\nDrill,2500,JPY\n", "prices.csv");
+    expect(bulk()[0]!.body.csv).toBe("name,list_price_minor\nDrill,2500\n");
+    expect(text()).toContain("List price: ¥2,500");
   });
 
   it("shows what each money column comes to after the check", async () => {
@@ -526,4 +617,9 @@ describe("amounts in a file", () => {
     await choose("name,list_price_minor\nDrill,25\nLathe,129900\n", "prices.csv");
     expect(text()).toContain("List price: €0.25 to €1,299.00");
   });
+});
+
+it("names the model in sentence case in its title (U168)", async () => {
+  await mount(lead, "Manufacturing order");
+  expect(text()).toContain("Import manufacturing order from a CSV file");
 });

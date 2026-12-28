@@ -38,5 +38,12 @@
   "Port",
   "SMTP {host}:{port}",
   "STARTTLS",
-  "TLS"
+  "TLS",
+  "key\u0004Alt",
+  "key\u0004Backspace",
+  "key\u0004End",
+  "key\u0004Enter",
+  "key\u0004Esc",
+  "key\u0004Home",
+  "key\u0004Shift"
 ]

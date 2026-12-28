@@ -154,6 +154,9 @@ a.smartbtn:hover {
 .smartbtn.disabled {
   opacity: 0.6;
 }
+.record .actionrow:empty {
+  display: none;
+}
 .record .actionrow {
   display: flex;
   flex-wrap: wrap;
@@ -830,14 +833,14 @@ html.sheet-open body {
   margin-inline-start: auto;
   font-weight: var(--weight-regular);
 }
-.fsec-note {
+/* The shield of personal data: beside a section's heading, else above its fields. */
+.fsec-head:has(> .shield) {
   display: flex;
   align-items: center;
-  gap: var(--space-1);
-  margin: 0 0 var(--space-3);
+  gap: var(--space-2);
 }
-.fsec-note .icon {
-  color: var(--warning-ink);
+.fsec-note {
+  margin: 0;
 }
 .fgrid {
   display: grid;
@@ -903,10 +906,32 @@ html.sheet-open body {
   inline-size: auto;
   min-inline-size: 0;
 }
-.record.full > :not(.rec-lock, .rec-made) {
+/* Blocks that are boxes of their own (the record's notes and the apps' panels) are moved in by
+   their margin; everything else is padded in. */
+.record.full
+  > :not(
+    .rec-lock,
+    .rec-made,
+    .so-invoice,
+    .inv-ledger,
+    .prj-panel,
+    .sup-receipts,
+    .sup-avail,
+    .sup-onhand
+  ) {
   padding-inline: max(1.25rem, calc((100% - 68rem) / 2));
 }
-.record.full > :is(.rec-lock, .rec-made) {
+.record.full
+  > :is(
+    .rec-lock,
+    .rec-made,
+    .so-invoice,
+    .inv-ledger,
+    .prj-panel,
+    .sup-receipts,
+    .sup-avail,
+    .sup-onhand
+  ) {
   margin-inline: max(1.25rem, calc((100% - 68rem) / 2));
 }
 @media (max-width: 64rem) {
@@ -925,8 +950,32 @@ html.sheet-open body {
   .rec-starts {
     padding-inline: var(--space-4);
   }
-  .record.full > :not(.rec-lock, .rec-made) {
+  /* The same two rules as above, for a phone's narrower inset. */
+  .record.full
+    > :not(
+      .rec-lock,
+      .rec-made,
+      .so-invoice,
+      .inv-ledger,
+      .prj-panel,
+      .sup-receipts,
+      .sup-avail,
+      .sup-onhand
+    ) {
     padding-inline: var(--space-4);
+  }
+  .record.full
+    > :is(
+      .rec-lock,
+      .rec-made,
+      .so-invoice,
+      .inv-ledger,
+      .prj-panel,
+      .sup-receipts,
+      .sup-avail,
+      .sup-onhand
+    ) {
+    margin-inline: var(--space-4);
   }
   .actionrow > .btn.primary {
     flex: 1 1 auto;

@@ -12,12 +12,13 @@ import {
   money,
   monthLabel,
   optionLabel,
+  personName,
   plainText,
   rowCurrency,
   validDate,
 } from "./format.ts";
 import { fieldTitle } from "./labels.ts";
-import { displayOf } from "./presentation.ts";
+import { displayOf, holdsLogin, isPersonField } from "./presentation.ts";
 
 /** One search condition. A list of them is the "facets"; the facets are ANDed. */
 export type Cond =
@@ -78,7 +79,9 @@ export function decodeState(raw: string): ViewState {
 }
 
 export const GROUPABLE: Kind[] = ["select", "ref", "bool", "date"];
-export const groupable = (fields: FieldMeta[]) => fields.filter((f) => GROUPABLE.includes(f.kind));
+/** The fields a view can group by: choices, links, dates, and who the record belongs to (U240). */
+export const groupable = (fields: FieldMeta[]) =>
+  fields.filter((f) => GROUPABLE.includes(f.kind) || isPersonField(f));
 export const measurable = (fields: FieldMeta[]) =>
   fields.filter((f) => f.kind === "number" || f.kind === "money");
 
@@ -106,6 +109,7 @@ export function orderKeys(f: FieldMeta, keys: string[], lk: Lookup): string[] {
     const d = rank(a) - rank(b);
     if (d) return d;
     if (f.kind === "ref" && f.to) return compareText(lk.refText(f.to, a), lk.refText(f.to, b));
+    if (holdsLogin(f)) return compareText(personName(a), personName(b));
     return compareText(a, b);
   });
 }
@@ -122,7 +126,7 @@ export function groupLabel(f: FieldMeta, key: string, lk: Lookup): string {
     case "ref":
       return f.to ? lk.refText(f.to, key) : key;
     default:
-      return key;
+      return holdsLogin(f) ? personName(key) : key;
   }
 }
 
@@ -140,7 +144,12 @@ export function domainOf(f: FieldMeta, present: string[], lk: Lookup): string[] 
   let all = present;
   if (f.kind === "select") all = [...(f.options ?? []), ...present];
   if (f.kind === "bool") all = ["true", "false", ...present];
-  if (f.kind === "ref" && f.to) all = [...lk.refIds(f.to), ...present];
+  if (f.kind === "ref" && f.to) {
+    // Records without a card only when there are few (stages to drop a card on): one column per
+    // product or contact is no board (U138).
+    const targets = lk.refIds(f.to);
+    if (targets.length <= 12) all = [...targets, ...present];
+  }
   const keys = orderKeys(f, all, lk);
   // "None" only appears when some record has no value.
   return keys.filter((k) => k !== "" || present.includes(""));

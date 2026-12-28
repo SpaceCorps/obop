@@ -35,3 +35,27 @@ it("words the default buttons in the language of the moment (D8)", async () => {
   await act(async () => root.render(<ConfirmDialog req={{ ...req }} />));
   expect(buttons()).toEqual(expect.arrayContaining(["Weiter bearbeiten", "Verwerfen"]));
 });
+
+it("offers to save before discarding, as the primary button (U106)", async () => {
+  let ran = 0;
+  const req: ConfirmRequest = {
+    message: "Your changes are not saved yet.",
+    confirmLabel: "Discard changes",
+    cancelLabel: "Keep editing",
+    save: { label: "Save and continue", run: () => ran++ },
+    resolve: () => {},
+  };
+  await act(async () => root.render(<ConfirmDialog req={req} />));
+  expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+    "Save your changes?",
+  );
+  const buttons = [...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button')];
+  expect(buttons.map((b) => b.textContent)).toEqual([
+    "Keep editing",
+    "Discard changes",
+    "Save and continue",
+  ]);
+  expect(document.activeElement).toBe(buttons[2]);
+  await act(async () => buttons[2]!.click());
+  expect(ran).toBe(1);
+});

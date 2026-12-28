@@ -209,6 +209,34 @@ describe("the footer", () => {
     await mount({}, plain);
     expect(container.querySelector("tfoot")).toBeNull();
   });
+
+  it("says how much of it was refunded or cancelled (U014)", async () => {
+    const sale: ModelMeta = {
+      name: "sale",
+      description: "",
+      can_create: true,
+      can_update: true,
+      can_delete: true,
+      fields: [
+        field("title", { required: true }),
+        field("state", {
+          kind: "select",
+          governed: true,
+          options: ["draft", "paid", "refunded", "cancelled"],
+        }),
+        field("total", { kind: "money" }),
+      ],
+      actions: [],
+    };
+    const sales: Row[] = [
+      { id: "s1", title: "A", state: "paid", total: 533620 },
+      { id: "s2", title: "B", state: "refunded", total: 9980 },
+      { id: "s3", title: "C", state: "cancelled", total: 0 },
+    ];
+    await mount({ rows: sales, total: 3 }, sale, [{ id: "till", name: "Till", models: [sale] }]);
+    const foot = container.querySelector('tfoot td[data-f="total"]')!;
+    expect(foot.textContent).toBe("€5,436.00of which refunded €99.80");
+  });
 });
 
 describe("totals in several currencies", () => {

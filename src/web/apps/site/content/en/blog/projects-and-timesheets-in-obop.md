@@ -62,7 +62,7 @@ Approving an entry does not bill it. Billing is a separate step, and it needs th
 <figcaption>Screenshot of the preview for sample hours at an invented rate.</figcaption>
 </figure>
 
-The command takes the billable, approved entries of one project that no earlier run has billed. It makes one invoice line per entry or per task, and each entry is billed only once. If billable entries in the period are not approved yet, it refuses and writes nothing, so approve or reject them first.
+The command takes the billable, approved entries of one project that no earlier run has billed. It makes one invoice line per entry or per task, and each entry is billed only once. If billable entries in the period are not approved yet, it refuses and writes nothing, so have them submitted and approved first, or take Billable off them.
 
 The invoice is a draft. It has no VAT, due date or issue date of its own until you complete and post it, as in [the invoicing app](/blog/invoicing-app-gapless-numbers/). Crediting a time-billed invoice frees its entries for billing again. An agent may only dry-run the command. The logic is in [time_billing.rs](https://github.com/SpaceCorps/obop/blob/main/src/crates/modules/obop-finance/src/time_billing.rs).
 

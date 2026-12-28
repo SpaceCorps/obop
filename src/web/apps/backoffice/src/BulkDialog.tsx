@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ConfirmDialog, fmt, t } from "@obop/ui";
 import { approvalsHref } from "./approvals/route.ts";
 import type { Row } from "./api.ts";
@@ -9,6 +9,8 @@ type Props = {
   title: string;
   /** What the confirmation says is about to happen to the records. */
   question: (count: number) => ReactNode;
+  /** For a delete: its question is the title, and the text says it cannot be undone. */
+  deletes?: (count: number) => string;
   confirmLabel: (count: number) => string;
   /** The records matching the search: how many, and a way to fetch them in pages. */
   total: number;
@@ -24,7 +26,9 @@ type Props = {
   noun: (n: number) => string;
   onClose: () => void;
   /** At least one record changed or was proposed, so the page can refresh. */
-  onDone: () => void;
+  onDone: (results: Outcome[]) => void;
+  /** The person has confirmed already (the question of an action): run at once. */
+  confirmed?: boolean;
 };
 
 type Phase =
@@ -48,7 +52,9 @@ const SHOWN = 100;
  * batches with a progress bar and a Cancel button, and ends with the result per record.
  */
 export function BulkDialog(p: Props) {
-  const [phase, setPhase] = useState<Phase>({ at: "confirm" });
+  const [phase, setPhase] = useState<Phase>(
+    p.confirmed ? { at: "collect", done: 0, total: p.total } : { at: "confirm" },
+  );
   const stop = useRef(false);
   const [stopping, setStopping] = useState(false);
   const count = Math.min(p.total, BULK_CAP);
@@ -85,7 +91,8 @@ export function BulkDialog(p: Props) {
       cancelled: () => stop.current,
       onProgress: (done, total) => setPhase({ at: "apply", done, total }),
     });
-    if (out.results.some((r) => r.status === "done" || r.status === "approval")) p.onDone();
+    if (out.results.some((r) => r.status === "done" || r.status === "approval"))
+      p.onDone(out.results);
     setPhase({
       at: "done",
       results: out.results,
@@ -95,15 +102,24 @@ export function BulkDialog(p: Props) {
     });
   }
 
+  // Once, also where effects run twice (strict mode).
+  const started = useRef(false);
+  useEffect(() => {
+    if (!p.confirmed || started.current) return;
+    started.current = true;
+    void run();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   if (phase.at === "confirm")
     return (
       <ConfirmDialog
-        title={p.title}
+        title={p.deletes?.(count) ?? p.title}
         confirmLabel={p.confirmLabel(count)}
         onConfirm={() => void run()}
         onClose={p.onClose}
       >
-        <p>{p.question(count)}</p>
+        <p>{p.deletes ? t("This cannot be undone.") : p.question(count)}</p>
         {capped && (
           <p role="note" className="hint">
             {t(
@@ -113,9 +129,9 @@ export function BulkDialog(p: Props) {
           </p>
         )}
         <p className="hint">
-          {t(
-            "Records that cannot be changed are skipped and listed afterwards. An agent can only propose changes; a human approves them.",
-          )}
+          {p.deletes
+            ? t("Records that others still use are kept, and you will see which ones.")
+            : t("Records that cannot be changed are skipped and listed afterwards.")}
         </p>
       </ConfirmDialog>
     );

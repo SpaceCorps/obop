@@ -41,9 +41,11 @@
   "{quantity} × {price}",
   "{row}, {column}: {value}",
   "{title}. {values}.",
-  "08:00",
+  "hh:mm",
   "Host",
   "SMTP {host}:{port}",
   "STARTTLS",
-  "TLS"
+  "TLS",
+  "key\u0004Alt",
+  "key\u0004Esc"
 ]

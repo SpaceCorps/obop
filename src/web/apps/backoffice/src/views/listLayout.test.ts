@@ -211,6 +211,51 @@ describe("the totals and the fit of the columns", () => {
   });
 });
 
+describe("the columns that go first (U152)", () => {
+  const head = (x: FieldMeta) => x.name;
+  const fitted = (m: ModelMeta, width: number) => {
+    const ranked = chooseColumns(m, m.fields, 100_000, [], null);
+    const state = m.fields.find((x) => x.name === "state")?.name;
+    const kept = measureColumn(m, ranked);
+    return names(fitColumns(ranked, width, head, state, kept, nameColumn(m, ranked)).cols);
+  };
+  const listed = (fields: FieldMeta[]) =>
+    model("doc", fields, { ui: { list: names(fields).filter((n) => n !== "state") } });
+
+  it("keeps the warning date", () => {
+    const documents = listed([
+      f("title", "text", { required: true }),
+      f("folder_id", "ref", { to: "folder" }),
+      f("kind", "select", { options: ["certificate"] }),
+      f("confidentiality", "select", { options: ["internal"] }),
+      f("owner", "text"),
+      f("expires_on", "date", { ui: { warn_before_days: 30 } }),
+      f("state", "select", { options: ["published"] }),
+    ]);
+    const cols = fitted(documents, 1008);
+    expect(cols).toContain("expires_on");
+    expect(cols).not.toContain("owner");
+    expect(cols.at(-1)).toBe("state");
+    const journal = listed([
+      f("move_id", "ref", { to: "move" }),
+      f("account_id", "ref", { to: "account" }),
+      f("label", "text"),
+      f("partner_id", "ref", { to: "party" }),
+      f("debit", "money"),
+      f("credit", "money"),
+      f("due_on", "date", { ui: { warn_before_days: 7 } }),
+      f("settled", "bool"),
+    ]);
+    expect(fitted(journal, 1008)).toEqual(["move_id", "account_id", "debit", "credit", "due_on"]);
+  });
+
+  it("drops other columns before an amount", () => {
+    const order = [f("title", "text"), f("total", "money"), f("note", "text"), f("tax", "money")];
+    expect(names(trimColumns(order, 1))).toEqual(["title", "total", "tax"]);
+    expect(names(trimColumns(order, 2))).toEqual(["title", "total"]);
+  });
+});
+
 describe("the widths of the columns", () => {
   const head = (x: FieldMeta) => x.name;
   it("follow the kind and a long head; a number or a code is a short title", () => {
@@ -339,7 +384,7 @@ describe("amounts that stay as the width shrinks", () => {
     const ranked = chooseColumns(items, items.fields, 100_000, [], null);
     // 1018 px: what the list has at a window 1280 wide.
     const { cols } = fitColumns(ranked, 1018, head, undefined, measureColumn(items, ranked));
-    expect(names(cols)).toEqual(["move_id", "account_id", "label", "debit", "credit"]);
+    expect(names(cols)).toEqual(["move_id", "account_id", "label", "debit", "credit", "due_on"]);
   });
 
   it("are the card_sum amount when the package names one", () => {
@@ -628,5 +673,17 @@ describe("a record that is over has no date left", () => {
   it("is not red once cancelled, although the badge is grey", () => {
     expect(late("draft")).toBe("past");
     expect(late("cancelled")).toBeNull();
+  });
+});
+
+describe("a status column (U073)", () => {
+  it("is wide enough for its longest option as a badge", () => {
+    const type = f("account_type", "select", {
+      options: ["asset", "non_current_liabilities"],
+    });
+    expect(columnWidth(type, "Type")).toBeGreaterThanOrEqual(182);
+    expect(columnWidth(f("state", "select", { options: ["draft", "done"] }), "State")).toBeLessThan(
+      110,
+    );
   });
 });

@@ -20,7 +20,14 @@ import {
   type Wording,
 } from "@obop/ui";
 import { notifySent } from "../approvals/sent.ts";
-import { search, type Command, type FieldMeta, type Row, type ServerFilter } from "../api.ts";
+import {
+  search,
+  type Command,
+  type FieldMeta,
+  type ModelMeta,
+  type Row,
+  type ServerFilter,
+} from "../api.ts";
 import { ActionDialog } from "../ActionDialog.tsx";
 import { Cell, FieldInput } from "../fields.tsx";
 import { useData } from "../data.tsx";
@@ -31,7 +38,13 @@ import { notChosen } from "../inputs/form.ts";
 import { actionDone, actionTitle, fieldTitle } from "../labels.ts";
 import { MoneySums } from "./MoneySums.tsx";
 import { PHONE_QUERY, useMedia } from "../media.ts";
-import { currencyOf, newDefaults, nextActions } from "../presentation.ts";
+import {
+  currencyOf,
+  defaultOrder,
+  newDefaults,
+  nextActions,
+  titleFieldsOf,
+} from "../presentation.ts";
 import { domainOf, groupDomain, groupKey, groupLabel, groupable } from "../query.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { Icon } from "../ui.tsx";
@@ -85,13 +98,17 @@ export const boardGroups = (gf: FieldMeta, split: string | undefined) => [
 export function kanbanField(
   fields: FieldMeta[],
   chosen: string | undefined,
+  model?: ModelMeta,
 ): FieldMeta | undefined {
   const g = groupable(fields);
+  // Grouped by its own name, every record has a column of its own (U138).
+  const own = model ? titleFieldsOf(model)[0] : undefined;
   return (
     g.find((f) => f.name === chosen) ??
     g.find((f) => isState(f)) ??
     g.find((f) => f.kind === "select") ??
-    g.find((f) => f.kind === "ref") ??
+    g.find((f) => f.kind === "ref" && f.name !== own) ??
+    g.find((f) => f.kind === "bool") ??
     g[0]
   );
 }
@@ -128,15 +145,16 @@ type ColumnState = { rows: Row[]; total: number; loading: boolean; error?: strin
 /**
  * The cards of each column from `<model>.search`, one page per column (D4): a column asks for its
  * first cards and again for more when "Load more" raises its limit. Columns refetch after any
- * write, when the search changes and, when the cards are sorted, when the locale changes (the
- * server sorts them in the collation of the locale it is told); the cards already shown stay until
- * the new ones arrive.
+ * write, when the search changes and, when the order is one the language decides (`byLocale`),
+ * when the locale changes (the server sorts them in the collation of the locale it is told); the
+ * cards already shown stay until the new ones arrive.
  */
 function useColumnCards(opts: {
   enabled: boolean;
   model: string;
   base: ServerFilter[];
   order: { field: string; dir: "asc" | "desc" }[];
+  byLocale: boolean;
   field: FieldMeta | undefined;
   keys: string[];
   folded: string[];
@@ -144,21 +162,21 @@ function useColumnCards(opts: {
 }) {
   const d = useData();
   const { locale } = useI18n();
-  const { enabled, model, base, order, field, keys, folded, limits } = opts;
+  const { enabled, model, base, order, byLocale, field, keys, folded, limits } = opts;
   const [cols, setCols] = useState<Record<string, ColumnState>>({});
   const seen = useRef(new Map<string, string>());
   const seq = useRef(0);
   // Every command carries `?lang=` and `Accept-Language` (api.ts `send`). In the body, `search()`
   // adds the `lang` that picks the collation only with an `order`, so the locale is part of the
-  // query for sorted cards and for nothing else. (`aggregate()`, which gives the counts of the
-  // columns, always adds it; that is not asked again either, see the docs on the language.)
+  // query for cards sorted by text and for nothing else. (`aggregate()`, which gives the counts of
+  // the columns, always adds it; that is not asked again either, see the docs on the language.)
   const baseSig = JSON.stringify([
     model,
     base,
     order,
     field?.name,
     d.mutations,
-    order.length ? locale : null,
+    byLocale ? locale : null,
   ]);
   const [attempt, setAttempt] = useState(0);
 
@@ -248,7 +266,7 @@ const SWIPE_PX = 56;
 export function KanbanView(p: ViewProps) {
   const d = useData();
   const { fields, model } = p;
-  const gf = kanbanField(fields, p.state.group[0]);
+  const gf = kanbanField(fields, p.state.group[0], model);
   const server = p.server;
   const phone = useMedia(PHONE_QUERY);
   const ctx = usePresentCtx(d.models.get(model.name)?.module.id);
@@ -361,11 +379,20 @@ export function KanbanView(p: ViewProps) {
     stage !== null && keys.includes(stage)
       ? stage
       : (keys.find((k) => countOf(k) > 0 && !finished(k)) ?? keys[0] ?? "");
+  // Until the person sorts, the cards come as in the gallery and the list: newest first (U205).
+  const order = server?.order.length ? server.order : defaultOrder(model);
+  // Only a text, a select or a ref sorts differently from one language to another; a number the
+  // server hands out does not.
+  const byLocale = order.some((o) => {
+    const f = model.fields.find((x) => x.name === o.field);
+    return !!f && !f.sequence && ["text", "longtext", "select", "ref"].includes(f.kind);
+  });
   const { cols, retry: retryColumns } = useColumnCards({
     enabled: !!server && !!gf && agg.loaded && !agg.error,
     model: model.name,
     base: server?.filter ?? [],
-    order: server?.order ?? [],
+    order,
+    byLocale,
     field: gf,
     keys,
     folded: phone ? keys.filter((k) => k !== active) : foldedKeys,

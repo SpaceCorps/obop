@@ -97,6 +97,7 @@ async function mount(
   model: ModelMeta = entry,
   others: ModelMeta[] = [],
   server?: ViewProps["server"],
+  total = 0,
 ) {
   const props = {
     model,
@@ -109,6 +110,7 @@ async function mount(
     onOpen: () => {},
     canCreate: true,
     canUpdate: true,
+    total,
   } as unknown as ViewProps;
   await act(async () => {
     root.render(
@@ -395,5 +397,28 @@ describe("the week of everyone", () => {
     expect(heads().filter((h) => h === "Cy Idle")).toHaveLength(1);
     expect(heads()).toEqual(["Cy Idle", "Zoe Berg", "Bo Lund"]);
     vi.unstubAllGlobals();
+  });
+});
+
+describe("a search whose entries are outside the week", () => {
+  beforeEach(setUpGrid);
+  afterEach(tearDownGrid);
+
+  it("says so and offers everyone's and the list", async () => {
+    vi.mocked(search).mockReset().mockResolvedValue({ rows: [], total: 0, denied: [] });
+    location.hash = "#/timesheets/timesheets_entry";
+    const manager: ModelMeta = { ...entry, access: { own: "worker", sees_all: true } };
+    const filter = [{ field: "state", op: "eq" as const, value: "draft" }];
+    await mount([], manager, [], { filter, order: [] }, 15);
+    const none = () => container.querySelector(".tsgrid-none")!;
+    expect(none().textContent).toContain(
+      "15 entries match the search, none of yours in this week.",
+    );
+    const button = (label: string) =>
+      [...none().querySelectorAll("button")].find((b) => b.textContent === label)!;
+    await act(async () => button("Show in the list").click());
+    expect(location.hash).toContain("view=list");
+    await act(async () => button("Everyone").click());
+    expect(none().textContent).toContain("15 entries match the search, none in this week.");
   });
 });

@@ -64,12 +64,14 @@ const ALLOWED: Allowed[] = [
   { file: `${BO}/App.tsx`, text: "obop-user", why: STORAGE },
   { file: `${BO}/AppOverview.tsx`, text: "obop-user", why: STORAGE },
   { file: `${BO}/favorites.ts`, text: "obop-fav:", why: STORAGE },
+  { file: `${BO}/filteredView.ts`, text: "obop-view-", why: STORAGE },
   { file: `${BO}/ModelPage.tsx`, text: "obop-view-", why: STORAGE },
   { file: `${BO}/ModelPage.tsx`, text: "obop-pagesize", why: STORAGE },
   { file: `${BO}/ModelPage.tsx`, text: "obop-user", why: STORAGE },
   { file: `${BO}/ModelPage.tsx`, text: "obop-list-cols:", why: STORAGE },
   { file: `${BO}/readonlyWhen.ts`, text: "obop-user", why: STORAGE },
   { file: `${BO}/recent.ts`, text: "obop-recent-records", why: STORAGE },
+  { file: `${BO}/Shortcuts.tsx`, text: "obop-shortcut-help-off", why: STORAGE },
   { file: `${BO}/theme.ts`, text: "obop-theme", why: STORAGE },
   { file: `${BO}/views/GridView.tsx`, text: "obop-user", why: STORAGE },
   { file: `${BO}/views/KanbanView.tsx`, text: "obop-fold:", why: STORAGE },
@@ -100,9 +102,15 @@ const ALLOWED: Allowed[] = [
   },
   {
     file: `${BO}/Chrome.tsx`,
-    text: '{pageBrand() ? null : <span className="sr-only">obop</span>}',
+    text: '{brand ? null : <span className="sr-only">obop</span>}',
     why: "The text a link to the home screen is named by where the page has no brand; with one, the logo shows the name.",
   },
+  {
+    file: `${BO}/App.tsx`,
+    text: "obop",
+    why: "The tab title of a page with no brand names the product, as the shell's <title> does.",
+  },
+  { file: `${BO}/Passkeys.tsx`, text: "OBOP_PUBLIC_URL", why: ADMIN },
   { file: `${UI}/instance-logo.tsx`, text: "obop", why: OWN_MARK },
   { file: `${UI}/logo.tsx`, text: "obop", why: OWN_MARK },
   { file: `${UI}/static.ts`, text: "obop", why: OWN_MARK },
@@ -120,6 +128,21 @@ const ALLOWED: Allowed[] = [
   {
     file: `${BO}/updates/UpdatesPage.tsx`,
     text: "obop update check",
+    why: "A command line an operator types; it is the name of the program (administrators).",
+  },
+  {
+    file: `${BO}/updates/UpdatesPage.tsx`,
+    text: "obop restore",
+    why: "A command line an operator types; it is the name of the program (administrators).",
+  },
+  {
+    file: `${BO}/updates/UpdatesPage.tsx`,
+    text: "OBOP_AUTO_MIGRATE=1",
+    why: "A setting of the server that the person who runs it sets; it names the variable (administrators).",
+  },
+  {
+    file: `${BO}/jobs/JobsApp.tsx`,
+    text: "obop migrate jobs",
     why: "A command line an operator types; it is the name of the program (administrators).",
   },
   {

@@ -127,6 +127,29 @@ export const APP_ICONS = {
     "d:10.4,7.4,1.1",
     "d:15,7.6,1.1",
   ],
+  // A ticket, torn along the line.
+  events: [
+    "M4 6h16v3.5a2.5 2.5 0 0 0 0 5V18H4v-3.5a2.5 2.5 0 0 0 0-5z",
+    "M14.5 8.5v.01",
+    "M14.5 12v.01",
+    "M14.5 15.5v.01",
+  ],
+  // A hall with its door.
+  venue_bookings: [
+    "M3 9.5L12 4l9 5.5",
+    "M5 10v9.5",
+    "M19 10v9.5",
+    "M3 19.5h18",
+    "M9.5 19.5V15a2.5 2.5 0 0 1 5 0v4.5",
+  ],
+  files: ["M3.5 7a1.5 1.5 0 0 1 1.5-1.5h4.2l2 2.3H19a1.5 1.5 0 0 1 1.5 1.5V18H3.5z"],
+  jobs: ["c:12,12,8.5", "M12 7.5V12l3.2 2"],
+  // An opened envelope, so it is not Email marketing's closed one.
+  mailbox: ["M3.5 10L12 4l8.5 6v10h-17z", "M3.8 10.3L12 16l8.2-5.7"],
+  ai: [
+    "M11 3.5l1.7 5.1 5.1 1.7-5.1 1.7L11 17.1l-1.7-5.1-5.1-1.7 5.1-1.7z",
+    "M18.5 15l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z",
+  ],
   app: ["r:4,4,7,7,2", "r:13,4,7,7,2", "r:4,13,7,7,2", "M16.5 13.2v7", "M13 16.7h7"],
 } satisfies Record<string, Shape[]>;
 

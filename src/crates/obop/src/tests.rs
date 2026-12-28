@@ -1577,3 +1577,33 @@ write_group = "fleetlog.manager"
         .collect();
     assert_eq!(order, ["diesel?", "electric", "electric"]);
 }
+
+/// A lead says who is in charge, has a phone number and a place for a note; whoever makes it is
+/// in charge unless the input says otherwise (U219).
+#[tokio::test]
+async fn a_lead_has_a_salesperson_a_phone_number_and_notes() {
+    let (r, _) = real();
+    let sam = login(&r, "sam", "another long password").await;
+    let new = |input: J| {
+        let (r, sam) = (r.clone(), sam.clone());
+        async move {
+            let (s, b) = post(&r, Some(&sam), "/api/lead/create", input).await;
+            assert_eq!(s, 200, "{b}");
+            let id = b["value"]["id"].clone();
+            let (s, b) = post(&r, Some(&sam), "/api/lead/get", json!({"id": id})).await;
+            assert_eq!(s, 200, "{b}");
+            b["value"].clone()
+        }
+    };
+    let roof = new(json!({
+        "title": "Roof",
+        "contact_phone": "+46 70 000 00 00",
+        "notes": "Call after five."
+    }))
+    .await;
+    assert_eq!(roof["salesperson"], "sam", "{roof}");
+    assert_eq!(roof["contact_phone"], "+46 70 000 00 00", "{roof}");
+    assert_eq!(roof["notes"], "Call after five.", "{roof}");
+    let shed = new(json!({"title": "Shed", "salesperson": "ada"})).await;
+    assert_eq!(shed["salesperson"], "ada", "{shed}");
+}

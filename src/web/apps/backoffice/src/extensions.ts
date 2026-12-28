@@ -68,11 +68,21 @@ export type RecordExtension = {
    */
   overrides?: string[];
   /**
+   * Those of `overrides` whose screen does more than the command (a signature of each customer, a
+   * warning, validating the stock moves): the ticked records of a list do not offer them.
+   */
+  oneAtATime?: string[];
+  /**
    * Asked before the form saves a change to a saved record: a sentence when the change needs a yes
    * first (Mileage: marking a trip private removes its route for good), else null. The form asks
    * it with Save and Keep editing; Keep editing saves nothing.
    */
   confirmSave?: ((row: Row, changes: Record<string, unknown>) => string | null)[];
+  /**
+   * What one record is called in the panel's sentences and on "New …" buttons, when the model's
+   * name does not read as a noun ("Quotation / Order"); `row` is null for a record not made yet.
+   */
+  noun?: (row: Row | null) => string;
 };
 
 export const recordExtensions: Record<string, RecordExtension> = {};
@@ -85,22 +95,29 @@ export function registerRecordExtension(model: string, ext: RecordExtension): vo
     panels: [...(had.panels ?? []), ...(ext.panels ?? [])],
     sections: [...(had.sections ?? []), ...(ext.sections ?? [])],
     overrides: [...(had.overrides ?? []), ...(ext.overrides ?? [])],
+    oneAtATime: [...(had.oneAtATime ?? []), ...(ext.oneAtATime ?? [])],
     confirmSave: [...(had.confirmSave ?? []), ...(ext.confirmSave ?? [])],
+    noun: ext.noun ?? had.noun,
   };
 }
 
-const NONE: Required<RecordExtension> = {
+/** A record's extension with every list filled in. */
+export type FilledExtension = Required<Omit<RecordExtension, "noun">> &
+  Pick<RecordExtension, "noun">;
+
+const NONE: FilledExtension = {
   actions: [],
   panels: [],
   sections: [],
   overrides: [],
+  oneAtATime: [],
   confirmSave: [],
 };
 
 /** What `model` adds to its record panel; empty lists when nothing is registered. */
-export function recordExtensionOf(model: string): Required<RecordExtension> {
+export function recordExtensionOf(model: string): FilledExtension {
   const e = recordExtensions[model];
-  return e ? ({ ...NONE, ...e } as Required<RecordExtension>) : NONE;
+  return e ? ({ ...NONE, ...e } as FilledExtension) : NONE;
 }
 
 /** The next actions without those an extension draws itself (`overrides`). */
@@ -167,6 +184,10 @@ export type AppPagesResult = {
   navAfter?: NavLink[];
   /** Sidebar entries right after the main models (before Reporting and Configuration). */
   navMain?: NavLink[];
+  /** Entries of the Configuration group, after its models: the app's settings pages. */
+  navConfig?: NavLink[];
+  /** Drawn in the sidebar after the main models and `navMain` (Documents: its folders). */
+  navTree?: ReactNode;
   /** Replaces the whole sidebar body (the head with the app's icon and name stays). */
   nav?: ReactNode;
   /**

@@ -94,7 +94,8 @@ All colours are OKLCH ramps with the same lightness ladder in every hue, 50 to 9
 - Every app has a glyph: CRM, Sales, Invoicing, Products, Contacts, Project, Helpdesk, Fleet,
   Inventory, Purchase, Manufacturing, HR, Timesheets, Planning, Field Service, Point of Sale,
   eCommerce, Website, Email Marketing, Documents, Sign, Subscriptions, Dashboards, Accounting,
-  Knowledge, Appointments, Expenses, Customize; plus a generic app glyph and about 60 interface icons.
+  Knowledge, Appointments, Expenses, Events, Venue Bookings, File storage, Jobs, Mail, AI assistant,
+  Customize; plus a generic app glyph and about 60 interface icons.
 - **App tile:** rounded square (corner 28%), gradient from the app colour, white glyph. Tile colours
   sit at OKLCH lightness 0.52 to 0.60 so the glyph keeps at least 3:1. Admins can recolour; unknown
   modules get a stable colour from their id.

@@ -25,6 +25,13 @@ export type ReleaseInfo = {
   modules: ModuleFit[];
 };
 
+/** One step of updating by hand: an id the page words, and what to run, one command each. */
+export type UpdateStep = {
+  id: string;
+  text: string;
+  commands: string[];
+};
+
 export type InstanceUpdate = {
   mode: "managed" | "self_hosted";
   current_version: string;
@@ -35,7 +42,7 @@ export type InstanceUpdate = {
   checked_at: number;
   releases: ReleaseInfo[];
   dropped: string[];
-  instructions: string[];
+  instructions: UpdateStep[];
   backup_dir: string | null;
   state: UpdateState;
   kind: "" | "update" | "rollback";

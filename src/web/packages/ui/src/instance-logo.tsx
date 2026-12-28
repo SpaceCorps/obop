@@ -1,4 +1,4 @@
-import { brandLogoUrl, pageBrand, type PageBrand } from "./brand.ts";
+import { brandLogoUrl, usePageBrand, type PageBrand } from "./brand.ts";
 import { Logo } from "./logo.tsx";
 
 /**
@@ -41,7 +41,8 @@ export function InstanceLogo({
   brand: given,
   src,
 }: InstanceLogoProps) {
-  const brand = given === undefined ? pageBrand() : given;
+  const page = usePageBrand();
+  const brand = given === undefined ? page : given;
   if (!brand) return <Logo variant={variant} size={size} className={className} title={title} />;
   return (
     <span

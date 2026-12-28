@@ -167,6 +167,18 @@
   "manufacturing-orders": {
    "date": "2026-12-27",
    "slug": "manufacturing-orders-in-obop"
+  },
+  "hr-employees-and-leave": {
+   "date": "2026-12-28",
+   "slug": "hr-employees-and-leave-in-obop"
+  },
+  "appointments-booking": {
+   "date": "2026-12-28",
+   "slug": "appointments-booking-in-obop"
+  },
+  "events-and-registrations": {
+   "date": "2026-12-28",
+   "slug": "events-and-registrations-in-obop"
   }
  }
 }

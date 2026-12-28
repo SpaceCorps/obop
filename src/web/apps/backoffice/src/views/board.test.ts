@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { Command, FieldMeta, ModelMeta } from "../api.ts";
 import {
   boardLayout,
@@ -13,6 +14,7 @@ import {
   readFold,
   rowSums,
   showsSum,
+  sumText,
   toggleFold,
 } from "./board.ts";
 
@@ -269,4 +271,12 @@ describe("quick create", () => {
     expect(plan.fields.map((x) => x.name)).toEqual(["title", "amount"]);
     expect(plan.full).toBe(false);
   });
+});
+
+it("keeps the capital of a German noun after a number (U168)", async () => {
+  provideCatalogue("de", {});
+  await setLanguage("de", false);
+  expect(sumText(new Map([["", 40]]), f("menge", { kind: "number" }))).toBe("40 Menge");
+  provideCatalogue("en", {});
+  await setLanguage("en", false);
 });

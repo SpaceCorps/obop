@@ -1,6 +1,7 @@
 // The quick searches of a one-list app's sidebar (U092): the generated "Open" does not stand beside
 // the package's own filters on the status, where it only repeats their sum or reads differently.
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { ModuleMeta } from "./api.ts";
 import { sidebarFilters } from "./App.tsx";
 
@@ -51,5 +52,44 @@ describe("the generated Open filter of a sidebar", () => {
   it("stays where no saved filter looks at the status", () => {
     expect(labels([])).toEqual(["Open"]);
     expect(labels(["kind = laptop"])).toEqual(["Filter 0", "Open"]);
+  });
+});
+
+describe("a sidebar in another language (U077, U069)", () => {
+  afterEach(async () => {
+    provideCatalogue("en", {});
+    await setLanguage("en");
+  });
+
+  it("leaves out the generated filter that the package saves under the same English name", async () => {
+    provideCatalogue("de", { "filter\u0004Overdue": "Überfällig" });
+    await setLanguage("de");
+    const m = model([]);
+    const withDue = {
+      ...m,
+      ui: {
+        filter: [{ label: "Overdue", where: "due_on < today", labels: { de: "Überfällig" } }],
+      },
+      fields: [...m.fields, { name: "due_on", kind: "date", class: "none", description: "" }],
+    } as unknown as ModuleMeta["models"][number];
+    expect(sidebarFilters(withDue, "klara").map((q) => q.label)).toEqual([
+      "Überfällig",
+      "Open",
+      "Due on: This month",
+    ]);
+  });
+});
+
+describe("the sidebar's This month (U076)", () => {
+  it("names the date it looks at, as the filter panel does", () => {
+    const m = model([]);
+    const dated = {
+      ...m,
+      fields: [...m.fields, { name: "started_on", kind: "date", class: "none", description: "" }],
+    } as unknown as ModuleMeta["models"][number];
+    expect(sidebarFilters(dated, "klara").map((q) => q.label)).toEqual([
+      "Open",
+      "Started on: This month",
+    ]);
   });
 });

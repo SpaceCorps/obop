@@ -7,6 +7,8 @@ import type { FieldMeta, ModelMeta, Row, ServerOrder } from "../api.ts";
 import { isEmpty, optionLabel } from "../format.ts";
 import {
   defaultOrder,
+  isDueLike,
+  keptDate,
   keptMoney,
   listColumns,
   stateFieldOf,
@@ -78,13 +80,7 @@ export type CardRoles = {
   namedMoney?: boolean;
 };
 
-const DUE = /^(due_on|due_date|deadline|expires_on|expires_at|valid_until|expected_on|close_on)$/;
-
-/** A field whose date is a deadline: its name says so, or the field carries `ui.warn_before_days`. */
-export function isDueLike(f: FieldMeta): boolean {
-  if (f.kind !== "date" && f.kind !== "datetime") return false;
-  return f.ui?.warn_before_days !== undefined || DUE.test(f.name);
-}
+export { isDueLike };
 
 /**
  * The card of a record on a phone: the title in bold with the status on the right, then the
@@ -188,7 +184,8 @@ export function nameColumn(model: ModelMeta, cols: readonly FieldMeta[]): FieldM
 
 /**
  * The columns without the `n` lowest-ranked ones that may go: the first column, the kept ones
- * (`measureColumn`; without them the first amount), the `name` column and the status (last) stay. ListView
+ * (`measureColumn`; without them the first amount), the `name` column, the warning date
+ * (`keptDate`) and the status (last) stay, and the other amounts go after the rest. ListView
  * drops one more while the table is wider than its box, since the widths presentation.ts estimates
  * cannot know the words in the cells.
  */
@@ -202,14 +199,18 @@ export function trimColumns(
   const keep = new Set<FieldMeta>(kept ?? cols.filter((f) => f.kind === "money").slice(0, 1));
   if (cols[0]) keep.add(cols[0]);
   if (name) keep.add(name);
+  const date = keptDate(cols);
+  if (date) keep.add(date);
   const last = cols.at(-1);
   if (last && last.name === state) keep.add(last);
   const out = [...cols];
-  for (let i = out.length - 1, left = n; i >= 0 && left > 0; i--)
-    if (!keep.has(out[i]!)) {
-      out.splice(i, 1);
-      left--;
-    }
+  let left = n;
+  for (const amounts of [false, true])
+    for (let i = out.length - 1; i >= 0 && left > 0; i--)
+      if (!keep.has(out[i]!) && (out[i]!.kind === "money") === amounts) {
+        out.splice(i, 1);
+        left--;
+      }
   return out;
 }
 
@@ -280,11 +281,12 @@ export function columnWidth(f: FieldMeta, head: string, first = false): number {
 
 /**
  * A status column is as wide as its longest option drawn as a badge (dot and padding), between 96
- * and 140 px: a list of short states ("Requested") leaves the rest to the title (R7).
+ * and 220 px: a list of short states ("Requested") leaves the rest to the title (R7), and a long
+ * one ("Non-current liabilities") is not cut (U073).
  */
 function badgeWidth(f: FieldMeta): number {
   const longest = Math.max(0, ...(f.options ?? []).map((o) => optionLabel(o, f).length));
-  return longest ? Math.min(140, Math.max(96, Math.round(longest * 7.5 + 64))) : 140;
+  return longest ? Math.min(220, Math.max(96, Math.round(longest * 6.2 + 68))) : 140;
 }
 
 /** The narrowest a first column is squeezed to so that the status and the amount stay in view. */

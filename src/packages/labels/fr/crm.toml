@@ -31,6 +31,18 @@ description = "Le client : le contact auquel est destiné un devis créé à pa
 label = "Clôture prévue"
 description = "Jour où l’affaire devrait être conclue (AAAA-MM-JJ)"
 
+[labels.fr.model.lead.field.contact_phone]
+label = "Téléphone du contact"
+description = "Numéro de téléphone de la personne à contacter"
+
+[labels.fr.model.lead.field.salesperson]
+label = "Commercial"
+description = "La personne qui suit la piste (identifiant) ; celle qui la crée, sauf indication contraire"
+
+[labels.fr.model.lead.field.notes]
+label = "Notes"
+description = "Notes internes en texte libre"
+
 [labels.fr.model.lead.field.lost_reason]
 label = "Motif de perte"
 description = "Pourquoi l’opportunité a été perdue"

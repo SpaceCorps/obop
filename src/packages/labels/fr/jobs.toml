@@ -43,8 +43,8 @@ label = "Délai de grâce (secondes)"
 description = "Avec skip, le retard maximal de la dernière échéance pour qu’elle s’exécute encore (60 par défaut, 86 400 au plus)"
 
 [labels.fr.model.schedule.field.payload]
-label = "Données"
-description = "Les données remises à chaque tâche, en texte JSON (par défaut un objet vide) ; des identifiants et des curseurs, jamais de données personnelles"
+label = "Entrée"
+description = "L’entrée de chaque tâche, en texte JSON (par défaut un objet vide) ; des identifiants et des curseurs, jamais de données personnelles"
 
 [labels.fr.model.schedule.field.next_slot]
 label = "Prochaine échéance"
@@ -187,8 +187,8 @@ label = "N° de prise en charge"
 description = "Compte les prises en charge de la tâche ; chaque écriture d’un détenteur porte le numéro qu’il a reçu"
 
 [labels.fr.model.job.field.lease_owner]
-label = "Détenue par"
-description = "Le processus qui détient la tâche"
+label = "Exécutée par"
+description = "Le processus qui exécute la tâche"
 
 [labels.fr.model.job.field.lease_until]
 label = "Réservée jusqu’à"
@@ -207,7 +207,7 @@ label = "Clé d’idempotence"
 description = "La clé d’idempotence, quand la tâche en a une"
 
 [labels.fr.model.job.field.payload]
-label = "Données"
+label = "Entrée"
 description = "Les données d’entrée de la tâche, en texte JSON. Des identifiants et des curseurs, jamais de données personnelles ; visibles des seuls administrateurs des tâches"
 
 [labels.fr.model.job.field.recorded_at]
@@ -225,3 +225,28 @@ description = "Quand la tâche a été terminée ou abandonnée"
 [labels.fr.model.job.action.revive]
 label = "Relancer"
 description = "Remet une tâche abandonnée dans sa file, à exécuter tout de suite, avec un compteur d’échecs remis à zéro"
+
+[labels.fr.model.background_work]
+name = "Travail en arrière-plan"
+plural = "Travail en arrière-plan"
+description = "Ce que le serveur qui répond fait du travail en arrière-plan : s’il dispose du stockage des tâches, si sa version a des tâches à exécuter et s’il exécute le planificateur et les processus de travail. Il n’a pas d’enregistrements"
+
+[labels.fr.model.background_work.field.attached]
+label = "Configuré"
+description = "Le stockage des tâches est configuré ici : planifications, files et tâches fonctionnent"
+
+[labels.fr.model.background_work.field.scheduler]
+label = "Planificateur"
+description = "Ce serveur place les tâches des planifications dans leurs files"
+
+[labels.fr.model.background_work.field.workers]
+label = "Exécution"
+description = "Ce serveur exécute les tâches"
+
+[labels.fr.model.background_work.field.handlers]
+label = "Tâches à exécuter"
+description = "Une application de ce serveur a des tâches que les processus de travail peuvent exécuter"
+
+[labels.fr.model.background_work.action.status]
+label = "État"
+description = "Si le travail en arrière-plan est configuré et si ce serveur l’exécute"

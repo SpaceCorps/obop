@@ -9,10 +9,11 @@
 // signing out forgets all of it. The button says when a turn of this tab runs and when an answer
 // waits that has not been opened.
 import { useCallback, useEffect, useState } from "react";
-import { Dialog, IconButton, Notice, t } from "@obop/ui";
+import { Dialog, IconButton, Notice, t, Tooltip } from "@obop/ui";
 import { mayCall } from "../approvals/planApi.ts";
 import { aiStatus, type AiReply, type AiStatus } from "./aiApi.ts";
 import { holdAiState, useAiState } from "./aiState.ts";
+import { isApple, shortcut } from "../keys.ts";
 import { AiPanel, aiHref, AI_PAGE } from "./AiPanel.tsx";
 import { noticeText } from "./problems.tsx";
 import "./ai.css";
@@ -123,21 +124,27 @@ export function AiEntry({ token }: { token: string }) {
   if (!status) return null;
   return (
     <>
-      <IconButton
-        icon="sparkle"
-        label={entryLabel(working, unread)}
-        data-working={working || undefined}
-        data-unread={unread || undefined}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        iconSize={20}
-        className="ai-entry"
-        onClick={() => {
-          if (onAiPage())
-            document.querySelector<HTMLTextAreaElement>(".ai-composer textarea")?.focus();
-          else setOpen(true);
-        }}
-      />
+      <Tooltip
+        label={t("{name} ({keys})", { name: entryLabel(working, unread), keys: shortcut("J") })}
+      >
+        <IconButton
+          icon="sparkle"
+          label={entryLabel(working, unread)}
+          tooltip={false}
+          data-working={working || undefined}
+          data-unread={unread || undefined}
+          aria-keyshortcuts={isApple() ? "Meta+J" : "Control+J"}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          iconSize={20}
+          className="ai-entry"
+          onClick={() => {
+            if (onAiPage())
+              document.querySelector<HTMLTextAreaElement>(".ai-composer textarea")?.focus();
+            else setOpen(true);
+          }}
+        />
+      </Tooltip>
       {open && (
         <Dialog
           bare

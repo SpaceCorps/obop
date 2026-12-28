@@ -43,8 +43,8 @@ label = "Frist (sekunder)"
 description = "Vid skip: hur försenad den senaste tidpunkten får vara och ändå köras, i sekunder (standard 60, högst 86 400)"
 
 [labels.sv.model.schedule.field.payload]
-label = "Innehåll"
-description = "Varje jobbs innehåll som JSON-text (standard ett tomt objekt); id:n och markörer, aldrig personuppgifter"
+label = "Indata"
+description = "Varje jobbs indata som JSON-text (standard ett tomt objekt); id:n och markörer, aldrig personuppgifter"
 
 [labels.sv.model.schedule.field.next_slot]
 label = "Nästa tidpunkt"
@@ -207,7 +207,7 @@ label = "Idempotensnyckel"
 description = "Idempotensnyckeln, när jobbet har en"
 
 [labels.sv.model.job.field.payload]
-label = "Innehåll"
+label = "Indata"
 description = "Jobbets indata som JSON-text. Id:n och markörer, aldrig personuppgifter; visas bara för jobbadministratörer"
 
 [labels.sv.model.job.field.recorded_at]
@@ -225,3 +225,28 @@ description = "När jobbet blev klart eller misslyckades"
 [labels.sv.model.job.action.revive]
 label = "Kör igen"
 description = "Lägg tillbaka ett misslyckat jobb i sin kö så att det körs nu, med nya försök"
+
+[labels.sv.model.background_work]
+name = "Bakgrundsarbete"
+plural = "Bakgrundsarbete"
+description = "Vad servern som svarar gör med bakgrundsarbetet: om den har jobblagringen, om dess bygge har jobb som kan köras och om den kör schemaläggaren och arbetsprocesserna. Den har inga poster"
+
+[labels.sv.model.background_work.field.attached]
+label = "Konfigurerat"
+description = "Jobblagringen är konfigurerad här: scheman, köer och jobb fungerar"
+
+[labels.sv.model.background_work.field.scheduler]
+label = "Schemaläggare"
+description = "Den här servern lägger schemanas jobb i deras köer"
+
+[labels.sv.model.background_work.field.workers]
+label = "Körning"
+description = "Den här servern kör jobben"
+
+[labels.sv.model.background_work.field.handlers]
+label = "Jobb att köra"
+description = "En app på den här servern har jobb som arbetsprocesserna kan köra"
+
+[labels.sv.model.background_work.action.status]
+label = "Status"
+description = "Om bakgrundsarbetet är konfigurerat och om den här servern kör det"

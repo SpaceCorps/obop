@@ -20,7 +20,7 @@ test.describe("field inputs", () => {
     await api.create("root", "party", { name: uid("Someone else") });
 
     await signIn("root", "/sales/sale_order?view=list&id=new");
-    const order = panelOf(page, "Quotation / Order");
+    const order = panelOf(page, "Quotation");
     const party = order.getByRole("combobox", { name: "Customer" });
     await party.click();
     await party.fill(name.split(" ").slice(1).join(" "));
@@ -60,7 +60,7 @@ test.describe("field inputs", () => {
   test("the picker makes a record from what was typed", async ({ page, signIn, api, uid }) => {
     const name = uid("Quick party");
     await signIn("root", "/sales/sale_order?view=list&id=new");
-    const order = panelOf(page, "Quotation / Order");
+    const order = panelOf(page, "Quotation");
     const party = order.getByRole("combobox", { name: "Customer" });
     await party.click();
     await party.fill(name);
@@ -71,9 +71,7 @@ test.describe("field inputs", () => {
     expect(made).toBeTruthy();
 
     await order.getByRole("button", { name: "Create", exact: true }).click();
-    await expect(
-      page.locator(".toast").filter({ hasText: "Quotation / Order created" }),
-    ).toBeVisible();
+    await expect(page.locator(".toast").filter({ hasText: "Quotation created" })).toBeVisible();
     const orders = await api.list("root", "sale_order");
     expect(orders.some((o: { party_id?: string }) => o.party_id === made.id)).toBe(true);
   });

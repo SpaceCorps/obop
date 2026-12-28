@@ -4,8 +4,9 @@
 // code with its messages, replace the patterns by that code.
 import { getLang, t, tx } from "@obop/ui";
 import type { FieldMeta, ModelMeta, ModuleMeta } from "./api.ts";
+import { problemText } from "./apps/accounting_se/vatProblems.ts";
 import { formatDate, label, optionLabel } from "./format.ts";
-import { appTitle, fieldTitle, modelTitle } from "./labels.ts";
+import { appTitle, fieldTitle, guardMessage, modelTitle } from "./labels.ts";
 import { showNumber, tooBig, tooLong, tooShort, tooSmall } from "./limits.ts";
 
 let modules: ModuleMeta[] = [];
@@ -29,6 +30,19 @@ export function findModel(name: string): { model: ModelMeta; module: ModuleMeta 
     if (model) return { model, module };
   }
   return undefined;
+}
+
+/** What the guard of a model says about its lock, in the person's language, if it says. */
+const lockWords = (model: string) => guardMessage(findModel(model)?.model.guard);
+
+/** A state of the field a guard rule reads, in that field's words. */
+function stateWords(model: string, raw: string, rule: "immutable_when" | "no_delete_when") {
+  const found = findModel(model)?.model;
+  const field = found?.guard?.[rule]?.field ?? found?.guard?.immutable_when?.field;
+  return opt(
+    raw,
+    found?.fields.find((f) => f.name === field),
+  );
 }
 
 /** The field of a model as `/api/meta` described it, or `undefined` when either is unknown. */
@@ -126,6 +140,33 @@ const STORAGE_FAULTS: Record<string, () => string> = {
 const taken = (field: string) => t("{field}: another record already uses this value.", { field });
 
 type Rule = [RegExp, (m: RegExpExecArray) => string];
+
+// Bill time (time_billing.rs): the time of a period that is not approved yet, and a period with
+// nothing to bill, with the days where unbilled time is (U225, U226).
+const DRAFT_TIME =
+  /^(\d+) billable time entr(?:y|ies) of this project in the period (?:is|are) not submitted yet(?: \((.*)\))?(?: and (\d+) waits? for approval)?; have (?:it|them) submitted and approved, or take Billable off (?:it|them) \(nothing was written\)$/;
+const WAITING_TIME =
+  /^(\d+) billable time entr(?:y|ies) of this project in the period waits? for approval; approve (?:it|them) or take Billable off (?:it|them) \(nothing was written\)$/;
+const NOTHING_TO_BILL =
+  /^no approved, billable, unbilled time entries of this project in the period(?: \((.+)\))?(?:; there is unbilled time from (\d{4}-\d{2}-\d{2}) to (\d{4}-\d{2}-\d{2})|(; all approved, billable time is billed already))?$/;
+
+/** The entries that stop a time bill: how many are drafts and how many wait for approval. */
+export function openTime(raw: string): { drafts: number; waiting: number } | undefined {
+  const d = DRAFT_TIME.exec(raw);
+  if (d) return { drafts: Number(d[1]), waiting: Number(d[3] ?? 0) };
+  const w = WAITING_TIME.exec(raw);
+  return w ? { drafts: 0, waiting: Number(w[1]) } : undefined;
+}
+
+/**
+ * The days with unbilled time that a refusal to bill names: the two dates that end it, in whatever
+ * language the server wrote it (it writes the whole refusal in the request's language when it has a
+ * note about time it left out).
+ */
+export function unbilledPeriod(raw: string): { from: string; to: string } | undefined {
+  const m = /(\d{4}-\d{2}-\d{2})\D+(\d{4}-\d{2}-\d{2})$/.exec(raw);
+  return m ? { from: m[1]!, to: m[2]! } : undefined;
+}
 
 /**
  * The rules that name a field as `model.field`: they are applied in English too, so a refusal reads
@@ -337,6 +378,50 @@ const FIELD_RULES: Rule[] = [
  * never a model name or a uuid. Applied in English too.
  */
 const GUARD_RULES: Rule[] = [
+  // A frozen record (engine/frozen.rs): the sentence names the model and an id, and a person needs
+  // the package's own words for the lock, or the state the record is in (U187).
+  [
+    /^(\w+) \S+ belongs to (\w+) \S+, which is locked(?: and |: )/,
+    (m) =>
+      lockWords(m[1]!) ??
+      lockWords(m[2]!) ??
+      t("This {parent} can no longer be changed, so nothing in it can be changed.", {
+        parent: modelName(m[2]!),
+      }),
+  ],
+  [
+    /^(\w+) \S+ is dated in a locked period(?: and |: )/,
+    () => t("This record is in a closed period and can no longer be changed."),
+  ],
+  [
+    /^(\w+) \S+ is in a state that is final(?: and |: )/,
+    (m) => lockWords(m[1]!) ?? t("This record can no longer be changed."),
+  ],
+  [
+    /^(\w+) \S+ keeps what it was created with(?: and |: )/,
+    (m) => lockWords(m[1]!) ?? t("Once saved, only some fields of this record can change."),
+  ],
+  [
+    /^(\w+) \S+ is (.+?) and cannot be deleted$/,
+    (m) =>
+      t("This record is {state} and cannot be deleted.", {
+        state: stateWords(m[1]!, m[2]!, "no_delete_when"),
+      }),
+  ],
+  [
+    /^(\w+) \S+ is (.+?)(?: and can no longer be changed: |: (?:only .+ can move it on|no action takes it back)$)/,
+    (m) =>
+      lockWords(m[1]!) ??
+      t("This record is {state} and can no longer be changed.", {
+        state: stateWords(m[1]!, m[2]!, "immutable_when"),
+      }),
+  ],
+  [
+    /^(\w+) \S+ cannot be changed: \w+ records are kept as they were written$/,
+    (m) =>
+      lockWords(m[1]!) ??
+      t("Records of this kind are kept as written and can no longer be changed."),
+  ],
   [
     /^(\w+)\.(\w+) falls in a locked period; choose a later date$/,
     (m) =>
@@ -646,16 +731,78 @@ const GUARD_RULES: Rule[] = [
       ),
   ],
   [
-    /^no approved, billable, unbilled time entries of this project in the period$/,
-    () => t("There is no approved, billable time to bill in this period."),
+    NOTHING_TO_BILL,
+    (m) => {
+      const [, note, from, to, billed] = m;
+      return [
+        t("There is no approved, billable time to bill in this period."),
+        from &&
+          (from === to
+            ? t("There is unbilled time on {day}.", { day: formatDate(from) })
+            : t("There is unbilled time from {from} to {to}.", {
+                from: formatDate(from),
+                to: formatDate(to!),
+              })),
+        billed && t("All approved, billable time is billed already."),
+        // The note about time left out is the server's own sentence, in the server's words.
+        note && `${note[0]!.toUpperCase()}${note.slice(1)}.`,
+      ]
+        .filter(Boolean)
+        .join(" ");
+    },
   ],
   [
-    /^(\d+) billable time entries of this project in the period are not approved;/,
+    DRAFT_TIME,
+    (m) => {
+      const drafts = Number(m[1]);
+      const waiting = Number(m[3] ?? 0);
+      return [
+        t(
+          "{count, plural, one {# billable time entry in this period is not submitted yet{who}.} other {# billable time entries in this period are not submitted yet{who}.}}",
+          { count: drafts, who: m[2] ? ` (${m[2]})` : "" },
+        ),
+        waiting > 0 &&
+          t("{count, plural, one {# more waits for approval.} other {# more wait for approval.}}", {
+            count: waiting,
+          }),
+        t(
+          "{count, plural, one {Have it submitted and approved, or take Billable off it.} other {Have them submitted and approved, or take Billable off them.}}",
+          { count: drafts + waiting },
+        ),
+      ]
+        .filter(Boolean)
+        .join(" ");
+    },
+  ],
+  [
+    WAITING_TIME,
     (m) =>
-      t(
-        "{count, plural, one {# billable time entry in this period is not approved. Approve it or take Billable off it.} other {# billable time entries in this period are not approved. Approve them or take Billable off them.}}",
+      `${t(
+        "{count, plural, one {# billable time entry in this period waits for approval.} other {# billable time entries in this period wait for approval.}}",
         { count: Number(m[1]) },
-      ),
+      )} ${t(
+        "{count, plural, one {Approve it or take Billable off it.} other {Approve them or take Billable off them.}}",
+        { count: Number(m[1]) },
+      )}`,
+  ],
+  [/^from is after to$/, () => t("The first day of the period is after the last day.")],
+  // A proposal or approval of a VAT return whose ledger or configuration no longer computes (the
+  // compute button lists the same reasons itself).
+  [
+    /^not computed: (.+)$/s,
+    (m) =>
+      m[1]!
+        .split("; ")
+        .map((x) => problemText(x))
+        .join(" "),
+  ],
+  [
+    /^the total is zero; nothing to bill$/,
+    () => t("The total is zero, so there is nothing to bill."),
+  ],
+  [
+    /^hourly_rate_minor must be greater than zero$/,
+    () => t("The hourly rate must be greater than zero."),
   ],
   [
     /^time entry \S+ has no positive minutes;/,
@@ -737,10 +884,13 @@ const RULES: Rule[] = [
   [
     /^(\w+)\.(\w+) starts as "([^"]*)" when a record is created; it moves on through the model's actions$/,
     (m) =>
-      t("{field} starts as {value} when a record is created; it moves on through the actions", {
-        field: fieldName(m[1]!, m[2]!),
-        value: opt(m[3]!, named(m)),
-      }),
+      t(
+        "{field} starts as {value} when a record is created. Once it is created, the buttons under its title move it on.",
+        {
+          field: fieldName(m[1]!, m[2]!),
+          value: opt(m[3]!, named(m)),
+        },
+      ),
   ],
   [
     /^(\w+)\.(\w+): moving from (.+) to "([^"]*)" is the (\w+) action, which needs the ([\w.]+) group$/,

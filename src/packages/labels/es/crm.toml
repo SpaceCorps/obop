@@ -31,6 +31,18 @@ description = "El cliente: el contacto para el que se hace el presupuesto que se
 label = "Cierre previsto"
 description = "Día en que se espera cerrar el trato (AAAA-MM-DD)"
 
+[labels.es.model.lead.field.contact_phone]
+label = "Teléfono del contacto"
+description = "Número de teléfono de la persona de contacto"
+
+[labels.es.model.lead.field.salesperson]
+label = "Comercial"
+description = "Quién lleva la oportunidad (nombre de usuario); quien la crea, salvo que se indique otro"
+
+[labels.es.model.lead.field.notes]
+label = "Notas"
+description = "Notas internas de texto libre"
+
 [labels.es.model.lead.field.lost_reason]
 label = "Motivo de pérdida"
 description = "Por qué se perdió la oportunidad"

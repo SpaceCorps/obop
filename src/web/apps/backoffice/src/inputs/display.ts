@@ -37,47 +37,64 @@ export function durationClock(minutes: unknown): string {
   return `${n < 0 ? "-" : ""}${Math.floor(m / 60)}:${String(m % 60).padStart(2, "0")}`;
 }
 
+// The hour and minute words of the seven languages, as the app writes them and in full, each with
+// or without a full stop ("4 Std.", "1 godz. 30", "4 Stunden").
+const HOURS =
+  "(?:h|hr|hrs|hour|hours|std|stunde|stunden|heure|heures|godz|godzina|godziny|godzin|t|tunti|tuntia|tim|timme|timmar|hora|horas)\\.?";
+const MINUTES =
+  "(?:m|min|mins|minute|minutes|minuten|minuta|minuty|minut|minuutti|minuuttia|minuter|minuto|minutos)\\.?";
+const IN_HOURS = new RegExp(`^(\\d+(?:\\.\\d+)?) ?${HOURS}$`);
+const HOURS_AND_MINUTES = new RegExp(`^(\\d+) ?${HOURS} ?([0-5]?\\d)(?: ?${MINUTES})?$`);
+const IN_MINUTES = new RegExp(`^(\\d+)(?: ?${MINUTES})?$`);
+
 /**
  * Minutes from what was typed: `1:30`, `1.5h`, `1,5 h`, `1h30`, `1 h 30 min`, `90`, `90m`,
- * `90 min`. `null` when it is not a duration.
+ * `90 min`, `4 Std.`. `null` when it is not a duration. A day or a week is not one: how long it is
+ * depends on what is measured.
  */
 export function parseDuration(text: string): number | null {
-  const s = text.trim().toLowerCase().replace(/,/g, ".").replace(/\s+/g, " ");
+  // "1,500 h", as the app writes it in English, is 1500 hours.
+  const { group } = fmt.separators();
+  const grouped = new RegExp(`(?<=\\d)[${group}](?=\\d{3}(?!\\d))`, "g");
+  const s = text.trim().toLowerCase().replace(grouped, "").replace(/,/g, ".").replace(/\s+/g, " ");
   if (!s) return null;
   let m = /^(\d+):([0-5]?\d)$/.exec(s);
   if (m) return Number(m[1]) * 60 + Number(m[2]);
-  m = /^(\d+(?:\.\d+)?) ?(?:h|hr|hrs|hour|hours|std|t)$/.exec(s);
+  m = IN_HOURS.exec(s);
   if (m) return Math.round(Number(m[1]) * 60);
-  m = /^(\d+) ?(?:h|hr|hrs|hour|hours|std|t) ?([0-5]?\d) ?(?:m|min|mins|minutes)?$/.exec(s);
+  m = HOURS_AND_MINUTES.exec(s);
   if (m) return Number(m[1]) * 60 + Number(m[2]);
-  m = /^(\d+) ?(?:m|min|mins|minute|minutes)?$/.exec(s);
+  m = IN_MINUTES.exec(s);
   if (m) return Number(m[1]);
   return null;
 }
 
 // ---- time of day (minutes after midnight) -----------------------------------------------------
 
-/** 870 reads as "14:30". */
+/** 870 reads as "14:30", and 1440, the end of a day, as "24:00". */
 export function clockText(minutes: unknown): string {
   const n = Number(minutes);
   if (minutes === null || minutes === undefined || minutes === "" || !Number.isInteger(n))
     return "";
-  const m = ((n % 1440) + 1440) % 1440;
+  const m = n === 1440 ? n : ((n % 1440) + 1440) % 1440;
   return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 }
 
 /**
  * "14:30", "14.30", "14,30", "1430" or "14" as minutes after midnight; `null` otherwise. The comma
- * is what a German phone's number keypad offers in place of the colon.
+ * is what a German phone's number keypad offers in place of the colon. Where the field's `max`
+ * allows the end of the day (1440), 24:00 is it, and so is 00:00: an end is not a day's start.
  */
-export function parseClock(text: string): number | null {
+export function parseClock(text: string, max = 1439): number | null {
   const s = text.trim();
   const m = /^(\d{1,2})(?:[:.,h]?(\d{2}))?$/.exec(s);
   if (!m) return null;
   const h = Number(m[1]);
   const mi = m[2] ? Number(m[2]) : 0;
-  if (h > 23 || mi > 59) return null;
-  return h * 60 + mi;
+  if (mi > 59) return null;
+  const at = h * 60 + mi;
+  if (max >= 1440 && (at === 0 || at === 1440)) return 1440;
+  return h > 23 ? null : at;
 }
 
 // ---- percentages ------------------------------------------------------------------------------

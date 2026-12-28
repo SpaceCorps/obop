@@ -109,7 +109,6 @@ test.describe("decimal and datetime fields", () => {
     await signIn("root", `/${model}/${model}?view=list`);
     await page.getByRole("button", { name: "Import", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: /^Import .* from a CSV file$/ });
-    await expect(dialog.getByText(/Decimal numbers are written with a point/)).toBeVisible();
     const file = (body: string) => ({
       name: "ledger.csv",
       mimeType: "text/csv",
@@ -124,6 +123,8 @@ test.describe("decimal and datetime fields", () => {
       );
     const problems = dialog.getByRole("table", { name: "Problems found" });
     await expect(problems).toContainText("3 fractional digits");
+    // How numbers are written is said once a row breaks the rule.
+    await expect(dialog.getByText(/Decimal numbers are written with a point/)).toBeVisible();
     await dialog.getByLabel("If a row is wrong").selectOption("partial");
     await dialog.getByRole("button", { name: "Import 1 row" }).click();
     // The first rows turn the empty list into a table; the dialog must stay open to say what happened.

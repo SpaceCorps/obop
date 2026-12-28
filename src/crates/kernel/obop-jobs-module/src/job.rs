@@ -18,6 +18,10 @@ use std::sync::Arc;
 
 pub const JOB: &str = "job";
 
+/// Why nobody makes, changes or removes a job by hand.
+const BY_CODE: &str =
+    "jobs are made by code and by schedules, not by hand; a dead job can be revived";
+
 /// How many of each group a list holds.
 const DEAD_CAP: usize = 1_000;
 const RUNNING_CAP: usize = 1_000;
@@ -30,7 +34,7 @@ pub(crate) fn model() -> ModelDef {
     let when = |name: &'static str, desc: &'static str| t(name, desc).datetime().readonly();
     ModelDef {
         name: JOB,
-        description: "A unit of background work: a queue, a kind, a payload and a state. Made by code and by schedules, never by hand. The id of a record is the job id",
+        description: "A unit of background work: a queue, a kind, an input and a state. Made by code and by schedules, never by hand. The id of a record is the job id",
         read_group: ADMIN,
         write_group: ADMIN,
         access: None,
@@ -49,7 +53,7 @@ pub(crate) fn model() -> ModelDef {
             t("lease_owner", "The worker that holds the job").readonly(),
             when("lease_until", "When the lease of the holder runs out unless it is renewed"),
             t("last_error", "Why the latest failed attempt failed").readonly(),
-            t("dead_reason", "Why the job is dead").readonly(),
+            t("dead_reason", "Why the job failed for good").readonly(),
             t("key", "The idempotency key, when the job has one").readonly(),
             F::new(
                 "payload",
@@ -68,7 +72,7 @@ pub(crate) fn model() -> ModelDef {
             // Running a dead job again is starting work: a person approves what an agent proposes.
             CommandDef::new(
                 "revive",
-                "Put a dead job back in its queue, due now, with a fresh failure budget",
+                "Run a job that failed for good again: it goes back in its queue, due now, with a fresh failure budget",
                 ADMIN,
             )
             .transition("state", Some("dead"), "queued")
@@ -180,14 +184,9 @@ pub(crate) fn register(d: &Arc<Dispatcher>, store: &Store, jobs: &Arc<Jobs>, m: 
         }),
     );
     for name in ["create", "bulk_create", "update", "delete"] {
-        d.register(
-            m,
-            JOB,
-            name,
-            Box::new(|_| {
-                Err("jobs are made by code and by schedules, not by hand; a dead job can be revived".into())
-            }),
-        );
+        d.register(m, JOB, name, Box::new(|_| Err(BY_CODE.into())));
+        // For everyone, so that the metadata offers none of them (U031).
+        d.refuse_always(&m.id, &format!("{JOB}.{name}"), BY_CODE);
     }
 
     let (j, b) = (jobs.clone(), backend);

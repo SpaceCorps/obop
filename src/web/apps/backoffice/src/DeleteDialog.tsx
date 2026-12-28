@@ -165,7 +165,7 @@ export function DeleteDialog({ model, noun, records, onClose, onDone }: Props) {
       title={
         many
           ? t("Delete {count} {noun}?", { count: records.length, noun: plural(records.length) })
-          : t("Delete {noun}?", { noun })
+          : t("Delete {noun} “{label}”?", { noun, label: records[0]?.label ?? "" })
       }
       confirmLabel={
         many
@@ -176,23 +176,7 @@ export function DeleteDialog({ model, noun, records, onClose, onDone }: Props) {
       onConfirm={() => void run()}
       onClose={onClose}
     >
-      <p>
-        {many ? (
-          <>
-            {t("Delete {count} {noun}? This cannot be undone.", {
-              count: records.length,
-              noun: plural(records.length),
-            })}
-          </>
-        ) : (
-          <>
-            {t("Delete {noun} “{label}”? This cannot be undone.", {
-              noun,
-              label: records[0]?.label ?? "",
-            })}
-          </>
-        )}
-      </p>
+      <p>{t("This cannot be undone.")}</p>
       {many && records.length <= 8 && (
         <ul className="results">
           {records.map((r) => (
@@ -200,11 +184,11 @@ export function DeleteDialog({ model, noun, records, onClose, onDone }: Props) {
           ))}
         </ul>
       )}
-      <p className="hint">
-        {t(
-          "Records that other records still point at are kept, and you will see which ones. An agent can only propose a delete; a human approves it.",
-        )}
-      </p>
+      {many && (
+        <p className="hint">
+          {t("Records that others still use are kept, and you will see which ones.")}
+        </p>
+      )}
     </ConfirmDialog>
   );
 }

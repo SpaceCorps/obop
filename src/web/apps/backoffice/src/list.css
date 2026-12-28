@@ -3,11 +3,12 @@
 .amount {
   font-variant-numeric: tabular-nums lining-nums;
 }
+/* A yes is not good news by itself ("Low stock: Yes"): the ordinary text colour (U130). */
 .yes {
   display: inline-flex;
   align-items: center;
   gap: 0.25rem;
-  color: var(--success-ink);
+  color: var(--text);
   font-weight: var(--weight-medium);
 }
 .reflink {
@@ -307,6 +308,15 @@ tr:hover .refgo,
   display: flex;
   inline-size: 100%;
 }
+/* What of a total was refunded or cancelled: its own line, reaching toward the start like a total
+   that is wider than its column. */
+.list tfoot .foot-part {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: var(--space-1);
+  font-weight: var(--weight-regular);
+}
 /* Totals in several currencies (MoneySums): one line each when opened, else the company's
    currency and a button for the others on one line. */
 .sums {
@@ -533,10 +543,117 @@ tr:hover .refgo,
     z-index: 2;
     padding: var(--space-2) var(--space-4) max(var(--space-2), env(safe-area-inset-bottom));
   }
+  /* The bar with New (U120): the pager and the button on the bottom edge. */
+  .listview > .list-foot {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: flex-end;
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 2;
+    padding: var(--space-2) var(--space-4) max(var(--space-2), env(safe-area-inset-bottom));
+    border-block-start: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .list-foot > .pager {
+    flex: 1;
+    min-inline-size: 0;
+    padding: 0 var(--space-2) 0 0;
+    border: 0;
+  }
+  .list-foot > .list-new {
+    flex: none;
+    justify-content: center;
+    inline-size: 2.75rem;
+    min-block-size: 2.75rem;
+    padding: 0;
+  }
+  /* The floating button would lie on the amounts: the bar has New (U120). */
+  .main:has(.listview > .list-foot) > .controlpanel > .cp-fab {
+    display: none;
+  }
+  /* No room is kept for it under the last card. */
+  .main:has(.listview > .list-foot) .listview > .tablewrap {
+    padding-block-end: 0;
+  }
 }
 /* Without hover (touch), the arrow of a ref is not offered: a tap opens the row. */
 @media (hover: none) {
   .refgo {
     display: none;
   }
+}
+/* The list on paper (U176): the Print button draws every matching record on the print sheet. */
+.list-print table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  font-size: var(--text-sm);
+}
+.list-print th,
+.list-print td {
+  padding: var(--space-1) var(--space-2);
+  border-block-end: 1px solid var(--print-rule);
+  text-align: start;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+.list-print .num {
+  text-align: end;
+}
+.list-print thead {
+  display: table-header-group;
+}
+.list-print tr {
+  break-inside: avoid;
+}
+/* A record's own sheet beside the list stays off the paper while the list prints. */
+body:has(> .list-print) > .print-sheet:not(.list-print) {
+  display: none !important;
+}
+/* Ctrl+P on a list: the table without the app around it, whole and not clipped. With a print
+   sheet on the page (the list's, or a record's) only the sheet is on paper. */
+@media print {
+  body:not(:has(> .print-sheet)):has(.listview)
+    :is(.topbar, .sidebar, .controlpanel, .listbar, .pager, .list-foot, .selcol) {
+    display: none !important;
+  }
+  body:not(:has(> .print-sheet)):has(.listview)
+    :is(#root, .workspace, .main, .content.view-list, .listview) {
+    display: block !important;
+    overflow: visible !important;
+    block-size: auto !important;
+    min-block-size: 0 !important;
+  }
+  .listview > .tablewrap {
+    overflow: visible;
+  }
+  .listview .list {
+    inline-size: 100%;
+    min-inline-size: 0 !important;
+    table-layout: auto;
+  }
+  .listview .list col {
+    inline-size: auto !important;
+  }
+  .listview .list :is(th, tfoot td) {
+    position: static;
+  }
+  .listview .list :is(th, td) {
+    overflow: visible;
+    white-space: normal;
+  }
+  .listview .list tr {
+    break-inside: avoid;
+  }
+}
+/* A badge longer than its column ends in dots inside the pill (U073). */
+.list td > .badge {
+  max-inline-size: 100%;
+}
+.badge-text {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

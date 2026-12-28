@@ -3,7 +3,14 @@ import { afterEach, describe, expect, it } from "vite-plus/test";
 import { provideCatalogue, setLanguage, type Lang } from "@obop/ui";
 import { NETWORK_MESSAGE, serverFault } from "./net.ts";
 import type { FieldMeta, ModelMeta, ModuleMeta } from "./api.ts";
-import { registerMeta, serverMessage, storageFaultMessage } from "./serverMessage.ts";
+import { formatDate } from "./format.ts";
+import {
+  openTime,
+  registerMeta,
+  serverMessage,
+  storageFaultMessage,
+  unbilledPeriod,
+} from "./serverMessage.ts";
 
 // Every stable server message pattern (docs/MODULES.md sections 3.5, 4.1, 6.1 and the D55 install
 // errors) is shown in the person's language. For each language the real catalogue is loaded and every
@@ -622,6 +629,72 @@ describe("billing a period without time to bill", () => {
     });
 });
 
+// U225 and U226: the refusals of time billing, as time_billing.rs words them.
+describe("billing time that is not approved, or a period without any", () => {
+  const drafts =
+    "3 billable time entries of this project in the period are not submitted yet (ann, bob) and 1 waits for approval; have them submitted and approved, or take Billable off them (nothing was written)";
+  const agents =
+    "1 billable time entry of this project in the period is not submitted yet; have it submitted and approved, or take Billable off it (nothing was written)";
+  const waiting =
+    "2 billable time entries of this project in the period wait for approval; approve them or take Billable off them (nothing was written)";
+  const none = "no approved, billable, unbilled time entries of this project in the period";
+  const elsewhere = `${none}; there is unbilled time from 2026-12-14 to 2026-12-23`;
+  const noted = `${none} (approved time entries not marked billable, left out: 1 (0.75 h)); there is unbilled time from 2026-12-14 to 2026-12-23`;
+  const billed = `${none}; all approved, billable time is billed already`;
+  const rest = [
+    "from is after to",
+    "the total is zero; nothing to bill",
+    "hourly_rate_minor must be greater than zero",
+  ];
+
+  it("counts drafts and waiting entries apart and names the workers", async () => {
+    await setLanguage("en", false);
+    expect(serverMessage(drafts)).toBe(
+      "3 billable time entries in this period are not submitted yet (ann, bob). 1 more waits for approval. Have them submitted and approved, or take Billable off them.",
+    );
+    expect(serverMessage(agents)).toBe(
+      "1 billable time entry in this period is not submitted yet. Have it submitted and approved, or take Billable off it.",
+    );
+    expect(serverMessage(waiting)).toBe(
+      "2 billable time entries in this period wait for approval. Approve them or take Billable off them.",
+    );
+  });
+
+  it("names the days that have unbilled time, as the region writes them", async () => {
+    await setLanguage("en", false);
+    const from = formatDate("2026-12-14");
+    const to = formatDate("2026-12-23");
+    expect(serverMessage(elsewhere)).toBe(
+      `There is no approved, billable time to bill in this period. There is unbilled time from ${from} to ${to}.`,
+    );
+    expect(serverMessage(noted)).toBe(
+      `There is no approved, billable time to bill in this period. There is unbilled time from ${from} to ${to}. Approved time entries not marked billable, left out: 1 (0.75 h).`,
+    );
+    expect(serverMessage(billed)).toBe(
+      "There is no approved, billable time to bill in this period. All approved, billable time is billed already.",
+    );
+    expect(serverMessage(`${none}; there is unbilled time from 2026-12-14 to 2026-12-14`)).toBe(
+      `There is no approved, billable time to bill in this period. There is unbilled time on ${from}.`,
+    );
+    expect(openTime(drafts)).toEqual({ drafts: 3, waiting: 1 });
+    expect(openTime(waiting)).toEqual({ drafts: 0, waiting: 2 });
+    expect(openTime(none)).toBeUndefined();
+    expect(unbilledPeriod(elsewhere)).toEqual({ from: "2026-12-14", to: "2026-12-23" });
+    expect(unbilledPeriod(billed)).toBeUndefined();
+  });
+
+  for (const lang of LANGS)
+    it(`${lang}: every refusal of the command is translated`, async () => {
+      provideCatalogue(lang, read(lang));
+      await setLanguage(lang, false);
+      for (const raw of [drafts, agents, waiting, none, elsewhere, billed, ...rest]) {
+        const out = serverMessage(raw);
+        expect(out, raw).not.toBe(raw);
+        expect(out, raw).not.toMatch(/billable|unbilled|\{|#/);
+      }
+    });
+});
+
 // The errors of an import (J9): the CSV reader, the header check, the cells and the all-or-nothing
 // refusal. Their translations come with the next catalogue extraction; until then a language
 // without them shows the English sentence of the rule, never the server's raw text.
@@ -727,4 +800,74 @@ describe("the errors of an import", () => {
       "1 of 1 rows is not valid, so nothing was imported. Row 1 (line 2): Quantity is required",
     );
   });
+});
+
+describe("a frozen record (U187)", () => {
+  const id = "01a2a8e8-6b1c-7c01-9d1f-000000000001";
+  const state: FieldMeta = {
+    name: "state",
+    kind: "select",
+    description: "",
+    class: "none",
+    personal_data: false,
+    required: true,
+    options: ["draft", "done", "no_show"],
+  };
+  const of = (name: string, guard: ModelMeta["guard"]): ModelMeta => ({
+    name,
+    description: "",
+    can_create: true,
+    can_update: true,
+    can_delete: true,
+    actions: [],
+    fields: [state],
+    guard,
+  });
+  const events: ModuleMeta[] = [
+    {
+      id: "events",
+      name: "Events",
+      models: [
+        of("events_event", {
+          immutable_when: { field: "state", values: ["done"] },
+          message: "A done or cancelled event cannot be changed.",
+        }),
+        of("events_attendee", { children_of: "event_id" }),
+        of("appointments_appointment", { immutable_when: { field: "state", values: ["no_show"] } }),
+      ],
+    },
+  ];
+  const FROZEN = [
+    `events_attendee ${id} belongs to events_event ${id}, which is locked and can no longer be changed: events_attendee.state is fixed`,
+    `appointments_appointment ${id} is no_show and can no longer be changed: appointments_appointment.end_minute is fixed`,
+    `appointments_appointment ${id} is no_show: only reopen can move it on`,
+    `appointments_appointment ${id} is no_show and cannot be deleted`,
+    `appointments_appointment ${id} is dated in a locked period and can no longer be changed: appointments_appointment.day is fixed`,
+    `appointments_appointment ${id} is in a state that is final: no action takes it back`,
+    `appointments_appointment ${id} keeps what it was created with and can no longer be changed: appointments_appointment.day is fixed (only state can still change)`,
+    `events_attendee ${id} cannot be changed: events_attendee records are kept as they were written`,
+    `appointments_appointment ${id} belongs to events_attendee ${id}, which is locked and cannot be deleted`,
+  ];
+
+  it("is answered with the package's words or its state, never with ids", async () => {
+    await setLanguage("en", false);
+    registerMeta(events);
+    expect(serverMessage(FROZEN[0])).toBe("A done or cancelled event cannot be changed.");
+    expect(serverMessage(FROZEN[1])).toBe("This record is No show and can no longer be changed.");
+    expect(serverMessage(FROZEN[3])).toBe("This record is No show and cannot be deleted.");
+    for (const raw of FROZEN) expect(serverMessage(raw)).not.toMatch(/01a2|_/);
+  });
+
+  for (const lang of LANGS) {
+    it(`${lang}: is translated`, async () => {
+      provideCatalogue(lang, read(lang));
+      await setLanguage(lang, false);
+      registerMeta(events);
+      const untranslated = FROZEN.filter((raw) => {
+        const out = serverMessage(raw);
+        return out === raw || /01a2|[{}]|events_|appointments_/.test(out);
+      });
+      expect(untranslated).toEqual([]);
+    });
+  }
 });

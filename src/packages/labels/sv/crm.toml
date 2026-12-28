@@ -31,6 +31,18 @@ description = "Kunden: kontakten som en offert från leadet gäller"
 label = "Förväntat avslut"
 description = "Dag då affären väntas avslutas (ÅÅÅÅ-MM-DD)"
 
+[labels.sv.model.lead.field.contact_phone]
+label = "Kontaktpersonens telefon"
+description = "Kontaktpersonens telefonnummer"
+
+[labels.sv.model.lead.field.salesperson]
+label = "Säljare"
+description = "Vem som ansvarar för leaden (användarnamn); den som skapar den om inget annat anges"
+
+[labels.sv.model.lead.field.notes]
+label = "Anteckningar"
+description = "Interna anteckningar i fritext"
+
 [labels.sv.model.lead.field.lost_reason]
 label = "Orsak till förlorad affär"
 description = "Varför affärsmöjligheten förlorades"

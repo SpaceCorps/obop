@@ -1214,14 +1214,14 @@
         "type": "object"
       },
       "job": {
-        "description": "A unit of background work: a queue, a kind, a payload and a state. Made by code and by schedules, never by hand. The id of a record is the job id",
+        "description": "A unit of background work: a queue, a kind, an input and a state. Made by code and by schedules, never by hand. The id of a record is the job id",
         "properties": {
           "attempts": {
             "description": "Attempts started so far",
             "type": "integer"
           },
           "dead_reason": {
-            "description": "Why the job is dead",
+            "description": "Why the job failed for good",
             "type": "string"
           },
           "failures": {
@@ -1318,6 +1318,10 @@
             "description": "Name of the contact person (personal data: agents see it masked)",
             "type": "string"
           },
+          "contact_phone": {
+            "description": "Phone number of the contact person (personal data: agents see it masked)",
+            "type": "string"
+          },
           "expected_close": {
             "description": "Day the deal is expected to close (YYYY-MM-DD)",
             "format": "date",
@@ -1331,8 +1335,16 @@
             "description": "Why the opportunity was lost",
             "type": "string"
           },
+          "notes": {
+            "description": "Free-text internal notes (personal data: agents see it masked)",
+            "type": "string"
+          },
           "party_id": {
             "description": "The customer: the contact record that a quotation made from the lead is for",
+            "type": "string"
+          },
+          "salesperson": {
+            "description": "Who is in charge of the lead (a user name); whoever makes it, unless given (personal data: agents see it masked)",
             "type": "string"
           },
           "stage": {
@@ -2382,7 +2394,7 @@
         "description": "A queue of background jobs: how many are waiting, running, done and dead, and whether claims are paused. A queue exists when a job names it; the id of a record is its name",
         "properties": {
           "dead": {
-            "description": "Dead letters: jobs that ran out of retries or failed for good. Revive one from the job",
+            "description": "Jobs that ran out of retries or failed for good. Run one again from the job",
             "type": "integer"
           },
           "done": {
@@ -2664,7 +2676,7 @@
             "type": "string"
           },
           "payload": {
-            "description": "The payload of every job, as JSON text (default {}); ids and cursors, never personal data",
+            "description": "The input of every job, as JSON text (default {}); ids and cursors, never personal data",
             "type": "string"
           },
           "queue": {
@@ -6552,6 +6564,121 @@
           }
         },
         "summary": "Create the first administrator of an empty instance with the set-up code from the server log (D96)"
+      }
+    },
+    "/api/background_work/status": {
+      "post": {
+        "operationId": "background_work.status",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "description": "The input of background_work.status; see its description in GET /api/commands.",
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "denied": {
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "value": {}
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "The answer of the command."
+          },
+          "202": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalRequired"
+                }
+              }
+            },
+            "description": "Proposed; needs a human to approve."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "No such command or record, or it is hidden from this token."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "Whether background work is set up, and whether this server runs it",
+        "tags": [
+          "background_work"
+        ]
       }
     },
     "/api/bank_matching/book": {
@@ -18424,7 +18551,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "The state of the last update request, refreshed from the control plane while it runs",
+        "summary": "The state of the last update request, refreshed from the control plane while it runs, and the releases as the last check read them; the release feed is not asked",
         "tags": [
           "instance_update"
         ]
@@ -22774,619 +22901,6 @@
         ]
       }
     },
-    "/api/job/bulk_create": {
-      "post": {
-        "operationId": "job.bulk_create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "csv": {
-                    "description": "Instead of rows: the text of a CSV file with field names as headers (at most 1 MiB). Number fields take whole numbers, money minor units; a decimal is written with a point and a datetime with an offset or Z; a decimal field that rounds on import takes extra digits",
-                    "type": "string"
-                  },
-                  "dry_run": {
-                    "type": "boolean"
-                  },
-                  "idempotency_key": {
-                    "maxLength": 128,
-                    "type": "string"
-                  },
-                  "mode": {
-                    "enum": [
-                      "all_or_nothing",
-                      "partial"
-                    ],
-                    "type": "string"
-                  },
-                  "rows": {
-                    "items": {
-                      "properties": {
-                        "attempts": {
-                          "description": "Attempts started so far",
-                          "type": "integer"
-                        },
-                        "dead_reason": {
-                          "description": "Why the job is dead",
-                          "maxLength": 2048,
-                          "type": "string"
-                        },
-                        "failures": {
-                          "description": "Failed attempts since the last progress or revive",
-                          "type": "integer"
-                        },
-                        "fence": {
-                          "description": "Counts the claims of the job; a holder's writes name the fence it was given",
-                          "type": "integer"
-                        },
-                        "finished_at": {
-                          "description": "When the job reached done or dead (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                          "example": "2026-03-29T01:30:00.000000Z",
-                          "format": "date-time",
-                          "type": "string"
-                        },
-                        "key": {
-                          "description": "The idempotency key, when the job has one",
-                          "maxLength": 2048,
-                          "type": "string"
-                        },
-                        "kind": {
-                          "description": "What the job does: the kind a handler is registered for",
-                          "maxLength": 2048,
-                          "type": "string"
-                        },
-                        "last_error": {
-                          "description": "Why the latest failed attempt failed",
-                          "maxLength": 2048,
-                          "type": "string"
-                        },
-                        "lease_owner": {
-                          "description": "The worker that holds the job",
-                          "maxLength": 2048,
-                          "type": "string"
-                        },
-                        "lease_until": {
-                          "description": "When the lease of the holder runs out unless it is renewed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                          "example": "2026-03-29T01:30:00.000000Z",
-                          "format": "date-time",
-                          "type": "string"
-                        },
-                        "max_attempts": {
-                          "description": "How many failed attempts end in a dead letter",
-                          "type": "integer"
-                        },
-                        "modified_at": {
-                          "description": "When the job last changed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                          "example": "2026-03-29T01:30:00.000000Z",
-                          "format": "date-time",
-                          "type": "string"
-                        },
-                        "payload": {
-                          "description": "The input of the job, as JSON text. Ids and cursors, never personal data; shown to jobs administrators only",
-                          "maxLength": 100000,
-                          "type": "string"
-                        },
-                        "priority": {
-                          "description": "Higher runs first",
-                          "type": "integer"
-                        },
-                        "queue": {
-                          "description": "The queue the job is in",
-                          "maxLength": 2048,
-                          "type": "string"
-                        },
-                        "recorded_at": {
-                          "description": "When the job was made (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                          "example": "2026-03-29T01:30:00.000000Z",
-                          "format": "date-time",
-                          "type": "string"
-                        },
-                        "run_at": {
-                          "description": "When the job is due (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                          "example": "2026-03-29T01:30:00.000000Z",
-                          "format": "date-time",
-                          "type": "string"
-                        },
-                        "state": {
-                          "description": "queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries (moves only through the model's actions)",
-                          "enum": [
-                            "queued",
-                            "running",
-                            "done",
-                            "dead"
-                          ],
-                          "type": "string"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "maxItems": 1000,
-                    "type": "array"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "value": {
-                      "properties": {
-                        "created": {
-                          "type": "integer"
-                        },
-                        "dry_run": {
-                          "type": "boolean"
-                        },
-                        "errors": {
-                          "items": {
-                            "properties": {
-                              "error": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "type": "integer"
-                              },
-                              "row": {
-                                "type": "integer"
-                              }
-                            },
-                            "type": "object"
-                          },
-                          "type": "array"
-                        },
-                        "failed": {
-                          "type": "integer"
-                        },
-                        "ids": {
-                          "items": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "type": "array"
-                        },
-                        "mode": {
-                          "type": "string"
-                        },
-                        "ok": {
-                          "type": "boolean"
-                        },
-                        "replayed": {
-                          "type": "boolean"
-                        },
-                        "total": {
-                          "type": "integer"
-                        },
-                        "valid": {
-                          "description": "With dry_run: rows that would be created",
-                          "type": "integer"
-                        }
-                      },
-                      "type": "object"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "The report of the call."
-          },
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApprovalRequired"
-                }
-              }
-            },
-            "description": "Proposed; needs a human to approve."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "The input was rejected; the error says which field and why."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Missing, expired or revoked bearer token."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "No such command or record, or it is hidden from this token."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds to wait before trying again.",
-                "schema": {
-                  "type": "integer"
-                }
-              },
-              "X-Obop-Applied": {
-                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
-                "schema": {
-                  "enum": [
-                    "none",
-                    "unknown",
-                    "partial"
-                  ],
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Create up to 1000 job records in one call; all or nothing unless mode is partial",
-        "tags": [
-          "Jobs"
-        ]
-      }
-    },
-    "/api/job/create": {
-      "post": {
-        "operationId": "job.create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "attempts": {
-                    "description": "Attempts started so far",
-                    "type": "integer"
-                  },
-                  "dead_reason": {
-                    "description": "Why the job is dead",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "failures": {
-                    "description": "Failed attempts since the last progress or revive",
-                    "type": "integer"
-                  },
-                  "fence": {
-                    "description": "Counts the claims of the job; a holder's writes name the fence it was given",
-                    "type": "integer"
-                  },
-                  "finished_at": {
-                    "description": "When the job reached done or dead (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                    "example": "2026-03-29T01:30:00.000000Z",
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "key": {
-                    "description": "The idempotency key, when the job has one",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "kind": {
-                    "description": "What the job does: the kind a handler is registered for",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "last_error": {
-                    "description": "Why the latest failed attempt failed",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "lease_owner": {
-                    "description": "The worker that holds the job",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "lease_until": {
-                    "description": "When the lease of the holder runs out unless it is renewed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                    "example": "2026-03-29T01:30:00.000000Z",
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "max_attempts": {
-                    "description": "How many failed attempts end in a dead letter",
-                    "type": "integer"
-                  },
-                  "modified_at": {
-                    "description": "When the job last changed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                    "example": "2026-03-29T01:30:00.000000Z",
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "payload": {
-                    "description": "The input of the job, as JSON text. Ids and cursors, never personal data; shown to jobs administrators only",
-                    "maxLength": 100000,
-                    "type": "string"
-                  },
-                  "priority": {
-                    "description": "Higher runs first",
-                    "type": "integer"
-                  },
-                  "queue": {
-                    "description": "The queue the job is in",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "recorded_at": {
-                    "description": "When the job was made (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                    "example": "2026-03-29T01:30:00.000000Z",
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "run_at": {
-                    "description": "When the job is due (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                    "example": "2026-03-29T01:30:00.000000Z",
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "state": {
-                    "description": "queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries (moves only through the model's actions)",
-                    "enum": [
-                      "queued",
-                      "running",
-                      "done",
-                      "dead"
-                    ],
-                    "type": "string"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "denied": {
-                      "items": {
-                        "type": "string"
-                      },
-                      "type": "array"
-                    },
-                    "value": {
-                      "$ref": "#/components/schemas/job"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "A record."
-          },
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApprovalRequired"
-                }
-              }
-            },
-            "description": "Proposed; needs a human to approve."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "The input was rejected; the error says which field and why."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Missing, expired or revoked bearer token."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "No such command or record, or it is hidden from this token."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds to wait before trying again.",
-                "schema": {
-                  "type": "integer"
-                }
-              },
-              "X-Obop-Applied": {
-                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
-                "schema": {
-                  "enum": [
-                    "none",
-                    "unknown",
-                    "partial"
-                  ],
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Create a job",
-        "tags": [
-          "Jobs"
-        ]
-      }
-    },
-    "/api/job/delete": {
-      "post": {
-        "operationId": "job.delete",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Deleted."
-          },
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApprovalRequired"
-                }
-              }
-            },
-            "description": "Proposed; needs a human to approve."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "The input was rejected; the error says which field and why."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Missing, expired or revoked bearer token."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "No such command or record, or it is hidden from this token."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds to wait before trying again.",
-                "schema": {
-                  "type": "integer"
-                }
-              },
-              "X-Obop-Applied": {
-                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
-                "schema": {
-                  "enum": [
-                    "none",
-                    "unknown",
-                    "partial"
-                  ],
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Delete a job (agents only propose)",
-        "tags": [
-          "Jobs"
-        ]
-      }
-    },
     "/api/job/get": {
       "post": {
         "operationId": "job.get",
@@ -23739,7 +23253,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Put a dead job back in its queue, due now, with a fresh failure budget",
+        "summary": "Run a job that failed for good again: it goes back in its queue, due now, with a fresh failure budget",
         "tags": [
           "Jobs"
         ]
@@ -24090,225 +23604,6 @@
         ]
       }
     },
-    "/api/job/update": {
-      "post": {
-        "operationId": "job.update",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "attempts": {
-                    "description": "Attempts started so far",
-                    "type": "integer"
-                  },
-                  "dead_reason": {
-                    "description": "Why the job is dead",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "failures": {
-                    "description": "Failed attempts since the last progress or revive",
-                    "type": "integer"
-                  },
-                  "fence": {
-                    "description": "Counts the claims of the job; a holder's writes name the fence it was given",
-                    "type": "integer"
-                  },
-                  "finished_at": {
-                    "description": "When the job reached done or dead (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                    "example": "2026-03-29T01:30:00.000000Z",
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "id": {
-                    "type": "string"
-                  },
-                  "key": {
-                    "description": "The idempotency key, when the job has one",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "kind": {
-                    "description": "What the job does: the kind a handler is registered for",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "last_error": {
-                    "description": "Why the latest failed attempt failed",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "lease_owner": {
-                    "description": "The worker that holds the job",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "lease_until": {
-                    "description": "When the lease of the holder runs out unless it is renewed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                    "example": "2026-03-29T01:30:00.000000Z",
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "max_attempts": {
-                    "description": "How many failed attempts end in a dead letter",
-                    "type": "integer"
-                  },
-                  "modified_at": {
-                    "description": "When the job last changed (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                    "example": "2026-03-29T01:30:00.000000Z",
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "payload": {
-                    "description": "The input of the job, as JSON text. Ids and cursors, never personal data; shown to jobs administrators only",
-                    "maxLength": 100000,
-                    "type": "string"
-                  },
-                  "priority": {
-                    "description": "Higher runs first",
-                    "type": "integer"
-                  },
-                  "queue": {
-                    "description": "The queue the job is in",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "recorded_at": {
-                    "description": "When the job was made (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                    "example": "2026-03-29T01:30:00.000000Z",
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "run_at": {
-                    "description": "When the job is due (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                    "example": "2026-03-29T01:30:00.000000Z",
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "state": {
-                    "description": "queued waits for its time, running is held by a worker, done finished, dead failed for good or ran out of retries (moves only through the model's actions)",
-                    "enum": [
-                      "queued",
-                      "running",
-                      "done",
-                      "dead"
-                    ],
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "denied": {
-                      "items": {
-                        "type": "string"
-                      },
-                      "type": "array"
-                    },
-                    "value": {
-                      "$ref": "#/components/schemas/job"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "A record."
-          },
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApprovalRequired"
-                }
-              }
-            },
-            "description": "Proposed; needs a human to approve."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "The input was rejected; the error says which field and why."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Missing, expired or revoked bearer token."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "No such command or record, or it is hidden from this token."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds to wait before trying again.",
-                "schema": {
-                  "type": "integer"
-                }
-              },
-              "X-Obop-Applied": {
-                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
-                "schema": {
-                  "enum": [
-                    "none",
-                    "unknown",
-                    "partial"
-                  ],
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Update a job; a status field only moves along a declared action",
-        "tags": [
-          "Jobs"
-        ]
-      }
-    },
     "/api/lead/bulk_create": {
       "post": {
         "operationId": "lead.bulk_create",
@@ -24348,6 +23643,11 @@
                           "maxLength": 2048,
                           "type": "string"
                         },
+                        "contact_phone": {
+                          "description": "Phone number of the contact person (personal data: agents see it masked)",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
                         "expected_close": {
                           "description": "Day the deal is expected to close (YYYY-MM-DD)",
                           "format": "date",
@@ -24362,8 +23662,18 @@
                           "maxLength": 100000,
                           "type": "string"
                         },
+                        "notes": {
+                          "description": "Free-text internal notes (personal data: agents see it masked)",
+                          "maxLength": 100000,
+                          "type": "string"
+                        },
                         "party_id": {
                           "description": "The customer: the contact record that a quotation made from the lead is for",
+                          "type": "string"
+                        },
+                        "salesperson": {
+                          "description": "Who is in charge of the lead (a user name); whoever makes it, unless given (personal data: agents see it masked)",
+                          "maxLength": 2048,
                           "type": "string"
                         },
                         "stage": {
@@ -24837,6 +24147,11 @@
                           "maxLength": 2048,
                           "type": "string"
                         },
+                        "contact_phone": {
+                          "description": "Phone number of the contact person (personal data: agents see it masked)",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
                         "expected_close": {
                           "description": "Day the deal is expected to close (YYYY-MM-DD)",
                           "format": "date",
@@ -24854,8 +24169,18 @@
                           "maxLength": 100000,
                           "type": "string"
                         },
+                        "notes": {
+                          "description": "Free-text internal notes (personal data: agents see it masked)",
+                          "maxLength": 100000,
+                          "type": "string"
+                        },
                         "party_id": {
                           "description": "The customer: the contact record that a quotation made from the lead is for",
+                          "type": "string"
+                        },
+                        "salesperson": {
+                          "description": "Who is in charge of the lead (a user name); whoever makes it, unless given (personal data: agents see it masked)",
+                          "maxLength": 2048,
                           "type": "string"
                         },
                         "stage": {
@@ -25084,6 +24409,11 @@
                     "maxLength": 2048,
                     "type": "string"
                   },
+                  "contact_phone": {
+                    "description": "Phone number of the contact person (personal data: agents see it masked)",
+                    "maxLength": 2048,
+                    "type": "string"
+                  },
                   "expected_close": {
                     "description": "Day the deal is expected to close (YYYY-MM-DD)",
                     "format": "date",
@@ -25098,8 +24428,18 @@
                     "maxLength": 100000,
                     "type": "string"
                   },
+                  "notes": {
+                    "description": "Free-text internal notes (personal data: agents see it masked)",
+                    "maxLength": 100000,
+                    "type": "string"
+                  },
                   "party_id": {
                     "description": "The customer: the contact record that a quotation made from the lead is for",
+                    "type": "string"
+                  },
+                  "salesperson": {
+                    "description": "Who is in charge of the lead (a user name); whoever makes it, unless given (personal data: agents see it masked)",
+                    "maxLength": 2048,
                     "type": "string"
                   },
                   "stage": {
@@ -26435,6 +25775,11 @@
                     "maxLength": 2048,
                     "type": "string"
                   },
+                  "contact_phone": {
+                    "description": "Phone number of the contact person (personal data: agents see it masked)",
+                    "maxLength": 2048,
+                    "type": "string"
+                  },
                   "expected_close": {
                     "description": "Day the deal is expected to close (YYYY-MM-DD)",
                     "format": "date",
@@ -26452,8 +25797,18 @@
                     "maxLength": 100000,
                     "type": "string"
                   },
+                  "notes": {
+                    "description": "Free-text internal notes (personal data: agents see it masked)",
+                    "maxLength": 100000,
+                    "type": "string"
+                  },
                   "party_id": {
                     "description": "The customer: the contact record that a quotation made from the lead is for",
+                    "type": "string"
+                  },
+                  "salesperson": {
+                    "description": "Who is in charge of the lead (a user name); whoever makes it, unless given (personal data: agents see it masked)",
+                    "maxLength": 2048,
                     "type": "string"
                   },
                   "stage": {
@@ -45766,511 +45121,6 @@
         ]
       }
     },
-    "/api/queue/bulk_create": {
-      "post": {
-        "operationId": "queue.bulk_create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "csv": {
-                    "description": "Instead of rows: the text of a CSV file with field names as headers (at most 1 MiB). Number fields take whole numbers, money minor units; a decimal is written with a point and a datetime with an offset or Z; a decimal field that rounds on import takes extra digits",
-                    "type": "string"
-                  },
-                  "dry_run": {
-                    "type": "boolean"
-                  },
-                  "idempotency_key": {
-                    "maxLength": 128,
-                    "type": "string"
-                  },
-                  "mode": {
-                    "enum": [
-                      "all_or_nothing",
-                      "partial"
-                    ],
-                    "type": "string"
-                  },
-                  "rows": {
-                    "items": {
-                      "properties": {
-                        "dead": {
-                          "description": "Dead letters: jobs that ran out of retries or failed for good. Revive one from the job",
-                          "type": "integer"
-                        },
-                        "done": {
-                          "description": "Jobs that finished",
-                          "type": "integer"
-                        },
-                        "name": {
-                          "description": "The name of the queue",
-                          "maxLength": 2048,
-                          "type": "string"
-                        },
-                        "oldest_queued": {
-                          "description": "When the oldest waiting job is due; a date long ago means the queue is behind (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                          "example": "2026-03-29T01:30:00.000000Z",
-                          "format": "date-time",
-                          "type": "string"
-                        },
-                        "paused": {
-                          "description": "A paused queue is not claimed: its jobs wait, new jobs are still accepted and running jobs finish",
-                          "type": "boolean"
-                        },
-                        "paused_reason": {
-                          "description": "Why it was paused",
-                          "maxLength": 2048,
-                          "type": "string"
-                        },
-                        "queued": {
-                          "description": "Jobs that wait to run",
-                          "type": "integer"
-                        },
-                        "reason": {
-                          "description": "Input of pause: why the queue is paused; stored as paused_reason",
-                          "maxLength": 2048,
-                          "type": "string"
-                        },
-                        "running": {
-                          "description": "Jobs a worker holds now",
-                          "type": "integer"
-                        }
-                      },
-                      "type": "object"
-                    },
-                    "maxItems": 1000,
-                    "type": "array"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "value": {
-                      "properties": {
-                        "created": {
-                          "type": "integer"
-                        },
-                        "dry_run": {
-                          "type": "boolean"
-                        },
-                        "errors": {
-                          "items": {
-                            "properties": {
-                              "error": {
-                                "type": "string"
-                              },
-                              "line": {
-                                "type": "integer"
-                              },
-                              "row": {
-                                "type": "integer"
-                              }
-                            },
-                            "type": "object"
-                          },
-                          "type": "array"
-                        },
-                        "failed": {
-                          "type": "integer"
-                        },
-                        "ids": {
-                          "items": {
-                            "type": [
-                              "string",
-                              "null"
-                            ]
-                          },
-                          "type": "array"
-                        },
-                        "mode": {
-                          "type": "string"
-                        },
-                        "ok": {
-                          "type": "boolean"
-                        },
-                        "replayed": {
-                          "type": "boolean"
-                        },
-                        "total": {
-                          "type": "integer"
-                        },
-                        "valid": {
-                          "description": "With dry_run: rows that would be created",
-                          "type": "integer"
-                        }
-                      },
-                      "type": "object"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "The report of the call."
-          },
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApprovalRequired"
-                }
-              }
-            },
-            "description": "Proposed; needs a human to approve."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "The input was rejected; the error says which field and why."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Missing, expired or revoked bearer token."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "No such command or record, or it is hidden from this token."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds to wait before trying again.",
-                "schema": {
-                  "type": "integer"
-                }
-              },
-              "X-Obop-Applied": {
-                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
-                "schema": {
-                  "enum": [
-                    "none",
-                    "unknown",
-                    "partial"
-                  ],
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Create up to 1000 queue records in one call; all or nothing unless mode is partial",
-        "tags": [
-          "Jobs"
-        ]
-      }
-    },
-    "/api/queue/create": {
-      "post": {
-        "operationId": "queue.create",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "dead": {
-                    "description": "Dead letters: jobs that ran out of retries or failed for good. Revive one from the job",
-                    "type": "integer"
-                  },
-                  "done": {
-                    "description": "Jobs that finished",
-                    "type": "integer"
-                  },
-                  "name": {
-                    "description": "The name of the queue",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "oldest_queued": {
-                    "description": "When the oldest waiting job is due; a date long ago means the queue is behind (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                    "example": "2026-03-29T01:30:00.000000Z",
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "paused": {
-                    "description": "A paused queue is not claimed: its jobs wait, new jobs are still accepted and running jobs finish",
-                    "type": "boolean"
-                  },
-                  "paused_reason": {
-                    "description": "Why it was paused",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "queued": {
-                    "description": "Jobs that wait to run",
-                    "type": "integer"
-                  },
-                  "reason": {
-                    "description": "Input of pause: why the queue is paused; stored as paused_reason",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "running": {
-                    "description": "Jobs a worker holds now",
-                    "type": "integer"
-                  }
-                },
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "denied": {
-                      "items": {
-                        "type": "string"
-                      },
-                      "type": "array"
-                    },
-                    "value": {
-                      "$ref": "#/components/schemas/queue"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "A record."
-          },
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApprovalRequired"
-                }
-              }
-            },
-            "description": "Proposed; needs a human to approve."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "The input was rejected; the error says which field and why."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Missing, expired or revoked bearer token."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "No such command or record, or it is hidden from this token."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds to wait before trying again.",
-                "schema": {
-                  "type": "integer"
-                }
-              },
-              "X-Obop-Applied": {
-                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
-                "schema": {
-                  "enum": [
-                    "none",
-                    "unknown",
-                    "partial"
-                  ],
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Create a queue",
-        "tags": [
-          "Jobs"
-        ]
-      }
-    },
-    "/api/queue/delete": {
-      "post": {
-        "operationId": "queue.delete",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "id": {
-                    "type": "string"
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            },
-            "description": "Deleted."
-          },
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApprovalRequired"
-                }
-              }
-            },
-            "description": "Proposed; needs a human to approve."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "The input was rejected; the error says which field and why."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Missing, expired or revoked bearer token."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "No such command or record, or it is hidden from this token."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds to wait before trying again.",
-                "schema": {
-                  "type": "integer"
-                }
-              },
-              "X-Obop-Applied": {
-                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
-                "schema": {
-                  "enum": [
-                    "none",
-                    "unknown",
-                    "partial"
-                  ],
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Delete a queue (agents only propose)",
-        "tags": [
-          "Jobs"
-        ]
-      }
-    },
     "/api/queue/get": {
       "post": {
         "operationId": "queue.get",
@@ -47093,171 +45943,6 @@
           }
         ],
         "summary": "Search queue records with filter, order, limit and offset. Send Accept: application/x-ndjson to read every match in one response instead of one page (one JSON object per line, then one last line: _stream_end, or _stream_error with a resume cursor)",
-        "tags": [
-          "Jobs"
-        ]
-      }
-    },
-    "/api/queue/update": {
-      "post": {
-        "operationId": "queue.update",
-        "requestBody": {
-          "content": {
-            "application/json": {
-              "schema": {
-                "properties": {
-                  "dead": {
-                    "description": "Dead letters: jobs that ran out of retries or failed for good. Revive one from the job",
-                    "type": "integer"
-                  },
-                  "done": {
-                    "description": "Jobs that finished",
-                    "type": "integer"
-                  },
-                  "id": {
-                    "type": "string"
-                  },
-                  "name": {
-                    "description": "The name of the queue",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "oldest_queued": {
-                    "description": "When the oldest waiting job is due; a date long ago means the queue is behind (an instant with microsecond precision: send RFC 3339 with an explicit offset or Z; answers are UTC, always YYYY-MM-DDTHH:MM:SS.ffffffZ; no leap second, years 0001 to 9999)",
-                    "example": "2026-03-29T01:30:00.000000Z",
-                    "format": "date-time",
-                    "type": "string"
-                  },
-                  "paused": {
-                    "description": "A paused queue is not claimed: its jobs wait, new jobs are still accepted and running jobs finish",
-                    "type": "boolean"
-                  },
-                  "paused_reason": {
-                    "description": "Why it was paused",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "queued": {
-                    "description": "Jobs that wait to run",
-                    "type": "integer"
-                  },
-                  "reason": {
-                    "description": "Input of pause: why the queue is paused; stored as paused_reason",
-                    "maxLength": 2048,
-                    "type": "string"
-                  },
-                  "running": {
-                    "description": "Jobs a worker holds now",
-                    "type": "integer"
-                  }
-                },
-                "required": [
-                  "id"
-                ],
-                "type": "object"
-              }
-            }
-          },
-          "required": true
-        },
-        "responses": {
-          "200": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "properties": {
-                    "denied": {
-                      "items": {
-                        "type": "string"
-                      },
-                      "type": "array"
-                    },
-                    "value": {
-                      "$ref": "#/components/schemas/queue"
-                    }
-                  },
-                  "type": "object"
-                }
-              }
-            },
-            "description": "A record."
-          },
-          "202": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ApprovalRequired"
-                }
-              }
-            },
-            "description": "Proposed; needs a human to approve."
-          },
-          "400": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "The input was rejected; the error says which field and why."
-          },
-          "401": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "Missing, expired or revoked bearer token."
-          },
-          "404": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "No such command or record, or it is hidden from this token."
-          },
-          "503": {
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/Error"
-                }
-              }
-            },
-            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
-            "headers": {
-              "Retry-After": {
-                "description": "Seconds to wait before trying again.",
-                "schema": {
-                  "type": "integer"
-                }
-              },
-              "X-Obop-Applied": {
-                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
-                "schema": {
-                  "enum": [
-                    "none",
-                    "unknown",
-                    "partial"
-                  ],
-                  "type": "string"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearerAuth": []
-          }
-        ],
-        "summary": "Update a queue; a status field only moves along a declared action",
         "tags": [
           "Jobs"
         ]
@@ -51952,7 +50637,7 @@
                     "type": "string"
                   },
                   "payload": {
-                    "description": "The payload of every job, as JSON text (default {}); ids and cursors, never personal data",
+                    "description": "The input of every job, as JSON text (default {}); ids and cursors, never personal data",
                     "maxLength": 100000,
                     "type": "string"
                   },
@@ -59311,7 +57996,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Bill the approved, billable, not yet billed time entries of a project (project) between from and to as a draft invoice for a customer (customer, else the project's) at hourly_rate_minor (else the project's hourly rate); one line per entry, or per task with per=task. Refused in words when the customer, the rate, the period or the project is missing or unknown, when no entry qualifies, or when a billable entry in the period is not approved. dry_run shows the lines and writes nothing. An agent may only dry-run. The invoice stays a draft: posting is invoice.post",
+        "summary": "Bill the approved, billable, not yet billed time entries of a project (project) between from and to as a draft invoice for a customer (customer, else the project's) at hourly_rate_minor (else the project's hourly rate); one line per entry, or per task with per=task. Refused in words when the customer, the rate, the period or the project is missing or unknown, when no entry qualifies (it names the days that have unbilled approved time), or when a billable entry in the period is not approved (drafts and entries waiting for approval are counted apart). dry_run shows the lines and writes nothing. An agent may only dry-run. The invoice stays a draft: posting is invoice.post",
         "tags": [
           "time_billing"
         ]

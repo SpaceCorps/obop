@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { fmt, t } from "@obop/ui";
+import { companyMinute, minuteOfDay } from "../format.ts";
 import { byDay, clockOf, openHour, placeDay, snap, type CalEvent } from "./calendarModel.ts";
 import { CardMenu } from "./CardMenu.tsx";
 
@@ -27,6 +28,8 @@ export type TimeGridProps = {
   days: string[];
   events: CalEvent[];
   today: string;
+  /** The zone whose clock the grid shows; none: the company's. */
+  zone?: string | null;
   selectedId: string;
   /** The text and the tone class of an event. */
   label: (ev: CalEvent) => string;
@@ -37,6 +40,8 @@ export type TimeGridProps = {
   over?: (ev: CalEvent) => boolean;
   /** Moving and resizing write the record (an `update`); absent: events only open. */
   onMove?: (ev: CalEvent, day: string, startMin: number, endMin: number) => void;
+  /** An event whose record cannot change is not dragged (U187). */
+  locked?: (ev: CalEvent) => boolean;
   /** Dragging over empty time opens a new record for that time; absent: nothing to drag. */
   onCreate?: (day: string, startMin: number, endMin: number) => void;
   onOpen: (id: string) => void;
@@ -127,7 +132,7 @@ export function TimeGrid(p: TimeGridProps) {
     const id = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(id);
   }, []);
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  const nowMin = p.zone ? minuteOfDay(p.zone, now) : companyMinute(now);
 
   const geometry = () => {
     const b = body.current!.getBoundingClientRect();
@@ -202,11 +207,12 @@ export function TimeGrid(p: TimeGridProps) {
     const short = e - s < 45;
     // In a narrow share of the day only the start time fits.
     const narrow = cols > 1;
+    const moves = !!p.onMove && !p.locked?.(ev);
     return (
       <button
         key={ev.row.id}
         type="button"
-        className={`tg-ev ${p.tone(ev)}${ev.row.id === p.selectedId ? " sel" : ""}${g ? " dragging" : ""}${p.onMove ? " movable" : ""}${short ? " short" : ""}${p.over?.(ev) ? " done" : ""}`}
+        className={`tg-ev ${p.tone(ev)}${ev.row.id === p.selectedId ? " sel" : ""}${g ? " dragging" : ""}${moves ? " movable" : ""}${short ? " short" : ""}${p.over?.(ev) ? " done" : ""}`}
         style={{
           insetBlockStart: (s / 60) * HOUR,
           blockSize: Math.max(20, ((e - s) / 60) * HOUR - 2),
@@ -221,7 +227,7 @@ export function TimeGrid(p: TimeGridProps) {
         onPointerDown={(pe) => {
           // Not the day's own drag, which would make a new record.
           pe.stopPropagation();
-          if (!p.onMove) return;
+          if (!moves) return;
           start(pe, {
             kind: "move",
             ev,
@@ -237,7 +243,7 @@ export function TimeGrid(p: TimeGridProps) {
         <span className="tg-time">{short || narrow ? hhmm(s) : time}</span>
         <span className="tg-title">{title}</span>
         {second && !short && <span className="tg-second">{second}</span>}
-        {p.onMove && (
+        {moves && (
           <span
             className="tg-resize"
             aria-hidden="true"

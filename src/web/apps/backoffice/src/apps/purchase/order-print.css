@@ -1,0 +1,26 @@
+/* Purchase: the hint under an order that goes to the vendor by hand, and what the printed order
+   adds to the quotation's sheet (sales.css). */
+/* In the panel's gutter like the blocks around it (record.css: 1.25rem, 16 px on a phone). */
+.po-send-hint {
+  margin: 0.85rem 1.25rem 0;
+}
+@media (max-width: 40rem) {
+  .po-send-hint {
+    margin-inline: var(--space-4);
+  }
+}
+.po-print .so-print-meta {
+  flex-wrap: wrap;
+  row-gap: 4mm;
+}
+.po-print-address,
+.po-print-notes {
+  white-space: pre-line;
+}
+.po-print-wording {
+  font-size: 9pt;
+  color: var(--print-muted);
+}
+.po-print-notes {
+  margin: 8mm 0 0;
+}

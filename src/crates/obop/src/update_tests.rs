@@ -9,8 +9,10 @@ use obop_keys::KeyRing;
 use obop_pkg::semver::Version;
 use obop_platform::provision::Fake;
 use obop_platform::{Api, Platform};
-use obop_update::{Config, Mode, Updater};
+use obop_update::{Config, Mode, Release, Updater};
 use serde_json::json;
+use std::io::{Read, Write};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -142,6 +144,100 @@ fn kinds(app: &App) -> Vec<String> {
         .into_iter()
         .map(|(_, f)| f["kind"].as_str().unwrap().to_string())
         .collect()
+}
+
+/// A command of `instance_update` as an administrator, answered as JSON.
+fn call(app: &App, command: &str) -> serde_json::Value {
+    app.dispatcher
+        .call(
+            obop_commands::Surface::Cli,
+            &obop_commands::Principal::user("root", &["platform.admin"]),
+            &mut obop_commands::Vault::new(),
+            command,
+            &obop_commands::Value::from_json(&json!({})),
+        )
+        .unwrap()
+        .value
+        .to_json()
+}
+
+/// A release feed on a loopback port that counts how often it is read.
+fn counting_feed(releases: &[Release]) -> (String, Arc<AtomicUsize>) {
+    let body =
+        json!({"releases": releases.iter().map(Release::to_json).collect::<Vec<_>>()}).to_string();
+    let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let url = format!("http://{}/api/releases", l.local_addr().unwrap());
+    let hits = Arc::new(AtomicUsize::new(0));
+    let seen = hits.clone();
+    std::thread::spawn(move || {
+        for stream in l.incoming() {
+            let Ok(mut stream) = stream else { break };
+            seen.fetch_add(1, Ordering::SeqCst);
+            let _ = stream.read(&mut [0u8; 4096]);
+            let _ = write!(
+                stream,
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+        }
+    });
+    (url, hits)
+}
+
+/// The Updates page reads `status` when it is opened: only a check asks the feed (D63, U027).
+#[test]
+fn status_shows_the_last_check_and_asks_the_release_feed_nothing() {
+    let app = App::new();
+    let core = app.installer.core_version();
+    let v = bump(&core, false);
+    let release = Release::new(&v, "example/obop:next", "Fixes.", 10, "");
+    let (feed, hits) = counting_feed(&[release]);
+    let up = Updater::new(
+        app.store.backend(),
+        app.installer.clone(),
+        KeyRing::for_tests(),
+        Config {
+            feed: Some(feed),
+            ..Config::default()
+        },
+    );
+    obop_update::register(&app.dispatcher, &up);
+
+    let before = call(&app, "instance_update.status");
+    assert_eq!(hits.load(Ordering::SeqCst), 0, "{before}");
+    assert_eq!(before["checked_at"], 0, "{before}");
+    assert_eq!(before["releases"], json!([]), "{before}");
+    assert_eq!(before["update_available"], false, "{before}");
+    assert_eq!(before["state"], "idle", "{before}");
+
+    let checked = call(&app, "instance_update.check");
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+    let after = call(&app, "instance_update.status");
+    assert_eq!(hits.load(Ordering::SeqCst), 1, "status read the feed again");
+    for key in [
+        "checked_at",
+        "releases",
+        "latest_version",
+        "update_available",
+        "instructions",
+        "feed_error",
+    ] {
+        assert_eq!(after[key], checked[key], "{key}: {after}");
+    }
+    assert_eq!(after["latest_version"], v.as_str());
+
+    // The process that runs the new version judges the same releases against itself, and still
+    // asks nothing.
+    let restarted = Updater::new_for_core(
+        app.store.backend(),
+        app.installer.clone(),
+        KeyRing::for_tests(),
+        Config::default(),
+        Version::parse(&v).unwrap(),
+    );
+    let c = restarted.last();
+    assert!(!c.update_available && c.releases.len() == 1, "{c:?}");
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
 }
 
 #[test]
@@ -371,16 +467,41 @@ fn a_self_hosted_instance_gets_instructions_not_a_button() {
         .publish_release(&v, &format!("ghcr.io/spacecorps/obop:{v}"), "n", "")
         .unwrap();
     assert_eq!(me2.mode(), Mode::SelfHosted);
-    let c = me2.check();
-    assert!(c.update_available);
-    let text = c.instructions.join("\n");
-    assert!(
-        text.contains(&format!("docker pull ghcr.io/spacecorps/obop:{v}")),
-        "{text}"
+    obop_update::register(&me.app.dispatcher, &me2);
+    let told = call(&me.app, "instance_update.check");
+    assert_eq!(told["update_available"], true, "{told}");
+    // Steps by id, and each command alone in its own line, never inside a sentence (U043).
+    let steps = told["instructions"].as_array().unwrap();
+    let ids: Vec<_> = steps
+        .iter()
+        .map(|s| s["id"].as_str().unwrap_or("?"))
+        .collect();
+    assert_eq!(
+        ids,
+        ["backup", "image", "restart", "migrate", "check", "back"],
+        "{told}"
     );
+    let commands: Vec<&str> = steps
+        .iter()
+        .flat_map(|s| s["commands"].as_array().unwrap())
+        .map(|c| c.as_str().unwrap())
+        .collect();
+    assert_eq!(
+        commands,
+        [
+            "obop backup --db \"$OBOP_DATABASE_URL\" --out ./backups",
+            format!("docker pull ghcr.io/spacecorps/obop:{v}").as_str(),
+            "obop migrate plan",
+            "obop migrate rehearse --from FILE --out RECEIPT",
+            "obop migrate run --backup FILE --rehearsal RECEIPT --disk-ok",
+            "obop update check",
+        ]
+    );
+    // With no newer version there is no image to name, and no placeholder in its place.
+    let none = me2.instructions(None);
     assert!(
-        text.contains("obop migrate plan") && text.contains("obop backup"),
-        "{text}"
+        !format!("{none:?}").contains("<version>") && !format!("{none:?}").contains("docker pull"),
+        "{none:?}"
     );
     let e = me2.start(&v, "root", true).unwrap_err();
     assert!(e.contains("not managed by a control plane"), "{e}");

@@ -154,7 +154,7 @@ test.describe("records in a built-in module (CRM leads)", () => {
     await expect(panel).toHaveCount(0);
   });
 
-  test("Back with unsaved edits asks once, and Leave and discard shows the page before", async ({
+  test("Back with unsaved edits asks once, and Discard changes shows the page before", async ({
     page,
     signIn,
     api,
@@ -173,7 +173,7 @@ test.describe("records in a built-in module (CRM leads)", () => {
     await expect(ask).toBeVisible();
     // Nothing moves before the answer.
     await expect(panel.getByLabel("Title")).toHaveValue("Unsaved change");
-    await ask.getByRole("button", { name: "Leave and discard" }).click();
+    await ask.getByRole("button", { name: "Discard changes" }).click();
     await expect(ask).toHaveCount(0);
     await expect(panel).toHaveCount(0);
     await expect(page).not.toHaveURL(/id=/);
@@ -212,7 +212,8 @@ test.describe("records in a built-in module (CRM leads)", () => {
       await expect(page).toHaveURL((url) => url.hash === record);
       await expect(title).toHaveValue("Unsaved change");
       await page.goBack();
-      await answer("Leave and discard");
+      // A record that can be saved from here is asked about with Save and continue beside it (U106).
+      await answer("Discard changes");
       await expect(page).toHaveURL((url) => url.hash === list);
       await expect(title).toHaveCount(0);
 

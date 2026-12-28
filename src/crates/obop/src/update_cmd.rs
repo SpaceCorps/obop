@@ -139,7 +139,7 @@ fn update(args: &mut Vec<String>, build: &crate::Build) -> Exit {
             }
             if c.mode == obop_update::Mode::SelfHosted && c.update_available {
                 println!("To update by hand:");
-                for l in &c.instructions {
+                for l in hand_steps(&c.instructions) {
                     println!("  {l}");
                 }
             }
@@ -199,6 +199,23 @@ fn update(args: &mut Vec<String>, build: &crate::Build) -> Exit {
         }
         _ => Err(usage()),
     }
+}
+
+/// The steps of an update by hand as the command line prints them: numbered (the way back is
+/// not), and each command alone on an indented line, so it can be copied.
+fn hand_steps(steps: &[obop_update::Step]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut n = 0;
+    for s in steps {
+        if s.id == "back" {
+            out.push(s.text.clone());
+        } else {
+            n += 1;
+            out.push(format!("{n}. {}", s.text));
+        }
+        out.extend(s.commands.iter().map(|c| format!("     {c}")));
+    }
+    out
 }
 
 fn platform(sub: &str, args: &mut Vec<String>) -> Exit {
@@ -404,6 +421,32 @@ mod private_file_tests {
         assert!(super::PRIVATE_FILE_WARNING.is_some_and(|w| !w.contains("  ")));
         assert!(super::create_private_file(&p).is_err(), "never overwritten");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+#[cfg(test)]
+mod hand_steps_tests {
+    #[test]
+    fn each_command_of_a_step_stands_on_its_own_line() {
+        let step = |id, text: &str, commands: &[&str]| obop_update::Step {
+            id,
+            text: text.into(),
+            commands: commands.iter().map(|c| c.to_string()).collect(),
+        };
+        let printed = super::hand_steps(&[
+            step("backup", "Back up the database:", &["obop backup"]),
+            step("restart", "Restart.", &[]),
+            step("back", "To go back: restart on the previous image.", &[]),
+        ]);
+        assert_eq!(
+            printed,
+            [
+                "1. Back up the database:",
+                "     obop backup",
+                "2. Restart.",
+                "To go back: restart on the previous image.",
+            ]
+        );
     }
 }
 

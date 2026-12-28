@@ -252,6 +252,7 @@ describe("what the component does with the file", () => {
   });
 
   it("previews files, not images (an image field already shows its picture)", () => {
-    expect(code("./BlobFields.tsx")).toContain("!isImage && value && <FilePreview");
+    // The formatter may put the element on its own line, in parentheses.
+    expect(code("./BlobFields.tsx")).toMatch(/!isImage && value && \(?\s*<FilePreview\b/);
   });
 });

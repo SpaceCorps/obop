@@ -79,6 +79,8 @@ let server: {
   failStatus: number;
   /** The module list and the group list both fail. */
   failLists: boolean;
+  /** The temporary password a new person gets. */
+  temp?: string;
 };
 
 const person = (name: string, extra: Partial<User> = {}): User => ({
@@ -110,7 +112,7 @@ function fakeServer() {
       if (path === "/api/auth/users" && method === "POST")
         return server.failStatus
           ? json({ error: "no" }, server.failStatus)
-          : json({ user: body?.username });
+          : json({ user: body?.username, temporary_password: server.temp });
       if (server.failLists && (path === "/api/auth/groups" || path === "/api/module/list"))
         return json({ error: "down" }, 500);
       if (path === "/api/auth/groups") return json({ groups: KNOWN });
@@ -175,6 +177,13 @@ const checked = (app: string) =>
   [...(radios(app)?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])]
     .filter((b) => b.getAttribute("aria-checked") === "true")
     .map((b) => b.textContent);
+const typeInto = async (input: HTMLInputElement, value: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+const created = () => calls.filter((c) => c.method === "POST" && c.path === "/api/auth/users");
 const saved = () =>
   calls.filter((c) => /\/users\/[^/]+\/groups$/.test(c.path)).map((c) => c.body!.groups);
 const save = () =>
@@ -299,6 +308,24 @@ describe("the People table", () => {
     await key(items[1]!, "Escape");
     expect(document.querySelector('[role="menu"]')).toBeNull();
     expect(document.activeElement).toBe(more);
+  });
+});
+
+describe("finding a person (U037)", () => {
+  it("narrows the table by username, and says when nobody matches", async () => {
+    await mount();
+    const search = [...container.querySelectorAll("label")].find((l) =>
+      l.textContent?.startsWith("Search by username"),
+    )!.control as HTMLInputElement;
+    await typeInto(search, "  BEA ");
+    const names = () =>
+      [...container.querySelectorAll("tbody tr")].map((r) => r.getAttribute("data-person"));
+    expect(names()).toEqual(["bea@example.test"]);
+    await typeInto(search, "nobody");
+    expect(names()).toEqual([]);
+    expect(text()).toContain("Nobody matches “nobody”.");
+    await typeInto(search, "");
+    expect(names()).toHaveLength(5);
   });
 });
 
@@ -542,8 +569,102 @@ describe("New person", () => {
     await click(
       [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Create person"),
     );
-    const created = calls.find((c) => c.method === "POST" && c.path === "/api/auth/users")!;
-    expect((created.body!.groups as string[]).sort()).toEqual(["crm.manager", "crm.user"]);
+    expect((created()[0]!.body!.groups as string[]).sort()).toEqual(["crm.manager", "crm.user"]);
+  });
+
+  it("shows a temporary password with Copy and Done at its foot, and says when copied (U056)", async () => {
+    server.temp = "abcde-fghij-kmnpq-rstuv";
+    const writeText = vi.fn<(text: string) => Promise<void>>(async () => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    await mount();
+    await press(
+      [...container.querySelectorAll("button")].find((b) => b.textContent === "New person"),
+    );
+    await typeInto(dialog()!.querySelector<HTMLInputElement>('input[autocomplete="off"]')!, "fay");
+    await click(
+      [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Create person"),
+    );
+    const copy = [...dialog()!.querySelectorAll("button")].find((b) => b.textContent === "Copy");
+    expect(copy?.closest(".dialog-foot")).toBeTruthy();
+    await click(copy);
+    expect(writeText).toHaveBeenCalledWith(server.temp);
+    expect(notify).toHaveBeenCalledWith("Copied");
+  });
+
+  it("starts from another person's access, without the administrator (U035)", async () => {
+    await mount();
+    await press(
+      [...container.querySelectorAll("button")].find((b) => b.textContent === "New person"),
+    );
+    expect(dialog()!.className).toContain("size-lg");
+    const same = dialog()!.querySelector<HTMLSelectElement>("select")!;
+    expect(same.closest(".field")?.textContent).toContain("Same access as");
+    const choose = (name: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(
+          same,
+          name,
+        );
+        same.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    await choose("root");
+    expect(dialog()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!.checked).toBe(
+      false,
+    );
+    await choose("dee@example.test");
+    expect(checked("CRM")).toEqual(["User"]);
+    await typeInto(dialog()!.querySelector<HTMLInputElement>('input[autocomplete="off"]')!, "fay");
+    await click(
+      [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Create person"),
+    );
+    expect((created()[0]!.body!.groups as string[]).sort()).toEqual([
+      "api.device_admin",
+      "crm.user",
+      "notes.user",
+      "sales.user",
+    ]);
+  });
+
+  it("marks a username that does not fit at its field, offers one that does, and takes it (U034)", async () => {
+    await mount();
+    await press(
+      [...container.querySelectorAll("button")].find((b) => b.textContent === "New person"),
+    );
+    const name = dialog()!.querySelector<HTMLInputElement>('input[autocomplete="off"]')!;
+    await typeInto(name, "Lea Neumann");
+    await click(
+      [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Create person"),
+    );
+    expect(created()).toHaveLength(0);
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(name);
+    expect(text()).toContain("The username may only use letters, digits and . _ - @");
+    await click(
+      [...document.body.querySelectorAll("button")].find(
+        (b) => b.textContent === "Use “lea.neumann”",
+      ),
+    );
+    expect(name.value).toBe("lea.neumann");
+    expect(name.getAttribute("aria-invalid")).toBeNull();
+    expect(document.activeElement).toBe(name);
+  });
+
+  it("says at the field that a username is taken, and sends nothing (U034)", async () => {
+    await mount();
+    await press(
+      [...container.querySelectorAll("button")].find((b) => b.textContent === "New person"),
+    );
+    const name = dialog()!.querySelector<HTMLInputElement>('input[autocomplete="off"]')!;
+    await typeInto(name, "Ada@Example.test");
+    await click(
+      [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Create person"),
+    );
+    expect(created()).toHaveLength(0);
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(text()).toContain("There is already a person with this username.");
+    // Another name: the mark goes with the first key.
+    await typeInto(name, "Ada2");
+    expect(name.getAttribute("aria-invalid")).toBeNull();
   });
 });
 

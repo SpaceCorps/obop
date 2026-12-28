@@ -480,8 +480,9 @@ pub fn output_schema(cmd: &str) -> J {
     })
 }
 
-fn annotations(cmd: &str, model: &str) -> J {
-    let read_only = matches!(cmd, "get" | "list" | "search");
+fn annotations(cmd: &str, model: &str, only_reads: bool) -> J {
+    // By name, or because it was registered as a read (`background_work.status`).
+    let read_only = only_reads || matches!(cmd, "get" | "list" | "search");
     json!({
         "title": format!("{model} {cmd}"),
         "readOnlyHint": read_only,
@@ -538,7 +539,7 @@ pub fn tools(d: &Dispatcher, p: &Principal) -> Vec<J> {
                 json!({"type": "object", "additionalProperties": true, "description": "The same JSON object as the REST request body of this command."})
             }
         };
-        let ann = annotations(cmd, model);
+        let ann = annotations(cmd, model, d.only_reads(&c.id));
         out.push(json!({
             "name": names::to_mcp(&c.id),
             "title": ann["title"],

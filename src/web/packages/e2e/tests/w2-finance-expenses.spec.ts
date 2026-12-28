@@ -31,8 +31,9 @@ test.describe("Expenses: a claim on a phone", () => {
     await page.setViewportSize({ width: 390, height: 844 });
     await withExpenses(api, async () => {
       const what = uid("Taxi from the airport");
-      await signIn("root", "/expenses");
-      await page.locator(".cp-fab").click();
+      // The board's columns have their own Add; the list's New opens the whole form.
+      await signIn("root", "/expenses/expenses_expense?view=list");
+      await page.getByRole("button", { name: "New", exact: true }).click();
       const form = page.getByRole("dialog", { name: /Expense record/ });
       await expect(form).toBeVisible();
 

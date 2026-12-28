@@ -31,6 +31,18 @@ description = "Klient: kontrahent, dla którego tworzy się ofertę z leada"
 label = "Planowane zamknięcie"
 description = "Dzień, w którym transakcja ma zostać zamknięta (RRRR-MM-DD)"
 
+[labels.pl.model.lead.field.contact_phone]
+label = "Telefon osoby kontaktowej"
+description = "Numer telefonu osoby kontaktowej"
+
+[labels.pl.model.lead.field.salesperson]
+label = "Opiekun"
+description = "Kto prowadzi lead (nazwa użytkownika); domyślnie osoba, która go tworzy"
+
+[labels.pl.model.lead.field.notes]
+label = "Notatki"
+description = "Wewnętrzne notatki w dowolnej formie"
+
 [labels.pl.model.lead.field.lost_reason]
 label = "Powód przegranej"
 description = "Dlaczego szansa sprzedaży została przegrana"

@@ -23,4 +23,6 @@ registerRecordExtension(MO, {
   actions: [FinishAction],
   panels: [Production],
   overrides: [`${MO}.finish`],
+  // Finish warns about short components and validates the stock moves.
+  oneAtATime: [`${MO}.finish`],
 });

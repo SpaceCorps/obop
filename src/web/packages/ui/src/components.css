@@ -1305,7 +1305,7 @@ button.avatar {
 }
 @media (max-width: 48rem) {
   .toasts {
-    inset-block: calc(env(safe-area-inset-top, 0px) + 3.75rem) auto;
+    inset-block: calc(env(safe-area-inset-top, 0px) + var(--toast-top, 3.75rem)) auto;
     inset-inline: 0;
     align-items: center;
     max-inline-size: none;
@@ -1645,6 +1645,10 @@ button.avatar {
 .actionrow.end {
   justify-content: flex-end;
   padding: var(--space-4) 0 0;
+}
+/* A dialog's body has its own side padding; a row of buttons in it stands in line with the text. */
+.dialog .actionrow {
+  padding-inline: 0;
 }
 
 /* ---------- App tile and logo ---------- */

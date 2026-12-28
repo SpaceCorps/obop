@@ -18,6 +18,10 @@ use tower::ServiceExt;
 /// `can_update` false in the metadata): registered on REST, absent from the document. Every other
 /// command has an operation, those of a model without a `list` included (K26).
 const KNOWN_OMITTED: &[&str] = &[
+    "job.bulk_create",
+    "job.create",
+    "job.delete",
+    "job.update",
     "mileage_point.bulk_delete",
     "mileage_point.delete",
     "mileage_point.update",
@@ -27,6 +31,10 @@ const KNOWN_OMITTED: &[&str] = &[
     "outbound_mail.bulk_upsert",
     "outbound_mail.create",
     "outbound_mail.update",
+    "queue.bulk_create",
+    "queue.create",
+    "queue.delete",
+    "queue.update",
 ];
 
 /// The committed copy: `web/packages/client/openapi.json`, from the root of the workspace.
