@@ -72,7 +72,7 @@ nav.main ul{display:flex;gap:4px;list-style:none;margin:0;padding:0;flex-wrap:wr
 nav.main a{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:10px;color:var(--fg);text-decoration:none;font-weight:500}
 nav.main a:hover{background:var(--soft)}
 nav.main a[aria-current="page"]{background:var(--soft);color:var(--ink);font-weight:600}
-.cartlink{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);color:var(--fg);text-decoration:none;font-weight:600;background:var(--panel)}
+.cartlink{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);color:var(--fg);text-decoration:none;font-weight:600;background:var(--panel);margin-left:auto}
 .cartlink:hover{border-color:var(--ink)}
 .cartlink .n{display:inline-block;min-width:22px;padding:1px 7px;border-radius:999px;background:var(--fill);color:var(--on-fill);font-size:.8rem;text-align:center}
 .cartlink .n:empty{display:none}
@@ -181,7 +181,7 @@ input[type=checkbox],input[type=radio]{width:20px;height:20px;accent-color:var(-
 .totals dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
 .totals .grand{font-weight:700;font-size:1.2rem;color:var(--fg)}
 .totals .tax{font-size:.9rem}
-.codeform{margin:0 0 24px}
+.codeform{margin:24px 0}
 .codeform .inline{display:flex;gap:8px;align-items:stretch}
 .codeform .inline input{flex:1;min-width:0;text-transform:uppercase}
 .codemsg{margin:6px 0 0;color:var(--muted);font-size:.92rem}

@@ -2300,12 +2300,12 @@ fn check_pins(table: &str, pinned: &[(&str, &str)], now: &[(String, String)]) {
 #[rustfmt::skip]
 const SHOP_PINS: &[(&str, &str)] = &[
     ("favicon_default", "abec49b26ecaab1040953e882fbfd671ec4c876753b68c065c6d683715a499fc"),
-    ("home_default", "039bcc1c2b6f0898ff2ce1d5436b65e1779f920ac0d14951cbe8fb070463e88c"),
-    ("site_css_default", "b419c7e5e593f86370decfdccdb7d2aaa20daad607b1ee2b423c22cce88c0669"),
+    ("home_default", "589c2b2a2fedf088ffb642cad42e03b8c2fade2c551d898e58bb8faa643122ed"),
+    ("site_css_default", "a6e91fd0d004e5aa8e27e7eaa24167b12ef9b1f86ffddfca6fc8fbbc08f0d5cb"),
     ("favicon_accent", "83fa337e9caa357899024a2efb3d97ce494eb18fc3845f1b506ea231e9f274a5"),
-    ("site_css_accent", "4e0555cc7ae158d8aa3e47316e2cb014749a022b5406e294df18f03d109b4221"),
+    ("site_css_accent", "2f2e1d2a562c5ceea3bfc5004067293c7899e64c9aeb77fa7a4bf0fa077d0fd2"),
     ("favicon_title_accent", "19b6994e4d16588648226c76460707ed5c915b227f012ba6aef211ef969b8c2d"),
-    ("home_explicit", "78c9fb8bbc6931b63af444157232b764bf9bbe72675f47470b7e35a0c21bdb00"),
+    ("home_explicit", "9ab0496ef536fa81d2419b04e3a7d62cd4f3d945fc992425f61eef3e97b6f127"),
     // Added by slice S1f, printed on the branch: the rows of `/favicon.ico`, which is one handler with
     // `/favicon.svg` and so has the digests of the `favicon_*` rows above, to the byte.
     ("favicon_ico_default", "abec49b26ecaab1040953e882fbfd671ec4c876753b68c065c6d683715a499fc"),

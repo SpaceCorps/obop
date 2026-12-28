@@ -954,3 +954,16 @@ fn a_rate_whose_name_says_its_percentage_is_not_given_it_twice() {
         assert!(cart.contains(&format!(">{line}</dt>")), "{name}: {cart}");
     }
 }
+
+#[test]
+fn the_cart_keeps_the_code_box_apart_and_the_cart_button_at_the_right() {
+    let s = shop();
+    let css = text(&get(&s, "/assets/site.css"));
+    assert!(css.contains(".codeform{margin:24px 0}"), "{css}");
+    let button = css
+        .split(".cartlink{")
+        .nth(1)
+        .and_then(|r| r.split('}').next())
+        .unwrap();
+    assert!(button.contains("margin-left:auto"), "{button}");
+}
