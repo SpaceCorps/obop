@@ -1,6 +1,5 @@
-import { PLANS } from "../../data/plans.ts";
-import { PLAN_WORDS } from "../../i18n/plans-words.ts";
-import type { Locale, Messages } from "../../i18n/types.ts";
+import { servers, recommended, additions } from "../../data/pricing.ts";
+import type { Messages } from "../../i18n/types.ts";
 import { appName, type App } from "./apps.ts";
 
 /** Plain Markdown equivalents of the pages that are drawn from data (home, apps index, pricing). */
@@ -68,34 +67,30 @@ export function appsIndexMirror(m: Messages, prefix: string, apps: App[], locale
   return out.join("\n");
 }
 
-export function pricingMirror(m: Messages, locale: Locale): string {
+export function pricingMirror(m: Messages): string {
   const p = m.pricing;
-  const w = PLAN_WORDS[locale];
-  const out: string[] = [p.lead, "", `*${p.plannedBadge}*`, ""];
-  for (const plan of p.plans) {
-    out.push(`## ${plan.name}: ${plan.price}${plan.period}`, "", plan.blurb, "");
-    for (const f of plan.features) out.push(`- ${f}`);
-    out.push("");
-  }
-  out.push(p.note, "");
-  // The proposed hosted plans with AI (D110): in the page's language, the heading and
-  // the label before the first price. A proposal, never an offer (audit SGN6).
-  out.push(`## ${p.proposedTitle}`, "", `*${p.proposedBadge}*`, "", w.lead, "");
-  for (const plan of PLANS) {
-    out.push(`### ${plan.name}: ${w.eur(plan.eur)}${w.period}`, "", w.blurb[plan.id]!, "");
-    for (const f of w.features(plan)) out.push(`- ${f}`);
-    out.push("");
-  }
+  const period = p.plans[1]!.period;
+  const out = [p.lead, "", `*${p.plannedBadge}*`, "", `## ${p.serverTitle}`, "", p.guidance, ""];
+  servers(p).forEach((s, i) =>
+    out.push(
+      `- **${s.name}**${i === recommended ? " (" + p.recommended + ")" : ""} · ${s.vcpu} vCPU · ${s.ram} RAM · ${s.storage} NVMe · ${s.tokens} ${p.tokens} · ${s.price}${period}`,
+    ),
+  );
+  out.push("", p.note, "", `## ${p.aiTitle} (${p.optional})`, "", p.aiLead, "");
+  for (const a of additions)
+    out.push(`- ${a.tokens ? "+" + a.tokens + " " + p.tokens : p.included} · $${a.usd}${period}`);
   out.push(
-    w.note,
     "",
-    `## ${p.selfHostTitle}`,
+    `## ${p.enterprise}`,
+    "",
+    p.custom,
+    `[${m.footer.groups.flatMap((g) => g.links).find((l) => l.href === "/contact/")!.label}](/contact/)`,
+    "",
+    `## ${p.selfHostTitle} · ${p.plans[0]!.price}`,
     "",
     p.selfHostBody,
     "",
-    `## ${p.hostingTitle}`,
-    "",
-    p.hostingBody,
+    `[${p.cta}](/docs/getting-started/)`,
     "",
     `## ${p.faqTitle}`,
     "",

@@ -115,20 +115,36 @@ export interface Messages {
     ctaBody: string;
     ctaButton: string;
   };
+  blog: {
+    searchPosts: string;
+    latest: string;
+    allPosts: string;
+  };
   pricing: {
     title: string;
     description: string;
     lead: string;
     plans: Plan[];
     plannedBadge: string;
-    /** The heading of the section with the proposed hosted plans with AI (D110), and its label. */
-    proposedTitle: string;
-    proposedBadge: string;
+    serverTitle: string;
+    guidance: string;
+    server: string;
+    recommended: string;
+    tokens: string;
+    monthly: string;
+    aiTitle: string;
+    optional: string;
+    aiLead: string;
+    included: string;
+    estimate: string;
+    extra: string;
+    total: string;
+    enterprise: string;
+    custom: string;
+    unit: string;
     note: string;
     selfHostTitle: string;
     selfHostBody: string;
-    hostingTitle: string;
-    hostingBody: string;
     faqTitle: string;
     faq: { q: string; a: string }[];
     cta: string;

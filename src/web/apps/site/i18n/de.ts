@@ -262,10 +262,35 @@ export const de: Messages = {
     ctaBody: "Open Source, Server in Rust geschrieben, läuft mit SQLite oder PostgreSQL.",
     ctaButton: "Loslegen",
   },
+  blog: {
+    searchPosts: "Beiträge suchen",
+    latest: "Neuester Beitrag",
+    allPosts: "Alle Beiträge",
+  },
   pricing: {
     title: "Preise",
-    description: `obop ist kostenlos und Open Source (AGPL-3.0-only). Geplantes dediziertes Hosting: ein eigener Server ab ${eur(HOSTING.servers[0].eur)} im Monat, zusätzlicher Speicher ${eur(HOSTING.extraStorage.eur)} pro ${HOSTING.extraStorage.blockGb} GB. Noch nicht angeboten oder berechnet.`,
-    lead: "obop ist kostenlos, auch wenn Sie es selbst hosten. Wenn Sie lieber keinen Server betreiben möchten, planen wir, das für Sie zu übernehmen: ein dedizierter Server pro Unternehmen, dessen Preis sich nach seiner Größe und dem zusätzlichen Speicher richtet, nicht nach der Zahl der Benutzer. Dies sind geplante Preise; Hosting wird noch nicht angeboten oder berechnet.",
+    description:
+      "Startet mit einem Server für euer Team. Jeder Server enthält monatliche KI-Token. Bei Bedarf könnt ihr weitere dazubuchen.",
+    lead: "Startet mit einem Server für euer Team. Jeder Server enthält monatliche KI-Token. Bei Bedarf könnt ihr weitere dazubuchen.",
+    serverTitle: "Server auswählen",
+    guidance:
+      "Für den Alltag empfehlen wir Team. Für gelegentliche Nutzung reicht Starter, für höhere Last gibt es größere Server.",
+    server: "Server",
+    recommended: "Empfohlen",
+    tokens: "KI-Token",
+    monthly: "Monatlich",
+    aiTitle: "KI-Token hinzufügen",
+    optional: "Optional",
+    aiLead: "Bucht zusätzliche Token im Monatsabo, ohne den Server zu wechseln.",
+    included: "Nur inklusive Token",
+    estimate: "Monatliche Kosten",
+    extra: "Zusätzliche Token",
+    total: "KI-Token gesamt",
+    enterprise: "Enterprise",
+    custom:
+      "Individuelle Preise für Teams mit höherem Kapazitätsbedarf oder eigenem Token-Kontingent.",
+    selfHostTitle: "Kostenlos selbst hosten",
+    unit: "GB",
     plans: hostedPlans({
       eur,
       unit: "GB",
@@ -292,28 +317,18 @@ export const de: Messages = {
       ],
     }),
     plannedBadge: "Geplant, noch nicht angeboten oder berechnet",
-    proposedTitle: "Vorgeschlagene Hosting-Tarife (nicht beschlossen, nicht angeboten)",
-    proposedBadge: "Nur ein Vorschlag. Nicht beschlossen, nicht angeboten, nichts wird berechnet",
     note: `Geplante Preise in Euro pro Server und Monat, zzgl. MwSt. Zusätzlicher NVMe-Speicher: ${eur(HOSTING.extraStorage.eur)} pro ${HOSTING.extraStorage.blockGb} GB und Monat. Das sind Pläne, kein Angebot und kein Vertrag.`,
-    selfHostTitle: "Kostenlos, und Sie betreiben es selbst",
     selfHostBody:
       "obop hat keine kostenpflichtige Edition und keine zurückgehaltenen Funktionen: Alle Apps, die REST-API, MCP und die Kommandozeile sind in der kostenlosen AGPL-3.0-only-Version enthalten. Sie betreiben es selbst mit SQLite oder PostgreSQL.",
-    hostingTitle: "Hosting, geplant",
-    hostingBody:
-      "Ein geplanter Dienst: SpaceCorps betreibt einen dedizierten Server für Ihr Unternehmen auf der Infrastruktur von Sliplane, mit obop und PostgreSQL darauf. Der Preis richtet sich nach der Größe des Servers; es gibt keine Gebühren pro Benutzer.",
     faqTitle: "Fragen zu den Preisen",
     faq: [
       {
-        q: "Wird mir heute etwas berechnet?",
-        a: "Nein. obop ist kostenlos, ebenso die Testphase auf obop.dev, für die keine Kreditkarte nötig ist. Kostenpflichtiges Hosting für andere wird noch nicht angeboten. Sobald es so weit ist, kündigen wir es hier an, und ohne Ihre Zustimmung wird nichts berechnet.",
+        q: "Was enthält jeder Server?",
+        a: `Auf einem eigenen Server laufen obop und PostgreSQL für euer Team. Alle Größen enthalten ${HOSTING.servers[0].storageGb} GB NVMe-Speicher, alle Apps und monatliche Token. Pro Person fallen keine Gebühren an.`,
       },
       {
-        q: "Warum richtet sich der Hosting-Preis nach dem Server und nicht nach der Zahl der Benutzer?",
-        a: "Jedes gehostete Unternehmen bekäme einen dedizierten Server, daher würde sich der Preis nach der Größe des Servers und dem zusätzlichen Speicher richten. Weitere Personen würden nichts zusätzlich kosten.",
-      },
-      {
-        q: "Kann ich gehen und meine Daten mitnehmen?",
-        a: "Ja. obop steht unter AGPL-3.0-only, Sie können dieselbe Software also selbst betreiben; obop backup und obop restore sind integriert.",
+        q: "Wie funktionieren KI-Token?",
+        a: "Euer Team teilt sich die enthaltenen Token. Ein optionales Abo ergänzt sie jeden Monat. Die Mengen sind Schätzungen und können sich bis zum Start ändern.",
       },
     ],
     cta: "Selbst betreiben",

@@ -263,4 +263,107 @@
     }
     if (params.get("q")) run(params.get("q").trim());
   }
+  // The estimate never submits the selection. Server fees and AI subscriptions use
+  // different currencies, so the two amounts stay separate.
+  const pricing = doc.querySelector(".pricing .builder");
+  if (pricing) {
+    const radios = pricing.querySelectorAll("input[type=radio]");
+    const updateEstimate = () => {
+      const server = pricing.querySelector("[name=server]:checked").dataset;
+      const extra = pricing.querySelector("[name=extra]:checked").dataset;
+      for (const radio of radios)
+        radio.closest("label").classList.toggle("selected", radio.checked);
+      const put = (selector, value) => {
+        pricing.querySelector(selector).textContent = value;
+      };
+      put(".amount .base-price", server.price);
+      put(".amount .boost-price", Number(extra.usd) ? " + $" + extra.usd : "");
+      put(".size-name", server.name);
+      put(".size-price", server.price);
+      put(".spec", server.spec);
+      put(".base-tokens", server.tokens);
+      put(".extra-cost", Number(extra.usd) ? " ($" + extra.usd + ")" : "");
+      put(".extra-tokens", "+" + extra.tokens);
+      put(".total strong:last-child", Number(server.tokens) + Number(extra.tokens));
+    };
+    for (const radio of radios) radio.disabled = false;
+    pricing.addEventListener("change", updateEstimate);
+    window.addEventListener("pageshow", updateEstimate);
+    updateEstimate();
+  }
+
+  // Search across all archive pages. Without the index the ordinary pagination
+  // still works. Reuse an existing card so the scoped styles stay intact.
+  const archive = doc.querySelector(".page.archive");
+  if (archive) {
+    const lang = archive.dataset.locale;
+    const list = archive.querySelector(".articles");
+    const initial = Array.from(list.children);
+    const count = archive.querySelector("h2 span");
+    const originalCount = count.textContent;
+    const field = archive.querySelector("input[type=search]");
+    const more = archive.querySelector(".more");
+    const pages = archive.querySelector("nav");
+    const empty = archive.querySelector("[role=status]");
+    const card = (post) => {
+      const item = initial[0].cloneNode(true);
+      item.classList.remove("feature");
+      item.querySelector(".art")?.remove();
+      item.querySelector(".meta strong")?.remove();
+      item.querySelector("a").href = post.path;
+      const date = item.querySelector("time");
+      date.dateTime = post.date;
+      date.textContent = post.date;
+      item.querySelector(".meta span").hidden = !post.english;
+      item.querySelector("h3").textContent = post.title;
+      item.querySelector("h3").parentElement.lang = post.english ? "en" : lang;
+      item.querySelector("p").textContent = post.description;
+      return item;
+    };
+    fetch("/site/posts-" + lang + ".json")
+      .then((r) => (r.ok ? r.json() : []))
+      .then((posts) => {
+        if (!posts.length || !initial.length) return;
+        let matches = [];
+        let shown = 0;
+        const next = () => {
+          list.append(...matches.slice(shown, shown + 7).map(card));
+          shown = list.childElementCount;
+          more.hidden = shown >= matches.length;
+        };
+        const search = () => {
+          const words = field.value.trim().toLocaleLowerCase(lang).split(/\s+/).filter(Boolean);
+          if (pages) pages.hidden = words.length > 0;
+          if (!words.length) {
+            count.textContent = originalCount;
+            list.replaceChildren(...initial);
+            empty.hidden = true;
+            more.hidden = true;
+            return;
+          }
+          matches = posts.filter((p) => {
+            const text = [p.title, p.description, p.date, p.author]
+              .join(" ")
+              .toLocaleLowerCase(lang);
+            return words.every((w) => text.includes(w));
+          });
+          count.textContent = matches.length;
+          empty.hidden = matches.length > 0;
+          list.replaceChildren();
+          shown = 0;
+          next();
+        };
+        field.addEventListener("input", search);
+        more.querySelector("button").addEventListener("click", () => {
+          const start = shown;
+          next();
+          list.children[start]?.querySelector("a").focus();
+        });
+        field.closest("label").hidden = false;
+        search();
+      })
+      .catch(() => {
+        /* The static archive remains available offline. */
+      });
+  }
 })();
