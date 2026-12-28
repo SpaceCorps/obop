@@ -12,11 +12,13 @@ import {
   t,
   twoFactorMessage,
   tx,
+  useI18n,
   useWorded,
 } from "@obop/ui";
 import { AccessPicker, useAccess, useAccessData, type AccessData } from "./AccessPicker.tsx";
 import { levelWord } from "./accessText.ts";
 import { summarise, type Access } from "./access.ts";
+import { USERNAME, suggestName } from "./accountNames.ts";
 import { AppIcon, type App } from "./Chrome.tsx";
 import { MIN_PASSWORD, account, reason, type Failure, type Notify } from "./SecurityAccount.tsx";
 import { readGoogle, type GoogleState } from "./GoogleAdmin.tsx";
@@ -107,6 +109,7 @@ function NewPersonDialog({
   token,
   data,
   apps,
+  taken,
   onClose,
   onDone,
   failed,
@@ -114,11 +117,18 @@ function NewPersonDialog({
   token: string;
   data: AccessData;
   apps: App[];
+  /** The usernames there are, in lower case. */
+  taken: string[];
   onClose: () => void;
   onDone: () => void;
   failed: (r: Failure) => string;
 }) {
   const [name, setName] = useState("");
+  // Why the username will not do, said at its field (U034), and one that would.
+  const [nameError, setNameError] = useWorded();
+  const [suggestion, setSuggestion] = useState("");
+  const nameInput = useRef<HTMLInputElement>(null);
+  const { lang } = useI18n();
   const [password, setPassword] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const access = useAccess(data, apps, picked);
@@ -127,8 +137,30 @@ function NewPersonDialog({
   const [error, setError] = useWorded();
   const [temp, setTemp] = useState<string | null>(null);
   const tooShort = password !== "" && [...password].length < MIN_PASSWORD;
+  const rename = (next: string) => {
+    setName(next);
+    setNameError(null);
+    setSuggestion("");
+  };
+
+  /** Whether the username will do; when not, its field says why and takes the focus. */
+  function checkName(): boolean {
+    const typed = name.trim();
+    const fits = USERNAME.test(typed);
+    if (fits && !taken.includes(typed.toLowerCase())) return true;
+    setNameError(() =>
+      fits
+        ? t("There is already a person with this username.")
+        : t("The username may only use letters, digits and . _ - @"),
+    );
+    const better = fits ? "" : suggestName(typed, lang, ".");
+    setSuggestion(taken.includes(better) ? "" : better);
+    nameInput.current?.focus();
+    return false;
+  }
 
   async function submit() {
+    if (!checkName()) return;
     setBusy(true);
     setError(null);
     const r = await account<{ user: string; temporary_password?: string }>(
@@ -200,13 +232,31 @@ function NewPersonDialog({
         }}
       >
         <Input
+          ref={nameInput}
           label={t("Username")}
           hint={t("Letters, digits and . _ - @")}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => rename(e.target.value)}
+          error={nameError ?? undefined}
+          maxLength={64}
           autoComplete="off"
+          autoCapitalize="none"
+          spellCheck={false}
           required
         />
+        {suggestion && (
+          <div className="actionrow">
+            <Button
+              size="sm"
+              onClick={() => {
+                rename(suggestion);
+                nameInput.current?.focus();
+              }}
+            >
+              {t("Use “{name}”", { name: suggestion })}
+            </Button>
+          </div>
+        )}
         <Input
           label={t("Password (optional)")}
           hint={t(
@@ -726,6 +776,7 @@ export function PeopleSection({
           token={token}
           data={data}
           apps={apps}
+          taken={(people ?? []).map((p) => p.name.toLowerCase())}
           failed={failed}
           onClose={() => setCreating(false)}
           onDone={() => {

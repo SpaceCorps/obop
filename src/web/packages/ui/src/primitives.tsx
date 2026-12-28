@@ -180,7 +180,8 @@ function FieldShell({
   );
 }
 
-export type InputProps = InputHTMLAttributes<HTMLInputElement> & FieldProps;
+export type InputProps = InputHTMLAttributes<HTMLInputElement> &
+  FieldProps & { ref?: Ref<HTMLInputElement> };
 
 export function Input({
   label,

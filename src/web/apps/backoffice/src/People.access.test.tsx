@@ -175,6 +175,13 @@ const checked = (app: string) =>
   [...(radios(app)?.querySelectorAll<HTMLButtonElement>('[role="radio"]') ?? [])]
     .filter((b) => b.getAttribute("aria-checked") === "true")
     .map((b) => b.textContent);
+const typeInto = async (input: HTMLInputElement, value: string) => {
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+};
+const created = () => calls.filter((c) => c.method === "POST" && c.path === "/api/auth/users");
 const saved = () =>
   calls.filter((c) => /\/users\/[^/]+\/groups$/.test(c.path)).map((c) => c.body!.groups);
 const save = () =>
@@ -542,8 +549,49 @@ describe("New person", () => {
     await click(
       [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Create person"),
     );
-    const created = calls.find((c) => c.method === "POST" && c.path === "/api/auth/users")!;
-    expect((created.body!.groups as string[]).sort()).toEqual(["crm.manager", "crm.user"]);
+    expect((created()[0]!.body!.groups as string[]).sort()).toEqual(["crm.manager", "crm.user"]);
+  });
+
+  it("marks a username that does not fit at its field, offers one that does, and takes it (U034)", async () => {
+    await mount();
+    await press(
+      [...container.querySelectorAll("button")].find((b) => b.textContent === "New person"),
+    );
+    const name = dialog()!.querySelector<HTMLInputElement>('input[autocomplete="off"]')!;
+    await typeInto(name, "Lea Neumann");
+    await click(
+      [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Create person"),
+    );
+    expect(created()).toHaveLength(0);
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(document.activeElement).toBe(name);
+    expect(text()).toContain("The username may only use letters, digits and . _ - @");
+    await click(
+      [...document.body.querySelectorAll("button")].find(
+        (b) => b.textContent === "Use “lea.neumann”",
+      ),
+    );
+    expect(name.value).toBe("lea.neumann");
+    expect(name.getAttribute("aria-invalid")).toBeNull();
+    expect(document.activeElement).toBe(name);
+  });
+
+  it("says at the field that a username is taken, and sends nothing (U034)", async () => {
+    await mount();
+    await press(
+      [...container.querySelectorAll("button")].find((b) => b.textContent === "New person"),
+    );
+    const name = dialog()!.querySelector<HTMLInputElement>('input[autocomplete="off"]')!;
+    await typeInto(name, "Ada@Example.test");
+    await click(
+      [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Create person"),
+    );
+    expect(created()).toHaveLength(0);
+    expect(name.getAttribute("aria-invalid")).toBe("true");
+    expect(text()).toContain("There is already a person with this username.");
+    // Another name: the mark goes with the first key.
+    await typeInto(name, "Ada2");
+    expect(name.getAttribute("aria-invalid")).toBeNull();
   });
 });
 

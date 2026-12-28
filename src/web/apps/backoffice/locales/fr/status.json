@@ -3809,5 +3809,9 @@
   "The server does not answer, so it is not known whether the sale was paid. Try again: it is looked up first.": "machine-drafted",
   "This instance requires an agreement with every recipient of personal data. Saved without one, the assistant stops.": "machine-drafted",
   "This till is set to {till}, but product prices are in {prices}, so it cannot sell. A manager can set up a new till.": "machine-drafted",
-  "This page does not exist, or you may not open it. Ask an administrator for access.": "machine-drafted"
+  "This page does not exist, or you may not open it. Ask an administrator for access.": "machine-drafted",
+  "There is already a person with this username.": "machine-drafted",
+  "There is already a service account with this name.": "machine-drafted",
+  "Use up to 48 lower case letters, digits and . _ -, and start with a letter or a digit.": "machine-drafted",
+  "Use “{name}”": "machine-drafted"
 }

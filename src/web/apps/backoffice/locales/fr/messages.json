@@ -3809,5 +3809,9 @@
   "The server does not answer, so it is not known whether the sale was paid. Try again: it is looked up first.": "Le serveur ne répond pas, on ne sait donc pas si la vente a été encaissée. Réessayez : elle est d’abord recherchée.",
   "This instance requires an agreement with every recipient of personal data. Saved without one, the assistant stops.": "Cette instance exige un accord avec chaque destinataire de données personnelles. Si vous enregistrez sans accord, l’assistant s’arrête.",
   "This till is set to {till}, but product prices are in {prices}, so it cannot sell. A manager can set up a new till.": "Cette caisse est réglée sur {till}, mais les prix des produits sont en {prices} : elle ne peut pas vendre. Un responsable peut créer une nouvelle caisse.",
-  "This page does not exist, or you may not open it. Ask an administrator for access.": "Cette page n’existe pas, ou vous n’avez pas le droit de l’ouvrir. Demandez l’accès à un administrateur."
+  "This page does not exist, or you may not open it. Ask an administrator for access.": "Cette page n’existe pas, ou vous n’avez pas le droit de l’ouvrir. Demandez l’accès à un administrateur.",
+  "There is already a person with this username.": "Il existe déjà une personne avec ce nom d’utilisateur.",
+  "There is already a service account with this name.": "Il existe déjà un compte de service portant ce nom.",
+  "Use up to 48 lower case letters, digits and . _ -, and start with a letter or a digit.": "Utilisez au plus 48 lettres minuscules, chiffres et . _ -, en commençant par une lettre ou un chiffre.",
+  "Use “{name}”": "Utiliser « {name} »"
 }

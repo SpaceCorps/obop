@@ -3809,5 +3809,9 @@
   "The server does not answer, so it is not known whether the sale was paid. Try again: it is looked up first.": "Servern svarar inte, så det är inte känt om köpet betalades. Försök igen: det slås upp först.",
   "This instance requires an agreement with every recipient of personal data. Saved without one, the assistant stops.": "Den här instansen kräver ett avtal med varje mottagare av personuppgifter. Sparar du utan ett avtal stannar assistenten.",
   "This till is set to {till}, but product prices are in {prices}, so it cannot sell. A manager can set up a new till.": "Den här kassan är inställd på {till}, men produktpriserna är i {prices}, så den kan inte sälja. En ansvarig kan lägga upp en ny kassa.",
-  "This page does not exist, or you may not open it. Ask an administrator for access.": "Sidan finns inte, eller så får du inte öppna den. Be en administratör om behörighet."
+  "This page does not exist, or you may not open it. Ask an administrator for access.": "Sidan finns inte, eller så får du inte öppna den. Be en administratör om behörighet.",
+  "There is already a person with this username.": "Det finns redan en person med det här användarnamnet.",
+  "There is already a service account with this name.": "Det finns redan ett tjänstekonto med det här namnet.",
+  "Use up to 48 lower case letters, digits and . _ -, and start with a letter or a digit.": "Använd högst 48 gemener, siffror och . _ -, och börja med en bokstav eller en siffra.",
+  "Use “{name}”": "Använd ”{name}”"
 }
