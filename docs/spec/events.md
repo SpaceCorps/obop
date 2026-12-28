@@ -143,7 +143,8 @@ Each story is written from the chat (the user asks the assistant); criteria that
 
 **E4. Announce, finish or cancel an event.** (xavidiaz/obop#13) As a manager, I move an event through its status, so that everyone knows whether it is on.
 - Given a *draft* event, when I announce it, then it is *announced*.
-- Given an *announced* event, when I mark it as done, then it is *done*. *Back office:* I am asked to confirm first.
+- Given an *announced* event that has started, when I mark it as done, then it is *done*. *Back office:* I am asked to confirm first, and the question says that the event, its programme and its attendee list can no longer be changed.
+- Given an *announced* event that has not started yet, when I mark it as done, then it is refused: "The event has not started yet." *Back office:* the button is greyed out and says from when it is possible.
 - Given a *draft* or *announced* event, when I cancel it, then it is *cancelled*. *Back office:* I am asked to confirm first.
 - Given a *done* or *cancelled* event, when I change it, its programme or its attendee list, then it is refused: "A done or cancelled event cannot be changed." The programme and the attendee list are frozen through `children_of`.
 

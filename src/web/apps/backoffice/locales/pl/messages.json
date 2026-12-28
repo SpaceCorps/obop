@@ -349,6 +349,7 @@
   "Other access": "Inny dostęp",
   "Other access ({count})": "Inny dostęp ({count})",
   "Production finished; its stock moves could not be read, open them to validate.": "Produkcja zakończona; nie udało się odczytać ruchów magazynowych, otwórz je, aby zatwierdzić.",
+  "Possible from {date}.": "Możliwe od {date}.",
   "Post the entry of invoice {number} first.": "Najpierw zaksięguj zapis faktury {number}.",
   "Proposes changes. Each one waits in your approvals inbox until you approve it.": "Proponuje zmiany. Każda czeka w Twojej skrzynce zatwierdzeń, aż ją zatwierdzisz.",
   "Read and draft": "Odczyt i przygotowywanie",

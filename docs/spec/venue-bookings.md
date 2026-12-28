@@ -90,7 +90,7 @@ The user story above, split into stories that can each be checked on their own. 
 **S5. Mark a booking as played.** As a booker, I ask my assistant to mark a confirmed booking as played after the gig, so that the record shows what happened.
 - Given a *confirmed* booking, when I ask to mark it as played, then it is *played*.
 - Given a booking that is not *confirmed*, then it cannot be marked as played.
-- *Back office:* I am asked "Mark this booking as played?" and it runs after yes. In chat obop does not make the assistant ask first; the assistant runs it when I ask.
+- *Back office:* I am asked "Mark this booking as played? It can no longer be changed afterwards." and it runs after yes. In chat obop does not make the assistant ask first; the assistant runs it when I ask.
 - In the MVP it is not refused before the booking's day (see *For a later version*, 2).
 - Checked through: CLI · back office.
 
@@ -113,7 +113,7 @@ The user story above, split into stories that can each be checked on their own. 
 Five items are not in the MVP. Each is to be decided before a later version changes it:
 
 1. **Cancelling a confirmed booking.** MVP: allowed, because a confirmed gig can still fall through. Later: decide whether only *requested → cancelled* is allowed, or whether cancelling a confirmed booking needs something more (a reason, a manager).
-2. **Marking a booking as played before its day.** MVP: not refused. Deferred. It needs `today` in action checks; D88 lists `today()` under "Not delivered", K45 covers date bounds on fields. Revisit with a real venue.
+2. **Marking a booking as played before its day.** MVP: not refused. Deferred. An action check can compare a date with today since D88's amendment of 2026-12-23 (`now()`); K45 covers date bounds on fields. Revisit with a real venue.
 3. **A booking on a day in the past.** MVP: allowed (catching up on a past gig, fixing a date). Later: refuse or warn for a new booking before today, once obop can compare a date with today (the same core change as 2).
 4. **Performer contacts in chat.** Keep them masked. The booker reads them in the back office, and the assistant can still pass a token on (D40 restores it on write). Opening contacts to chat is a policy for the whole core, not a per-package choice. Revisit when a venue tries the app.
 5. **Played behind confirm.** Keep it. Adding `requested → played` later is additive; removing an action is a breaking change. A catch-up booking is create, confirm and played in one request to the assistant.

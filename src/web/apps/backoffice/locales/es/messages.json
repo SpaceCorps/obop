@@ -349,6 +349,7 @@
   "Other access": "Otros accesos",
   "Other access ({count})": "Otros accesos ({count})",
   "Production finished; its stock moves could not be read, open them to validate.": "Producción terminada; no se pudieron leer los movimientos de stock, ábrelos para validarlos.",
+  "Possible from {date}.": "Posible a partir del {date}.",
   "Post the entry of invoice {number} first.": "Contabilice primero el asiento de la factura {number}.",
   "Proposes changes. Each one waits in your approvals inbox until you approve it.": "Propone cambios. Cada uno espera en tu bandeja de aprobaciones hasta que lo apruebes.",
   "Read and draft": "Lectura y borradores",

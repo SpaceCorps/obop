@@ -104,8 +104,11 @@ done = "Julkaistu"
 [labels.fi.model.events_event.action.mark_done]
 label = "Merkitse pidetyksi"
 description = "Merkitse julkaistu tapahtuma pidetyksi"
-confirm = "Merkitäänkö tämä tapahtuma pidetyksi?"
+confirm = "Merkitäänkö tämä tapahtuma pidetyksi? Tapahtumaa, sen ohjelmaa ja osallistujaluetteloa ei voi sen jälkeen muuttaa."
 done = "Merkitty pidetyksi"
+
+[labels.fi.model.events_event.action.mark_done.assert.event_started]
+message = "Tapahtuma ei ole vielä alkanut"
 
 [labels.fi.model.events_event.action.cancel_draft]
 label = "Peruuta luonnos"

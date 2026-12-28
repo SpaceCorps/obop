@@ -94,6 +94,9 @@ label = "Marquer comme terminé"
 description = "Marque un rendez-vous confirmé comme terminé"
 done = "Marqué comme terminé"
 
+[labels.fr.model.appointments_appointment.action.complete.assert.day_reached]
+message = "Le jour du rendez-vous n’est pas encore arrivé"
+
 [labels.fr.model.appointments_appointment.action.cancel]
 label = "Annuler"
 description = "Annule un rendez-vous planifié"
@@ -102,7 +105,10 @@ confirm = "Annuler ce rendez-vous ? Il ne pourra plus être modifié ensuite."
 [labels.fr.model.appointments_appointment.action.mark_no_show]
 label = "Marquer comme absent"
 description = "Enregistre que le participant ne s’est pas présenté"
-confirm = "Enregistrer que le participant ne s’est pas présenté ?"
+confirm = "Enregistrer que le participant ne s’est pas présenté ? Le rendez-vous ne pourra plus être modifié ensuite."
+
+[labels.fr.model.appointments_appointment.action.mark_no_show.assert.day_reached]
+message = "Le jour du rendez-vous n’est pas encore arrivé"
 
 [labels.fr.model.appointments_appointment.action.confirm.assert.ends_after_start]
 message = "Le rendez-vous se termine avant de commencer : choisissez une heure de fin postérieure à l’heure de début"

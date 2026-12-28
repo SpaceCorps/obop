@@ -94,6 +94,9 @@ label = "Oznacz jako odbyte"
 description = "Oznacza potwierdzone spotkanie jako odbyte"
 done = "Oznaczono jako odbyte"
 
+[labels.pl.model.appointments_appointment.action.complete.assert.day_reached]
+message = "Dzień spotkania jeszcze nie nadszedł"
+
 [labels.pl.model.appointments_appointment.action.cancel]
 label = "Anuluj"
 description = "Anuluje zaplanowane spotkanie"
@@ -102,7 +105,10 @@ confirm = "Anulować to spotkanie? Potem nie będzie można go zmienić."
 [labels.pl.model.appointments_appointment.action.mark_no_show]
 label = "Oznacz nieobecność"
 description = "Rejestruje, że uczestnik nie przyszedł"
-confirm = "Zapisać, że uczestnik nie przyszedł?"
+confirm = "Zapisać, że uczestnik nie przyszedł? Potem nie będzie można zmienić spotkania."
+
+[labels.pl.model.appointments_appointment.action.mark_no_show.assert.day_reached]
+message = "Dzień spotkania jeszcze nie nadszedł"
 
 [labels.pl.model.appointments_appointment.action.confirm.assert.ends_after_start]
 message = "Spotkanie kończy się, zanim się zacznie: ustaw godzinę zakończenia późniejszą niż godzina rozpoczęcia"

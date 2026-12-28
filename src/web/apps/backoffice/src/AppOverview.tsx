@@ -74,17 +74,19 @@ function parentsOf(main: readonly ModelMeta[]): Set<string> {
 /**
  * The record the overview's button makes: the first main model with a status that is not a
  * container and holds money or a number (a journal entry, an order), else one with a status that
- * is not a container, else the first main model.
+ * is not a container, else the first main model. A part of another main model (a guest of an
+ * event, `guard.children_of`) gives way to that model: it is added from its record.
  */
 function primaryModel(main: readonly ModelMeta[]): ModelMeta | undefined {
   const parents = parentsOf(main);
   const able = main.filter((m) => m.can_create && !m.via_action);
   const working = able.filter((m) => statusOf(m) && !parents.has(m.name));
-  return (
+  const picked =
     working.find((m) => m.fields.some((f) => f.kind === "money" || f.sequence)) ??
     working[0] ??
-    able[0]
-  );
+    able[0];
+  const to = picked?.fields.find((f) => f.name === picked.guard?.children_of)?.to;
+  return able.find((m) => m.name === to) ?? picked;
 }
 
 /**

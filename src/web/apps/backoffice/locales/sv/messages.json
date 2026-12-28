@@ -349,6 +349,7 @@
   "Other access": "Övrig åtkomst",
   "Other access ({count})": "Övrig åtkomst ({count})",
   "Production finished; its stock moves could not be read, open them to validate.": "Produktionen klar; lagerrörelserna kunde inte läsas, öppna dem för att validera.",
+  "Possible from {date}.": "Möjligt från {date}.",
   "Post the entry of invoice {number} first.": "Bokför först verifikationen för faktura {number}.",
   "Proposes changes. Each one waits in your approvals inbox until you approve it.": "Föreslår ändringar. Varje förslag väntar under Godkännanden tills du godkänner det.",
   "Read and draft": "Läsning och utkast",

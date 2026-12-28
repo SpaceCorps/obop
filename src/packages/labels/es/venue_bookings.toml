@@ -100,7 +100,7 @@ message = "La reserva termina antes de empezar: indica una hora de fin posterior
 [labels.es.model.venue_bookings_booking.action.mark_played]
 label = "Marcar como realizada"
 description = "Marcar una reserva confirmada como realizada"
-confirm = "¿Marcar esta reserva como realizada?"
+confirm = "¿Marcar esta reserva como realizada? Después ya no se podrá modificar."
 done = "Marcada como realizada"
 
 [labels.es.model.venue_bookings_booking.action.cancel_requested]

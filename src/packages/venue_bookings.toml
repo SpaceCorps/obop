@@ -197,7 +197,7 @@ write_group = "venue_bookings.booker"
   to = "played"
     [model.action.ui]
     primary = true
-    confirm = "Mark this booking as played?"
+    confirm = "Mark this booking as played? It can no longer be changed afterwards."
     done = "Marked as played"
 
   [[model.action]]

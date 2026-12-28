@@ -104,8 +104,11 @@ done = "Offentliggjort"
 [labels.sv.model.events_event.action.mark_done]
 label = "Markera som avslutat"
 description = "Markera ett offentliggjort evenemang som avslutat"
-confirm = "Markera det här evenemanget som avslutat?"
+confirm = "Markera det här evenemanget som avslutat? Evenemanget, programmet och deltagarlistan kan inte ändras efteråt."
 done = "Avslutat"
+
+[labels.sv.model.events_event.action.mark_done.assert.event_started]
+message = "Evenemanget har inte börjat än"
 
 [labels.sv.model.events_event.action.cancel_draft]
 label = "Ställ in evenemanget"

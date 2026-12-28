@@ -78,6 +78,7 @@ fn space(app: &App) -> String {
         .to_string()
 }
 
+/// An event that has taken place, so that it can also be marked done.
 fn event(app: &App, cat: &str) -> String {
     ok(
         app,
@@ -87,8 +88,8 @@ fn event(app: &App, cat: &str) -> String {
         json!({
             "name": "Rust for beginners",
             "category_id": cat,
-            "starts_at": "2027-01-14T18:00:00Z",
-            "ends_at": "2027-01-14T20:00:00Z",
+            "starts_at": "2025-01-14T18:00:00Z",
+            "ends_at": "2025-01-14T20:00:00Z",
         }),
     )["id"]
         .as_str()
@@ -383,6 +384,46 @@ fn e4_mark_announced_event_as_done() {
     );
     let r = get_event(&app, &ev);
     assert_eq!(r["state"], "done");
+}
+
+#[test]
+fn e4_an_event_is_not_marked_done_before_it_starts() {
+    let app = app();
+    let cat = category(&app);
+    let ev = ok(
+        &app,
+        Surface::Rest,
+        &manager(),
+        "events_event.create",
+        json!({
+            "name": "Still to come",
+            "category_id": cat,
+            "starts_at": "2999-01-14T18:00:00Z",
+            "ends_at": "2999-01-14T20:00:00Z",
+        }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    ok(
+        &app,
+        Surface::Rest,
+        &manager(),
+        "events_event.announce",
+        json!({"id": ev}),
+    );
+    for surface in [Surface::Rest, Surface::Mcp] {
+        let e = run(
+            &app,
+            surface,
+            &manager(),
+            "events_event.mark_done",
+            json!({"id": ev}),
+        )
+        .unwrap_err();
+        assert!(e.contains("The event has not started yet"), "{e}");
+    }
+    assert_eq!(get_event(&app, &ev)["state"], "announced");
 }
 
 #[test]

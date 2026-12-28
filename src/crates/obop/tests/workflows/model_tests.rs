@@ -1356,6 +1356,77 @@ fn a_confirmed_appointment_can_be_cancelled() {
     );
 }
 
+#[test]
+fn an_appointment_is_not_held_or_missed_before_its_day() {
+    let app = app_with(&["appointments"]);
+    let a = admin();
+    let room = id(&ok(
+        &app,
+        &a,
+        "appointments_resource.create",
+        json!({"name": "Room 3", "kind": "room"}),
+    ));
+    let visit = |day: &str, start: i64| {
+        let made = id(&ok(
+            &app,
+            &a,
+            "appointments_appointment.create",
+            json!({"resource_id": room, "title": "Check-up", "day": day,
+                   "start_minute": start, "end_minute": start + 30,
+                   "attendee_name": "Test Person"}),
+        ));
+        ok(
+            &app,
+            &a,
+            "appointments_appointment.confirm",
+            json!({"id": made}),
+        );
+        made
+    };
+    let later = visit("2999-03-03", 540);
+    for command in ["complete", "mark_no_show"] {
+        for surface in [Surface::Rest, Surface::Mcp] {
+            let e = app
+                .dispatcher
+                .call(
+                    surface,
+                    &a,
+                    &mut Vault::new(),
+                    &format!("appointments_appointment.{command}"),
+                    &Value::from_json(&json!({"id": later})),
+                )
+                .map(|r| r.value.to_json())
+                .unwrap_err();
+            let CallError::Handler(e) = e else {
+                panic!("{command}: {e:?}");
+            };
+            assert!(
+                e.contains("The day of the appointment has not come yet"),
+                "{e}"
+            );
+        }
+    }
+    assert_eq!(
+        get(&app, &a, "appointments_appointment", &later)["state"],
+        "confirmed"
+    );
+    // A day that has come.
+    let held = visit("2025-03-03", 540);
+    ok(
+        &app,
+        &a,
+        "appointments_appointment.complete",
+        json!({"id": held}),
+    );
+    let missed = visit("2025-03-04", 540);
+    ok(
+        &app,
+        &a,
+        "appointments_appointment.mark_no_show",
+        json!({"id": missed}),
+    );
+}
+
 // ---- point of sale: settings nothing reads are not offered (U012) ------------------------------
 
 #[test]

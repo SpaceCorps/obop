@@ -349,6 +349,7 @@
   "Other access": "machine-drafted",
   "Other access ({count})": "machine-drafted",
   "Production finished; its stock moves could not be read, open them to validate.": "machine-drafted",
+  "Possible from {date}.": "machine-drafted",
   "Post the entry of invoice {number} first.": "machine-drafted",
   "Proposes changes. Each one waits in your approvals inbox until you approve it.": "machine-drafted",
   "Read and draft": "machine-drafted",

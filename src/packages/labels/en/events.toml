@@ -101,7 +101,7 @@ done = "Announced"
 [labels.en.model.events_event.action.mark_done]
 label = "Mark done"
 description = "Mark an announced event as done"
-confirm = "Mark this event as done?"
+confirm = "Mark this event as done? The event, its programme and its attendee list can no longer be changed afterwards."
 done = "Done"
 
 [labels.en.model.events_event.action.cancel_draft]

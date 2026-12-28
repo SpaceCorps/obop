@@ -94,6 +94,9 @@ label = "Markera som genomförd"
 description = "Markera en bekräftad bokning som genomförd"
 done = "Markerad som genomförd"
 
+[labels.sv.model.appointments_appointment.action.complete.assert.day_reached]
+message = "Dagen för bokningen har inte kommit än"
+
 [labels.sv.model.appointments_appointment.action.cancel]
 label = "Avboka"
 description = "Avboka en bokad tid"
@@ -102,7 +105,10 @@ confirm = "Avboka den här bokningen? Den kan inte ändras efteråt."
 [labels.sv.model.appointments_appointment.action.mark_no_show]
 label = "Markera som utebliven"
 description = "Registrera att deltagaren inte kom"
-confirm = "Registrera att deltagaren inte kom?"
+confirm = "Registrera att deltagaren inte kom? Bokningen kan inte ändras efteråt."
+
+[labels.sv.model.appointments_appointment.action.mark_no_show.assert.day_reached]
+message = "Dagen för bokningen har inte kommit än"
 
 [labels.sv.model.appointments_appointment.action.confirm.assert.ends_after_start]
 message = "Bokningen slutar innan den börjar: ange en sluttid efter starttiden"

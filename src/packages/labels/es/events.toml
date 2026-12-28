@@ -104,8 +104,11 @@ done = "Evento anunciado"
 [labels.es.model.events_event.action.mark_done]
 label = "Marcar como finalizado"
 description = "Marcar un evento anunciado como finalizado"
-confirm = "¿Marcar este evento como finalizado?"
+confirm = "¿Marcar este evento como finalizado? Después ya no se podrán modificar el evento, su programa ni su lista de asistentes."
 done = "Evento finalizado"
+
+[labels.es.model.events_event.action.mark_done.assert.event_started]
+message = "El evento todavía no ha empezado"
 
 [labels.es.model.events_event.action.cancel_draft]
 label = "Cancelar borrador"

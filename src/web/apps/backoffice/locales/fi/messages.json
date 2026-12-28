@@ -349,6 +349,7 @@
   "Other access": "Muut käyttöoikeudet",
   "Other access ({count})": "Muut käyttöoikeudet ({count})",
   "Production finished; its stock moves could not be read, open them to validate.": "Tuotanto valmis; varastosiirtoja ei voitu lukea, avaa ne vahvistaaksesi.",
+  "Possible from {date}.": "Mahdollista {date} alkaen.",
   "Post the entry of invoice {number} first.": "Kirjaa ensin laskun {number} tosite.",
   "Proposes changes. Each one waits in your approvals inbox until you approve it.": "Ehdottaa muutoksia. Jokainen odottaa Hyväksynnät-sivulla, kunnes hyväksyt sen.",
   "Read and draft": "Luku ja luonnokset",

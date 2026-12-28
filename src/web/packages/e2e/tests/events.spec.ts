@@ -38,8 +38,9 @@ test.describe("Events", () => {
       const event = await api.create("root", "events_event", {
         name: eventName,
         category_id: cat.id,
-        starts_at: "2027-01-14T18:00:00Z",
-        ends_at: "2027-01-14T20:00:00Z",
+        // In the past: an event is marked done only after it has started.
+        starts_at: "2025-01-14T18:00:00Z",
+        ends_at: "2025-01-14T20:00:00Z",
       });
 
       // Sign in and open the event in the list view (the side panel).

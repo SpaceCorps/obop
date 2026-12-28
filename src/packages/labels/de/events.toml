@@ -104,8 +104,11 @@ done = "Angekündigt"
 [labels.de.model.events_event.action.mark_done]
 label = "Als abgeschlossen markieren"
 description = "Eine angekündigte Veranstaltung als abgeschlossen markieren"
-confirm = "Diese Veranstaltung als abgeschlossen markieren?"
+confirm = "Diese Veranstaltung als abgeschlossen markieren? Die Veranstaltung, ihr Programm und ihre Teilnehmerliste können danach nicht mehr geändert werden."
 done = "Abgeschlossen"
+
+[labels.de.model.events_event.action.mark_done.assert.event_started]
+message = "Die Veranstaltung hat noch nicht begonnen"
 
 [labels.de.model.events_event.action.cancel_draft]
 label = "Veranstaltung absagen"

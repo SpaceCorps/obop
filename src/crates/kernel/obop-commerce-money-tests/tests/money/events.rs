@@ -59,11 +59,12 @@ impl Events {
         made["id"].as_str().unwrap().to_string()
     }
 
+    /// In the past: an event is marked done only after it has started.
     fn event(&self, name: &str) -> String {
         self.make(
             "events_event",
             json!({"name": name, "category_id": self.category,
-                   "starts_at": "2027-01-14T18:00:00Z", "ends_at": "2027-01-14T22:00:00Z"}),
+                   "starts_at": "2025-01-14T18:00:00Z", "ends_at": "2025-01-14T22:00:00Z"}),
         )
     }
 
@@ -73,8 +74,8 @@ impl Events {
             "events_programme_item.create",
             json!({"event_id": event, "title": "Talk", "presenter_name": "Anna",
                    "space_id": self.hall,
-                   "starts_at": format!("2027-01-14T{hour}:00:00Z"),
-                   "ends_at": format!("2027-01-14T{hour}:45:00Z")}),
+                   "starts_at": format!("2025-01-14T{hour}:00:00Z"),
+                   "ends_at": format!("2025-01-14T{hour}:45:00Z")}),
         )
     }
 

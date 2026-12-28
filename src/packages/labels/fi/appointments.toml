@@ -94,6 +94,9 @@ label = "Merkitse pidetyksi"
 description = "Merkitse vahvistettu ajanvaraus pidetyksi"
 done = "Merkitty pidetyksi"
 
+[labels.fi.model.appointments_appointment.action.complete.assert.day_reached]
+message = "Ajanvarauksen päivä ei ole vielä koittanut"
+
 [labels.fi.model.appointments_appointment.action.cancel]
 label = "Peruuta"
 description = "Peruuta varattu aika"
@@ -102,7 +105,10 @@ confirm = "Peruutetaanko tämä ajanvaraus? Sitä ei voi sen jälkeen muuttaa."
 [labels.fi.model.appointments_appointment.action.mark_no_show]
 label = "Merkitse: ei saapunut"
 description = "Merkitse, ettei osallistuja saapunut"
-confirm = "Merkitäänkö, ettei osallistuja saapunut?"
+confirm = "Merkitäänkö, ettei osallistuja saapunut? Ajanvarausta ei voi sen jälkeen muuttaa."
+
+[labels.fi.model.appointments_appointment.action.mark_no_show.assert.day_reached]
+message = "Ajanvarauksen päivä ei ole vielä koittanut"
 
 [labels.fi.model.appointments_appointment.action.confirm.assert.ends_after_start]
 message = "Ajanvaraus päättyy ennen alkamistaan: aseta päättymisaika alkamisajan jälkeen"
