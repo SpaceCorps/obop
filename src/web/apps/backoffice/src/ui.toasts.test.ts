@@ -1,9 +1,9 @@
 // Which toasts are left after one more (U202).
 import { expect, it } from "vite-plus/test";
-import { withToast, type ShownToast } from "./ui.tsx";
+import { withToast, type AppToast } from "./AppToasts.ts";
 
 it("takes back the note of a form check once something succeeds, and no other error", () => {
-  const before: ShownToast[] = [
+  const before: AppToast[] = [
     { id: 1, text: "Fix the highlighted fields first", tone: "error", untilOk: true },
     { id: 2, text: "The connection was lost", tone: "error" },
   ];

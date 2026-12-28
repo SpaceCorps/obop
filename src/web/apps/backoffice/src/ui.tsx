@@ -36,17 +36,7 @@ export {
   Tooltip,
   useDismiss,
 } from "@obop/ui";
-import type { ToastItem } from "@obop/ui";
-export type { ToastItem };
-
-/** A toast on screen; `untilOk`: a note that a later success takes back (U202). */
-export type ShownToast = ToastItem & { untilOk?: boolean };
-
-/** The toasts after one more: one success at a time, at most three. */
-export function withToast(list: ShownToast[], next: ShownToast): ShownToast[] {
-  const kept = list.filter((x) => next.tone !== "ok" || (x.tone !== "ok" && !x.untilOk));
-  return [...kept.slice(-2), next];
-}
+export type { ToastItem } from "@obop/ui";
 
 /**
  * The badge class of a select value: the colour that means something for a status (governed, or

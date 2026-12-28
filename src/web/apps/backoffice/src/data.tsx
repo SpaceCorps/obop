@@ -182,10 +182,15 @@ type Ctx = {
   /** Counts successful writes, so server-side queries know when to ask again. */
   mutations: number;
   /**
-   * A toast; `opts.action` adds a link or a button at its end ("Open" the record an action made);
-   * `opts.untilOk` marks a note that a later success takes back.
+   * A toast; `opts.action` adds a link or a button at its end ("Open" the record an action made).
+   * `opts.about` names what it speaks of, a form say: a newer one about the same replaces its
+   * refusals. `opts.untilOk` marks a note that any later success takes back.
    */
-  notify: (text: string, tone?: Tone, opts?: { action?: ToastAction; untilOk?: boolean }) => void;
+  notify: (
+    text: string,
+    tone?: Tone,
+    opts?: { action?: ToastAction; about?: string; untilOk?: boolean },
+  ) => void;
   confirm: (message: string, confirmLabel?: string, cancelLabel?: string) => Promise<boolean>;
   /** The name of one record, as its form names it (presentation.ts titleOf). */
   recordLabel: (model: string, row: Row) => string;

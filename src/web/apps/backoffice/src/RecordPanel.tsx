@@ -3,7 +3,7 @@
 // UI plan); what an app adds to it is registered in extensions.ts. Lane L5 (plan 2.6): the header
 // from presentation.ts, actions that save first and ask what they need, sections, the full page,
 // the pager and the trail, locks and read-only values.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { fmt, getCurrency, inSentence, t, useFocusTrap, useI18n } from "@obop/ui";
 import { notifySent } from "./approvals/sent.ts";
 import { search, type Command, type FieldMeta, type ModelMeta, type Row } from "./api.ts";
@@ -151,7 +151,14 @@ export function RecordPanel({
   onDuplicate,
   copyOf,
 }: Props) {
-  const d = useData();
+  const data = useData();
+  // Every toast of this form is about it, so a newer one replaces its refusals: a refused Create
+  // does not stay beside the "created" that followed it (U158).
+  const about = useId();
+  const d: typeof data = {
+    ...data,
+    notify: (text, tone, opts) => data.notify(text, tone, { ...opts, about }),
+  };
   const creating = row === null;
   const [draft, setDraft] = useState<Record<string, Edit>>({});
   // A number typed before a change of language or region is written again with the new
