@@ -1,13 +1,18 @@
 // eCommerce and Website get a page for the settings of the public site (apps/ecommerce/
 // ShopSettings.tsx): the shop's name and footer, the ways to pay, the checkout and the legal
-// pages. A website without a shop has only the first part.
+// pages. A website without a shop has only the first part. The shop's overview has "New listing"
+// as its button (apps/ecommerce/ShopHome.tsx).
 import { lazy } from "react";
 import { t } from "@obop/ui";
 import { registerAppPages, type AppCtx, type AppPagesResult } from "../extensions.ts";
-import { href } from "../route.ts";
+import { appHome } from "../nav.ts";
+import { OVERVIEW, href, isOverview } from "../route.ts";
 
 const ShopSettings = lazy(() =>
   import("../apps/ecommerce/ShopSettings.tsx").then((m) => ({ default: m.ShopSettings })),
+);
+const ShopHome = lazy(() =>
+  import("../apps/ecommerce/ShopHome.tsx").then((m) => ({ default: m.ShopHome })),
 );
 
 /** The route name of the settings page inside the eCommerce and Website apps. */
@@ -30,7 +35,15 @@ function settingsPage(ctx: AppCtx, label: string): AppPagesResult {
 }
 
 registerAppPages("ecommerce", {
-  use: (ctx) => (ctx ? settingsPage(ctx, t("Shop settings")) : {}),
+  use: (ctx) => {
+    if (!ctx) return {};
+    const settings = settingsPage(ctx, t("Shop settings"));
+    const home =
+      isOverview(ctx.route) || (!ctx.route.model && appHome(ctx.app.module) === OVERVIEW);
+    if (!home) return settings;
+    const page = <ShopHome app={ctx.app} route={ctx.route} go={ctx.go} />;
+    return { ...settings, page, overview: true };
+  },
 });
 registerAppPages("website", {
   use: (ctx) => (ctx ? settingsPage(ctx, t("Site settings")) : {}),
