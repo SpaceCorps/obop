@@ -27,7 +27,7 @@ pub mod google_link;
 pub mod open;
 /// The checks of a Google id token, for the control plane's sign-up app (`obop-platform`).
 pub use obop_auth_protocols::oidc::google;
-pub use obop_auth_protocols::oidc::verify;
+pub use obop_auth_protocols::oidc::{hosted, verify};
 
 #[cfg(any(test, feature = "test-support"))]
 pub use obop_auth_protocols::oidc::soft;
@@ -92,6 +92,9 @@ pub const OIDC_KINDS: &[&str] = &[
     "oidc_refused",
     "oidc_cancelled",
     "oidc_error",
+    "microsoft_signup",
+    "microsoft_login",
+    "microsoft_refused",
     "google_signup",
     "google_login",
     "google_refused",
@@ -1337,6 +1340,37 @@ impl Auth {
 }
 
 impl SsoApi for Auth {
+    fn hosted_begin(&self, raw: &str, origin: &str, binder: &str) -> Result<String, SsoError> {
+        let refused = || SsoError::Refused("invalid hosted sign-in".into());
+        if binder.len() < MIN_BINDER || origin.is_empty() || origin == "null" {
+            return Err(refused());
+        }
+        let ticket = hosted::Ticket::parse(raw).ok_or_else(refused)?;
+        let name = &ticket.user;
+        let u = self.user_record(name).map_err(|_| refused())?;
+        let key = u["hosted_key"].as_str().ok_or_else(refused)?;
+        if u["hosted_origin"] != origin || u["disabled"] == true || u["sso_only"] == true {
+            return Err(refused());
+        }
+        let nonce = ticket.verify(key, origin, self.now()).ok_or_else(refused)?;
+        // The signed nonce can be used once, including across simultaneous requests.
+        if self
+            .backend
+            .counter_add(&format!("auth.hosted:{nonce}"), 120_000, false)
+            .map_err(unavailable)?
+            != 1
+        {
+            return Err(refused());
+        }
+        let code = format!("obopsso_{}", hex(&random_bytes::<32>()));
+        let rec = json!({"provider":"hosted","user":name,"epoch":epoch_of(&u),"link":key,
+            "binder":binder_hash(binder),"expires_at":self.now()+CODE_SECS});
+        self.backend
+            .kv_put(&code_key(&code), &rec.to_string(), Some(CODE_SECS * 1000))
+            .map_err(unavailable)?;
+        Ok(code)
+    }
+
     fn offered(&self) -> bool {
         self.provider_record()
             .ok()
@@ -1451,6 +1485,28 @@ impl SsoApi for Auth {
             return Err(MfaError::Expired);
         }
         let pending: Epoch = rec["epoch"].as_str().map(String::from);
+        if rec["provider"] == "hosted" {
+            let u = self.user_record(&name)?;
+            if u["hosted_key"].as_str().is_none()
+                || u["hosted_key"] != rec["link"]
+                || u["sso_only"] == true
+                || u["disabled"] == true
+                || epoch_of(&u) != pending
+            {
+                return Err(MfaError::Expired);
+            }
+            // The upstream first factor never satisfies local MFA or enrolment.
+            let outcome = self
+                .after_first_factor(&name, &pending)
+                .map_err(MfaError::Unavailable)?;
+            self.event(
+                &name,
+                "oidc_login",
+                "-",
+                "hosted owner passed the first factor",
+            );
+            return Ok((name, outcome));
+        }
         let mfa = rec["mfa"].as_bool() == Some(true);
         let out = self.finish_sign_in(
             idp,

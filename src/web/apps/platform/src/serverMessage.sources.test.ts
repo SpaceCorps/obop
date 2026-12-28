@@ -90,6 +90,7 @@ const SHOWN: Record<string, string> = {
   "the name {slug} is taken": "the name acme is taken",
   "the {} plan allows {} instance{}; choose a bigger plan to add more":
     "the Solo plan allows 1 instance; choose a bigger plan to add more",
+  "not signed in": "not signed in",
   "account not found": "account not found",
   "payment could not be started, try again in a minute":
     "payment could not be started, try again in a minute",
@@ -115,8 +116,8 @@ const SHOWN: Record<string, string> = {
   // An account that signs in with Google has no password to give the instance
   // (`NEEDS_INSTANCE_PASSWORD` in `lib.rs`). The form asks for one; a page that did not know it yet
   // meets the first of these, and then asks.
-  "choose a password for the instance: your account signs in with Google and has none":
-    "choose a password for the instance: your account signs in with Google and has none",
+  "choose a password for the instance: your account has no password":
+    "choose a password for the instance: your account has no password",
   "password must be at least 12 characters": "password must be at least 12 characters",
   // A plan for a free trial that cannot be had now (`subscribe.rs`).
   "this instance already has a plan": "this instance already has a plan",
@@ -137,6 +138,9 @@ const SHOWN: Record<string, string> = {
 const NOT_SHOWN: Record<string, string> = {
   "the reference key is malformed": "an operator's start-up error of the key ring, never a reply",
   "the reference key could not be made": "an operator's start-up error of the key ring",
+  "invalid instance address":
+    "launch hides a bad destination behind the same 404 as an unknown instance",
+  "no external identity": "launch refuses when the binding has gone and answers 404",
   "no key": "an operator's start-up error of the key ring",
   "the image must be a reference such as ghcr.io/spacecorps/obop:<commit>":
     "the operator command `obop platform upgrade-instances`, not a client reply",

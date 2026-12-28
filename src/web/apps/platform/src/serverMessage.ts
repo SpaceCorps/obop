@@ -51,7 +51,7 @@ const CODE_SENTENCES: Record<string, () => string> = {
 type Rule = [RegExp, (m: RegExpExecArray) => string];
 
 const NEEDS_INSTANCE_PASSWORD =
-  /^choose a password for the instance: your account signs in with Google and has none$/;
+  /^choose a password for the instance: your account (?:signs in with Google and has none|has no password)$/;
 
 /** Whether a refusal says that the account has no password to give the instance it asked for. */
 export const needsInstancePassword = (raw: string) => NEEDS_INSTANCE_PASSWORD.test(raw);

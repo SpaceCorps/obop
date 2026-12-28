@@ -35,6 +35,8 @@ pub const CONTROL_ONLY_ENV: [&str; 13] = [
     "OBOP_STRIPE_PRICE_BUSINESS",
     "OBOP_STRIPE_API_BASE",
     "OBOP_STRIPE_TEST_FUNDS",
+    "OBOP_MICROSOFT_CLIENT_ID",
+    "OBOP_MICROSOFT_CLIENT_SECRET",
     "OBOP_GOOGLE_CLIENT_ID",
     "OBOP_GOOGLE_CLIENT_SECRET",
     "OBOP_GOOGLE_TEST_BASE",
@@ -64,6 +66,8 @@ pub type StateEnv = Vec<(&'static str, String)>;
 
 #[derive(Debug, Clone)]
 pub struct InstanceSpec {
+    /// Public key for dashboard launches by the original owner. No provider secrets.
+    pub launch_key: Option<String>,
     /// The id of the instance's record. What a provisioner makes in a place it shares with others
     /// is marked with it, so that only that is ever taken away again.
     pub id: String,
@@ -530,10 +534,13 @@ impl Provisioner for Local {
         let db = format!("sqlite://{}", self.db_path(&spec.slug).display());
         // Seed the first admin before the server starts, with the owner's own password hash.
         let backend = obop_storage::open(&db)?;
-        obop_auth::Auth::new(backend).create_user_hashed(
+        obop_auth::Auth::new(backend).create_hosted_user(
             &spec.owner_email,
             &spec.password_hash,
             &[obop_commands::ADMIN_GROUP.to_string()],
+            spec.launch_key
+                .as_deref()
+                .map(|key| (spec.control_url.as_str(), key)),
         )?;
         progress("Starting the server");
         let port = std::net::TcpListener::bind("127.0.0.1:0")

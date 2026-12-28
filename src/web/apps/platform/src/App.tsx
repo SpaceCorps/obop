@@ -28,12 +28,13 @@ import {
   aiUsage,
   billingPortal,
   create,
-  googleExchange,
+  providerExchange,
   list,
   login,
   loginMfa,
   me,
   pay,
+  launch,
   remove,
   signup,
   type AccountEnded,
@@ -43,7 +44,14 @@ import {
 } from "./api.ts";
 import { AccountEnd, AccountEndEntry, AccountEndedNotice } from "./AccountEnd.tsx";
 import { AutonomySlider, DEFAULT_AUTONOMY } from "./AutonomySlider.tsx";
-import { GoogleButton, googleProblem, readGoogleReturn, type GoogleReturn } from "./google.tsx";
+import {
+  GoogleButton,
+  MicrosoftButton,
+  providerProblem,
+  type Provider,
+  readProviderReturn,
+  type ProviderReturn,
+} from "./google.tsx";
 import { NAME_MAX, checkName } from "./names.ts";
 import { PlanPicker, dateOf, isOffered, usd, usePlans } from "./plans.tsx";
 import {
@@ -133,12 +141,12 @@ const TERMS = {
 
 function Auth({
   onToken,
-  google,
+  providerReturn,
   ended,
 }: {
   onToken: (token: string) => void;
-  /** What the address came back from Google with, when it did (`readGoogleReturn`). */
-  google: GoogleReturn | null;
+  /** What the address came back from Google with, when it did (`readProviderReturn`). */
+  providerReturn: ProviderReturn | null;
   /** The person has just deleted their account. */
   ended: AccountEnded | null;
 }) {
@@ -146,7 +154,9 @@ function Auth({
   // account that exists is told how to sign in to it: both get the form for that.
   const [mode, setMode] = useState<"signup" | "login">(() =>
     window.location.hash === "#sign-in" ||
-    (google && "error" in google && ["exists", "another"].includes(google.error))
+    (providerReturn &&
+      "error" in providerReturn &&
+      ["exists", "another"].includes(providerReturn.error))
       ? "login"
       : "signup",
   );
@@ -157,8 +167,15 @@ function Auth({
   const [againSeen, setAgainSeen] = useState(false);
   // The free trial, said before the account is made, so nobody signs up for something they did
   // not see. Not asked for again after sign-in: the list there asks on its own.
-  const { trial, plansOpen, google: googleOn, failed: plansFailed, retry: retryPlans } = usePlans();
-  // The same reply says whether there is a Google button. Without it a person whose account has no
+  const {
+    trial,
+    plansOpen,
+    google: googleOn,
+    microsoft: microsoftOn,
+    failed: plansFailed,
+    retry: retryPlans,
+  } = usePlans();
+  // The same reply says whether there is a provider button. Without it a person whose account has no
   // password finds no way in, so it is asked for again until it comes.
   useEffect(() => {
     if (!plansFailed) return;
@@ -176,33 +193,38 @@ function Auth({
   // The code of the return from Google is spent once, here, and the page says so meanwhile. The
   // ref keeps a second run of the effect (StrictMode runs effects twice in development) from
   // spending it again.
-  const [finishing, setFinishing] = useState(() => google !== null && "code" in google);
+  const [finishing, setFinishing] = useState(
+    () => providerReturn !== null && "code" in providerReturn,
+  );
   const returned = useRef(false);
   useEffect(() => {
-    if (!google || returned.current) return;
+    if (!providerReturn || returned.current) return;
     returned.current = true;
-    if ("error" in google) {
-      setError(() => googleProblem(google.error));
+    if ("error" in providerReturn) {
+      setError(() => providerProblem(providerReturn.error, providerReturn.provider));
       return;
     }
     // They were at Google to confirm something for a session that ended meanwhile.
-    if ("confirm" in google) {
+    if ("confirm" in providerReturn) {
       setError(() => t("You are not signed in"));
       return;
     }
     void (async () => {
-      const r = await googleExchange(google.code);
+      const r = await providerExchange(providerReturn.provider, providerReturn.code);
       setFinishing(false);
       // No answer, or a server in trouble, is worth another try in a minute.
       if (!r.ok)
         return setError(() =>
-          googleProblem(r.code === NETWORK || r.status >= 500 ? "unavailable" : "failed"),
+          providerProblem(
+            r.code === NETWORK || r.status >= 500 ? "unavailable" : "failed",
+            providerReturn.provider,
+          ),
         );
       if (r.value.mfa_required && r.value.mfa_token) return setStep(r.value.mfa_token);
       if (r.value.token) onToken(r.value.token);
-      else setError(() => googleProblem("failed"));
+      else setError(() => providerProblem("failed", providerReturn.provider));
     })();
-  }, [google, onToken, setError]);
+  }, [providerReturn, onToken, setError]);
   async function code(factor: Factor): Promise<Wording | null> {
     if (!step) return null;
     const r = await loginMfa(step, factor);
@@ -260,7 +282,10 @@ function Auth({
             <Logo variant="full" size={30} title="obop" />
           </h1>
           <p className="auth-wait">
-            <Spinner /> {t("Signing you in with Google…")}
+            <Spinner />{" "}
+            {t("Signing you in with {provider}…", {
+              provider: providerReturn?.provider === "microsoft" ? "Microsoft" : "Google",
+            })}
           </p>
         </div>
       ) : step ? (
@@ -326,9 +351,10 @@ function Auth({
           {mode === "signup" && trial && !trial.open && !plansOpen && (
             <Notice tone="warning" title={t("Free trials are full right now. Try again later.")} />
           )}
-          {googleOn && (
+          {(googleOn || microsoftOn) && (
             <>
-              <GoogleButton />
+              {googleOn && <GoogleButton />}
+              {microsoftOn && <MicrosoftButton />}
               <div className="auth-or" role="separator">
                 <span>{t("or")}</span>
               </div>
@@ -374,9 +400,9 @@ function Auth({
           )}
           {error && (
             <Notice tone="danger" title={error}>
-              {googleOn &&
+              {(googleOn || microsoftOn) &&
                 tryGoogle &&
-                t("If you made this account with Google, use the Continue with Google button.")}
+                t("Use the same sign-in method you used to create your account.")}
             </Notice>
           )}
           {mode === "signup" && (
@@ -388,12 +414,12 @@ function Auth({
               )}
             </p>
           )}
-          {/* The Google button does not know this form from the other one: it signs a person in,
+          {/* The provider button does not know this form from the other one: it signs a person in,
               and makes the account of one who has none. */}
-          {mode === "login" && googleOn && (
+          {mode === "login" && (googleOn || microsoftOn) && (
             <p className="hint">
               {rich(
-                "Continue with Google also creates an account if you have none. By creating an account you accept the <terms>terms</terms> and the <privacy>privacy notice</privacy>.",
+                "Using a sign-in provider creates an account if you have none. By creating an account you accept the <terms>terms</terms> and the <privacy>privacy notice</privacy>.",
                 {},
                 TERMS,
               )}
@@ -607,19 +633,19 @@ export function Allowance({ token, instance }: { token: string; instance: Instan
 }
 
 export function App() {
-  // Google sends the person back with #google=<code> or #google_error=<word>. Read once, and taken
+  // A provider returns a code or an error in the fragment. Read once, and taken
   // out of the address at once, so a code does not stay in the history or in a copied link.
-  const [fromGoogle, setFromGoogle] = useState(() => readGoogleReturn(window.location.hash));
+  const [fromProvider, setFromProvider] = useState(() => readProviderReturn(window.location.hash));
   useEffect(() => {
-    if (!fromGoogle) return;
+    if (!fromProvider) return;
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
     // A code is a sign-in the person made at Google a moment ago, so it goes before a session this
     // tab still holds, which may be another account's. That one is over, whatever the code gives:
     // a reload must not bring the other account back.
-    if ("code" in fromGoogle) remember("");
-  }, [fromGoogle]);
+    if ("code" in fromProvider) remember("");
+  }, [fromProvider]);
   const [token, setTokenState] = useState(() =>
-    fromGoogle && "code" in fromGoogle ? "" : stored(),
+    fromProvider && "code" in fromProvider ? "" : stored(),
   );
   // The person signed in on this page a moment ago, and the form that had the focus is gone.
   const [fresh, setFresh] = useState(false);
@@ -629,7 +655,7 @@ export function App() {
     setFresh(next !== "");
     // The return from Google has done its work by now. Kept, it would be read again when the person
     // signs out in this same page: the spent code sent a second time, or an old refusal shown.
-    setFromGoogle(null);
+    setFromProvider(null);
   }, []);
   // Stripe sends the person back with ?checkout=success or cancelled, and with plan or kept when it
   // was about a free trial. Kept here and not with the session: one that ended while the person was
@@ -648,7 +674,7 @@ export function App() {
           setEnded(null);
           setToken(next);
         }}
-        google={fromGoogle}
+        providerReturn={fromProvider}
         ended={ended}
       />
     );
@@ -659,7 +685,7 @@ export function App() {
       key={token}
       token={token}
       setToken={setToken}
-      google={fromGoogle}
+      providerReturn={fromProvider}
       back={fromStripe}
       arrived={fresh || fromStripe !== null}
       onSignOut={() => {
@@ -678,7 +704,7 @@ export function App() {
 function SignedIn({
   token,
   setToken,
-  google,
+  providerReturn,
   back,
   arrived,
   onSignOut,
@@ -688,7 +714,7 @@ function SignedIn({
   /** Keep another session, or none (`""`): the person is signed out. */
   setToken: (token: string) => void;
   /** What going to Google came to, for a person who kept the session they had. */
-  google: GoogleReturn | null;
+  providerReturn: ProviderReturn | null;
   /** What going to Stripe came to, or nothing. */
   back: StripeReturn | null;
   /** The person comes from the sign-in form or from Stripe: the focus starts at the title. */
@@ -733,7 +759,9 @@ function SignedIn({
   const [toBuy, setToBuy] = useState<Instance | null>(null);
   const [security, setSecurity] = useState(false);
   // The person is about to delete the account. Back from confirming it at Google, they still are.
-  const [ending, setEnding] = useState(() => google !== null && "confirm" in google);
+  const [ending, setEnding] = useState(
+    () => providerReturn !== null && "confirm" in providerReturn,
+  );
   const [toast, setToast] = useState<string | null>(null);
   // One object for the session: the panel starts over when it is handed another one, and the QR code
   // or the recovery codes it shows once would be gone at the next poll or message of this page.
@@ -771,7 +799,11 @@ function SignedIn({
   // instance is made with one chosen for it. Until the answer is here (or when an older control
   // plane does not say) the account is taken to have one, the way it always was; a request that got
   // no answer, or a server in trouble, is asked again, or such a person would have no box for it.
-  const [account, setAccount] = useState<{ email: string; password: boolean } | null>(null);
+  const [account, setAccount] = useState<{
+    email: string;
+    password: boolean;
+    provider?: Provider;
+  } | null>(null);
   const hasPassword = account?.password ?? true;
   useEffect(() => {
     let live = true;
@@ -779,7 +811,7 @@ function SignedIn({
     const ask = async (wait: number) => {
       const r = await me(token);
       if (!live) return;
-      if (r.ok) setAccount({ email: r.value.email, password: r.value.password !== false });
+      if (r.ok) setAccount({ ...r.value, password: r.value.password !== false });
       else if (r.status === 0 || r.status >= 500)
         timer = setTimeout(() => void ask(Math.min(wait * 2, 30_000)), wait);
     };
@@ -833,6 +865,33 @@ function SignedIn({
 
   // The payment page of an instance that waits for its payment, or of a change of plan that does.
   // The address is asked for at the click: the one of an hour ago may be a page that is over.
+  // Only the signed launch ticket crosses origins. Keep both sessions and the ticket out of URLs.
+  const openOffice = async (instance: Instance) => {
+    setOpening(instance.id);
+    try {
+      const result = await launch(token, instance.id);
+      if (!result.ok) return setError(() => serverMessage(result.error, result.code));
+      const form = document.createElement("form");
+      form.action = new URL("/api/auth/oidc/hosted", instance.url).href;
+      if (form.action !== result.value.action || !result.value.ticket)
+        return setError(() => t("You are not signed in"));
+      form.method = "post";
+      const field = document.createElement("input");
+      field.type = "hidden";
+      field.name = "ticket";
+      field.value = result.value.ticket;
+      form.append(field);
+      document.body.append(form);
+      try {
+        form.submit();
+      } finally {
+        form.remove();
+      }
+    } finally {
+      setOpening("");
+    }
+  };
+
   const payNow = async (id: string) => {
     setOpening(id);
     try {
@@ -889,8 +948,11 @@ function SignedIn({
           </p>
         </div>
         {/* The person went to Google with this session in the tab, and nothing came of it. */}
-        {google && "error" in google && (
-          <Notice tone="warning" title={googleProblem(google.error)} />
+        {providerReturn && "error" in providerReturn && (
+          <Notice
+            tone="warning"
+            title={providerProblem(providerReturn.error, providerReturn.provider)}
+          />
         )}
         {back && known && (
           <AfterPayment what={back.what} instance={known.find((i) => i.id === back.instance)} />
@@ -992,7 +1054,18 @@ function SignedIn({
                   {/* The address of an instance is its public site, which is empty on a new
                       instance. The person wants the back office, where the same email and
                       password sign in (2026-12-22, the first trial run on obop.dev). */}
-                  {i.status === "running" && i.url && (
+                  {i.status === "running" && i.url && i.owner_login && (
+                    <Button
+                      variant="primary"
+                      icon="external"
+                      loading={opening === i.id}
+                      aria-label={t("Open back office: {name}", { name: i.name })}
+                      onClick={() => void openOffice(i)}
+                    >
+                      {t("Open back office")}
+                    </Button>
+                  )}
+                  {i.status === "running" && i.url && !i.owner_login && (
                     <a
                       className="btn primary"
                       href={i.admin_url || backOfficeUrl(i.url)}
@@ -1103,7 +1176,7 @@ function SignedIn({
               } else {
                 // Sent before it was known that the account has no password: now there are boxes.
                 if (needsInstancePassword(r.error))
-                  setAccount((a) => ({ email: a?.email ?? "", password: false }));
+                  setAccount((a) => ({ ...a, email: a?.email ?? "", password: false }));
                 setCreateError(() => serverMessage(r.error, r.code));
               }
               await refresh();
@@ -1167,7 +1240,8 @@ function SignedIn({
                 value={adminPassword}
                 onChange={(e) => setAdminPassword(e.target.value)}
                 hint={t(
-                  "Your account signs in with Google and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.",
+                  "Your account signs in with {provider} and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.",
+                  { provider: account?.provider === "microsoft" ? "Microsoft" : "Google" },
                 )}
               />
               <Input
@@ -1216,7 +1290,8 @@ function SignedIn({
           ) : (
             <p>
               {t(
-                "You sign in with Google. Turn on 2-Step Verification in your Google Account to protect this sign-in.",
+                "You sign in with {provider}. Turn on 2-Step Verification in your {provider} Account to protect this sign-in.",
+                { provider: account?.provider === "microsoft" ? "Microsoft" : "Google" },
               )}
             </p>
           )}
@@ -1241,8 +1316,15 @@ function SignedIn({
           email={account.email}
           instances={instances}
           hasPassword={account.password}
+          provider={account.provider ?? "google"}
           twoFactor={twoFactor}
-          proof={google && "confirm" in google ? google.confirm : null}
+          proof={
+            providerReturn &&
+            "confirm" in providerReturn &&
+            providerReturn.provider === (account.provider ?? "google")
+              ? providerReturn.confirm
+              : null
+          }
           onClose={() => setEnding(false)}
           onEnded={onEnded}
         />

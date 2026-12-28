@@ -217,11 +217,27 @@ impl Auth {
         password_hash: &str,
         groups: &[String],
     ) -> Result<(), String> {
+        self.create_hosted_user(username, password_hash, groups, None)
+    }
+
+    /// Only provisioning can attach a hosted owner's public key. Ordinary user creation
+    /// (including reuse of a former owner's name) can never inherit a launch.
+    pub fn create_hosted_user(
+        &self,
+        username: &str,
+        password_hash: &str,
+        groups: &[String],
+        launch: Option<(&str, &str)>,
+    ) -> Result<(), String> {
         let name = username.trim().to_lowercase();
         if !password_hash.starts_with("$argon2id$") {
             return Err("not an argon2id hash".into());
         }
         let mut f = Fields::new();
+        if let Some((origin, key)) = launch {
+            f.insert("hosted_origin".into(), J::from(origin));
+            f.insert("hosted_key".into(), J::from(key));
+        }
         f.insert("password_hash".into(), J::from(password_hash));
         f.insert("groups".into(), json!(groups));
         self.backend.insert("auth_user", &name, &f)

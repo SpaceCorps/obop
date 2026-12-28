@@ -1381,6 +1381,44 @@ fn app_ending(
 
 // ---- POST /api/auth/oidc/exchange -----------------------------------------------------------
 
+/// A top-level form POST keeps the launch ticket out of addresses and server access logs.
+/// The instance checks the browser's Origin against the one recorded when it was created.
+pub(crate) async fn hosted(State(s): Shared, parts: Parts, body: Bytes) -> Response {
+    blocking(move || {
+        if !is_navigation(&parts) {
+            return not_a_navigation();
+        }
+        if limited(&s, "hosted", &source_of(&s, &parts), 30) {
+            return back(&s, "busy", &[]);
+        }
+        let Some(api) = s.auth.sso() else {
+            return back(&s, "unavailable", &[]);
+        };
+        let Some(origin) = parts.headers.get("origin").and_then(|v| v.to_str().ok()) else {
+            return back(&s, "failed", &[]);
+        };
+        let fields = std::str::from_utf8(&body)
+            .ok()
+            .and_then(parse_pairs)
+            .unwrap_or_default();
+        let done = hex(&random::<32>());
+        match api.hosted_begin(pair(&fields, "ticket").unwrap_or(""), origin, &done) {
+            Ok(code) => with_cookies(
+                see_other(&format!("{}#oidc={code}", s.sso_return())),
+                &[set_cookie(
+                    DONE_COOKIE,
+                    &done,
+                    DONE_SECS,
+                    secure_of(&s.mcp.base_url(&parts.headers)),
+                )],
+            ),
+            Err(SsoError::Unavailable(_)) => back(&s, "unavailable", &[]),
+            Err(_) => back(&s, "failed", &[]),
+        }
+    })
+    .await
+}
+
 pub(crate) async fn exchange(State(s): Shared, parts: Parts, body: Bytes) -> Response {
     blocking(move || exchange_blocking(&s, &parts, &body)).await
 }

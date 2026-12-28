@@ -51,6 +51,7 @@ let server: {
   rows: Record<string, unknown>[];
   /** Google sign-in is set up on this control plane (the plans reply says so). */
   google: boolean;
+  microsoft?: boolean;
   /** What the exchange of the code of the return from Google answers. */
   exchange: "session" | "second-factor" | "refused" | "busy" | "lost";
   /** The exchange answers when this is done, when it is set. */
@@ -86,7 +87,12 @@ function fakeServer() {
       if (path === "/api/platform/plans") {
         return server.plans === "lost"
           ? lost()
-          : json({ plans: [PLAN], billing: false, ...(server.google ? { google: true } : {}) });
+          : json({
+              plans: [PLAN],
+              billing: false,
+              microsoft: server.microsoft,
+              ...(server.google ? { google: true } : {}),
+            });
       }
       if (path === "/api/platform/me") {
         const failed = server.meFails.shift();
@@ -98,6 +104,7 @@ function fakeServer() {
           ...(server.password === "unsaid" ? {} : { password: server.password }),
         });
       }
+      if (path === "/api/platform/microsoft/exchange") return json({ token: "from-microsoft" });
       if (path === "/api/platform/google/exchange") {
         await server.exchangeAfter;
         if (server.exchange === "lost") return lost();
@@ -108,6 +115,11 @@ function fakeServer() {
           return json({ mfa_required: true, mfa_token: "obopmfa_x" });
         return json({ token: "from-google" });
       }
+      if (path === "/api/platform/instances/i1/launch")
+        return json({
+          action: "https://acme.fake.test/api/auth/oidc/hosted",
+          ticket: "signed-once",
+        });
       if (path === "/api/platform/instances" && method === "GET") {
         if (server.instances === "lost") return lost();
         if (server.instances === "signed-out") return json({ error: "not signed in" }, 401);
@@ -120,8 +132,7 @@ function fakeServer() {
         if (server.password === false && !("admin_password" in (body as object)))
           return json(
             {
-              error:
-                "choose a password for the instance: your account signs in with Google and has none",
+              error: "choose a password for the instance: your account has no password",
             },
             400,
           );
@@ -423,6 +434,26 @@ describe("the back office of an instance that runs", () => {
       (a.textContent ?? "").includes("Open back office"),
     );
 
+  it("posts only the one-time launch to the owner's new instance", async () => {
+    sessionStorage.setItem(TOKEN_KEY, "session");
+    server.rows = [row({ owner_login: true })];
+    await mount();
+    const submit = vi.spyOn(HTMLFormElement.prototype, "submit").mockImplementation(function (
+      this: HTMLFormElement,
+    ) {
+      expect(this.method).toBe("post");
+      expect(this.action).toBe("https://acme.fake.test/api/auth/oidc/hosted");
+      expect(Array.from(new FormData(this).entries())).toEqual([["ticket", "signed-once"]]);
+    });
+    try {
+      await click(button("Open back office"));
+      expect(submit).toHaveBeenCalledTimes(1);
+      expect(document.querySelector('input[name="ticket"]')).toBeNull();
+    } finally {
+      submit.mockRestore();
+    }
+  });
+
   it("is one click away, at /admin/ of the instance and not on its empty public site", async () => {
     sessionStorage.setItem(TOKEN_KEY, "session");
     server.rows = [row({ plan: "trial", url: "https://acme.fake.test/" })];
@@ -602,7 +633,7 @@ describe("the form a person arrives at", () => {
     history.replaceState(null, "", "/#google_error=another");
     await mount();
     expect(heading()).toBe("Sign in");
-    expect(text()).toContain("already signs in with another Google account.");
+    expect(text()).toContain("This email is already in use.");
     expect(text()).not.toContain("Sign in with its email and password.");
   });
 
@@ -611,6 +642,34 @@ describe("the form a person arrives at", () => {
     history.replaceState(null, "", "/#google_error=cancelled");
     await mount();
     expect(heading()).toBe("Create your account");
+  });
+});
+
+describe("Microsoft sign-in", () => {
+  it("offers both providers on both forms with one separator", async () => {
+    server.google = true;
+    server.microsoft = true;
+    await mount();
+    const links = () =>
+      Array.from(container.querySelectorAll("a[href$='/start']"), (a) => a.textContent);
+    expect(links()).toEqual(["Continue with Google", "Continue with Microsoft"]);
+    expect(container.querySelectorAll(".auth-or")).toHaveLength(1);
+    await click(button("I already have an account"));
+    expect(links()).toEqual(["Continue with Google", "Continue with Microsoft"]);
+  });
+  it("offers Microsoft independently", async () => {
+    server.microsoft = true;
+    await mount();
+    expect(text()).toContain("Continue with Microsoft");
+    expect(text()).not.toContain("Continue with Google");
+  });
+  it("exchanges a Microsoft callback exactly once, only with Microsoft", async () => {
+    history.replaceState(null, "", "/#microsoft=one_time");
+    await mount();
+    expect(posted("/api/platform/microsoft/exchange")).toHaveLength(1);
+    expect(posted("/api/platform/google/exchange")).toHaveLength(0);
+    expect(sessionStorage.getItem(TOKEN_KEY)).toBe("from-microsoft");
+    expect(location.hash).toBe("");
   });
 });
 
@@ -640,7 +699,7 @@ describe("signing in with Google", () => {
     await click(button("I already have an account"));
     expect(googleLink()).not.toBeNull();
     // The button makes an account here too, so the person is told what they accept with it.
-    expect(text()).toContain("Continue with Google also creates an account if you have none.");
+    expect(text()).toContain("Using a sign-in provider creates an account if you have none.");
     expect(container.querySelector('form a[href="/terms/"]')).not.toBeNull();
     expect(container.querySelector('form a[href="/privacy/"]')).not.toBeNull();
     // The decorative mark says nothing to a screen reader; the words on the link do.
@@ -671,7 +730,7 @@ describe("signing in with Google", () => {
     ["Create account", "User ada@example.test exists"],
     ["Sign in", "Invalid username or password"],
   ])("is pointed at when the email form is refused (%s)", async (send, refusal) => {
-    const hint = "If you made this account with Google, use the Continue with Google button.";
+    const hint = "Use the same sign-in method you used to create your account.";
     server.google = true;
     server.signup = "taken";
     await mount();
@@ -835,10 +894,7 @@ describe("signing in with Google", () => {
         "exists",
         "An account with this email address already exists. Sign in with its email and password.",
       ],
-      [
-        "another",
-        "An account with this email address already signs in with another Google account. Continue with that one.",
-      ],
+      ["another", "This email is already in use. Sign in the way you first created your account."],
       ["limited", "Too many sign-ups from this address. Try again later."],
       ["unavailable", "Google sign-in is not available right now."],
       ["address", "This email address cannot be used for an account here."],
@@ -941,7 +997,7 @@ describe("signing in with Google", () => {
       expect(field("admin_password")).toBeNull();
       await type(field("name"), "Acme Trading");
       await click(button("Create"));
-      expect(text()).toContain("Choose a password for the instance: your account signs in with");
+      expect(text()).toContain("Choose a password for the instance: your account has no password");
       expect(field("admin_password")).not.toBeNull();
       expect(field("name").value).toBe("Acme Trading");
       // Whose account it is was not said yet, and the page does not say "Signed in as ." for it.
