@@ -220,6 +220,29 @@ describe("quick filters", () => {
     await setLanguage("de");
     expect(quickFilters(m, m.fields, ctx)[0]!.label).toBe("Nicht erledigt");
   });
+  it("a saved filter covers the generated one in every language (U077, U069)", async () => {
+    const m = {
+      ...ticket,
+      ui: {
+        filter: [
+          { label: "Overdue", where: "deadline < today", labels: { de: "Überfällig" } },
+          { label: "Open shifts", where: "priority == high", labels: { de: "Offene Schichten" } },
+        ],
+      },
+    };
+    provideCatalogue("de", {
+      "filter\u0004Open": "Offen",
+      "filter\u0004Overdue": "Überfällig",
+      "filter\u0004Mine": "Meine",
+    });
+    await setLanguage("de");
+    expect(quickFilters(m, m.fields, ctx).map((q) => q.label)).toEqual([
+      "Überfällig",
+      "Offene Schichten",
+      "Meine",
+      "Archived",
+    ]);
+  });
 });
 
 describe("toggling", () => {

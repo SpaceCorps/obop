@@ -699,7 +699,14 @@ export function sidebarFilters(
 ): { key: string; label: string; facets: Cond[]; saved?: boolean }[] {
   const saved = listFilters(model, model.fields, { user, today: today() })
     .filter((q) => q.kind === "saved")
-    .map((q) => ({ key: q.key, label: q.label, facets: q.conds, conds: q.conds, kind: "saved" }));
+    .map((q) => ({
+      key: q.key,
+      label: q.label,
+      source: q.source,
+      facets: q.conds,
+      conds: q.conds,
+      kind: "saved",
+    }));
   const status = statusOf(model)?.name;
   const byStatus = saved.some((q) => q.conds.some((c) => "f" in c && c.f === status));
   const generated = quickFilters(model, user)
@@ -707,6 +714,7 @@ export function sidebarFilters(
     .map((q) => ({
       key: q.key,
       label: q.label,
+      source: q.label,
       facets: q.facets,
       conds: q.facets,
       kind: q.key,
