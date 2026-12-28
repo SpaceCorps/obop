@@ -183,7 +183,7 @@ function CalendarButton({
   const [open, setOpen] = useState(false);
   const pop = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
-  useAnchored(open, anchor, pop, { maxHeight: 420, minWidth: 280, matchWidth: false });
+  useAnchored(open, anchor, pop, { minWidth: 280, matchWidth: false, whole: true });
   useEffect(() => {
     if (!open) return;
     const on = (e: MouseEvent) => {

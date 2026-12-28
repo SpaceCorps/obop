@@ -1,0 +1,418 @@
+// @vitest-environment jsdom
+// The form of a record panel against a faked server: what an action's question does while the
+// server answers, what a save does with a name typed into a picker but not chosen, and where a
+// refused save leads.
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { provideCatalogue, setLanguage } from "@obop/ui";
+import {
+  markActionOnly,
+  type FieldMeta,
+  type ModelMeta,
+  type ModuleMeta,
+  type Row,
+} from "./api.ts";
+import { DataProvider } from "./data.tsx";
+import { RecordPanel } from "./RecordPanel.tsx";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const field = (name: string, extra: Partial<FieldMeta> = {}): FieldMeta => ({
+  name,
+  kind: "text",
+  description: "",
+  class: "none",
+  personal_data: false,
+  required: false,
+  ...extra,
+});
+const invoice: ModelMeta = {
+  name: "invoice",
+  description: "",
+  can_create: true,
+  can_update: true,
+  can_delete: false,
+  fields: [
+    field("subject"),
+    field("state", { kind: "select", required: true, options: ["draft", "posted"] }),
+  ],
+  actions: [
+    {
+      id: "invoice.post",
+      description: "Post",
+      needs_approval: false,
+      field: "state",
+      from: "draft",
+      to: "posted",
+      ui: { confirm: "Post this invoice? It can no longer be changed.", primary: true },
+    },
+  ],
+};
+
+let container: HTMLDivElement;
+let root: Root;
+let notified: string[];
+/** What the server says to a command, by its path; anything else answers with an empty page. */
+let answers: Record<string, () => Response>;
+/** The bodies of the writes sent to the server, by path. */
+let writes: { path: string; body: unknown }[];
+
+const ok = (value: unknown) => () => new Response(JSON.stringify({ value }));
+const refused = (error: string) => () => new Response(JSON.stringify({ error }), { status: 400 });
+
+beforeEach(async () => {
+  provideCatalogue("en", {});
+  await setLanguage("en", false);
+  notified = [];
+  answers = {};
+  writes = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const path = String(url).replace(/\?.*$/, "");
+      if (/\/(create|update)$/.test(path))
+        writes.push({ path, body: JSON.parse(String(init?.body ?? "{}")) });
+      const answer = Object.entries(answers).find(([p]) => path.endsWith(p))?.[1];
+      return answer ? answer() : new Response(JSON.stringify({ value: { rows: [], total: 0 } }));
+    }),
+  );
+  container = document.createElement("div");
+  document.body.append(container);
+  root = createRoot(container);
+});
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  document.body.replaceChildren();
+  vi.unstubAllGlobals();
+});
+
+const settle = async () => {
+  for (let i = 0; i < 4; i++)
+    await act(async () => {
+      await new Promise((done) => setTimeout(done, 0));
+    });
+};
+
+async function open(model: ModelMeta, row: Row | null, others: ModelMeta[] = []) {
+  const modules: ModuleMeta[] = [{ id: "m", name: "M", models: [model, ...others] }];
+  markActionOnly(modules);
+  await act(async () => {
+    root.render(
+      <DataProvider
+        token="t"
+        modules={modules}
+        apps={[]}
+        notify={(text) => notified.push(text)}
+        confirm={async () => true}
+        linkFor={() => null}
+      >
+        <RecordPanel
+          model={model}
+          fields={model.fields}
+          row={row}
+          defaults={{}}
+          withheld={[]}
+          title="Invoice"
+          onClose={() => {}}
+          onSaved={() => {}}
+        />
+      </DataProvider>,
+    );
+  });
+  await settle();
+}
+
+/** Wait for an answer of the server to be drawn, however busy the machine is. */
+const until = async (done: () => boolean) => {
+  for (let i = 0; i < 300 && !done(); i++)
+    await act(async () => {
+      await new Promise((next) => setTimeout(next, 20));
+    });
+};
+
+const byText = (scope: ParentNode, text: string) =>
+  [...scope.querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.trim() === text);
+const click = async (el: HTMLElement | undefined) => {
+  expect(el).toBeTruthy();
+  await act(async () => el!.click());
+  await settle();
+};
+const question = () => document.body.querySelector<HTMLElement>('[role="alertdialog"]');
+
+describe("an action that asks first", () => {
+  const draft: Row = { id: "i1", subject: "Bells", state: "draft" };
+
+  it("keeps the question open and says why the server refused it", async () => {
+    answers["/invoice/post"] = refused("Choose a customer before posting the invoice.");
+    await open(invoice, draft);
+    await click(byText(container.querySelector(".actionrow")!, "Post"));
+    await click(byText(question()!, "Post"));
+    await until(() => !!question()?.textContent?.includes("Choose a customer"));
+    expect(question()!.textContent).toContain("Choose a customer before posting the invoice.");
+    expect(container.querySelector("p.error.banner")).toBeNull();
+    // A toast says it too, as for every refusal.
+    expect(notified).toEqual(["Choose a customer before posting the invoice."]);
+    await click(byText(question()!, "Cancel"));
+    expect(question()).toBeNull();
+  });
+
+  it("closes the question when the server says yes", async () => {
+    answers["/invoice/post"] = ok({ id: "i1", state: "posted" });
+    await open(invoice, draft);
+    await click(byText(container.querySelector(".actionrow")!, "Post"));
+    await click(byText(question()!, "Post"));
+    await until(() => !question());
+    expect(question()).toBeNull();
+  });
+});
+
+describe("a name typed into a picker and not chosen", () => {
+  const partner: ModelMeta = {
+    ...invoice,
+    name: "partner",
+    fields: [field("name", { required: true })],
+    actions: [],
+  };
+  const lead: ModelMeta = {
+    ...invoice,
+    name: "lead",
+    fields: [field("title", { required: true }), field("party_id", { kind: "ref", to: "partner" })],
+    actions: [],
+  };
+  const partners = [
+    { id: "a", name: "Zweirad Berlin" },
+    { id: "b", name: "Zweirad Hamburg" },
+  ];
+
+  const box = () => container.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+  const title = () => container.querySelector<HTMLInputElement>("#f-lead-title")!;
+  const create = () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+  const fieldError = () => container.querySelector("#f-lead-party_id-err")?.textContent;
+
+  async function type(input: HTMLInputElement, text: string) {
+    await act(async () => {
+      input.focus();
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      set.call(input, text);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await settle();
+  }
+  /** A click as a browser makes it: the press first, then the click. */
+  async function press(el: HTMLElement) {
+    await act(async () => {
+      el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+    });
+    await act(async () => {
+      el.focus();
+      el.click();
+    });
+    await settle();
+  }
+  async function key(el: HTMLElement, init: KeyboardEventInit) {
+    await act(async () => {
+      el.dispatchEvent(new KeyboardEvent("keydown", { bubbles: true, ...init }));
+    });
+    await settle();
+  }
+
+  async function newLead() {
+    answers["/partner/search"] = ok({ rows: partners, total: 2 });
+    answers["/lead/create"] = ok({ id: "l1", title: "Bikes" });
+    await open(lead, null, [partner]);
+    await type(title(), "Bikes");
+    await until(() => !!box().placeholder.startsWith("Search"));
+  }
+
+  it("holds Create until a record is chosen, and keeps what was typed", async () => {
+    await newLead();
+    await type(box(), "Zweirad");
+    await press(create());
+    expect(writes).toEqual([]);
+    expect(box().value).toBe("Zweirad");
+    expect(fieldError()).toBe("“Zweirad” is not chosen yet: pick it from the list or create it");
+  });
+
+  it("holds Ctrl+S pressed in the picker too", async () => {
+    await newLead();
+    await type(box(), "Zweirad");
+    await key(box(), { key: "s", ctrlKey: true });
+    expect(writes).toEqual([]);
+    expect(box().value).toBe("Zweirad");
+    expect(fieldError()).toContain("is not chosen yet");
+  });
+
+  it("picks the one record of exactly that name when the picker is left", async () => {
+    await newLead();
+    await type(box(), "zweirad berlin");
+    await key(box(), { key: "Tab" });
+    expect(box().value).toBe("Zweirad Berlin");
+    await press(create());
+    expect(writes.map((w) => w.body)).toEqual([{ title: "Bikes", party_id: "a" }]);
+  });
+
+  it("drops the text at Escape", async () => {
+    await newLead();
+    await type(box(), "Zweirad");
+    await key(box(), { key: "Escape" });
+    expect(box().value).toBe("");
+    await press(create());
+    expect(writes.map((w) => w.body)).toEqual([{ title: "Bikes" }]);
+  });
+});
+
+describe("a refused save", () => {
+  const lead: ModelMeta = {
+    ...invoice,
+    name: "lead",
+    fields: [field("title", { required: true }), field("note")],
+    actions: [],
+  };
+  const title = () => container.querySelector<HTMLInputElement>("#f-lead-title")!;
+  const note = () => container.querySelector<HTMLInputElement>("#f-lead-note")!;
+  const create = () => container.querySelector<HTMLButtonElement>('button[type="submit"]')!;
+
+  it("names the one missing field in a toast and goes to it", async () => {
+    await open(lead, null);
+    note().focus();
+    await click(create());
+    await until(() => document.activeElement === title());
+    expect(document.activeElement).toBe(title());
+    expect(notified).toEqual(["Title is required"]);
+  });
+
+  it("shows the server's refusal of a field in a toast too and goes to it", async () => {
+    answers["/lead/create"] = refused(
+      'lead.title must be unique: "Bikes" is already used by another record',
+    );
+    await open(lead, null);
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+      set.call(title(), "Bikes");
+      title().dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    note().focus();
+    await click(create());
+    await until(() => document.activeElement === title());
+    expect(document.activeElement).toBe(title());
+    expect(notified).toEqual(["Title: Bikes is already used by another record."]);
+    expect(container.querySelector("#f-lead-title-err")?.textContent).toBe(notified[0]);
+  });
+});
+
+describe("a new record", () => {
+  const lead: ModelMeta = {
+    ...invoice,
+    name: "lead",
+    fields: [field("party_id", { kind: "ref", to: "partner" }), field("title")],
+    actions: [],
+  };
+  const partner: ModelMeta = { ...invoice, name: "partner", fields: [field("name")], actions: [] };
+
+  it("has the cursor in its first field, with a picker's list shut", async () => {
+    await open(lead, null, [partner]);
+    const first = container.querySelector<HTMLInputElement>('input[role="combobox"]')!;
+    expect(document.activeElement).toBe(first);
+    expect(container.querySelector('[role="listbox"]')).toBeNull();
+    expect(first.dataset.quiet).toBeUndefined();
+  });
+
+  it("leaves the cursor out on a touch screen, and on a saved record", async () => {
+    let touch = true;
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: touch && query === "(pointer: coarse)",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    await open(lead, null, [partner]);
+    expect(document.activeElement?.classList.contains("record")).toBe(true);
+    await act(async () => root.unmount());
+    touch = false;
+    root = createRoot(container);
+    await open(lead, { id: "l1", title: "Bikes" }, [partner]);
+    expect(document.activeElement?.tagName).not.toBe("INPUT");
+  });
+});
+
+describe("the banner of a locked record", () => {
+  const order: ModelMeta = {
+    ...invoice,
+    name: "sale_order",
+    fields: [
+      field("subject"),
+      field("state", { kind: "select", required: true, options: ["confirmed", "cancelled"] }),
+    ],
+    guard: {
+      immutable_when: { field: "state", values: ["confirmed", "cancelled"] },
+      exit_to: [{ to: "cancelled", action: "cancel" }],
+    },
+    actions: [
+      {
+        id: "sale_order.cancel",
+        description: "Cancel the order",
+        needs_approval: false,
+        field: "state",
+        from: "confirmed",
+        to: "cancelled",
+        ui: { danger: true },
+      },
+    ],
+  };
+  const banner = () => container.querySelector<HTMLElement>(".rec-lock")!;
+
+  it("offers the way out it names, which asks before it runs", async () => {
+    await open(order, { id: "o1", state: "confirmed" });
+    await click(byText(banner(), "Cancel invoice"));
+    expect(question()).not.toBeNull();
+  });
+
+  it("offers none for a record with no way out left", async () => {
+    await open(order, { id: "o1", state: "cancelled" });
+    expect(banner().querySelector("button")).toBeNull();
+  });
+});
+
+it("draws a document's lines before its notes and what the system set (U142)", async () => {
+  const line: ModelMeta = {
+    name: "invoice_line",
+    description: "",
+    can_create: true,
+    can_update: true,
+    can_delete: true,
+    fields: [field("invoice_id", { kind: "ref", to: "invoice", required: true }), field("text")],
+    actions: [],
+  };
+  const withLines: ModelMeta = {
+    ...invoice,
+    fields: [
+      field("subject", { required: true }),
+      field("memo", { kind: "longtext" }),
+      field("number", { readonly: true }),
+    ],
+    actions: [],
+  };
+  await open(withLines, { id: "i1", subject: "Gloves", number: "INV-1" }, [line]);
+  await until(() => !!container.querySelector(".lines"));
+  const at = (el: Element | null | undefined) => {
+    expect(el).toBeTruthy();
+    return el!;
+  };
+  const lines = at(container.querySelector(".lines"));
+  const follows = (a: Element, b: Element) =>
+    !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING);
+  const heading = (name: string) =>
+    at([...container.querySelectorAll(".fsec-head button")].find((b) => b.textContent === name));
+  expect(follows(at(container.querySelector("input[type=text]")), lines)).toBe(true);
+  expect(follows(lines, heading("Notes"))).toBe(true);
+  expect(follows(lines, at(container.querySelector("textarea")))).toBe(true);
+});
+
+it("says it is AI agents that see personal data masked (U160, U204)", async () => {
+  const person = { ...invoice, fields: [field("email", { personal_data: true })], actions: [] };
+  await open(person, { id: "p1", email: "kim@example.com" });
+  expect(container.querySelector(".fsec-note")?.textContent).toBe(
+    "Contains personal data. AI agents see it masked.",
+  );
+});

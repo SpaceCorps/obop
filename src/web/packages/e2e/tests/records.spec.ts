@@ -35,7 +35,7 @@ test.describe("records in a built-in module (CRM leads)", () => {
     // Title is required: submitting empty shows the message beside the field and creates nothing.
     await panel.getByRole("button", { name: "Create" }).click();
     await expect(panel.getByRole("alert").filter({ hasText: "Title is required" })).toBeVisible();
-    await expect(page.locator(".toast")).toContainText("Fix the highlighted fields first");
+    await expect(page.locator(".toast")).toContainText("Title is required");
 
     await panel.getByLabel("Title").fill(title);
     await panel.getByLabel("Contact name").fill("Dana Example");

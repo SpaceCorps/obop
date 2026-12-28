@@ -18,7 +18,8 @@ import {
   type KeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react";
-import { Dialog, inSentence, t } from "@obop/ui";
+import { flushSync } from "react-dom";
+import { Dialog, getCurrency, inSentence, t } from "@obop/ui";
 import {
   ACTION_ONLY_MODELS,
   search,
@@ -30,8 +31,11 @@ import {
 import { notifySent } from "../approvals/sent.ts";
 import { labelField, useData, useRows } from "../data.tsx";
 import { toEdit, type Edit } from "../edit.ts";
-import { visibleFields } from "../format.ts";
+import { isEmpty, visibleFields } from "../format.ts";
 import { fieldTitle, modelTitle } from "../labels.ts";
+import { foreignCurrency } from "../lines.ts";
+import { isGoverned } from "../workflow.ts";
+import { useRecord } from "../useServer.ts";
 import {
   newDefaults,
   pickerSecondLine,
@@ -42,7 +46,15 @@ import {
 } from "../presentation.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { Icon } from "../ui.tsx";
-import { fillsFor, fillValues, meets, refConditions, useFieldForm, type RefCond } from "./form.ts";
+import {
+  fillsFor,
+  fillValues,
+  meets,
+  refConditions,
+  useFieldForm,
+  type Fill,
+  type RefCond,
+} from "./form.ts";
 import { useAnchored } from "./popover.ts";
 import { byName, existing, searchWord } from "./refFind.ts";
 
@@ -68,6 +80,12 @@ export type RefPickerProps = {
   compact?: boolean;
   /** The record's currency, for the amounts that picking fills in. */
   currency?: string;
+  /**
+   * Outside a record form (a board's quick card): the typed text that picks no record yet, and
+   * where to keep it (U194). A record form does this through its FieldFormApi.
+   */
+  kept?: string;
+  onKeep?: (text: string | null) => void;
 };
 
 type Item =
@@ -148,12 +166,27 @@ export function RefPicker(p: RefPickerProps) {
     text: string;
   } | null>(null);
   const [making, setMaking] = useState(false);
+  // The record the dialog saved and stays open on, as a line is added to it next (U163).
+  const [saved, setSaved] = useState("");
+  // Why the server refused the one-click create: the full form says it (U087).
+  const [refusedWith, setRefusedWith] = useState<string | undefined>(undefined);
+  // ArrowDown stops once at the last record, so one press too many does not land on "Create".
+  const held = useRef(false);
   const listId = useId();
   const box = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const pop = useRef<HTMLDivElement>(null);
   const current = String(value);
-  const q = (query ?? "").trim();
+  // Text typed and left unpicked that the form holds, or whoever gave `onKeep` (U194).
+  const keep = p.onKeep ?? (form?.hold && ((text: string | null) => form.hold!(field.name, text)));
+  const kept = p.onKeep ? p.kept : form?.held?.(field.name);
+  const q = (query ?? kept ?? "").trim();
+  // What was typed since the box was last left: the events that leave it run before a render.
+  const typed = useRef<string | null>(startHere ? start.text : null);
+  const leaveRef = useRef<() => void>(() => {});
+  // The focus a form or a question gives its picker on opening keeps the list shut, so the
+  // question and its label stay in sight (U199). A cell edited in a list opens at once.
+  const quiet = useRef(!!p.autoFocus && !p.compact);
 
   const ctx: PresentCtx = useMemo(
     () => ({
@@ -165,6 +198,12 @@ export function RefPicker(p: RefPickerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [d.refText, d.store, d.models, moduleId, d.version],
   );
+  const savedRow = useRecord(to, saved, rows);
+  useEffect(() => {
+    if (stacked) return;
+    setSaved("");
+    setRefusedWith(undefined);
+  }, [stacked]);
   const rowById = (id: string): Row | undefined =>
     rows.find((r) => r.id === id) ??
     remote?.rows.find((r) => r.id === id) ??
@@ -287,7 +326,8 @@ export function RefPicker(p: RefPickerProps) {
     const at = items.findIndex((it) => it.kind === "rec" && it.id === current);
     const first = items.findIndex((it) => it.kind === "rec");
     // Typing that matches nothing highlights nothing: Enter never creates a record by surprise;
-    // "Create “x”" takes a click or the arrow keys.
+    // "Create “x”" takes a click or the arrow keys, and ArrowDown waits once at the last record.
+    held.current = false;
     setActive(q ? first : at >= 0 ? at : Math.max(0, first));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, q, items.length]);
@@ -295,7 +335,7 @@ export function RefPicker(p: RefPickerProps) {
   useEffect(() => {
     if (!open) return;
     const on = (e: MouseEvent) => {
-      if (box.current && !e.composedPath().includes(box.current)) close();
+      if (box.current && !e.composedPath().includes(box.current)) leaveRef.current();
     };
     addEventListener("mousedown", on);
     return () => removeEventListener("mousedown", on);
@@ -328,24 +368,78 @@ export function RefPicker(p: RefPickerProps) {
       </p>
     );
 
+  /** The list closes and what was typed is dropped: a pick, Escape. */
   function close() {
+    typed.current = null;
+    keep?.(null);
+    shut();
+  }
+
+  function shut() {
     setOpen(false);
     setQuery(null);
     setShowAll(false);
   }
 
+  /**
+   * The picker is left (focus elsewhere, a press outside, Tab). Typed text picks the record it
+   * names (its exact title, else the only match once the search has answered); else the form holds
+   * it and saves nothing until a record is chosen (U194). Where nothing holds text (a filter, a
+   * cell edited in a list) it is dropped.
+   */
+  function leave() {
+    const text = typed.current?.trim();
+    typed.current = null;
+    if (text === undefined || !keep) return shut();
+    if (!text) return close();
+    const exact = options.filter((o) => fold(o.title) === fold(text));
+    const answered = loaded && (!serverMode || remote?.q === q);
+    const match = exact.length ? exact : answered ? options : [];
+    // Not while a record is being made for the text: that one is picked.
+    if (match.length === 1 && !making && !stacked) return pick(match[0]!.id);
+    keep(text);
+    shut();
+  }
+  leaveRef.current = leave;
+
   function pick(rid: string) {
-    if (form && rid !== current) {
+    if (form && !form.fillsPicks && rid !== current) {
       const fills = fillsFor(form.model, field, target);
       if (fills.length) {
-        const values = fillValues(fills, rowById(current), rowById(rid), form.peek, (f, v) =>
+        const after = rowById(rid);
+        const values = fillValues(fills, rowById(current), after, form.peek, (f, v) =>
           toEdit(f, v, p.currency),
         );
         onChange(rid);
+        leaveForeign(fills, values, after);
         if (Object.keys(values).length) form.fill(values);
       } else onChange(rid);
     } else onChange(rid);
     close();
+  }
+
+  /** Amounts are not copied into a record of another currency (D122): the person gives them. */
+  function leaveForeign(fills: Fill[], values: Record<string, Edit>, after: Row | undefined) {
+    // A currency the same pick fills is the one the amounts are compared with.
+    const into = String(values.currency || p.currency || getCurrency());
+    const from = foreignCurrency(target, after, into, { ...ctx, instanceCurrency: getCurrency() });
+    if (!from) return;
+    const own = form!.model.fields.some((x) => x.name === "currency");
+    const amounts = fills.filter(
+      ({ field: f }) => f.kind === "money" && f.name in values && (own || !!f.ui?.currency_from),
+    );
+    for (const { field: f } of amounts) {
+      if (form!.peek(f.name)) values[f.name] = "";
+      else delete values[f.name];
+    }
+    if (amounts.length)
+      d.notify(
+        t("The price to copy is in {from}, but this record is in {to}. Enter the price in {to}.", {
+          from,
+          to: into,
+        }),
+        "info",
+      );
   }
 
   /** What a new record starts with: the typed name and the scope of the form. */
@@ -355,6 +449,28 @@ export function RefPicker(p: RefPickerProps) {
     for (const c of scoped.conds)
       if (c.op === "eq" && target!.fields.some((f) => f.name === c.field)) out[c.field] = c.value;
     return out;
+  }
+
+  /**
+   * Whether the new record needs a value that neither the typed name nor the form gives: then the
+   * full form asks for it, and nothing is sent first (U087, U181).
+   */
+  function needsMore(start: Record<string, unknown>): boolean {
+    return target!.fields.some(
+      (f) =>
+        f.required &&
+        f.name !== viaRef?.field &&
+        f.kind !== "bool" &&
+        f.default === undefined &&
+        isEmpty(start[f.name]) &&
+        !f.computed &&
+        !f.sequence &&
+        !f.readonly &&
+        !f.ui?.hidden &&
+        !isGoverned(target!, f) &&
+        // The server fills it from a record the form has set already.
+        !(f.fill_from && !isEmpty(start[f.fill_from.split(".")[0]!])),
+    );
   }
 
   /**
@@ -404,11 +520,41 @@ export function RefPicker(p: RefPickerProps) {
     if ("error" in there) return false;
     const old = existing(there.rows);
     if (old.kind === "none") return false;
-    if (old.kind === "active") {
-      pick(old.id);
-      return true;
+    if (old.kind === "active") pick(old.id);
+    else await restore(old.id, text);
+    return true;
+  }
+
+  /**
+   * A record of the typed name may exist already: a colleague made it after this list was read. One
+   * is picked (an archived one is restored when the person agrees); of several none is picked, and
+   * the list is read again so they are offered. True when nothing is to be made.
+   */
+  async function reuseNamed(text: string): Promise<boolean> {
+    if (!labelName) return false;
+    const found = await search(d.token, to, {
+      filter: [
+        { field: labelName, op: "contains", value: searchWord(text) },
+        ...scoped.conds.map(toServer),
+      ],
+      limit: SERVER_SEARCH_ABOVE,
+    });
+    if ("error" in found) return false;
+    const inScope = found.rows.filter((r) => meets(r, scoped.conds));
+    const active = inScope.filter((r) => r.active !== false);
+    const hit = byName(active.length ? active : inScope, labelName, text, true);
+    if (hit.kind === "none") return false;
+    await d.changed(to);
+    if (hit.kind === "one") {
+      if (active.length) pick(hit.id);
+      else await restore(hit.id, text);
     }
-    const restore = await d.confirm(
+    return true;
+  }
+
+  /** Restore the archived record of this name, when the person agrees, and pick it. */
+  async function restore(id: string, text: string) {
+    const yes = await d.confirm(
       t("“{name}” is an archived {model}. Restore it instead of making a second one?", {
         name: text,
         model: inSentence(targetTitle),
@@ -416,23 +562,20 @@ export function RefPicker(p: RefPickerProps) {
       t("Restore"),
       t("Cancel"),
     );
-    if (!restore) {
-      close();
-      return true;
-    }
-    const r = await d.run(`${to}.update`, { id: old.id, active: true });
+    if (!yes) return close();
+    const r = await d.run(`${to}.update`, { id, active: true });
     if (r.kind === "ok") {
       d.notify(t("{model} “{name}” restored", { model: targetTitle, name: text }));
-      pick(old.id);
+      pick(id);
     } else if (r.kind === "error") d.notify(serverMessage(r.message), "error");
     else close();
-    return true;
   }
 
   async function quickCreate(text: string) {
     if ((!labelName && !viaRef) || making) return;
-    setMaking(true);
     const start = startValues(text);
+    if (needsMore(start)) return openStacked(text);
+    setMaking(true);
     let name = text;
     if (viaRef) {
       const ref = await refFor(text);
@@ -448,6 +591,9 @@ export function RefPicker(p: RefPickerProps) {
         return;
       }
       start[viaRef.field] = ref.id;
+    } else if (await reuseNamed(text)) {
+      setMaking(false);
+      return;
     }
     const r = await d.run(`${to}.create`, start);
     setMaking(false);
@@ -459,8 +605,8 @@ export function RefPicker(p: RefPickerProps) {
       notifySent(d.notify, r.planId);
       close();
     } else {
-      // Something else is required: the full form takes it from here.
-      d.notify(serverMessage(r.message), "error");
+      // The server refused: the full form takes it from here and says why.
+      setRefusedWith(r.message);
       setStacked(start);
       setOpen(false);
     }
@@ -483,10 +629,14 @@ export function RefPicker(p: RefPickerProps) {
   const keys = (e: KeyboardEvent) => {
     if (e.key === "ArrowDown") {
       e.preventDefault();
+      const next = items[active + 1];
+      const atLastRecord = items[active]?.kind === "rec" && !!next && next.kind !== "rec";
       if (!open) setOpen(true);
+      else if (atLastRecord && !held.current) held.current = true;
       else setActive((a) => Math.min(a + 1, items.length - 1));
     } else if (e.key === "ArrowUp") {
       e.preventDefault();
+      held.current = false;
       setActive((a) => Math.max(a - 1, 0));
     } else if (e.key === "Enter" && open) {
       e.preventDefault();
@@ -498,13 +648,17 @@ export function RefPicker(p: RefPickerProps) {
       e.stopPropagation();
       close();
     } else if (e.key === "Tab") {
-      close();
+      leave();
       // A list cell's editor saves and moves on with Tab (InlineEdit): it must see the key too.
+      p.onKeyDown?.(e);
+    } else if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+      // Ctrl+S saves the form: the text is picked or held before the save reads it (U194).
+      flushSync(leave);
       p.onKeyDown?.(e);
     } else p.onKeyDown?.(e);
   };
 
-  const shown = open && query !== null ? query : current ? titleById(current) : "";
+  const shown = open && query !== null ? query : (kept ?? (current ? titleById(current) : ""));
   const fieldName = fieldTitle(field);
   const optionId = (i: number) => `${listId}-${i}`;
   const scopeNames = scoped.scope.map((f) => inSentence(fieldTitle(f))).join(", ");
@@ -532,15 +686,20 @@ export function RefPicker(p: RefPickerProps) {
           loaded ? t("Search {model}…", { model: inSentence(targetTitle) }) : t("Loading…")
         }
         onFocus={(e) => {
+          if (quiet.current || e.currentTarget.dataset.quiet) {
+            quiet.current = false;
+            return e.currentTarget.select();
+          }
           if (readOnly) return;
           if (!inDialog.current) setOpen(true);
           e.currentTarget.select();
         }}
         onClick={() => !readOnly && setOpen(true)}
         onBlur={(e) => {
-          if (!box.current?.contains(e.relatedTarget as Node | null)) close();
+          if (!box.current?.contains(e.relatedTarget as Node | null)) leave();
         }}
         onChange={(e) => {
+          typed.current = e.target.value;
           setQuery(e.target.value);
           setOpen(true);
         }}
@@ -578,7 +737,10 @@ export function RefPicker(p: RefPickerProps) {
                 "data-index": i,
                 role: "option",
                 "aria-selected": i === active,
-                onMouseEnter: () => setActive(i),
+                onMouseEnter: () => {
+                  held.current = false;
+                  setActive(i);
+                },
                 onMouseDown: (e: ReactMouseEvent) => {
                   e.preventDefault();
                   choose(it);
@@ -652,12 +814,18 @@ export function RefPicker(p: RefPickerProps) {
           <Suspense fallback={<p className="hint">{t("Loading…")}</p>}>
             <StartQuery.Provider value={stackedQuery}>
               <RecordPanel
+                key={savedRow ? saved : "new"}
                 model={target}
                 fields={visibleFields(target.fields)}
-                row={null}
+                row={savedRow ?? null}
                 defaults={stacked}
                 withheld={[]}
                 title={targetTitle}
+                startError={saved ? undefined : refusedWith}
+                onKept={(id) => {
+                  pick(id);
+                  setSaved(id);
+                }}
                 onClose={() => setStacked(null)}
                 onSaved={(id) => {
                   setStacked(null);
