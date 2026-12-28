@@ -396,6 +396,11 @@ describe("views and order", () => {
     expect(defaultView(ticket, ["list"])).toBe("list");
     expect(defaultView({ ...move, ui: { default_view: "gallery" } })).toBe("gallery");
   });
+  it("a view the package asks for and the page does not have opens the list (U154)", () => {
+    // No tree view yet: not the board that the guesses below would pick.
+    const tree = { ...ticket, ui: { default_view: "tree" as never } };
+    expect(defaultView(tree, ["list", "kanban"])).toBe("list");
+  });
   it("a model planned by date and time opens on the calendar", () => {
     const appt = model("appointments_appointment", [
       f("date", "date", { required: true }),

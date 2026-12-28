@@ -951,7 +951,7 @@ const START = /^(start|starts|start_on|start_at|starts_at|start_date|begins_at|d
 export function defaultView(model: ModelMeta, available?: readonly string[]): ViewHint {
   const ok = (v: ViewHint) => !available || available.includes(v);
   const hint = model.ui?.default_view;
-  if (hint && ok(hint)) return hint;
+  if (hint) return ok(hint) ? hint : "list";
   const state = stateFieldOf(model);
   const gapless = model.fields.some((f) => f.gapless);
   if (
