@@ -203,3 +203,6 @@ label = "Ouvertes"
 
 [labels.fr.model.projects_task.filter.overdue]
 label = "En retard"
+
+[labels.fr.model.projects_project.rule.ends_after_start]
+message = "L’échéance précède le début : choisissez une échéance le premier jour ou après"

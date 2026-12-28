@@ -203,3 +203,6 @@ label = "Avoimet"
 
 [labels.fi.model.projects_task.filter.overdue]
 label = "Myöhässä"
+
+[labels.fi.model.projects_project.rule.ends_after_start]
+message = "Määräaika on ennen aloitusta: aseta määräaika aloituspäivään tai sen jälkeen"

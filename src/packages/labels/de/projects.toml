@@ -203,3 +203,6 @@ label = "Offen"
 
 [labels.de.model.projects_task.filter.overdue]
 label = "Überfällig"
+
+[labels.de.model.projects_project.rule.ends_after_start]
+message = "Die Frist liegt vor dem Beginn: Setzen Sie eine Frist am oder nach dem ersten Tag"

@@ -610,3 +610,6 @@ label = "Lähetettävät"
 
 [labels.fi.model.ecommerce_order.filter.waiting_for_payment]
 label = "Odottaa maksua"
+
+[labels.fi.model.ecommerce_discount_code.rule.ends_after_start]
+message = "Koodi päättyy ennen kuin se alkaa: aseta viimeinen päivä aloituspäivään tai sen jälkeen"

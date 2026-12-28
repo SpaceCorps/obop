@@ -610,3 +610,6 @@ label = "Por enviar"
 
 [labels.es.model.ecommerce_order.filter.waiting_for_payment]
 label = "Esperando el pago"
+
+[labels.es.model.ecommerce_discount_code.rule.ends_after_start]
+message = "El código termina antes de empezar: pon un último día igual o posterior al primero"

@@ -242,7 +242,7 @@ fn a_date_bound_is_a_day_as_text_or_as_a_toml_date() {
 #[test]
 fn the_changelogs_name_the_refusals_the_versions_bring() {
     for (id, since) in [
-        ("projects", "Refused since 0.5.1"),
+        ("projects", "Refused since 0.6.3"),
         ("planning", "Refused since 0.4.0"),
         ("appointments", "Refused since 0.4.0"),
     ] {

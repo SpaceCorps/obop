@@ -610,3 +610,6 @@ label = "À expédier"
 
 [labels.fr.model.ecommerce_order.filter.waiting_for_payment]
 label = "En attente de paiement"
+
+[labels.fr.model.ecommerce_discount_code.rule.ends_after_start]
+message = "Le code se termine avant de commencer : choisissez un dernier jour égal ou postérieur au premier"

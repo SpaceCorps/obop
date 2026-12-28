@@ -1606,3 +1606,44 @@ fn a_contact_gives_an_appointment_and_a_list_entry_its_name_and_email() {
     assert_eq!(contact["name"], "Ada Example");
     assert_eq!(contact["email"], "ada@example.test");
 }
+
+// ---- a period does not end before it starts (U233) -----------------------------------------------
+
+#[test]
+fn a_project_does_not_end_before_it_starts() {
+    let app = app_with(&["projects"]);
+    let a = admin();
+    let e = run(
+        &app,
+        &a,
+        "projects_project.create",
+        json!({"name": "Launch", "start_on": "2026-10-10", "deadline": "2026-10-01"}),
+    )
+    .unwrap_err();
+    assert!(e.contains("The deadline is before the start"), "{e}");
+    for dates in [
+        json!({"name": "One day", "start_on": "2026-10-10", "deadline": "2026-10-10"}),
+        json!({"name": "Open start", "deadline": "2026-10-01"}),
+        json!({"name": "Open end", "start_on": "2026-10-10"}),
+    ] {
+        ok(&app, &a, "projects_project.create", dates);
+    }
+}
+
+#[test]
+fn a_discount_code_does_not_end_before_it_starts() {
+    let app = app_with(&["ecommerce"]);
+    let a = admin();
+    let code = |code: &str, from: &str, to: &str| {
+        run(
+            &app,
+            &a,
+            "ecommerce_discount_code.create",
+            json!({"code": code, "kind": "percent", "value": 1000, "starts_on": from, "ends_on": to}),
+        )
+    };
+    let e = code("SPRING10", "2026-04-01", "2026-03-01").unwrap_err();
+    assert!(e.contains("The code ends before it starts"), "{e}");
+    code("SPRING20", "2026-03-01", "2026-04-01").unwrap();
+    code("ONEDAY", "2026-03-01", "2026-03-01").unwrap();
+}

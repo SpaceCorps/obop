@@ -203,3 +203,6 @@ label = "Abiertas"
 
 [labels.es.model.projects_task.filter.overdue]
 label = "Fuera de plazo"
+
+[labels.es.model.projects_project.rule.ends_after_start]
+message = "La fecha límite es anterior al inicio: pon una fecha límite el primer día o después"

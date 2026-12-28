@@ -12,7 +12,7 @@ keywords = ["shop", "orders", "storefront"]
 categories = ["sales"]
 maturity = "beta"
 requires_core = "^0.2.2"
-changelog = "Refused since 0.7.1: a customer email that is not an email address. 0.7.1: a tax rate's name is written without its percentage, which the shop adds. 0.7.0: delivery prices, free-delivery limits and the values and minimums of discount codes are amounts of the shop's currency and are never applied to a cart in another one; order lines are shown in their order's currency and record the units taken from stock, so that a cancelled order gives back exactly those; the lines, delivery method, country, total and currency of a placed order and the figures of a payment are no longer typed over. 0.6.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.6.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Orders, newest first, with the setup models under Configuration. A new listing takes its title, price and SKU from the product, and Published reads Show in shop. What checkout computes on an order (the totals, the tax, the day it was placed, how long its stock is held) can no longer be typed over, and a delivered, cancelled or refunded order and its lines can no longer be changed, except its tracking number and contact."
+changelog = "Refused since 0.7.1: a discount code that ends before it starts, and a customer email that is not an email address. 0.7.1: a tax rate's name is written without its percentage, which the shop adds. 0.7.0: delivery prices, free-delivery limits and the values and minimums of discount codes are amounts of the shop's currency and are never applied to a cart in another one; order lines are shown in their order's currency and record the units taken from stock, so that a cancelled order gives back exactly those; the lines, delivery method, country, total and currency of a placed order and the figures of a payment are no longer typed over. 0.6.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.6.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Orders, newest first, with the setup models under Configuration. A new listing takes its title, price and SKU from the product, and Published reads Show in shop. What checkout computes on an order (the totals, the tax, the day it was placed, how long its stock is held) can no longer be typed over, and a delivered, cancelled or refunded order and its lines can no longer be changed, except its tracking number and contact."
 home = "ecommerce_order"
 
 [module.dependencies]
@@ -419,6 +419,11 @@ write_group = "ecommerce.manager"
   [model.public]
   server_read = true
   server_adjust = ["used_count"]
+
+  [[model.rule]]
+  key = "ends_after_start"
+  expr = "!is_set(starts_on) || !is_set(ends_on) || ends_on >= starts_on"
+  message = "The code ends before it starts: set an end day on or after the start day"
 
   [[model.field]]
   name = "code"

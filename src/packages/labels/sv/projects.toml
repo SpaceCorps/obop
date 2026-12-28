@@ -203,3 +203,6 @@ label = "Öppna uppgifter"
 
 [labels.sv.model.projects_task.filter.overdue]
 label = "Försenade"
+
+[labels.sv.model.projects_project.rule.ends_after_start]
+message = "Slutdatumet ligger före starten: ange ett slutdatum på eller efter första dagen"

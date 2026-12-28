@@ -203,3 +203,6 @@ label = "Otwarte"
 
 [labels.pl.model.projects_task.filter.overdue]
 label = "Po terminie"
+
+[labels.pl.model.projects_project.rule.ends_after_start]
+message = "Termin przypada przed rozpoczęciem: ustaw termin w dniu rozpoczęcia lub później"
