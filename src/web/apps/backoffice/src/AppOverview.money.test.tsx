@@ -101,9 +101,9 @@ describe("an app's overview", () => {
 });
 
 describe("the New button of an app's overview (U098)", () => {
-  it("writes the record's name as part of the sentence", async () => {
-    const request: ModelMeta = { ...order, name: "hr_leave_request", can_create: true };
-    const hr: ModuleMeta = { id: "hr", name: "HR", models: [request] };
+  const buttons = async (name: string) => {
+    const made: ModelMeta = { ...order, name, can_create: true };
+    const hr: ModuleMeta = { id: "hr", name: "HR", models: [made] };
     const hrApp: App = { id: "hr", name: "HR", color: "#000", module: hr };
     await act(async () => {
       root.render(
@@ -119,7 +119,14 @@ describe("the New button of an app's overview (U098)", () => {
         </DataProvider>,
       );
     });
-    const labels = [...container.querySelectorAll("button")].map((b) => b.textContent?.trim());
-    expect(labels).toContain("New leave request");
+    return [...container.querySelectorAll("button")].map((b) => b.textContent?.trim());
+  };
+
+  it("writes the record's name as part of the sentence", async () => {
+    expect(await buttons("hr_leave_request")).toContain("New leave request");
+  });
+
+  it("calls a sales document by what it is, not by its menu name (U201)", async () => {
+    expect(await buttons("sale_order")).toContain("New quotation");
   });
 });

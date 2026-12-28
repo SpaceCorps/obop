@@ -31,7 +31,7 @@ import { appColor } from "./theme.ts";
 import { seamedName } from "./brandName.ts";
 import { modulesHref } from "./modules/route.ts";
 import { href, nav, type Route } from "./route.ts";
-import { appHomeOf } from "./extensions.ts";
+import { appHomeOf, recordExtensionOf } from "./extensions.ts";
 import { hostMenuItems } from "./host/menu.ts";
 import "./registrations.ts";
 import { productDocsVisible } from "./productDocs.ts";
@@ -633,7 +633,11 @@ export function Palette({
         if (m.can_create && menu.main.includes(m))
           all.push({
             key: `n-${m.name}`,
-            title: t("New {model}", { model: inSentence(modelTitle(m, a.module.id)) }),
+            title: t("New {model}", {
+              model: inSentence(
+                recordExtensionOf(m.name).noun?.(null) ?? modelTitle(m, a.module.id),
+              ),
+            }),
             hint: t("Create"),
             to: href({ app: a.id, model: m.name, id: "new" }),
             app: a,

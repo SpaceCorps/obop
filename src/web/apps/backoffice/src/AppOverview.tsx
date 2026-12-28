@@ -10,6 +10,7 @@ import { useData } from "./data.tsx";
 import { optionLabel, visibleFields } from "./format.ts";
 import { modelTitle } from "./labels.ts";
 import { appMenu, pluralTitle } from "./nav.ts";
+import { recordExtensionOf } from "./extensions.ts";
 import { neededFirst } from "./neededFirst.tsx";
 import { toneClassOf, toneOf } from "./presentation.ts";
 import {
@@ -347,7 +348,11 @@ export function AppOverview({ app, actions }: AppOverviewProps) {
                   icon="plus"
                   onClick={() => (location.hash = newHref(app, make))}
                 >
-                  {t("New {model}", { model: inSentence(modelTitle(make, app.module.id)) })}
+                  {t("New {model}", {
+                    model: inSentence(
+                      recordExtensionOf(make.name).noun?.(null) ?? modelTitle(make, app.module.id),
+                    ),
+                  })}
                 </Button>
               </div>
             )

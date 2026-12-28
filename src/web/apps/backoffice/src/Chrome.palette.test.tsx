@@ -125,6 +125,11 @@ describe("the command palette before anything is typed", () => {
     ]);
   });
 
+  it("offers a new quotation by that word, not by the menu's name (U201)", async () => {
+    const sales = app("sales", "Sales", ["sale_order"]);
+    expect(await rows([sales], "sales")).toContain("New quotation");
+  });
+
   it("gives an app without a tile no rows, also when words are typed", async () => {
     expect(await rows(all, undefined, "docuseal")).toEqual([]);
     expect(await rows(all, undefined, "session")).toEqual([]);

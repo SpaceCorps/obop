@@ -74,8 +74,8 @@ export type RecordExtension = {
    */
   confirmSave?: ((row: Row, changes: Record<string, unknown>) => string | null)[];
   /**
-   * What one record is called in the panel's sentences, when the model's name does not read as a
-   * noun ("Quotation / Order"); `row` is null while a new record is being made.
+   * What one record is called in the panel's sentences and on "New …" buttons, when the model's
+   * name does not read as a noun ("Quotation / Order"); `row` is null for a record not made yet.
    */
   noun?: (row: Row | null) => string;
 };
