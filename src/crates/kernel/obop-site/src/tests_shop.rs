@@ -875,3 +875,48 @@ fn with_rates_for_several_countries_the_buyer_has_to_choose_one() {
     );
     assert_eq!(r.status, 303, "{}", text(&r));
 }
+
+#[test]
+fn the_footer_says_tax_is_added_when_a_rate_goes_on_top() {
+    let s = shop();
+    assert!(text(&get(&s, "/shop")).contains("Prices include tax."));
+    add_rate(&s, "VAT", 1900, "DE", None, true);
+    assert!(text(&get(&s, "/shop")).contains("Prices include tax."));
+    add_rate(&s, "Sales tax", 825, "US", None, false);
+    let page = text(&get(&s, "/shop"));
+    assert!(page.contains("Tax is added at checkout."), "{page}");
+    assert!(!page.contains("Prices include tax."), "{page}");
+    let page = text(&get(&s, "/shop?lang=de"));
+    assert!(
+        page.contains("Die Steuer wird an der Kasse hinzugerechnet."),
+        "{page}"
+    );
+}
+
+#[test]
+fn the_footer_offers_no_markdown_link_and_the_feed_only_on_the_blog() {
+    let s = shop();
+    let l = listing(&s, "sencha-green-tea");
+    let footer = |page: &str| page[page.find("<footer").unwrap()..].to_string();
+    for path in [
+        "/".to_string(),
+        "/shop".into(),
+        format!("/cart?items={}.1", l.id),
+        "/contact".into(),
+    ] {
+        let page = text(&get(&s, &path));
+        let foot = footer(&page);
+        assert!(!foot.contains("format=md"), "{path}: {foot}");
+        assert!(!foot.contains("/feed.xml"), "{path}: {foot}");
+        // Programs still find the Markdown version.
+        assert!(
+            page.contains("<link rel=\"alternate\" type=\"text/markdown\""),
+            "{path}: {page}"
+        );
+    }
+    for path in ["/blog", "/blog/how-we-pick-our-teas"] {
+        let foot = footer(&text(&get(&s, path)));
+        assert!(!foot.contains("format=md"), "{path}: {foot}");
+        assert!(foot.contains("href=\"/feed.xml\""), "{path}: {foot}");
+    }
+}

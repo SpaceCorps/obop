@@ -68,6 +68,7 @@ struct Cached {
     settings: Arc<Settings>,
     menu: Vec<MenuItem>,
     css: Arc<(String, String)>,
+    tax_added: bool,
 }
 
 /// What claiming an idempotency key came to.
@@ -120,12 +121,17 @@ impl Site {
         &self.api
     }
 
-    fn refresh(&self) -> (Arc<Settings>, Vec<MenuItem>, Arc<(String, String)>) {
+    fn refresh(&self) -> (Arc<Settings>, Vec<MenuItem>, Arc<(String, String)>, bool) {
         let mut g = self.cached.lock().unwrap();
         if let Some(c) = g.as_ref()
             && c.at.elapsed() < self.cfg.settings_ttl
         {
-            return (c.settings.clone(), c.menu.clone(), c.css.clone());
+            return (
+                c.settings.clone(),
+                c.menu.clone(),
+                c.css.clone(),
+                c.tax_added,
+            );
         }
         let read = self.api.site_settings_read();
         let mut s = Settings::from_map(&read.site);
@@ -142,16 +148,19 @@ impl Site {
         // this request alone, and the request that met the fault is answered 503 above (D74): kept,
         // it would show the stand-in, with the owner's explicit keys missing or no navigation, for
         // the whole of the cache time after the store is back.
-        if read.degraded || !menu_read {
-            return (s, menu, css);
+        let tax = self.tax_added_on_top();
+        let tax_added = tax.unwrap_or(false);
+        if read.degraded || !menu_read || tax.is_none() {
+            return (s, menu, css, tax_added);
         }
         *g = Some(Cached {
             at: Instant::now(),
             settings: s.clone(),
             menu: menu.clone(),
             css: css.clone(),
+            tax_added,
         });
-        (s, menu, css)
+        (s, menu, css, tax_added)
     }
 
     /// The currency of a shop whose settings name none: the one every published listing names, else
@@ -345,7 +354,7 @@ impl Site {
     }
 
     fn ctx<'a>(&self, req: &'a Req) -> (Ctx<'a>, Arc<(String, String)>) {
-        let (s, menu, css) = self.refresh();
+        let (s, menu, css, tax_added) = self.refresh();
         let from_query = req.q("lang").and_then(|l| Lang::parse(&l));
         let from_cookie = req.cookie("lang").and_then(|l| Lang::parse(&l));
         let from_header = req.header("accept-language").and_then(Lang::from_accept);
@@ -371,6 +380,7 @@ impl Site {
             md: req.wants_markdown(),
             base: self.base(req, &s),
             caps: self.caps(),
+            tax_added,
             menu,
             admin_prefix: self.cfg.admin_prefix.clone(),
             csrf: String::new(),

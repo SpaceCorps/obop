@@ -183,10 +183,24 @@ fn legal_links(ctx: &Ctx) -> String {
 impl Site {
     // ---- inputs the owner entered ---------------------------------------------------------
 
+    /// Whether an active rate goes on top of the listing prices; `None` when the rates could not
+    /// be read.
+    pub(crate) fn tax_added_on_top(&self) -> Option<bool> {
+        if !self.api.is_readable("ecommerce_listing") {
+            return Some(false);
+        }
+        let rates = self.read_tax_rates()?;
+        Some(rates.iter().any(|r| !r.included && r.bp > 0))
+    }
+
     fn tax_rates(&self) -> Vec<Rate> {
-        self.api
-            .server_records("ecommerce_tax_rate")
-            .unwrap_or_default()
+        self.read_tax_rates().unwrap_or_default()
+    }
+
+    /// The active tax rates; `None` when they could not be read.
+    fn read_tax_rates(&self) -> Option<Vec<Rate>> {
+        let rows = self.api.server_records("ecommerce_tax_rate").ok()?;
+        let rates = rows
             .into_iter()
             .filter(|(_, f)| f.get("active").and_then(J::as_bool) == Some(true))
             .filter_map(|(_, f)| {
@@ -210,7 +224,8 @@ impl Site {
                     included: f.get("included").and_then(J::as_bool) == Some(true),
                 })
             })
-            .collect()
+            .collect();
+        Some(rates)
     }
 
     /// The countries that have a tax rate of their own, sorted.
