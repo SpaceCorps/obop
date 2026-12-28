@@ -115,6 +115,15 @@ write_group = "events.manager"
   label = "Announced"
   where = "state = announced"
 
+  [[model.child]]
+  model = "events_programme_item"
+  via = "event_id"
+  shape = "list"
+
+  [[model.child]]
+  model = "events_attendee"
+  via = "event_id"
+  shape = "list"
 
   [model.guard]
   immutable_when = ["done", "cancelled"]
@@ -365,6 +374,7 @@ write_group = "events.manager"
   default_view = "list"
   menu = "main"
   menu_order = 3
+  report = { rows = "event_id" }
 
   [[model.ui.section]]
   label = "Attendee"

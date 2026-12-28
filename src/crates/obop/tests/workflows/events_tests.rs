@@ -555,6 +555,31 @@ fn e4_done_event_freezes_attendees() {
     assert!(e.is_err(), "attendee on a done event should be frozen");
 }
 
+// ── The record of an event ──────────────────────────────────────────────────
+
+#[test]
+fn an_event_holds_its_programme_and_its_attendee_list() {
+    let app = app();
+    let meta = app.dispatcher.meta(Surface::Rest, &manager());
+    let event = meta
+        .iter()
+        .flat_map(|m| &m.models)
+        .find(|m| m.name == "events_event")
+        .expect("events_event in meta");
+    let children: Vec<(&str, &str, Option<&str>)> = event
+        .children
+        .iter()
+        .map(|c| (c.model.as_str(), c.via.as_str(), c.shape.as_deref()))
+        .collect();
+    assert_eq!(
+        children,
+        [
+            ("events_programme_item", "event_id", Some("list")),
+            ("events_attendee", "event_id", Some("list")),
+        ]
+    );
+}
+
 // ── E5. Build the programme ─────────────────────────────────────────────────
 
 #[test]

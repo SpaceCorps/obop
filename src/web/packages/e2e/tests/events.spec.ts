@@ -49,6 +49,12 @@ test.describe("Events", () => {
       await expect(page.getByRole("heading", { name: eventName })).toBeVisible();
       await expect(page.getByText("Draft").first()).toBeVisible();
 
+      // The record holds its programme and its attendee list, each with a way to add one (E5, E6).
+      for (const name of ["Programme items", "Attendees"]) {
+        const section = page.getByRole("region", { name, exact: true });
+        await expect(section.getByRole("button", { name: "Add", exact: true })).toBeVisible();
+      }
+
       // Announce the event (E4).
       await page.getByRole("button", { name: "Announce" }).click();
       await expect(page.getByText("Announced").first()).toBeVisible();

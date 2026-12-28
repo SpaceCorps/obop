@@ -3,11 +3,12 @@
 // the server. At most four show, the largest first; the rest, and every one at zero, wait behind
 // More. A child model drawn as lines in the form gets no button.
 import { useEffect, useMemo, useState } from "react";
-import { fmt, getLang, labelFor, t } from "@obop/ui";
+import { fmt, t } from "@obop/ui";
 import { aggregate, search, type FieldMeta, type ModelMeta, type ServerFilter } from "./api.ts";
 import { useData } from "./data.tsx";
-import { appTitle, fieldTitle, fieldTitleByName, modelTitle } from "./labels.ts";
+import { appTitle, fieldTitle, fieldTitleByName } from "./labels.ts";
 import { durationText } from "./inputs/display.ts";
+import { pluralTitle } from "./nav.ts";
 import { childrenOf, displayOf, indexModels } from "./presentation.ts";
 import { encodeState } from "./query.ts";
 
@@ -74,13 +75,6 @@ export function smartFacets(field: string, id: string, skip?: { f: string; v: st
     { op: "is" as const, f: field, v: [id] },
     ...(skip && skip.v.length ? [{ op: "isnot" as const, f: skip.f, v: skip.v.slice(0, 49) }] : []),
   ];
-}
-
-/** The plural a package gives a model (D95 `plural`), else its name. */
-function pluralTitle(m: ModelMeta, moduleId: string): string {
-  const own = modelTitle(m, moduleId);
-  if (!m.plural && !m.plural_labels) return own;
-  return labelFor({ labels: m.plural_labels }, getLang(), m.plural ?? own);
 }
 
 /**
