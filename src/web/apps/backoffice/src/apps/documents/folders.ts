@@ -22,6 +22,15 @@ export function childrenOf(rows: readonly Row[]): Folders {
   return out;
 }
 
+/**
+ * A search that is one folder condition and nothing else, as the sidebar's tree opens: the list
+ * then shows a folder, not all the documents.
+ */
+export function isFolderSearch(st: string): boolean {
+  const [only] = decodeState(st).facets;
+  return only?.op === "is" && only.f === "folder_id" && st === folderState(only.v);
+}
+
 /** `id` and every folder below it, the folder first; a folder that loops back is named once. */
 export function subtree(id: string, children: Folders): string[] {
   const out = new Set([id]);

@@ -29,7 +29,13 @@ import type { App } from "../Chrome.tsx";
 import { draggedFiles } from "../apps/fileDrops.ts";
 import { ATTACHMENT, maxBytes, tooLarge, uploadProblem } from "../apps/documents/upload.ts";
 import { FolderContents, FolderTree } from "../apps/documents/FolderTree.tsx";
-import { childrenOf, chosenFolder, FOLDER, wholeFolder } from "../apps/documents/folders.ts";
+import {
+  childrenOf,
+  chosenFolder,
+  FOLDER,
+  isFolderSearch,
+  wholeFolder,
+} from "../apps/documents/folders.ts";
 import { EmptyState } from "../ui.tsx";
 import "../apps/documents/documents.css";
 
@@ -58,7 +64,10 @@ registerAppPages("documents", {
     if (!ctx) return {};
     // The folders in the sidebar, while documents can be filed in them (U155).
     const tree: AppPagesResult = ctx.app.module.models.some((m) => m.name === FOLDER)
-      ? { navTree: <FolderTree app={ctx.app.id} route={ctx.route} /> }
+      ? {
+          navTree: <FolderTree app={ctx.app.id} route={ctx.route} />,
+          treeCurrent: ctx.route.model === DOCUMENT && isFolderSearch(ctx.route.st),
+        }
       : {};
     if (!driveField) return tree;
     // Connecting is done once: it stands where the Drive's page will, not in the daily toolbar.

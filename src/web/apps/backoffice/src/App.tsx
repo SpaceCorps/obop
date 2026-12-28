@@ -623,6 +623,7 @@ export function App() {
                     user={email}
                     extra={ext.navMain}
                     tree={ext.navTree}
+                    treeCurrent={ext.treeCurrent}
                     config={ext.navConfig}
                   />
                   {ext.navAfter?.map((l) => (
@@ -800,6 +801,7 @@ export function AppNav({
   user,
   extra,
   tree,
+  treeCurrent,
   config,
 }: {
   app: AppT;
@@ -813,6 +815,8 @@ export function AppNav({
   extra?: NavLink[];
   /** An app's own part of the sidebar after those (extensions.ts `navTree`). */
   tree?: ReactNode;
+  /** An entry of `tree` is the current page (extensions.ts `treeCurrent`). */
+  treeCurrent?: boolean;
   /** An app's settings pages, inside Configuration (extensions.ts `navConfig`). */
   config?: NavLink[];
 }) {
@@ -834,7 +838,9 @@ export function AppNav({
     <a
       key={m.name}
       href={href({ app: app.id, model: m.name })}
-      aria-current={current === m.name && !(single === m && onQuick) ? "page" : undefined}
+      aria-current={
+        current === m.name && !(single === m && onQuick) && !treeCurrent ? "page" : undefined
+      }
       title={describeFor(m)}
     >
       {pluralTitle(m, app.module.id)}

@@ -188,6 +188,8 @@ export type AppPagesResult = {
   navConfig?: NavLink[];
   /** Drawn in the sidebar after the main models and `navMain` (Documents: its folders). */
   navTree?: ReactNode;
+  /** An entry of `navTree` is the current page, so the link of the list it narrows is not. */
+  treeCurrent?: boolean;
   /** Replaces the whole sidebar body (the head with the app's icon and name stays). */
   nav?: ReactNode;
   /**
