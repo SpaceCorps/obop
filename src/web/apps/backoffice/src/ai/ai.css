@@ -137,7 +137,8 @@
   flex-shrink: 0;
 }
 .ai-head .menu-list {
-  min-inline-size: 15rem;
+  /* Room for a hint on one or two lines, without leaving a narrow window at its side. */
+  min-inline-size: min(15rem, 100vw - 7rem);
 }
 /* On a narrow screen "New chat" is its plus sign alone (it keeps its name for a screen reader). */
 @media (max-width: 30rem) {
@@ -562,7 +563,7 @@
 button.ai-option {
   cursor: pointer;
 }
-button.ai-option:hover {
+button.ai-option:hover:not([aria-checked="true"]) {
   border-color: var(--accent-line);
   background: var(--surface-2);
 }
@@ -842,8 +843,8 @@ button.ai-option:hover {
   gap: var(--space-2);
   margin-inline-start: auto;
 }
-/* While it listens the microphone is plainly on. */
-.ai-mic[aria-pressed="true"] {
+/* While it listens the microphone is plainly on, under the pointer too. */
+.icon-btn.ai-mic[aria-pressed="true"] {
   background: color-mix(in oklab, var(--danger-ink) 14%, transparent);
   color: var(--danger-ink);
 }

@@ -575,7 +575,10 @@ export function AiPanel({
       apply: (text) => setDraft(chat, text),
     });
   }
-  // Escape stops the listening first (the composer says so to the sheet, which then stays open).
+  // Escape stops the listening first. The sheet's dialog listens for it on the window too, and stays
+  // open whichever listener runs first: one that runs before this sees the composer's mark
+  // (data-owns-escape), and the event goes no further from here, so one that would run after does not
+  // get it. (A browser lets React redraw between two listeners, which takes the mark away.)
   const listening = dictation.listening;
   const stopListening = dictation.stop;
   useEffect(() => {
@@ -583,6 +586,7 @@ export function AiPanel({
     const escape = (e: globalThis.KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.preventDefault();
+      e.stopImmediatePropagation();
       stopListening();
     };
     addEventListener("keydown", escape, true);

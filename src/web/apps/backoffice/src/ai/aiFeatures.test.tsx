@@ -522,7 +522,13 @@ describe("voice input", () => {
   it("stops on Escape and keeps the sheet open", async () => {
     await openSheet();
     await click(mic());
+    // The key goes no further: in a browser React redraws between two listeners on the window, and
+    // one that ran after would no longer see that the composer took the key.
+    const later = vi.fn();
+    addEventListener("keydown", later);
     await press(box(), "Escape");
+    expect(later).not.toHaveBeenCalled();
+    removeEventListener("keydown", later);
     expect(recognition().state).toBe("stopped");
     expect(q("[role=dialog]")).toBeTruthy();
     await press(box(), "Escape");
