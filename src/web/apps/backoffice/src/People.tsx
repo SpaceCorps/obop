@@ -113,10 +113,12 @@ function NewPersonDialog({
   onClose,
   onDone,
   failed,
+  notify,
 }: {
   token: string;
   data: AccessData;
   apps: App[];
+  notify: Notify;
   /** The usernames there are, in lower case. */
   taken: string[];
   onClose: () => void;
@@ -136,6 +138,7 @@ function NewPersonDialog({
   // Kept as how to word it, so a switch of the language words it again (D9).
   const [error, setError] = useWorded();
   const [temp, setTemp] = useState<string | null>(null);
+  const shownPassword = useRef<HTMLElement>(null);
   const tooShort = password !== "" && [...password].length < MIN_PASSWORD;
   const rename = (next: string) => {
     setName(next);
@@ -176,9 +179,31 @@ function NewPersonDialog({
     else onClose();
   }
 
+  /** Copy the password and say so; when the browser refuses, select it for the person. */
+  async function copy(secret: string) {
+    try {
+      await navigator.clipboard.writeText(secret);
+      notify(t("Copied"));
+    } catch {
+      if (shownPassword.current) getSelection()?.selectAllChildren(shownPassword.current);
+    }
+  }
+
   if (temp)
     return (
-      <Dialog title={t("Temporary password")} size="sm" onClose={onClose}>
+      <Dialog
+        title={t("Temporary password")}
+        size="sm"
+        onClose={onClose}
+        footer={
+          <>
+            <Button onClick={() => void copy(temp)}>{t("Copy")}</Button>
+            <Button variant="primary" onClick={onClose}>
+              {t("Done")}
+            </Button>
+          </>
+        }
+      >
         <div className="stack">
           <Notice tone="warning" title={t("Shown once")}>
             {t(
@@ -186,19 +211,9 @@ function NewPersonDialog({
               { user: name.trim().toLowerCase() },
             )}
           </Notice>
-          <code className="temp-password" data-testid="temp-password">
+          <code className="temp-password" data-testid="temp-password" ref={shownPassword}>
             {temp}
           </code>
-          <div className="actionrow">
-            <Button
-              onClick={() => void navigator.clipboard?.writeText(temp).catch(() => undefined)}
-            >
-              {t("Copy")}
-            </Button>
-            <Button variant="primary" onClick={onClose}>
-              {t("Done")}
-            </Button>
-          </div>
         </div>
       </Dialog>
     );
@@ -792,6 +807,7 @@ export function PeopleSection({
       {creating && (
         <NewPersonDialog
           token={token}
+          notify={notify}
           data={data}
           apps={apps}
           taken={(people ?? []).map((p) => p.name.toLowerCase())}

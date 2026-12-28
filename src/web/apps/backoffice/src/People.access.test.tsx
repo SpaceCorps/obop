@@ -79,6 +79,8 @@ let server: {
   failStatus: number;
   /** The module list and the group list both fail. */
   failLists: boolean;
+  /** The temporary password a new person gets. */
+  temp?: string;
 };
 
 const person = (name: string, extra: Partial<User> = {}): User => ({
@@ -110,7 +112,7 @@ function fakeServer() {
       if (path === "/api/auth/users" && method === "POST")
         return server.failStatus
           ? json({ error: "no" }, server.failStatus)
-          : json({ user: body?.username });
+          : json({ user: body?.username, temporary_password: server.temp });
       if (server.failLists && (path === "/api/auth/groups" || path === "/api/module/list"))
         return json({ error: "down" }, 500);
       if (path === "/api/auth/groups") return json({ groups: KNOWN });
@@ -568,6 +570,25 @@ describe("New person", () => {
       [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Create person"),
     );
     expect((created()[0]!.body!.groups as string[]).sort()).toEqual(["crm.manager", "crm.user"]);
+  });
+
+  it("shows a temporary password with Copy and Done at its foot, and says when copied (U056)", async () => {
+    server.temp = "abcde-fghij-kmnpq-rstuv";
+    const writeText = vi.fn(async (_: string) => {});
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    await mount();
+    await press(
+      [...container.querySelectorAll("button")].find((b) => b.textContent === "New person"),
+    );
+    await typeInto(dialog()!.querySelector<HTMLInputElement>('input[autocomplete="off"]')!, "fay");
+    await click(
+      [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Create person"),
+    );
+    const copy = [...dialog()!.querySelectorAll("button")].find((b) => b.textContent === "Copy");
+    expect(copy?.closest(".dialog-foot")).toBeTruthy();
+    await click(copy);
+    expect(writeText).toHaveBeenCalledWith(server.temp);
+    expect(notify).toHaveBeenCalledWith("Copied");
   });
 
   it("marks a username that does not fit at its field, offers one that does, and takes it (U034)", async () => {
