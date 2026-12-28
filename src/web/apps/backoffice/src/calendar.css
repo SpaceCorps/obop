@@ -359,8 +359,12 @@
   position: absolute;
   z-index: 1;
   display: flex;
-  flex-direction: column;
-  gap: 1px;
+  /* A line that does not fit goes into a second column, out of sight, instead of being cut
+     through; the columns stand further apart than the padding so none of it shows. */
+  flex-flow: column wrap;
+  align-content: flex-start;
+  gap: 1px 0.5rem;
+  line-height: 18px;
   min-inline-size: 0;
   overflow: hidden;
   padding: 0.2rem 0.4rem;
@@ -388,13 +392,28 @@
 .tg-ev.sel {
   box-shadow: 0 0 0 2px var(--accent-fill);
 }
+.tg-ev > :is(.tg-time, .tg-title, .tg-second) {
+  flex: none;
+  inline-size: 100%;
+  min-inline-size: 0;
+}
+/* A title with one line fills it and ends in an ellipsis. */
+.tg-ev.one > .tg-title {
+  display: block;
+  white-space: nowrap;
+}
 .tg-ev.short {
-  flex-direction: row;
+  flex-flow: row nowrap;
   align-items: center;
   gap: 0.3rem;
   padding-block: 0;
 }
-.tg-ev.short .tg-title {
+.tg-ev.short > :is(.tg-time, .tg-title) {
+  inline-size: auto;
+}
+.tg-ev.short > .tg-title {
+  display: block;
+  flex: 1;
   white-space: nowrap;
 }
 .tg-overflow {
@@ -423,7 +442,12 @@
   white-space: nowrap;
 }
 .tg-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: var(--tg-lines, 2);
+  line-clamp: var(--tg-lines, 2);
   overflow: hidden;
+  overflow-wrap: break-word;
   font-weight: var(--weight-semibold);
   text-overflow: ellipsis;
 }
