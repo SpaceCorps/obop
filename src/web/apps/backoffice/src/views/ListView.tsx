@@ -56,6 +56,7 @@ import { Pager, Popover, Icon } from "../ui.tsx";
 import { canMove, isGoverned, questionOf } from "../workflow.ts";
 import { mainMoneyOf } from "./board.ts";
 import { bulkActions, runnableOn, type BulkAction } from "./bulkActions.ts";
+import { Due } from "./Due.tsx";
 import { InlineEdit } from "./InlineEdit.tsx";
 import {
   cardMeta,
@@ -1479,16 +1480,6 @@ function RefText({ field, id }: { field: FieldMeta; id: string }) {
 }
 
 /** A date that is a deadline: red when past, amber when close (`ui.warn_before_days`). */
-function Due({ level, children }: { level: "past" | "soon" | null; children: ReactNode }) {
-  if (!level) return <>{children}</>;
-  return (
-    <span className={`due ${level}`}>
-      {children}
-      <span className="sr-only"> ({level === "past" ? t("overdue") : t("due soon")})</span>
-    </span>
-  );
-}
-
 /**
  * A record on a phone: the title in bold with the status on the right; under it the number, the
  * main ref and the date, muted, with the amount on the right.

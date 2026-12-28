@@ -690,6 +690,17 @@ export function showable(model: ModelMeta, f: FieldMeta): boolean {
   return !!fieldOf(model, f.name);
 }
 
+/** A field whose date is a deadline: its name says so, or the field carries `ui.warn_before_days`. */
+export function isDueLike(f: FieldMeta): boolean {
+  if (f.kind !== "date" && f.kind !== "datetime") return false;
+  return f.ui?.warn_before_days !== undefined || DUE.test(f.name);
+}
+
+/** The date a list keeps when it narrows: the one with a warning, else a deadline (U152). */
+export function keptDate(cols: readonly FieldMeta[]): FieldMeta | undefined {
+  return cols.find((f) => f.ui?.warn_before_days !== undefined) ?? cols.find(isDueLike);
+}
+
 /** Rough widths in pixels, for deciding how many columns fit. */
 function widthOf(f: FieldMeta, title: boolean): number {
   if (title) return 220;
@@ -787,12 +798,17 @@ export function listColumns(
   if (ranked[0]) keepAlways.add(ranked[0]);
   if (rows && rows.length)
     ranked = ranked.filter((f) => keepAlways.has(f) || rows.some((r) => !isEmpty(r[f.name])));
-  // Fit the width: drop from the lowest rank, keeping the title, the amounts and the status.
+  // A warning date that holds values stays as the width shrinks (U152).
+  const warning = keptDate(ranked);
+  if (warning) keepAlways.add(warning);
+  // Fit the width: drop from the lowest rank, the other amounts last, keeping the title, the
+  // amounts of `keptMoney`, the warning date and the status.
   const budget = Math.max(0, widthPx - 48 - (stateField ? widthOf(stateField, false) : 0));
   const out = [...ranked];
   const total = () => out.reduce((s, f, i) => s + widthOf(f, i === 0), 0);
-  for (let i = out.length - 1; i >= 0 && total() > budget; i--)
-    if (!keepAlways.has(out[i]!)) out.splice(i, 1);
+  for (const amounts of [false, true])
+    for (let i = out.length - 1; i >= 0 && total() > budget; i--)
+      if (!keepAlways.has(out[i]!) && (out[i]!.kind === "money") === amounts) out.splice(i, 1);
   return stateField ? [...out, stateField] : out;
 }
 

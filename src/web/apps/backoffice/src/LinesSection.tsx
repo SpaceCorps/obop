@@ -26,7 +26,14 @@ import {
 } from "react";
 import { fmt, getCurrency, inSentence, t } from "@obop/ui";
 import { notifySent } from "./approvals/sent.ts";
-import type { ChildMeta, FieldMeta, ModelMeta, Row, ServerOrder } from "./api.ts";
+import {
+  getTime,
+  type ChildMeta,
+  type FieldMeta,
+  type ModelMeta,
+  type Row,
+  type ServerOrder,
+} from "./api.ts";
 import { BlobThumb } from "./BlobFields.tsx";
 import { useData } from "./data.tsx";
 import { fromEdit, toEdit, type Edit } from "./edit.ts";
@@ -58,6 +65,7 @@ import {
   summedColumns,
   type LineShape,
 } from "./lines.ts";
+import { dayInZone } from "./instants.ts";
 import { PHONE_QUERY, useMedia } from "./media.ts";
 import {
   childrenOf,
@@ -73,6 +81,8 @@ import { encodeState } from "./query.ts";
 import { serverMessage } from "./serverMessage.ts";
 import { Badge, Button, Dialog, Icon, IconButton } from "./ui.tsx";
 import { useServerRows } from "./useServer.ts";
+import { Due } from "./views/Due.tsx";
+import { dueLevel } from "./views/listLayout.ts";
 import "./lines.css";
 
 /** How many lines the table loads; past it, "Open all" leads to the list. */
@@ -1209,6 +1219,7 @@ function CompactList(p: {
   if (rows.length === 0) return null;
   const state = stateFieldOf(model);
   const date = model.fields.find((f) => f.kind === "date" || f.kind === "datetime");
+  const today = dayInZone(new Date().toISOString(), getTime().zone);
   const lang = model.fields.find(
     (f) => f.kind === "select" && (f.name === "lang" || f.name === "language"),
   );
@@ -1264,7 +1275,9 @@ function CompactList(p: {
                   ))}
                   {date && !isEmpty(r[date.name]) && (
                     <span>
-                      <Cell field={date} value={r[date.name]} link={false} />
+                      <Due level={dueLevel(model, date, r, today)}>
+                        <Cell field={date} value={r[date.name]} link={false} />
+                      </Due>
                     </span>
                   )}
                 </span>
