@@ -19,6 +19,7 @@
 //! shown as an `obop_values::Decimal` of two places. No float is used.
 
 use crate::sie::Env;
+use crate::vat_text::say;
 use obop_commands::{Actor, Dispatcher, Principal, Store, Value};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, Module};
 use obop_storage::{Backend, Fields, Op};
@@ -30,6 +31,49 @@ use std::collections::HashMap;
 use std::sync::{Arc, Weak};
 
 const MODEL: &str = "time_billing";
+/// The notes of a bill, in the order of `say`: en, de, fr, pl, fi, sv, es.
+const LINE_NOTE: [&str; 7] = [
+    "each line is minutes times the rate over 60, rounded half up to a minor unit; the invoice has no VAT, due date or issue date of its own and is a draft until invoice.post",
+    "jede Zeile ist Minuten mal Stundensatz durch 60, kaufmännisch auf die kleinste Währungseinheit gerundet; die Rechnung hat keine eigene Steuer, Fälligkeit oder Rechnungsdatum und bleibt bis invoice.post ein Entwurf",
+    "chaque ligne vaut les minutes fois le taux divisé par 60, arrondi à la plus petite unité monétaire (la moitié vers le haut) ; la facture n’a ni TVA, ni échéance, ni date d’émission et reste un brouillon jusqu’à invoice.post",
+    "każda pozycja to minuty razy stawka podzielone przez 60, zaokrąglone do najmniejszej jednostki waluty (połówki w górę); faktura nie ma VAT, terminu ani daty wystawienia i jest wersją roboczą do invoice.post",
+    "jokainen rivi on minuutit kertaa tuntihinta jaettuna 60:llä, pyöristettynä pienimpään rahayksikköön (puolet ylöspäin); laskulla ei ole arvonlisäveroa, eräpäivää eikä laskun päivää, ja se on luonnos kunnes invoice.post",
+    "varje rad är minuterna gånger timpriset delat med 60, avrundat till minsta valutaenhet (halva uppåt); fakturan har ingen moms, förfallodag eller fakturadatum och är ett utkast tills invoice.post",
+    "cada línea son los minutos por la tarifa entre 60, redondeado a la unidad mínima de la moneda (la mitad hacia arriba); la factura no tiene IVA, vencimiento ni fecha de emisión y es un borrador hasta invoice.post",
+];
+const EMPTY_NOTE: [&str; 7] = [
+    "approved time entries of 0 minutes left out: {n}",
+    "genehmigte Zeiteinträge mit 0 Minuten ausgelassen: {n}",
+    "saisies de temps approuvées de 0 minute laissées de côté : {n}",
+    "pominięte zatwierdzone wpisy czasu o 0 minutach: {n}",
+    "0 minuutin hyväksytyt tuntikirjaukset jätetty pois: {n}",
+    "godkända tidrapporter på 0 minuter har utelämnats: {n}",
+    "registros de tiempo aprobados de 0 minutos omitidos: {n}",
+];
+/// Why there is no bill, when unmarked time was left out too (the back office translates the
+/// sentence alone itself).
+const NOTHING: [&str; 7] = [
+    "no approved, billable, unbilled time entries of this project in the period",
+    "keine genehmigten, abrechenbaren und noch nicht abgerechneten Zeiteinträge dieses Projekts im Zeitraum",
+    "aucune saisie de temps approuvée, facturable et non facturée pour ce projet sur la période",
+    "brak zatwierdzonych, rozliczalnych i niezafakturowanych wpisów czasu tego projektu w tym okresie",
+    "projektilla ei ole jaksolla hyväksyttyjä, laskutettavia ja vielä laskuttamattomia tuntikirjauksia",
+    "inga godkända, debiterbara och ännu ofakturerade tidrapporter för projektet under perioden",
+    "no hay registros de tiempo aprobados, facturables y sin facturar de este proyecto en el periodo",
+];
+const UNMARKED_NOTE: [&str; 7] = [
+    "approved time entries not marked billable, left out: {n} ({hours} h)",
+    "genehmigte, nicht als abrechenbar markierte Zeiteinträge ausgelassen: {n} ({hours} h)",
+    "saisies de temps approuvées non marquées facturables, laissées de côté : {n} ({hours} h)",
+    "pominięte zatwierdzone wpisy czasu nieoznaczone do rozliczenia: {n} ({hours} h)",
+    "hyväksytyt tuntikirjaukset, joita ei ole merkitty laskutettaviksi, jätetty pois: {n} ({hours} h)",
+    "godkända tidrapporter som inte är markerade som debiterbara har utelämnats: {n} ({hours} h)",
+    "registros de tiempo aprobados no marcados como facturables, omitidos: {n} ({hours} h)",
+];
+
+/// Time entries by id.
+type Entries = Vec<(String, Fields)>;
+
 const GROUP: &str = "invoicing.user";
 const MANAGER: &str = "timesheets.manager";
 
@@ -312,18 +356,31 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         .map(|(id, f)| (id, text(&f, "title")))
         .collect();
     let Links { live, dead } = links(&*b)?;
-    let mut entries: Vec<(String, Fields)> = list("timesheets_entry")?
+    let (mut entries, others): (Entries, Entries) = list("timesheets_entry")?
         .into_iter()
-        .filter(|(id, f)| {
-            tasks.contains_key(&text(f, "task_id"))
-                && f.get("billable").and_then(J::as_bool) == Some(true)
-                && !live.contains_key(id)
-        })
+        .filter(|(id, f)| tasks.contains_key(&text(f, "task_id")) && !live.contains_key(id))
         .filter(|(_, f)| {
             let d = text(f, "worked_on");
             d >= i.from && d <= i.to
         })
+        .partition(|(_, f)| f.get("billable").and_then(J::as_bool) == Some(true));
+    // Approved time that is not marked billable is left out; the bill says so (M141).
+    let unmarked: Vec<i64> = others
+        .iter()
+        .filter(|(_, f)| text(f, "state") == "approved")
+        .map(|(_, f)| minutes_of(f))
+        .filter(|m| *m > 0)
         .collect();
+    let left_out = match unmarked.len() {
+        0 => None,
+        n => {
+            let total = unmarked
+                .iter()
+                .try_fold(0i64, |a, m| a.checked_add(*m))
+                .ok_or("the minutes overflow")?;
+            Some((n.to_string(), hours_of(total)?.to_string()))
+        }
+    };
     let open = entries
         .iter()
         .filter(|(_, f)| text(f, "state") != "approved")
@@ -338,9 +395,13 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
     entries.retain(|(_, f)| minutes_of(f) != 0);
     let empty = found - entries.len();
     if entries.is_empty() {
-        return Err(
-            "no approved, billable, unbilled time entries of this project in the period".into(),
-        );
+        return Err(match &left_out {
+            None => NOTHING[0].to_string(),
+            Some((n, hours)) => {
+                let note = say(UNMARKED_NOTE, &[("n", n), ("hours", hours)]);
+                format!("{} ({note})", say(NOTHING, &[]))
+            }
+        });
     }
     entries.sort_by(|(ia, a), (ib, b)| (text(a, "worked_on"), ia).cmp(&(text(b, "worked_on"), ib)));
     let mut lines: Vec<Line> = Vec::new();
@@ -449,13 +510,12 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
     } else {
         i.currency.clone()
     };
-    let mut notes = vec![
-        "each line is minutes times the rate over 60, rounded half up to a minor unit; the invoice has no VAT, due date or issue date of its own and is a draft until invoice.post".into(),
-    ];
+    let mut notes = vec![say(LINE_NOTE, &[])];
     if empty > 0 {
-        notes.push(format!(
-            "approved time entries of 0 minutes left out: {empty}"
-        ));
+        notes.push(say(EMPTY_NOTE, &[("n", &empty.to_string())]));
+    }
+    if let Some((n, hours)) = &left_out {
+        notes.push(say(UNMARKED_NOTE, &[("n", n), ("hours", hours)]));
     }
     Ok(Planned {
         party_id,

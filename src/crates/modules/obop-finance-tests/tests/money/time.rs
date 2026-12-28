@@ -85,6 +85,33 @@ fn time_on_a_cancelled_or_deleted_draft_invoice_is_billed_again() {
     assert_eq!(t.bill()["net"], 135_000);
 }
 
+/// Approved time that is not marked billable is left out, and the bill says so (M141).
+#[test]
+fn approved_time_that_is_not_billable_is_named() {
+    let t = time();
+    let unmarked = t.shop.create(
+        "timesheets_entry",
+        json!({"task_id": t.task, "worker": "ann", "worked_on": "2026-09-08",
+               "minutes": 90, "billable": false, "state": "draft"}),
+    );
+    t.shop
+        .ok("timesheets_entry.submit", json!({"id": unmarked}));
+    t.shop
+        .ok("timesheets_entry.approve", json!({"id": unmarked}));
+    let note = "approved time entries not marked billable, left out: 1 (1.50 h)";
+    // With nothing to bill, the refusal says why.
+    let m = t.shop.refusal("time_billing.create_invoice", t.input());
+    assert!(m.starts_with("no approved, billable, unbilled"), "{m}");
+    assert!(m.contains(note), "{m}");
+    t.entry(480);
+    let mut input = t.input();
+    input["dry_run"] = json!(true);
+    let r = t.shop.ok("time_billing.create_invoice", input);
+    assert_eq!(r["net"], 720_000, "{r}");
+    let notes = r["notes"].to_string();
+    assert!(notes.contains(note), "{notes}");
+}
+
 #[test]
 fn an_entry_of_zero_minutes_does_not_hold_up_the_rest() {
     let t = time();
