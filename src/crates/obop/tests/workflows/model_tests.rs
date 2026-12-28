@@ -1386,7 +1386,7 @@ fn an_appointment_is_not_held_or_missed_before_its_day() {
     let later = visit("2999-03-03", 540);
     for command in ["complete", "mark_no_show"] {
         for surface in [Surface::Rest, Surface::Mcp] {
-            let e = app
+            let refused = app
                 .dispatcher
                 .call(
                     surface,
@@ -1395,15 +1395,14 @@ fn an_appointment_is_not_held_or_missed_before_its_day() {
                     &format!("appointments_appointment.{command}"),
                     &Value::from_json(&json!({"id": later})),
                 )
-                .map(|r| r.value.to_json())
-                .unwrap_err();
-            let CallError::Handler(e) = e else {
-                panic!("{command}: {e:?}");
-            };
-            assert!(
-                e.contains("The day of the appointment has not come yet"),
-                "{e}"
-            );
+                .map(|r| r.value.to_json());
+            match refused {
+                Err(CallError::Handler(e)) => assert!(
+                    e.contains("The day of the appointment has not come yet"),
+                    "{e}"
+                ),
+                other => panic!("{command}: {other:?}"),
+            }
         }
     }
     assert_eq!(
