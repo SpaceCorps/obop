@@ -93,12 +93,18 @@ export function href(r: Partial<Route>): string {
  * whatever came of it. Its changes are still `dirty`, yet they are being saved, so "leave and
  * discard them?" would be a question about nothing (Create, then Escape before the server has
  * answered). Leaving waits for the save instead, and what the save left decides what is asked.
+ *
+ * `save` saves the unsaved work (true when it is saved), where that can be done from here: the
+ * question then offers it, and `ask` may answer "save" (U106).
  */
 export const nav: {
   dirty: (() => boolean) | null;
   saving: (() => Promise<void> | null) | null;
-  ask: ((message: string, leave: string, stay: string) => Promise<boolean>) | null;
-} = { dirty: null, saving: null, ask: null };
+  save: (() => Promise<boolean>) | null;
+  ask:
+    | ((message: string, leave: string, stay: string, save?: string) => Promise<boolean | "save">)
+    | null;
+} = { dirty: null, saving: null, save: null, ask: null };
 
 /**
  * What to ask before the address changes, in order; nothing to ask means go ahead. Unsaved changes
@@ -106,25 +112,36 @@ export const nav: {
  * the first hold has words for a person who also has unsaved changes, one question names both;
  * otherwise the unsaved changes are asked about first and every hold after them, so none is dropped.
  */
-function leaveQuestions(): LeaveQuestion[] {
+function leaveQuestions(): (LeaveQuestion & { save?: string })[] {
   const held = heldLeaveQuestions();
   if (!nav.dirty?.()) return held;
   const [first, ...rest] = held;
   if (first?.whenUnsaved)
     return [{ message: first.whenUnsaved, leave: t("Leave anyway"), stay: t("Stay") }, ...rest];
-  return [
-    {
-      message: t("You have unsaved changes. Leave and discard them?"),
-      leave: t("Leave and discard"),
-      stay: t("Keep editing"),
-    },
-    ...held,
-  ];
+  const unsaved = nav.save
+    ? {
+        message: t("Your changes are not saved yet."),
+        leave: t("Discard changes"),
+        stay: t("Keep editing"),
+        save: t("Save and continue"),
+      }
+    : {
+        message: t("You have unsaved changes. Leave and discard them?"),
+        leave: t("Leave and discard"),
+        stay: t("Keep editing"),
+      };
+  return [unsaved, ...held];
 }
 
-/** Ask each question in turn. The page is left only when the person says leave to every one. */
-async function askAll(questions: LeaveQuestion[]): Promise<boolean> {
-  for (const q of questions) if (!(await nav.ask?.(q.message, q.leave, q.stay))) return false;
+/**
+ * Ask each question in turn. The page is left only when the person says leave to every one, or has
+ * the changes saved and they are.
+ */
+async function askAll(questions: (LeaveQuestion & { save?: string })[]): Promise<boolean> {
+  for (const q of questions) {
+    const answer = await nav.ask?.(q.message, q.leave, q.stay, ...(q.save ? [q.save] : []));
+    if (!answer || (answer === "save" && !(await nav.save?.()))) return false;
+  }
   return true;
 }
 

@@ -282,6 +282,7 @@ export function RecordPanel({
   const unsaved = () => dirtyRef.current || linesDirty(lines);
   // The save that is on its way: leaving waits for it instead of asking about it (`nav.saving`).
   const saving = useRef<Promise<void> | null>(null);
+  const saveAll = useRef<() => Promise<boolean>>(async () => false);
 
   // A frozen record (meta `guard`) keeps only its mutable fields; the server says the same. A field
   // whose `ui.readonly_when` holds on the saved record is shown read-only too (R6).
@@ -376,6 +377,11 @@ export function RecordPanel({
     const belowSaving = nav.saving;
     const mineSaving = () => saving.current ?? belowSaving?.() ?? null;
     nav.saving = mineSaving;
+    // Leaving may save first (U106). Not with a panel below: a picker's dialog is over it, and the
+    // record made there would still have to be picked and saved with that one.
+    const belowSave = nav.save;
+    const mineSave = below ? null : () => saveAll.current();
+    nav.save = mineSave;
     const before = (e: BeforeUnloadEvent) => {
       if (unsaved()) e.preventDefault();
     };
@@ -383,6 +389,7 @@ export function RecordPanel({
     return () => {
       if (nav.dirty === mine) nav.dirty = below ?? null;
       if (nav.saving === mineSaving) nav.saving = belowSaving ?? null;
+      if (nav.save === mineSave) nav.save = belowSave ?? null;
       removeEventListener("beforeunload", before);
     };
   }, []);
@@ -407,6 +414,10 @@ export function RecordPanel({
 
   const saveRef = useRef<() => void>(() => {});
   saveRef.current = () => void save();
+  saveAll.current = async () => {
+    if (linesDirty(lines) && !(await flushLines(lines))) return false;
+    return !dirtyRef.current || (await save()) !== null;
+  };
   useEffect(() => {
     const me = {};
     openPanels.push(me);

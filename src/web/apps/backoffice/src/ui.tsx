@@ -58,6 +58,8 @@ export type ConfirmRequest = {
   /** The buttons; left out, they say Discard and Keep editing, worded when drawn (D8). */
   confirmLabel?: string;
   cancelLabel?: string;
+  /** A way to keep the changes and go on (U106): its button, the primary one. */
+  save?: { label: string; run: () => void };
   resolve: (ok: boolean) => void;
 };
 
@@ -66,19 +68,24 @@ export function ConfirmDialog({ req }: { req: ConfirmRequest }) {
     <Dialog
       role="alertdialog"
       size="sm"
-      title={t("Confirm")}
+      title={req.save ? t("Save your changes?") : t("Confirm")}
       bare
       className="confirm"
       describedBy="confirm-msg"
       onClose={() => req.resolve(false)}
       footer={
         <>
-          <Button data-autofocus onClick={() => req.resolve(false)}>
+          <Button data-autofocus={!req.save || undefined} onClick={() => req.resolve(false)}>
             {req.cancelLabel ?? t("Keep editing")}
           </Button>
           <Button variant="danger" onClick={() => req.resolve(true)}>
             {req.confirmLabel ?? t("Discard")}
           </Button>
+          {req.save && (
+            <Button variant="primary" data-autofocus onClick={req.save.run}>
+              {req.save.label}
+            </Button>
+          )}
         </>
       }
     >

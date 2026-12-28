@@ -15,6 +15,7 @@ import {
 } from "./api.ts";
 import { DataProvider } from "./data.tsx";
 import { RecordPanel } from "./RecordPanel.tsx";
+import { nav } from "./route.ts";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -482,4 +483,22 @@ it("says it is an AI agent whose action needs a person's approval (U075)", async
   expect(container.querySelector(".approval-mark")?.getAttribute("aria-label")).toBe(
     "An AI agent needs a person's approval for this",
   );
+});
+
+it("saves the changes for someone who leaves and keeps them (U106)", async () => {
+  answers["invoice/update"] = ok({ id: "i1" });
+  await open(invoice, { id: "i1", subject: "Bells", state: "draft" });
+  expect(nav.dirty?.()).toBe(false);
+  const subject = container.querySelector<HTMLInputElement>("#f-invoice-subject")!;
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    set.call(subject, "Gloves");
+    subject.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  let saved: boolean | undefined;
+  await act(async () => {
+    saved = await nav.save?.();
+  });
+  expect(saved).toBe(true);
+  expect(writes).toEqual([{ path: "/api/invoice/update", body: { id: "i1", subject: "Gloves" } }]);
 });

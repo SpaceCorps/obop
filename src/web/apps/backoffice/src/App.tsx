@@ -333,7 +333,23 @@ export function App() {
     [],
   );
   useEffect(() => {
-    nav.ask = (message, leave, stay) => confirm(message, leave, stay);
+    // The leave question may offer to save first (U106): a third answer of the same dialog.
+    nav.ask = (message, leave, stay, save) =>
+      save
+        ? new Promise((resolve) => {
+            const answer = (a: boolean | "save") => {
+              setConfirmReq(null);
+              resolve(a);
+            };
+            setConfirmReq({
+              message,
+              confirmLabel: leave,
+              cancelLabel: stay,
+              save: { label: save, run: () => answer("save") },
+              resolve: answer,
+            });
+          })
+        : confirm(message, leave, stay);
     return () => {
       nav.ask = null;
     };
