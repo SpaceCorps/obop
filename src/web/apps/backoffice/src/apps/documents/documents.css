@@ -29,6 +29,12 @@
   background: var(--surface);
   box-shadow: var(--shadow-3);
 }
+/* The fields and the files of the upload dialog, spaced like the fields of every form. */
+.upload-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
 .upload-files {
   list-style: none;
   margin: 0;
