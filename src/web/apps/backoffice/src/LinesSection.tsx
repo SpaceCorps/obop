@@ -263,8 +263,11 @@ function ChildSection(props: SectionProps) {
     const now = s.held.get(key) ?? {};
     if (text === null ? !(name in now) : now[name] === text) return;
     const next = { ...now };
-    if (text === null) delete next[name];
-    else next[name] = text;
+    if (text === null) {
+      delete next[name];
+      // The mark that said the name was not chosen goes with the name.
+      s.invalid.get(key)?.delete(name);
+    } else next[name] = text;
     if (Object.keys(next).length) s.held.set(key, next);
     else s.held.delete(key);
     render();

@@ -852,7 +852,17 @@ export function KanbanView(p: ViewProps) {
                     kept={quick.kept?.[f.name]}
                     onKeep={(text) =>
                       setQuick((q) =>
-                        q ? { ...q, kept: { ...q.kept, [f.name]: text ?? undefined } } : q,
+                        q
+                          ? {
+                              ...q,
+                              kept: { ...q.kept, [f.name]: text ?? undefined },
+                              // The message that said the name was not chosen goes with the name.
+                              errors:
+                                text === null && q.kept?.[f.name]
+                                  ? { ...q.errors, [f.name]: "" }
+                                  : q.errors,
+                            }
+                          : q,
                       )
                     }
                   />

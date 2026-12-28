@@ -322,6 +322,27 @@ describe("a product typed into a line and not picked", () => {
     expect(active()).toBe(out);
   });
 
+  it("takes a saved line's red mark back with the text", async () => {
+    rows.purchase_order_line!.push({
+      id: "l1",
+      order_id: "po1",
+      product_id: "p1",
+      quantity: 1,
+      unit_price_minor: 100,
+    });
+    await open();
+    const box = document.querySelector<HTMLInputElement>('[data-line="l1"] [role="combobox"]')!;
+    await leaveTo(box);
+    await type("zzz");
+    const out = elsewhere();
+    await leaveTo(out);
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+    await leaveTo(box);
+    await press("Escape");
+    expect(box.value).toBe("Brass bell");
+    expect(box.getAttribute("aria-invalid")).toBeNull();
+  });
+
   it("lets an empty new line go again once the text is taken back with Escape", async () => {
     await open();
     await addLine();
