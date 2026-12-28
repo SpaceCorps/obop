@@ -1046,7 +1046,10 @@ fn a_new_listing_takes_the_picture_of_its_product_and_keeps_it() {
         text_of(&made, "id")
     };
     let (first, second) = (upload(11), upload(22));
-    let (bell, gong) = (product("Brass bell", &first), product("Brass gong", &second));
+    let (bell, gong) = (
+        product("Brass bell", &first),
+        product("Brass gong", &second),
+    );
 
     // One listing made by hand: it takes the picture without being given one.
     let made = call(
@@ -1058,7 +1061,10 @@ fn a_new_listing_takes_the_picture_of_its_product_and_keeps_it() {
         ]),
     );
     assert_eq!(text_of(&made, "image"), first);
-    let page = text(&get(&s, &format!("/shop/{}-brass-bell", text_of(&made, "id"))));
+    let page = text(&get(
+        &s,
+        &format!("/shop/{}-brass-bell", text_of(&made, "id")),
+    ));
     assert!(page.contains(&format!("/media/{first}")), "{page}");
     assert_eq!(get(&s, &format!("/media/{first}.png")).status, 200);
 
