@@ -436,6 +436,51 @@ describe("Create when the name is not enough", () => {
   }, 60_000);
 });
 
+describe("the form of a new record, when it is closed without saving", () => {
+  const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]');
+
+  function Keeping() {
+    const [value, setValue] = useState<Edit>("p1");
+    const [kept, setKept] = useState<string | undefined>(undefined);
+    return (
+      <RefPicker
+        field={order.fields[0]!}
+        value={value}
+        kept={kept}
+        onKeep={(text) => setKept(text ?? undefined)}
+        onChange={setValue}
+      />
+    );
+  }
+
+  it("takes the typed name with it, so the picker shows what it showed before", async () => {
+    await act(async () => {
+      root.render(
+        <DataProvider
+          token="t"
+          modules={modules}
+          apps={[]}
+          notify={(text) => notified.push(text)}
+          confirm={async () => true}
+          linkFor={() => null}
+        >
+          <Keeping />
+        </DataProvider>,
+      );
+    });
+    await settle();
+    await focus();
+    await type("Never made");
+    await click("Create and edit…");
+    await until(() => !!dialog()?.querySelector("form"));
+    await act(async () => {
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    });
+    await until(() => !dialog());
+    expect(box().value).toBe("Brass bell");
+  }, 60_000);
+});
+
 describe("a picker the form focuses on opening", () => {
   it("keeps its list shut until a key or a click asks for it", async () => {
     await show("", true);

@@ -5,7 +5,7 @@
 // currency (M093, M023, M050), and a name typed in its picker is never dropped unsaid (U194).
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { FieldMeta, ModelMeta, ModuleMeta, Row, ServerFilter } from "./api.ts";
 import { DataProvider } from "./data.tsx";
@@ -167,6 +167,20 @@ async function leaveTo(el: HTMLElement) {
   await settle();
 }
 
+// The picker loads the dialog's form on first use. It is loaded here first, so that no test waits
+// for its modules to be compiled, which takes long on a busy machine.
+beforeAll(async () => {
+  await import("./RecordPanel.tsx");
+}, 120_000);
+
+/** Wait for the dialog and the server, by the clock and not by a count of turns. */
+const until = async (done: () => boolean) => {
+  for (const end = Date.now() + 20_000; !done() && Date.now() < end;)
+    await act(async () => {
+      await new Promise((next) => setTimeout(next, 20));
+    });
+};
+
 /** A phone: the lines are cards and a line is typed in its sheet. */
 const onPhone = () =>
   vi.stubGlobal("matchMedia", (query: string) => ({
@@ -207,6 +221,28 @@ describe("after a product is picked in a line", () => {
     await settle();
     expect(created.map((c) => [c.product_id, c.quantity])).toEqual([["p1", 2]]);
   });
+
+  it("in the line's sheet, after Create and edit the cursor goes to the quantity", async () => {
+    onPhone();
+    await open();
+    await addLine();
+    await type("Frame");
+    const option = [...document.body.querySelectorAll('[role="option"]')].find((o) =>
+      o.textContent?.includes("Create and edit"),
+    )!;
+    await act(async () => {
+      option.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    });
+    const create = () =>
+      [...document.body.querySelectorAll<HTMLButtonElement>(".rp-stack button")].find(
+        (b) => b.textContent?.trim() === "Create",
+      );
+    await until(() => !!create());
+    await act(async () => create()!.click());
+    await until(() => !document.body.querySelector(".rp-stack"));
+    await settle();
+    expect(active().id).toMatch(/-quantity$/);
+  }, 60_000);
 
   it("in the table, a press on another cell picks the only match and keeps the cursor there", async () => {
     await open();
@@ -284,5 +320,42 @@ describe("a product typed into a line and not picked", () => {
     await leaveTo(out);
     expect(created.map((c) => [c.product_id, c.quantity])).toEqual([["p1", 1]]);
     expect(active()).toBe(out);
+  });
+
+  it("takes a saved line's red mark back with the text", async () => {
+    rows.purchase_order_line!.push({
+      id: "l1",
+      order_id: "po1",
+      product_id: "p1",
+      quantity: 1,
+      unit_price_minor: 100,
+    });
+    await open();
+    const box = document.querySelector<HTMLInputElement>('[data-line="l1"] [role="combobox"]')!;
+    await leaveTo(box);
+    await type("zzz");
+    const out = elsewhere();
+    await leaveTo(out);
+    expect(box.getAttribute("aria-invalid")).toBe("true");
+    await leaveTo(box);
+    await press("Escape");
+    expect(box.value).toBe("Brass bell");
+    expect(box.getAttribute("aria-invalid")).toBeNull();
+  });
+
+  it("lets an empty new line go again once the text is taken back with Escape", async () => {
+    await open();
+    await addLine();
+    const box = active();
+    await type("zzz");
+    const out = elsewhere();
+    await leaveTo(out);
+    expect(box.value).toBe("zzz");
+    await leaveTo(box);
+    await press("Escape");
+    expect(box.value).toBe("");
+    await leaveTo(out);
+    expect(document.querySelector('[data-line="new-1"]')).toBeNull();
+    expect(created).toEqual([]);
   });
 });

@@ -68,14 +68,11 @@ for (const { width, height, sheet } of [
 
       await expect(dialog).toHaveCount(0);
       await expect(product).toHaveValue(name);
-      // As after any pick that leaves nothing to fill in: the focus stays, with nothing open.
-      await expect(product).toBeFocused();
+      // As after any pick of a product: the cursor is in the quantity, its text selected, and
+      // nothing is open.
+      await expect(lines.getByLabel("Quantity, line 1")).toBeFocused();
       await expect(openLists(page)).toHaveCount(0);
       expect(created).toHaveLength(0);
-      await page.keyboard.press("Tab");
-      await page.keyboard.press("Tab");
-      await expect(lines.getByLabel("Quantity, line 1")).toBeFocused();
-      await page.keyboard.press("ControlOrMeta+a");
       await page.keyboard.type("3");
       await lines.getByRole("heading", { name: "Order lines" }).click();
 
@@ -169,7 +166,7 @@ for (const { width, height, sheet } of [
       await dialog.getByRole("button", { name: "Create", exact: true }).click();
       await expect(dialog).toHaveCount(0);
       await expect(lines.getByLabel("Product, line 1")).toHaveValue(name);
-      await expect(lines.getByLabel("Product, line 1")).toBeFocused();
+      await expect(lines.getByLabel("Quantity, line 1")).toBeFocused();
       await expect(openLists(page)).toHaveCount(0);
       expect(updated).toHaveLength(0);
       await lines.getByRole("heading", { name: "Order lines" }).click();
@@ -205,7 +202,7 @@ test.describe("a line in the sheet of a phone", () => {
     expect(await page.locator(".toast.error").allInnerTexts()).toEqual([]);
     await expect(form).toHaveCount(0);
     await expect(product).toHaveValue(name);
-    await expect(product).toBeFocused();
+    await expect(sheet.getByLabel("Quantity")).toBeFocused();
     await expect(openLists(page)).toHaveCount(0);
     expect(created).toHaveLength(0);
     await sheet.getByLabel("Quantity").fill("3");
@@ -301,7 +298,9 @@ test("the quick Create makes one product and keeps the new line", async ({
   await page.getByRole("option", { name: `Create “${name}”` }).click();
   await expect(lines.getByLabel("Product, line 1")).toHaveValue(name);
   await expect(openLists(page)).toHaveCount(0);
-  // The first thing still missing, as after any pick.
+  // The quantity, as after any pick of a product; the price that is still missing comes next.
+  await expect(lines.getByLabel("Quantity, line 1")).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(lines.getByLabel("Unit price, line 1")).toBeFocused();
   await page.keyboard.type("10");
   await page.keyboard.press("Enter");

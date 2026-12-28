@@ -164,6 +164,24 @@ describe("a board's quick form with a picker", () => {
     expect(form()?.textContent).toContain("“Nord” is not chosen yet");
   });
 
+  it("takes the message back with the name, when the name is dropped with Escape", async () => {
+    await openForm(order);
+    await type(picker(), "Nord");
+    await add();
+    expect(form()?.textContent).toContain("“Nord” is not chosen yet");
+    await act(async () => picker().focus());
+    await settle();
+    await act(async () => {
+      picker().dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+      );
+    });
+    await settle();
+    expect(picker().value).toBe("");
+    expect(form()?.textContent).not.toContain("not chosen yet");
+    expect(picker().getAttribute("aria-invalid")).toBeNull();
+  });
+
   it("picks the record the typed text names and adds the card with it", async () => {
     await openForm(job);
     await type(picker(), "nordhavn");

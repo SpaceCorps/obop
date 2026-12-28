@@ -612,6 +612,15 @@ export function RefPicker(p: RefPickerProps) {
     }
   }
 
+  /**
+   * The form of a new record closed without saving: the name that was typed to make it goes with
+   * it, so the picker shows what it showed before and an empty new line can still go.
+   */
+  function dropStacked() {
+    setStacked(null);
+    close();
+  }
+
   function openStacked(text: string) {
     setStackedQuery(viaRef && text ? { model: to, field: viaRef.field, text } : null);
     setStacked(startValues(text));
@@ -809,7 +818,7 @@ export function RefPicker(p: RefPickerProps) {
           size="md"
           className="rp-stack"
           title={t("New {model}", { model: inSentence(targetTitle) })}
-          onClose={() => setStacked(null)}
+          onClose={dropStacked}
         >
           <Suspense fallback={<p className="hint">{t("Loading…")}</p>}>
             <StartQuery.Provider value={stackedQuery}>
@@ -826,7 +835,7 @@ export function RefPicker(p: RefPickerProps) {
                   pick(id);
                   setSaved(id);
                 }}
-                onClose={() => setStacked(null)}
+                onClose={dropStacked}
                 onSaved={(id) => {
                   setStacked(null);
                   pick(id);
