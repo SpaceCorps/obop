@@ -6,12 +6,13 @@
 // as an agent or the command line would (OR-4). The data: `planning_shift.search` for the week and
 // `hr_employee.search` for the rows.
 import { useEffect, useMemo, useState } from "react";
-import { Button, Dialog, IconButton, Segmented, t } from "@obop/ui";
+import { Button, Dialog, IconButton, Segmented, inSentence, t } from "@obop/ui";
 import { search, type Row } from "../../api.ts";
 import { useData } from "../../data.tsx";
 import type { ModelPageProps } from "../../extensions.ts";
 import { companyDay, formatDate, optionLabel } from "../../format.ts";
 import { clockText } from "../../inputs/display.ts";
+import { modelTitle } from "../../labels.ts";
 import { useMedia } from "../../media.ts";
 import {
   EMPLOYEE,
@@ -121,6 +122,7 @@ export function WeekBoard(p: ModelPageProps) {
 
   const unpublished = (shifts ?? []).filter((s) => s.state === "open");
   const openCount = (shifts ?? []).filter((s) => !s.employee_id).length;
+  const empty = shifts?.length === 0 && !error;
 
   const openShift = (s: Row) => p.go({ app: p.app.id, model: SHIFT, id: s.id, full: "1" });
   const newShift = (employee: string, day: string) => {
@@ -233,16 +235,26 @@ export function WeekBoard(p: ModelPageProps) {
             />
             <span className="pl-range">{weekLabel}</span>
           </div>
+          {canCreate && (
+            <Button
+              // One primary action per view: publishing while something waits for it.
+              variant={publishCmd && unpublished.length ? "secondary" : "primary"}
+              icon="plus"
+              onClick={() => newShift("", days.includes(today) ? today : days[0]!)}
+            >
+              {t("New {model}", { model: inSentence(modelTitle(p.model, p.app.id)) })}
+            </Button>
+          )}
           {publishCmd && (
             <Button
-              variant="primary"
+              variant={unpublished.length || !canCreate ? "primary" : "secondary"}
               icon="check"
               loading={publishing}
               disabled={!unpublished.length || publishing}
               onClick={() => setAsking(true)}
             >
               {/* Each publish reloads the week: "published" is only said of a week that is loaded. */}
-              {shifts === null || publishing || error
+              {shifts === null || publishing || error || shifts.length === 0
                 ? t("Publish week")
                 : unpublished.length
                   ? t("Publish week ({count})", { count: unpublished.length })
@@ -251,6 +263,11 @@ export function WeekBoard(p: ModelPageProps) {
           )}
         </div>
         {error && <p className="hint">{error}</p>}
+        {empty && !narrow && canCreate && (
+          <p className="hint">
+            {t("No shifts this week yet. Click a cell to add one for that person and day.")}
+          </p>
+        )}
         {asking && (
           <Dialog
             role="alertdialog"
@@ -308,7 +325,7 @@ export function WeekBoard(p: ModelPageProps) {
           </ol>
         ) : (
           <div className="pl-scroll" role="region" aria-label={weekLabel} tabIndex={0}>
-            <table className="pl-grid" aria-busy={shifts === null}>
+            <table className={empty ? "pl-grid pl-empty" : "pl-grid"} aria-busy={shifts === null}>
               <thead>
                 <tr>
                   <th scope="col" className="pl-who">

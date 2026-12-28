@@ -413,6 +413,13 @@
   border-block-start: 1px solid var(--border);
   background: var(--surface-2);
 }
+/* The till's messages stay above the total and the buttons at the foot of the sale. */
+.canvas:has(.pos-cart-foot) {
+  --toast-offset: 12rem;
+}
+.canvas:has(.pos-dock) {
+  --toast-offset: 5rem;
+}
 .pos-total {
   display: flex;
   align-items: baseline;

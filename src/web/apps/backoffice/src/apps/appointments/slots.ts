@@ -1,6 +1,8 @@
 // The slots of a day for one resource: every 30 minutes from 08:00 to 18:00, wider when a booking
 // lies outside those hours; a slot is free when an appointment of `length` minutes starting there
-// overlaps no booking and ends by midnight. On today's date a slot that has already begun is past.
+// ends by midnight and, at every moment of it, fewer bookings than the resource's capacity run (the
+// count the server makes, engine/model_rules.rs). On today's date a slot that has already begun is
+// past.
 import { clockText } from "../../inputs/display.ts";
 export const APPOINTMENT = "appointments_appointment";
 export const STEP = 30;
@@ -19,11 +21,33 @@ export type Slot = { start: number; free: boolean; kind: "free" | "short" | "boo
 export const overlaps = (b: Booking, start: number, end: number): boolean =>
   b.start < end && start < Math.max(b.end, b.start + 1);
 
+/** The most bookings that run at one moment from `start` to `end`. */
+export function mostAtOnce(taken: readonly Booking[], start: number, end: number): number {
+  const points = taken
+    .filter((b) => overlaps(b, start, end))
+    .flatMap((b) => [
+      [Math.max(b.start, start), 1],
+      [Math.min(Math.max(b.end, b.start + 1), end), -1],
+    ]) as [number, number][];
+  // At one minute a booking that ends is counted off before one that begins.
+  points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  let now = 0;
+  let most = 0;
+  for (const [, d] of points) most = Math.max(most, (now += d));
+  return most;
+}
+
 /**
  * `now`: the current minute of the day when the day shown is today (see `minuteIn`); slots that
- * start before it are past and cannot be chosen. Leave it out for any other day.
+ * start before it are past and cannot be chosen. Leave it out for any other day. `capacity`: how
+ * many bookings the resource takes at once.
  */
-export function freeSlots(taken: readonly Booking[], length: number, now?: number): Slot[] {
+export function freeSlots(
+  taken: readonly Booking[],
+  length: number,
+  now?: number,
+  capacity = 1,
+): Slot[] {
   const len = Math.max(STEP, length);
   let from = OPEN;
   let to = CLOSE;
@@ -38,8 +62,8 @@ export function freeSlots(taken: readonly Booking[], length: number, now?: numbe
       out.push({ start: s, free: false, kind: "past" });
       continue;
     }
-    const free = s + len <= 1440 && !taken.some((b) => overlaps(b, s, s + len));
-    const booked = taken.some((b) => overlaps(b, s, s + STEP));
+    const free = s + len <= 1440 && mostAtOnce(taken, s, s + len) < capacity;
+    const booked = mostAtOnce(taken, s, s + STEP) >= capacity;
     out.push({ start: s, free, kind: free ? "free" : booked ? "booked" : "short" });
   }
   return out;

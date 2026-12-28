@@ -107,7 +107,7 @@ test.describe("the data model", () => {
     await panel.getByLabel("Sku").fill(sku);
     await panel.getByRole("button", { name: "Create" }).click();
     await expect(panel.getByLabel("Sku")).toHaveAttribute("aria-invalid", "true");
-    await expect(panel.getByRole("alert").first()).toContainText("must be unique");
+    await expect(panel.getByRole("alert").first()).toContainText("already used by another record");
     await expect(panel.getByRole("alert").first()).toContainText(sku);
   });
 

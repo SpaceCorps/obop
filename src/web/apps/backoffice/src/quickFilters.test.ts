@@ -29,7 +29,7 @@ const act = (
   to,
   ui,
 });
-const status = (options: string[], tones: Record<string, "ok" | "bad" | "info"> = {}) =>
+const status = (options: string[], tones: Record<string, "ok" | "bad" | "info" | "neutral"> = {}) =>
   f("state", "select", { options, governed: true, ui: { tones } });
 const model = (fields: FieldMeta[], actions: Command[]): ModelMeta => ({
   name: "m",
@@ -98,5 +98,48 @@ describe("overdue", () => {
     expect(keys(invoice)).not.toContain("overdue");
     const shown = listFilters(invoice, invoice.fields, { today: "2026-12-24" });
     expect(shown.map((q) => q.key)).toEqual(["open"]);
+  });
+});
+
+describe("overdue records (U151)", () => {
+  const documents = model(
+    [
+      status(["draft", "published", "archived"], { published: "ok" }),
+      f("expires_on", "date", { ui: { warn_before_days: 30 } }),
+    ],
+    [act("publish", "state", "draft", "published")],
+  );
+
+  it("include a published document that expired, under Expired", () => {
+    const expired = quickFilters(documents, "ada", "2026-12-24").find((q) => q.key === "overdue")!;
+    expect(expired.filter).toContainEqual({
+      field: "state",
+      op: "in",
+      value: ["draft", "published"],
+    });
+    expect(expired.label).toContain("Expired");
+  });
+});
+
+describe("a record that is over", () => {
+  const order = model(
+    [
+      status(["draft", "ordered", "received", "cancelled"], {
+        received: "ok",
+        cancelled: "neutral",
+      }),
+      f("due_on", "date"),
+    ],
+    [act("order", "state", "draft", "ordered"), act("receive", "state", "ordered", "received")],
+  );
+
+  it("is not counted as open or overdue by the sidebar, also in a neutral colour", () => {
+    expect(openStates(order)).toEqual(["draft", "ordered"]);
+    const late = quickFilters(order, "ada", "2026-12-24").find((q) => q.key === "overdue")!;
+    expect(late.filter).toContainEqual({
+      field: "state",
+      op: "in",
+      value: ["draft", "ordered"],
+    });
   });
 });

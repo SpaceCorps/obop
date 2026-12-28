@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { provideCatalogue, setInstanceDefaults, setLanguage } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Row } from "./api.ts";
-import { loadCurrencySources, recordsCsv } from "./exportCsv.ts";
+import { exportColumns, loadCurrencySources, recordsCsv } from "./exportCsv.ts";
 import type { PresentCtx } from "./presentation.ts";
 
 beforeEach(async () => {
@@ -59,6 +59,78 @@ describe("recordsCsv", () => {
     expect(recordsCsv(claim, claim.fields, rows, {})).toBe(
       "\uFEFFCurrency,Amount\r\nKWD,5.500\r\n",
     );
+  });
+
+  // D70: a spreadsheet runs a cell that starts with =, +, -, @, a tab or a carriage return.
+  it("writes a text a spreadsheet would run with an apostrophe before it", () => {
+    const lead = model("lead", [
+      f("title", "text"),
+      f("note", "longtext"),
+      f("party_id", "ref", { to: "party" }),
+      f("stage", "select", { options: ["-new"] }),
+      f("balance", "money"),
+      f("level", "number"),
+      f("rate", "decimal", { scale: 2 }),
+      f("due_on", "date"),
+      f("at", "datetime"),
+      f("plain", "text"),
+    ]);
+    const rows = [
+      {
+        id: "1",
+        title: '=HYPERLINK("http://example.invalid","open")',
+        note: "+49 30 123456 called back",
+        party_id: "p1",
+        stage: "-new",
+        balance: -1250,
+        level: -3,
+        rate: "-0.50",
+        due_on: "-2026-01-01",
+        at: "-0001-01-01T00:00:00.000000Z",
+        plain: "a = b, not at the start",
+      },
+      { id: "2", title: "\tindented", note: "\rreturn", plain: "@here" },
+    ] as Row[];
+    const csv = recordsCsv(lead, lead.fields, rows, {
+      refText: () => "@Bob Ltd",
+      instanceCurrency: "EUR",
+    });
+    expect(csv).toBe(
+      "\uFEFFTitle,Note,Party,Stage,Balance,Currency,Level,Rate,Due on,At,Plain\r\n" +
+        `"'=HYPERLINK(""http://example.invalid"",""open"")",'+49 30 123456 called back,'@Bob Ltd,` +
+        '\'-new,-12.50,EUR,-3,-0.50,-2026-01-01,-0001-01-01T00:00:00.000000Z,"a = b, not at the start"\r\n' +
+        `'\tindented,"'\rreturn",,,,EUR,,,,,'@here\r\n`,
+    );
+  });
+
+  it("guards a head too", () => {
+    const m = model("thing", [f("sum", "money", { labels: { en: "=Sum" } })]);
+    expect(recordsCsv(m, m.fields, [], { instanceCurrency: "EUR" })).toBe(
+      "\uFEFF'=Sum,Currency\r\n",
+    );
+  });
+
+  it("writes a time of day as the clock shows it, not as minutes after midnight", () => {
+    const slot = model("slot", [f("start_minute", "number"), f("people", "number")]);
+    const rows = [
+      { id: "1", start_minute: 570, people: 570 },
+      { id: "2", start_minute: 0, people: 2 },
+      // Not a time of one day: written as stored, so nothing is lost.
+      { id: "3", start_minute: 1440 },
+    ] as Row[];
+    expect(recordsCsv(slot, slot.fields, rows, {})).toBe(
+      "\uFEFFStart time,People\r\n09:30,570\r\n00:00,2\r\n1440,\r\n",
+    );
+  });
+
+  it("takes the columns the person chose, else every column of the list", () => {
+    const m = model("thing", [f("name", "text"), f("note", "text"), f("state", "text")]);
+    expect(exportColumns(m, m.fields, null).map((x) => x.name)).toEqual(["name", "note", "state"]);
+    expect(exportColumns(m, m.fields, ["state", "gone", "name"]).map((x) => x.name)).toEqual([
+      "state",
+      "name",
+    ]);
+    expect(exportColumns(m, m.fields, ["gone"])).toHaveLength(3);
   });
 
   it("loads the journal of a bank line before writing its amount", async () => {

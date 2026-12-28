@@ -137,7 +137,7 @@ test.describe("kanban board", () => {
     expect(await stateOf(api, model, title)).toBe("qualified");
   });
 
-  test("a finished column with more than ten cards starts folded; opening it is remembered", async ({
+  test("a finished column with more than ten cards folds where the columns do not fit", async ({
     page,
     signIn,
     api,
@@ -148,8 +148,13 @@ test.describe("kanban board", () => {
     await api.create("root", model, { title: uid("Open"), state: "new" });
     for (let i = 0; i < 11; i++)
       await api.create("root", model, { title: uid("Closed"), state: "won" });
+    // On a wide screen the four columns fit, so none folds by itself.
+    await page.setViewportSize({ width: 1920, height: 900 });
     await signIn("root", `/${model}/${model}?view=kanban`);
+    await expect(column(page, "Won").locator(".kcard")).toHaveCount(11);
 
+    // Four columns of 15rem do not fit in a window of 1024 px.
+    await page.setViewportSize({ width: 1024, height: 800 });
     await expect(page.getByRole("button", { name: "Unfold Won" })).toBeVisible();
     await expect(column(page, "Won").locator(".kcard")).toHaveCount(0);
     await page.getByRole("button", { name: "Unfold Won" }).click();

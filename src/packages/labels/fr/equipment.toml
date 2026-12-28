@@ -1,0 +1,749 @@
+[labels.fr.module]
+name = "Équipement"
+description = "Les appareils de l’entreprise et qui les détient : numérotés, classés par catégorie, remis aux employés, repris, réparés, réformés ou déclarés perdus, avec leur historique. Les reçus ajoutent les appareils achetés avec leur prix, pour les responsables. Les outils logiciels montrent qui a une licence et le coût mensuel des licences. Nécessite le paquet Ressources humaines."
+summary = "Appareils et logiciels de l’entreprise : qui les a et combien ils coûtent."
+
+[labels.fr.model.equipment_category]
+name = "Catégorie"
+plural = "Catégories"
+description = "Un type d’appareil ou d’abonnement, par exemple Ordinateur portable ou Outils de design"
+
+[labels.fr.model.equipment_category.rule.device_needs_threshold]
+message = "Une catégorie d’appareils a besoin d’un seuil d’immobilisation : indiquez le prix net au-dessus duquel un appareil est une immobilisation"
+
+[labels.fr.model.equipment_category.rule.subscription_has_no_threshold]
+message = "Une catégorie d’abonnements n’a pas de seuil d’immobilisation : laissez le champ vide"
+
+[labels.fr.model.equipment_category.rule.subscription_loses_no_value]
+message = "Une catégorie d’abonnements n’a pas de perte de valeur annuelle : laissez le champ vide"
+
+[labels.fr.model.equipment_category.section.category]
+label = "Catégorie"
+
+[labels.fr.model.equipment_category.section.accounting]
+label = "Comptabilité"
+
+[labels.fr.model.equipment_category.filter.in_use]
+label = "En usage"
+
+[labels.fr.model.equipment_category.field.name]
+label = "Nom"
+description = "Nom de la catégorie, par exemple Ordinateur portable ; deux catégories ne peuvent pas porter le même nom"
+
+[labels.fr.model.equipment_category.field.kind]
+label = "Type"
+description = "Indique si la catégorie contient des appareils ou des abonnements"
+
+[labels.fr.model.equipment_category.field.kind.options]
+device = "Appareil"
+subscription = "Abonnement"
+
+[labels.fr.model.equipment_category.field.useful_life_months]
+label = "Durée d’utilisation (mois)"
+description = "Combien de mois un élément de cette catégorie est censé durer"
+
+[labels.fr.model.equipment_category.field.active]
+label = "Active"
+description = "Indique si la catégorie est encore utilisée ; une catégorie retirée garde son historique"
+
+[labels.fr.model.equipment_category.field.asset_threshold]
+label = "Seuil d’immobilisation"
+description = "Prix net jusqu’auquel un appareil est passé directement en charge ; au-dessus, c’est une immobilisation. Uniquement pour les catégories d’appareils ; une catégorie d’abonnements laisse ce champ vide"
+
+[labels.fr.model.equipment_category.field.currency]
+label = "Devise"
+description = "Code de devise ISO 4217 du seuil d’immobilisation, par exemple EUR ou SEK"
+
+[labels.fr.model.equipment_category.field.yearly_loss_percent]
+label = "Perte de valeur annuelle (%)"
+description = "Part de sa valeur restante qu’un appareil de cette catégorie perd chaque année, en pourcentage entier. Un appareil la copie quand il est ajouté ; une modification ici ne touche pas les appareils déjà présents"
+
+[labels.fr.model.equipment_item]
+name = "Appareil"
+plural = "Appareils"
+description = "Un appareil que possède l’entreprise, numéroté par obop, et qui le détient"
+
+[labels.fr.model.equipment_item.section.item]
+label = "Appareil"
+
+[labels.fr.model.equipment_item.section.holder]
+label = "Détenteur"
+
+[labels.fr.model.equipment_item.section.price]
+label = "Prix"
+
+[labels.fr.model.equipment_item.filter.in_stock]
+label = "En stock"
+
+[labels.fr.model.equipment_item.filter.assigned]
+label = "Attribués"
+
+[labels.fr.model.equipment_item.filter.in_repair]
+label = "En réparation"
+
+[labels.fr.model.equipment_item.filter.lost]
+label = "Perdus"
+
+[labels.fr.model.equipment_item.field.number]
+label = "Numéro"
+description = "Numéro d’inventaire comme EQ-00042, attribué par obop quand l’appareil est ajouté"
+
+[labels.fr.model.equipment_item.field.name]
+label = "Nom"
+description = "Ce qu’est l’appareil, par exemple MacBook Pro 14"
+
+[labels.fr.model.equipment_item.field.category_id]
+label = "Catégorie"
+description = "La catégorie à laquelle appartient l’appareil ; seules les catégories d’appareils actives peuvent être choisies"
+
+[labels.fr.model.equipment_item.field.serial_number]
+label = "Numéro de série"
+description = "Le numéro de série du fabricant ; deux appareils ne peuvent pas avoir le même"
+
+[labels.fr.model.equipment_item.field.old_label]
+label = "Ancienne étiquette"
+description = "Une étiquette déjà collée sur l’appareil avant obop, par exemple IT-042, pour pouvoir le retrouver avec elle"
+
+[labels.fr.model.equipment_item.field.holder_id]
+label = "Détenteur"
+description = "L’employé qui a l’appareil ; conservé tant qu’un appareil remis est en réparation ou déclaré perdu"
+
+[labels.fr.model.equipment_item.field.current_assignment_id]
+label = "Remise en cours"
+description = "La remise pour laquelle l’appareil est sorti actuellement ; vide tant que personne ne le détient"
+
+[labels.fr.model.equipment_item.field.handed_to_id]
+label = "Remis à"
+description = "L’employé de la remise pour laquelle l’appareil est sorti actuellement"
+
+[labels.fr.model.equipment_item.field.hour]
+label = "Heure"
+description = "L’heure de la remise ou du retour que l’on enregistre ; 12:00 sauf autre choix"
+
+[labels.fr.model.equipment_item.field.hour.options]
+"00:00" = "00:00"
+"01:00" = "01:00"
+"02:00" = "02:00"
+"03:00" = "03:00"
+"04:00" = "04:00"
+"05:00" = "05:00"
+"06:00" = "06:00"
+"07:00" = "07:00"
+"08:00" = "08:00"
+"09:00" = "09:00"
+"10:00" = "10:00"
+"11:00" = "11:00"
+"12:00" = "12:00"
+"13:00" = "13:00"
+"14:00" = "14:00"
+"15:00" = "15:00"
+"16:00" = "16:00"
+"17:00" = "17:00"
+"18:00" = "18:00"
+"19:00" = "19:00"
+"20:00" = "20:00"
+"21:00" = "21:00"
+"22:00" = "22:00"
+"23:00" = "23:00"
+
+[labels.fr.model.equipment_item.field.return_condition]
+label = "État au retour"
+description = "L’état de l’appareil repris quand il n’est pas bon : usé ou endommagé"
+
+[labels.fr.model.equipment_item.field.return_condition.options]
+worn = "Usé"
+damaged = "Endommagé"
+
+[labels.fr.model.equipment_item.field.damage]
+label = "Dommage"
+description = "Ce qui est usé ou endommagé sur l’appareil repris"
+
+[labels.fr.model.equipment_item.field.set_price]
+label = "Prix fixé"
+description = "Le prix tel qu’enregistré ou corrigé ; écrit par « Enregistrer » et « Corriger le prix »"
+
+[labels.fr.model.equipment_item.field.currency]
+label = "Devise"
+description = "Code de devise ISO 4217 du prix, par exemple EUR ou SEK ; se modifie avec « Corriger le prix »"
+
+[labels.fr.model.equipment_item.field.bought_on]
+label = "Acheté le"
+description = "Le jour où l’appareil a été acheté"
+
+[labels.fr.model.equipment_item.field.yearly_loss_percent]
+label = "Perte de valeur annuelle (%)"
+description = "Part de sa valeur restante que l’appareil perd chaque année, en pourcentage entier ; celle de la catégorie si elle n’est pas modifiée ici"
+
+[labels.fr.model.equipment_item.field.first_year_loss]
+label = "Perte de valeur la première année"
+description = "Ce que l’appareil perd la première année : le pourcentage annuel de son prix. Chaque année suivante, il perd ce pourcentage de ce qui reste"
+
+[labels.fr.model.equipment_item.field.price]
+label = "Prix"
+description = "Ce que l’appareil a coûté hors TVA ; d’après son reçu, ou fixé avec « Corriger le prix »"
+
+[labels.fr.model.equipment_item.field.purchase_line_id]
+label = "Ligne d’achat"
+description = "La ligne du reçu sur laquelle l’appareil a été acheté ; écrite quand le reçu est enregistré"
+
+[labels.fr.model.equipment_item.field.new_price]
+label = "Nouveau prix"
+description = "Le bon prix hors TVA"
+
+[labels.fr.model.equipment_item.field.reason]
+label = "Motif"
+description = "Pourquoi le prix est fixé ou corrigé"
+
+[labels.fr.model.equipment_item.field.set_currency]
+label = "Devise précédente"
+description = "La devise du prix avant une correction, pour le journal des prix"
+
+[labels.fr.model.equipment_item.field.receipt_currency]
+label = "Devise du reçu"
+description = "La devise du reçu dont provient l’appareil ; une correction la conserve"
+
+[labels.fr.model.equipment_item.field.price_status]
+label = "Statut du prix"
+description = "Indique si le prix a déjà été fixé ou corrigé à la main : tel qu’ajouté, corrigé"
+
+[labels.fr.model.equipment_item.field.price_status.options]
+as_added = "Tel qu’ajouté"
+corrected = "Corrigé"
+
+[labels.fr.model.equipment_item.field.notes]
+label = "Notes"
+description = "Notes libres sur l’appareil, par exemple sur son état"
+
+[labels.fr.model.equipment_item.field.state]
+label = "Statut"
+description = "Où se trouve l’appareil : en stock, attribué, en réparation, réformé, perdu"
+
+[labels.fr.model.equipment_item.field.state.options]
+in_stock = "En stock"
+assigned = "Attribué"
+in_repair = "En réparation"
+retired = "Réformé"
+lost = "Perdu"
+
+[labels.fr.model.equipment_item.action.assign]
+label = "Attribuer"
+description = "Remettre un appareil en stock à un employé"
+done = "L’appareil est attribué"
+
+[labels.fr.model.equipment_item.action.take_back]
+label = "Reprendre"
+description = "Reprendre en stock un appareil en bon état à son détenteur"
+done = "L’appareil est de nouveau en stock"
+
+[labels.fr.model.equipment_item.action.take_back_damaged]
+label = "Reprendre endommagé"
+description = "Reprendre en stock un appareil usé ou endommagé à son détenteur, avec une description du dommage"
+done = "L’appareil est de nouveau en stock"
+
+[labels.fr.model.equipment_item.action.send_to_repair]
+label = "Envoyer en réparation"
+description = "Envoyer en réparation un appareil en stock"
+done = "L’appareil est en réparation"
+
+[labels.fr.model.equipment_item.action.pick_up_for_repair]
+label = "Récupérer pour réparation"
+description = "Envoyer en réparation un appareil remis ; l’employé en reste le détenteur et le récupère ensuite"
+done = "L’appareil est en réparation"
+
+[labels.fr.model.equipment_item.action.return_to_holder]
+label = "Rendre au détenteur"
+description = "Rendre un appareil réparé à son détenteur, ou le donner à un autre employé comme nouvelle remise"
+done = "L’appareil est rendu"
+
+[labels.fr.model.equipment_item.action.return_to_holder.assert.has_holder]
+message = "Cet article n’avait pas de détenteur : remettez-le plutôt en stock."
+
+[labels.fr.model.equipment_item.action.back_to_stock]
+label = "Remettre en stock"
+description = "Mettre en stock un appareil réparé, sans détenteur"
+done = "L’appareil est de nouveau en stock"
+
+[labels.fr.model.equipment_item.action.retire]
+label = "Réformer"
+description = "Retirer définitivement du service un appareil en stock (réservé à l’approbateur)"
+confirm = "Réformer cet appareil définitivement ? Aucune étape ne permet de revenir en arrière."
+done = "L’appareil est réformé"
+
+[labels.fr.model.equipment_item.action.report_lost]
+label = "Déclarer perdu"
+description = "Déclarer perdu un appareil remis ; son détenteur reste inscrit (réservé à l’approbateur)"
+confirm = "Déclarer cet appareil perdu ?"
+done = "L’appareil est déclaré perdu"
+
+[labels.fr.model.equipment_item.action.found]
+label = "Retrouvé"
+description = "Remettre en stock, sans détenteur, un appareil perdu qui a été retrouvé"
+done = "L’appareil est de nouveau en stock"
+
+[labels.fr.model.equipment_item.action.correct_price]
+label = "Corriger le prix"
+description = "Fixer ou corriger le prix d’un appareil, avec un motif ; la modification est conservée dans le journal des prix"
+confirm = "Indiquez le bon prix hors TVA. L’ancien prix, votre nom et le motif sont conservés dans le journal des prix."
+done = "Le prix est modifié et consigné"
+
+[labels.fr.model.equipment_item.action.correct_price.assert.receipt_currency]
+message = "Le prix figure sur un reçu dans une autre devise : conservez la devise du reçu."
+
+[labels.fr.model.equipment_assignment]
+name = "Attribution"
+plural = "Attributions"
+description = "Une remise d’un appareil à un employé : qui l’a eu, de quand à quand"
+
+[labels.fr.model.equipment_assignment.guard]
+message = "L’historique d’un appareil est conservé tel quel. Seuls l’état, le dommage et la note peuvent être modifiés."
+
+[labels.fr.model.equipment_assignment.rule.recorded_by_assign]
+message = "Une remise s’enregistre en attribuant un appareil, pas à la main"
+
+[labels.fr.model.equipment_assignment.rule.returned_after_handover]
+message = "Un appareil ne peut pas revenir avant d’avoir été remis : choisissez une heure plus tardive"
+
+[labels.fr.model.equipment_assignment.rule.damage_is_described]
+message = "Décrivez ce qui est usé ou endommagé"
+
+[labels.fr.model.equipment_assignment.rule.only_damage_is_described]
+message = "Seul un appareil usé ou endommagé a une description du dommage"
+
+[labels.fr.model.equipment_assignment.section.handover]
+label = "Remise"
+
+[labels.fr.model.equipment_assignment.filter.still_out]
+label = "Encore sortis"
+
+[labels.fr.model.equipment_assignment.filter.returned]
+label = "Rendus"
+
+[labels.fr.model.equipment_assignment.field.item_id]
+label = "Appareil"
+description = "L’appareil qui a été remis"
+
+[labels.fr.model.equipment_assignment.field.employee_id]
+label = "Employé"
+description = "L’employé qui a reçu l’appareil"
+
+[labels.fr.model.equipment_assignment.field.handed_over_on]
+label = "Remis le"
+description = "Le jour où l’employé a reçu l’appareil"
+
+[labels.fr.model.equipment_assignment.field.handed_over_hour]
+label = "Heure de remise"
+description = "L’heure à laquelle l’employé a reçu l’appareil"
+
+[labels.fr.model.equipment_assignment.field.handed_over_hour.options]
+"00:00" = "00:00"
+"01:00" = "01:00"
+"02:00" = "02:00"
+"03:00" = "03:00"
+"04:00" = "04:00"
+"05:00" = "05:00"
+"06:00" = "06:00"
+"07:00" = "07:00"
+"08:00" = "08:00"
+"09:00" = "09:00"
+"10:00" = "10:00"
+"11:00" = "11:00"
+"12:00" = "12:00"
+"13:00" = "13:00"
+"14:00" = "14:00"
+"15:00" = "15:00"
+"16:00" = "16:00"
+"17:00" = "17:00"
+"18:00" = "18:00"
+"19:00" = "19:00"
+"20:00" = "20:00"
+"21:00" = "21:00"
+"22:00" = "22:00"
+"23:00" = "23:00"
+
+[labels.fr.model.equipment_assignment.field.returned_on]
+label = "Rendu le"
+description = "Le jour où l’appareil est revenu ; vide tant que l’employé l’a encore"
+
+[labels.fr.model.equipment_assignment.field.returned_hour]
+label = "Heure de retour"
+description = "L’heure à laquelle l’appareil est revenu"
+
+[labels.fr.model.equipment_assignment.field.returned_hour.options]
+"00:00" = "00:00"
+"01:00" = "01:00"
+"02:00" = "02:00"
+"03:00" = "03:00"
+"04:00" = "04:00"
+"05:00" = "05:00"
+"06:00" = "06:00"
+"07:00" = "07:00"
+"08:00" = "08:00"
+"09:00" = "09:00"
+"10:00" = "10:00"
+"11:00" = "11:00"
+"12:00" = "12:00"
+"13:00" = "13:00"
+"14:00" = "14:00"
+"15:00" = "15:00"
+"16:00" = "16:00"
+"17:00" = "17:00"
+"18:00" = "18:00"
+"19:00" = "19:00"
+"20:00" = "20:00"
+"21:00" = "21:00"
+"22:00" = "22:00"
+"23:00" = "23:00"
+
+[labels.fr.model.equipment_assignment.field.return_condition]
+label = "État au retour"
+description = "L’état de l’appareil à son retour : bon, usé ou endommagé"
+
+[labels.fr.model.equipment_assignment.field.return_condition.options]
+good = "Bon"
+worn = "Usé"
+damaged = "Endommagé"
+
+[labels.fr.model.equipment_assignment.field.damage]
+label = "Dommage"
+description = "Ce qui était usé ou endommagé au retour de l’appareil ; obligatoire dans ce cas, et vide s’il est en bon état"
+
+[labels.fr.model.equipment_assignment.field.note]
+label = "Note"
+description = "Tout ce qui mérite d’être noté sur la remise, par exemple ce qui accompagnait l’appareil"
+
+[labels.fr.model.equipment_purchase]
+name = "Achat"
+plural = "Achats"
+description = "Un reçu ou une facture d’appareils ; son enregistrement ajoute un appareil pour chacune de ses lignes"
+
+[labels.fr.model.equipment_purchase.guard]
+message = "Un reçu enregistré garde ses lignes et sa devise. Utilisez « Corriger le prix » sur l’appareil pour modifier un prix."
+
+[labels.fr.model.equipment_purchase.section.receipt]
+label = "Reçu"
+
+[labels.fr.model.equipment_purchase.section.payment]
+label = "Paiement"
+
+[labels.fr.model.equipment_purchase.filter.to_record]
+label = "À enregistrer"
+
+[labels.fr.model.equipment_purchase.field.number]
+label = "Numéro"
+description = "Numéro du reçu comme EQP-2026-0001, attribué par obop ; la série recommence chaque année"
+
+[labels.fr.model.equipment_purchase.field.vendor_id]
+label = "Fournisseur"
+description = "Le contact auprès duquel les appareils ont été achetés"
+
+[labels.fr.model.equipment_purchase.field.bought_on]
+label = "Acheté le"
+description = "La date inscrite sur le reçu"
+
+[labels.fr.model.equipment_purchase.field.payment_method]
+label = "Mode de paiement"
+description = "Comment l’achat a été payé : carte d’entreprise, virement bancaire ou carte personnelle"
+
+[labels.fr.model.equipment_purchase.field.payment_method.options]
+company_card = "Carte d’entreprise"
+bank_transfer = "Virement bancaire"
+personal_card = "Carte personnelle"
+
+[labels.fr.model.equipment_purchase.field.transaction_id]
+label = "Numéro de transaction"
+description = "Le numéro de transaction ou de facture inscrit sur le reçu ; un même numéro d’un fournisseur n’est saisi qu’une fois"
+
+[labels.fr.model.equipment_purchase.field.receipt]
+label = "Reçu"
+description = "Une photo ou un PDF du reçu"
+
+[labels.fr.model.equipment_purchase.field.currency]
+label = "Devise"
+description = "Code de devise ISO 4217 des prix, par exemple EUR ou SEK"
+
+[labels.fr.model.equipment_purchase.field.total_before_vat]
+label = "Total hors TVA"
+description = "La somme des lignes, hors TVA"
+
+[labels.fr.model.equipment_purchase.field.state]
+label = "Statut"
+description = "Où en est le reçu : brouillon, ou enregistré une fois ses appareils ajoutés"
+
+[labels.fr.model.equipment_purchase.field.state.options]
+draft = "Brouillon"
+recorded = "Enregistré"
+
+[labels.fr.model.equipment_purchase.action.record]
+label = "Enregistrer"
+description = "Enregistrer le reçu et ajouter au stock un appareil pour chacune de ses lignes"
+confirm = "Enregistrer ce reçu ? Un appareil est ajouté au stock pour chaque ligne."
+done = "Les appareils sont en stock"
+
+[labels.fr.model.equipment_purchase.action.record.assert.has_lines]
+message = "Ajoutez d’abord au moins une ligne : chaque ligne devient un article."
+
+[labels.fr.model.equipment_purchase_line]
+name = "Ligne d’achat"
+plural = "Lignes d’achat"
+description = "Un appareil sur un reçu"
+
+[labels.fr.model.equipment_purchase_line.guard]
+message = "Les lignes d’un reçu enregistré sont conservées. Utilisez « Corriger le prix » sur l’appareil pour modifier un prix."
+
+[labels.fr.model.equipment_purchase_line.field.purchase_id]
+label = "Achat"
+description = "Le reçu auquel appartient la ligne"
+
+[labels.fr.model.equipment_purchase_line.field.description]
+label = "Description"
+description = "Ce qui a été acheté, par exemple MacBook Pro 14 ; le nom de l’appareil"
+
+[labels.fr.model.equipment_purchase_line.field.category_id]
+label = "Catégorie"
+description = "La catégorie de l’appareil ; seules les catégories d’appareils actives peuvent être choisies"
+
+[labels.fr.model.equipment_purchase_line.field.unit_price]
+label = "Prix unitaire"
+description = "Le prix de cet appareil hors TVA, tel que saisi d’après le reçu"
+
+[labels.fr.model.equipment_purchase_line.field.corrected_price]
+label = "Prix corrigé"
+description = "Le bon prix, quand celui saisi était faux ; écrit par « Corriger le prix » sur l’appareil"
+
+[labels.fr.model.equipment_purchase_line.field.price]
+label = "Prix"
+description = "Le prix qui compte : le prix corrigé, sinon le prix saisi"
+
+[labels.fr.model.equipment_price_change]
+name = "Changement de prix"
+plural = "Changements de prix"
+description = "Un prix fixé ou corrigé : quel appareil, l’ancien et le nouveau prix, pourquoi, par qui et quand"
+
+[labels.fr.model.equipment_price_change.guard]
+message = "Le journal des prix est conservé tel quel."
+
+[labels.fr.model.equipment_price_change.rule.logged_by_correct_price]
+message = "Un changement de prix est consigné par « Corriger le prix » sur l’appareil, pas à la main"
+
+[labels.fr.model.equipment_price_change.field.item_id]
+label = "Appareil"
+description = "L’appareil dont le prix a changé"
+
+[labels.fr.model.equipment_price_change.field.old_price]
+label = "Ancien prix"
+description = "Le prix d’avant ; vide si l’appareil n’en avait pas"
+
+[labels.fr.model.equipment_price_change.field.old_currency]
+label = "Ancienne devise"
+description = "Code de devise ISO 4217 de l’ancien prix ; vide si l’appareil n’en avait pas"
+
+[labels.fr.model.equipment_price_change.field.new_price]
+label = "Nouveau prix"
+description = "Le prix d’après"
+
+[labels.fr.model.equipment_price_change.field.currency]
+label = "Devise"
+description = "Code de devise ISO 4217 du nouveau prix"
+
+[labels.fr.model.equipment_price_change.field.reason]
+label = "Motif"
+description = "Pourquoi le prix a été fixé ou corrigé"
+
+[labels.fr.model.equipment_price_change.field.changed_by]
+label = "Modifié par"
+description = "Qui l’a modifié"
+
+[labels.fr.model.equipment_price_change.field.changed_at]
+label = "Modifié le"
+description = "Quand il a été modifié"
+
+[labels.fr.model.equipment_software_tool]
+name = "Outil logiciel"
+plural = "Outils logiciels"
+description = "Un logiciel que l’entreprise paie : le prix de toutes ses licences, combien sont payées et combien sont utilisées"
+
+[labels.fr.model.equipment_software_tool.section.tool]
+label = "Outil"
+
+[labels.fr.model.equipment_software_tool.section.seats]
+label = "Licences"
+
+[labels.fr.model.equipment_software_tool.section.price]
+label = "Prix"
+
+[labels.fr.model.equipment_software_tool.filter.active]
+label = "Actifs"
+
+[labels.fr.model.equipment_software_tool.filter.unused_seats]
+label = "Licences inutilisées"
+
+[labels.fr.model.equipment_software_tool.filter.prices_do_not_match]
+label = "Les prix ne concordent pas"
+
+[labels.fr.model.equipment_software_tool.field.name]
+label = "Nom"
+description = "Le nom de l’outil"
+
+[labels.fr.model.equipment_software_tool.field.category_id]
+label = "Catégorie"
+description = "La catégorie d’abonnement de l’outil"
+
+[labels.fr.model.equipment_software_tool.field.vendor_id]
+label = "Fournisseur"
+description = "Le contact auprès duquel l’outil est acheté"
+
+[labels.fr.model.equipment_software_tool.field.total_price]
+label = "Prix total"
+description = "Le prix de toutes les licences ensemble hors TVA, à chaque facturation"
+
+[labels.fr.model.equipment_software_tool.field.currency]
+label = "Devise"
+description = "Code de devise ISO 4217 des prix, par exemple EUR ou SEK"
+
+[labels.fr.model.equipment_software_tool.field.billing]
+label = "Facturation"
+description = "À quelle fréquence le prix est facturé : tous les mois, tous les ans"
+
+[labels.fr.model.equipment_software_tool.field.billing.options]
+monthly = "Mensuelle"
+yearly = "Annuelle"
+
+[labels.fr.model.equipment_software_tool.field.seats]
+label = "Licences"
+description = "Combien de licences sont payées, utilisées ou non"
+
+[labels.fr.model.equipment_software_tool.field.used_seats]
+label = "Licences utilisées"
+description = "Combien de personnes ont une licence actuellement"
+
+[labels.fr.model.equipment_software_tool.field.free_seats]
+label = "Licences libres"
+description = "Licences payées que personne n’a ; négatif quand plus de personnes ont une licence qu’il n’y en a de payées"
+
+[labels.fr.model.equipment_software_tool.field.used_cost]
+label = "Coût des licences utilisées"
+description = "Ce que coûtent par mois les licences utilisées"
+
+[labels.fr.model.equipment_software_tool.field.price_difference]
+label = "Écart de prix"
+description = "De combien les licences, utilisées ou non, dépassent le coût mensuel de l’outil ; négatif quand elles sont en dessous"
+
+[labels.fr.model.equipment_software_tool.field.price_warning]
+label = "Alerte de prix"
+description = "Le signale quand la somme des prix des licences ne correspond pas au prix de l’outil"
+
+[labels.fr.model.equipment_software_tool.field.seat_price]
+label = "Prix par licence"
+description = "Ce que coûte une licence par mois : le prix réparti sur toutes les licences, utilisées ou non. Une licence le suit sauf si un responsable fixe un prix pour la personne"
+
+[labels.fr.model.equipment_software_tool.field.unused_cost]
+label = "Coût des licences inutilisées"
+description = "Ce que coûtent par mois les licences que personne n’a"
+
+[labels.fr.model.equipment_software_tool.field.monthly_cost]
+label = "Coût mensuel"
+description = "Ce que coûte l’outil par mois, toutes licences comprises"
+
+[labels.fr.model.equipment_software_tool.field.employee_id]
+label = "Employé"
+description = "Qui reçoit la licence"
+
+[labels.fr.model.equipment_software_tool.field.paying]
+label = "Payé actuellement"
+description = "Indique si l’outil est payé actuellement ; écrit par « Résilier » et « Reprendre »"
+
+[labels.fr.model.equipment_software_tool.field.state]
+label = "Statut"
+description = "Indique si l’outil est payé : actif, résilié"
+
+[labels.fr.model.equipment_software_tool.field.state.options]
+active = "Actif"
+cancelled = "Résilié"
+
+[labels.fr.model.equipment_software_tool.action.give_seat]
+label = "Donner une licence"
+description = "Donner à un employé une licence à partir d’aujourd’hui ; elle suit le prix de l’outil"
+confirm = "La licence commence aujourd’hui et suit le prix de l’outil. Fixez un prix sur la licence si celle de cette personne coûte plus ou moins."
+done = "La licence est donnée"
+
+[labels.fr.model.equipment_software_tool.action.give_seat.assert.has_free_seat]
+message = "Tous les postes payés sont occupés : libérez un poste ou augmentez le nombre de postes."
+
+[labels.fr.model.equipment_software_tool.action.give_seat.assert.paying]
+message = "L’outil est résilié : réactivez-le d’abord."
+
+[labels.fr.model.equipment_software_tool.action.cancel]
+label = "Résilier"
+description = "Ne plus payer l’outil ; ses licences doivent d’abord être terminées"
+confirm = "Résilier cet outil ? Ses licences passées sont conservées. Cela ne le résilie pas auprès du fournisseur."
+done = "L’outil est résilié"
+
+[labels.fr.model.equipment_software_tool.action.cancel.assert.no_seats]
+message = "Des personnes occupent encore un poste : libérez d’abord leurs postes."
+
+[labels.fr.model.equipment_software_tool.action.reopen]
+label = "Reprendre"
+description = "Payer à nouveau un outil résilié"
+done = "L’outil est de nouveau actif"
+
+[labels.fr.model.equipment_software_seat]
+name = "Licence logicielle"
+plural = "Licences logicielles"
+description = "La licence d’un employé pour un outil : ce qu’elle coûte par mois, de quand à quand"
+
+[labels.fr.model.equipment_software_seat.guard]
+message = "Une licence terminée est conservée telle quelle. Donnez plutôt une nouvelle licence à la personne."
+
+[labels.fr.model.equipment_software_seat.rule.given_by_the_tool]
+message = "Une licence se donne avec « Donner une licence » sur l’outil, pas à la main"
+
+[labels.fr.model.equipment_software_seat.section.seat]
+label = "Licence"
+
+[labels.fr.model.equipment_software_seat.section.dates]
+label = "Période"
+
+[labels.fr.model.equipment_software_seat.filter.active]
+label = "Actives"
+
+[labels.fr.model.equipment_software_seat.field.employee_id]
+label = "Employé"
+description = "Qui a la licence"
+
+[labels.fr.model.equipment_software_seat.field.tool_id]
+label = "Outil"
+description = "L’outil auquel la licence donne accès"
+
+[labels.fr.model.equipment_software_seat.field.own_price]
+label = "Prix propre"
+description = "Ce que coûte par mois la licence de cette personne, si c’est différent. Vide : la licence suit le prix de l’outil"
+
+[labels.fr.model.equipment_software_seat.field.price_source]
+label = "Origine du prix"
+description = "Indique si la licence suit le prix de l’outil ou a un prix fixé par un responsable"
+
+[labels.fr.model.equipment_software_seat.field.started_on]
+label = "Commencée le"
+description = "Le jour où la licence a été donnée"
+
+[labels.fr.model.equipment_software_seat.field.ended_on]
+label = "Terminée le"
+description = "Le jour où la licence a été terminée"
+
+[labels.fr.model.equipment_software_seat.field.open_seat]
+label = "Licence ouverte"
+description = "Rempli tant que la licence est ouverte"
+
+[labels.fr.model.equipment_software_seat.field.state]
+label = "Statut"
+description = "Indique si la personne a la licence : active, terminée"
+
+[labels.fr.model.equipment_software_seat.field.state.options]
+active = "Active"
+ended = "Terminée"
+
+[labels.fr.model.equipment_software_seat.action.end]
+label = "Terminer"
+description = "Terminer la licence aujourd’hui ; elle devient libre pour quelqu’un d’autre"
+confirm = "Terminer cette licence aujourd’hui ? L’enregistrement est conservé. Cela ne retire pas la personne de l’outil lui-même."
+done = "La licence est libre"

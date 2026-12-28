@@ -1,0 +1,749 @@
+[labels.fi.module]
+name = "Laitteisto"
+description = "Yrityksen laitteet ja kenellä ne ovat: numeroituina luokissa, luovutettuina työntekijöille, palautettuina, korjattuina, käytöstä poistettuina tai kadonneina, historioineen. Kuitit lisäävät ostetut laitteet hintoineen, pääkäyttäjien nähtäväksi. Ohjelmistotyökaluista näkee, kenellä on lisenssi ja mitä lisenssit maksavat kuukaudessa. Vaatii Henkilöstö-paketin."
+summary = "Yrityksen laitteet ja ohjelmistot: kenellä ne ovat ja mitä ne maksavat."
+
+[labels.fi.model.equipment_category]
+name = "Luokka"
+plural = "Luokat"
+description = "Laitteen tai kestotilauksen laji, esimerkiksi Kannettava tai Suunnittelutyökalut"
+
+[labels.fi.model.equipment_category.rule.device_needs_threshold]
+message = "Laiteluokka tarvitsee käyttöomaisuusrajan: anna nettohinta, jota kalliimpi laite on käyttöomaisuutta"
+
+[labels.fi.model.equipment_category.rule.subscription_has_no_threshold]
+message = "Kestotilausluokalla ei ole käyttöomaisuusrajaa: jätä kenttä tyhjäksi"
+
+[labels.fi.model.equipment_category.rule.subscription_loses_no_value]
+message = "Kestotilausluokalla ei ole vuotuista arvonalenemaa: jätä kenttä tyhjäksi"
+
+[labels.fi.model.equipment_category.section.category]
+label = "Luokka"
+
+[labels.fi.model.equipment_category.section.accounting]
+label = "Kirjanpito"
+
+[labels.fi.model.equipment_category.filter.in_use]
+label = "Käytössä"
+
+[labels.fi.model.equipment_category.field.name]
+label = "Nimi"
+description = "Luokan nimi, esimerkiksi Kannettava; kahdella luokalla ei voi olla samaa nimeä"
+
+[labels.fi.model.equipment_category.field.kind]
+label = "Laji"
+description = "Sisältääkö luokka laitteita vai kestotilauksia"
+
+[labels.fi.model.equipment_category.field.kind.options]
+device = "Laite"
+subscription = "Kestotilaus"
+
+[labels.fi.model.equipment_category.field.useful_life_months]
+label = "Käyttöikä (kuukautta)"
+description = "Kuinka monta kuukautta tämän luokan kohteen odotetaan kestävän"
+
+[labels.fi.model.equipment_category.field.active]
+label = "Aktiivinen"
+description = "Onko luokka vielä käytössä; käytöstä poistettu säilyttää historiansa"
+
+[labels.fi.model.equipment_category.field.asset_threshold]
+label = "Käyttöomaisuusraja"
+description = "Nettohinta, johon asti laite kirjataan suoraan kuluksi; sitä kalliimpi laite on käyttöomaisuutta. Vain laiteluokille; kestotilausluokassa kenttä jätetään tyhjäksi"
+
+[labels.fi.model.equipment_category.field.currency]
+label = "Valuutta"
+description = "Käyttöomaisuusrajan ISO 4217 -valuuttakoodi, esimerkiksi EUR tai SEK"
+
+[labels.fi.model.equipment_category.field.yearly_loss_percent]
+label = "Vuotuinen arvonalenema (%)"
+description = "Kuinka suuren osan jäljellä olevasta arvostaan tämän luokan laite menettää vuosittain, kokonaisina prosentteina. Laite kopioi arvon, kun se lisätään; muutos tässä ei vaikuta jo lisättyihin laitteisiin"
+
+[labels.fi.model.equipment_item]
+name = "Laite"
+plural = "Laitteet"
+description = "Yksi yrityksen omistama, obopin numeroima laite ja kenellä se on"
+
+[labels.fi.model.equipment_item.section.item]
+label = "Laite"
+
+[labels.fi.model.equipment_item.section.holder]
+label = "Haltija"
+
+[labels.fi.model.equipment_item.section.price]
+label = "Hinta"
+
+[labels.fi.model.equipment_item.filter.in_stock]
+label = "Varastossa"
+
+[labels.fi.model.equipment_item.filter.assigned]
+label = "Osoitetut"
+
+[labels.fi.model.equipment_item.filter.in_repair]
+label = "Korjattavana"
+
+[labels.fi.model.equipment_item.filter.lost]
+label = "Kadonneet"
+
+[labels.fi.model.equipment_item.field.number]
+label = "Numero"
+description = "Laitenumero, kuten EQ-00042, jonka obop antaa laitetta lisättäessä"
+
+[labels.fi.model.equipment_item.field.name]
+label = "Nimi"
+description = "Mikä laite on, esimerkiksi MacBook Pro 14"
+
+[labels.fi.model.equipment_item.field.category_id]
+label = "Luokka"
+description = "Laiteluokka, johon laite kuuluu; vain aktiivisia laiteluokkia voi valita"
+
+[labels.fi.model.equipment_item.field.serial_number]
+label = "Sarjanumero"
+description = "Valmistajan sarjanumero; kahdella laitteella ei voi olla samaa"
+
+[labels.fi.model.equipment_item.field.old_label]
+label = "Vanha tarra"
+description = "Tarra, joka laitteessa oli jo ennen obopia, esimerkiksi IT-042, jotta laite löytyy sillä"
+
+[labels.fi.model.equipment_item.field.holder_id]
+label = "Haltija"
+description = "Työntekijä, jolla laite on; säilyy, kun luovutettu laite on korjattavana tai ilmoitettu kadonneeksi"
+
+[labels.fi.model.equipment_item.field.current_assignment_id]
+label = "Nykyinen luovutus"
+description = "Luovutus, jolla laite on nyt ulkona; tyhjä, kun laite ei ole kenelläkään"
+
+[labels.fi.model.equipment_item.field.handed_to_id]
+label = "Luovutettu henkilölle"
+description = "Työntekijä siinä luovutuksessa, jolla laite on nyt ulkona"
+
+[labels.fi.model.equipment_item.field.hour]
+label = "Kellonaika"
+description = "Kirjattavan luovutuksen tai palautuksen tunti; 12:00, ellei muuta valita"
+
+[labels.fi.model.equipment_item.field.hour.options]
+"00:00" = "00:00"
+"01:00" = "01:00"
+"02:00" = "02:00"
+"03:00" = "03:00"
+"04:00" = "04:00"
+"05:00" = "05:00"
+"06:00" = "06:00"
+"07:00" = "07:00"
+"08:00" = "08:00"
+"09:00" = "09:00"
+"10:00" = "10:00"
+"11:00" = "11:00"
+"12:00" = "12:00"
+"13:00" = "13:00"
+"14:00" = "14:00"
+"15:00" = "15:00"
+"16:00" = "16:00"
+"17:00" = "17:00"
+"18:00" = "18:00"
+"19:00" = "19:00"
+"20:00" = "20:00"
+"21:00" = "21:00"
+"22:00" = "22:00"
+"23:00" = "23:00"
+
+[labels.fi.model.equipment_item.field.return_condition]
+label = "Kunto palautettaessa"
+description = "Palautettavan laitteen kunto, kun se ei ole hyvä: kulunut tai vaurioitunut"
+
+[labels.fi.model.equipment_item.field.return_condition.options]
+worn = "Kulunut"
+damaged = "Vaurioitunut"
+
+[labels.fi.model.equipment_item.field.damage]
+label = "Vaurio"
+description = "Mikä palautettavassa laitteessa on kulunut tai vaurioitunut"
+
+[labels.fi.model.equipment_item.field.set_price]
+label = "Asetettu hinta"
+description = "Hinta sellaisena kuin se kirjattiin tai korjattiin; sen kirjoittavat ”Kirjaa” ja ”Korjaa hinta”"
+
+[labels.fi.model.equipment_item.field.currency]
+label = "Valuutta"
+description = "Hinnan ISO 4217 -valuuttakoodi, esimerkiksi EUR tai SEK; muutetaan toiminnolla ”Korjaa hinta”"
+
+[labels.fi.model.equipment_item.field.bought_on]
+label = "Ostopäivä"
+description = "Päivä, jona laite ostettiin"
+
+[labels.fi.model.equipment_item.field.yearly_loss_percent]
+label = "Vuotuinen arvonalenema (%)"
+description = "Kuinka suuren osan jäljellä olevasta arvostaan laite menettää vuosittain, kokonaisina prosentteina; luokan arvo, ellei sitä muuteta tässä"
+
+[labels.fi.model.equipment_item.field.first_year_loss]
+label = "Ensimmäisen vuoden arvonalenema"
+description = "Mitä laite menettää ensimmäisenä vuotena: vuotuinen prosenttiosuus sen hinnasta. Jokaisena myöhempänä vuotena se menettää saman prosenttiosuuden jäljellä olevasta arvosta"
+
+[labels.fi.model.equipment_item.field.price]
+label = "Hinta"
+description = "Mitä laite maksoi ilman ALV:tä; kuitista tai asetettu toiminnolla ”Korjaa hinta”"
+
+[labels.fi.model.equipment_item.field.purchase_line_id]
+label = "Ostorivi"
+description = "Kuitin rivi, jolla laite ostettiin; kirjoitetaan, kun kuitti kirjataan"
+
+[labels.fi.model.equipment_item.field.new_price]
+label = "Uusi hinta"
+description = "Oikea hinta ilman ALV:tä"
+
+[labels.fi.model.equipment_item.field.reason]
+label = "Syy"
+description = "Miksi hinta asetetaan tai korjataan"
+
+[labels.fi.model.equipment_item.field.set_currency]
+label = "Aiempi valuutta"
+description = "Hinnan valuutta ennen korjausta, hintalokia varten"
+
+[labels.fi.model.equipment_item.field.receipt_currency]
+label = "Kuitin valuutta"
+description = "Sen kuitin valuutta, josta laite on peräisin; korjaus säilyttää sen"
+
+[labels.fi.model.equipment_item.field.price_status]
+label = "Hinnan tila"
+description = "Onko hintaa koskaan asetettu tai korjattu käsin: kuten lisätty, korjattu"
+
+[labels.fi.model.equipment_item.field.price_status.options]
+as_added = "Kuten lisätty"
+corrected = "Korjattu"
+
+[labels.fi.model.equipment_item.field.notes]
+label = "Muistiinpanot"
+description = "Vapaita muistiinpanoja laitteesta, esimerkiksi sen kunnosta"
+
+[labels.fi.model.equipment_item.field.state]
+label = "Tila"
+description = "Missä laite on: varastossa, osoitettu, korjattavana, poistettu käytöstä, kadonnut"
+
+[labels.fi.model.equipment_item.field.state.options]
+in_stock = "Varastossa"
+assigned = "Osoitettu"
+in_repair = "Korjattavana"
+retired = "Poistettu käytöstä"
+lost = "Kadonnut"
+
+[labels.fi.model.equipment_item.action.assign]
+label = "Osoita työntekijälle"
+description = "Luovuta varastossa oleva laite työntekijälle"
+done = "Laite on osoitettu"
+
+[labels.fi.model.equipment_item.action.take_back]
+label = "Ota takaisin"
+description = "Ota hyväkuntoinen laite haltijalta takaisin varastoon"
+done = "Laite on taas varastossa"
+
+[labels.fi.model.equipment_item.action.take_back_damaged]
+label = "Ota takaisin vaurioituneena"
+description = "Ota kulunut tai vaurioitunut laite haltijalta takaisin varastoon ja kuvaa vaurio"
+done = "Laite on taas varastossa"
+
+[labels.fi.model.equipment_item.action.send_to_repair]
+label = "Lähetä korjattavaksi"
+description = "Lähetä varastossa oleva laite korjattavaksi"
+done = "Laite on korjattavana"
+
+[labels.fi.model.equipment_item.action.pick_up_for_repair]
+label = "Nouda korjattavaksi"
+description = "Lähetä luovutettu laite korjattavaksi; työntekijä pysyy haltijana ja saa sen takaisin"
+done = "Laite on korjattavana"
+
+[labels.fi.model.equipment_item.action.return_to_holder]
+label = "Palauta haltijalle"
+description = "Anna korjattu laite takaisin haltijalle tai toiselle työntekijälle uutena luovutuksena"
+done = "Laite on annettu takaisin"
+
+[labels.fi.model.equipment_item.action.return_to_holder.assert.has_holder]
+message = "Tällä esineellä ei ollut haltijaa: palauta se sen sijaan varastoon."
+
+[labels.fi.model.equipment_item.action.back_to_stock]
+label = "Takaisin varastoon"
+description = "Siirrä korjattu laite varastoon ilman haltijaa"
+done = "Laite on taas varastossa"
+
+[labels.fi.model.equipment_item.action.retire]
+label = "Poista käytöstä"
+description = "Poista varastossa oleva laite käytöstä pysyvästi (vaatii hyväksyjän)"
+confirm = "Poistetaanko tämä laite käytöstä pysyvästi? Mikään vaihe ei palauta sitä."
+done = "Laite on poistettu käytöstä"
+
+[labels.fi.model.equipment_item.action.report_lost]
+label = "Ilmoita kadonneeksi"
+description = "Ilmoita luovutettu laite kadonneeksi; haltija jää näkyviin (vaatii hyväksyjän)"
+confirm = "Ilmoitetaanko tämä laite kadonneeksi?"
+done = "Laite on ilmoitettu kadonneeksi"
+
+[labels.fi.model.equipment_item.action.found]
+label = "Löytyi"
+description = "Siirrä löytynyt kadonnut laite takaisin varastoon ilman haltijaa"
+done = "Laite on taas varastossa"
+
+[labels.fi.model.equipment_item.action.correct_price]
+label = "Korjaa hinta"
+description = "Aseta tai korjaa laitteen hinta ja anna syy; muutos säilyy hintalokissa"
+confirm = "Anna oikea hinta ilman ALV:tä. Vanha hinta, nimesi ja syy säilyvät hintalokissa."
+done = "Hinta on muutettu ja kirjattu lokiin"
+
+[labels.fi.model.equipment_item.action.correct_price.assert.receipt_currency]
+message = "Hinta on kuitilla toisessa valuutassa: säilytä kuitin valuutta."
+
+[labels.fi.model.equipment_assignment]
+name = "Luovutustieto"
+plural = "Luovutustiedot"
+description = "Yksi laitteen luovutus työntekijälle: kenellä se oli, mistä mihin"
+
+[labels.fi.model.equipment_assignment.guard]
+message = "Laitteen historia säilyy sellaisena kuin se tapahtui. Vain kuntoa, vauriota ja muistiinpanoa voi muuttaa."
+
+[labels.fi.model.equipment_assignment.rule.recorded_by_assign]
+message = "Luovutus kirjataan osoittamalla laite työntekijälle, ei käsin"
+
+[labels.fi.model.equipment_assignment.rule.returned_after_handover]
+message = "Laite ei voi palautua ennen kuin se on luovutettu: valitse myöhäisempi tunti"
+
+[labels.fi.model.equipment_assignment.rule.damage_is_described]
+message = "Kuvaa, mikä on kulunut tai vaurioitunut"
+
+[labels.fi.model.equipment_assignment.rule.only_damage_is_described]
+message = "Vain kuluneella tai vaurioituneella laitteella on vaurion kuvaus"
+
+[labels.fi.model.equipment_assignment.section.handover]
+label = "Luovutus"
+
+[labels.fi.model.equipment_assignment.filter.still_out]
+label = "Vielä ulkona"
+
+[labels.fi.model.equipment_assignment.filter.returned]
+label = "Palautetut"
+
+[labels.fi.model.equipment_assignment.field.item_id]
+label = "Laite"
+description = "Laite, joka luovutettiin"
+
+[labels.fi.model.equipment_assignment.field.employee_id]
+label = "Työntekijä"
+description = "Työntekijä, joka sai laitteen"
+
+[labels.fi.model.equipment_assignment.field.handed_over_on]
+label = "Luovutuspäivä"
+description = "Päivä, jona työntekijä sai laitteen"
+
+[labels.fi.model.equipment_assignment.field.handed_over_hour]
+label = "Luovutuksen kellonaika"
+description = "Tunti, jolloin työntekijä sai laitteen"
+
+[labels.fi.model.equipment_assignment.field.handed_over_hour.options]
+"00:00" = "00:00"
+"01:00" = "01:00"
+"02:00" = "02:00"
+"03:00" = "03:00"
+"04:00" = "04:00"
+"05:00" = "05:00"
+"06:00" = "06:00"
+"07:00" = "07:00"
+"08:00" = "08:00"
+"09:00" = "09:00"
+"10:00" = "10:00"
+"11:00" = "11:00"
+"12:00" = "12:00"
+"13:00" = "13:00"
+"14:00" = "14:00"
+"15:00" = "15:00"
+"16:00" = "16:00"
+"17:00" = "17:00"
+"18:00" = "18:00"
+"19:00" = "19:00"
+"20:00" = "20:00"
+"21:00" = "21:00"
+"22:00" = "22:00"
+"23:00" = "23:00"
+
+[labels.fi.model.equipment_assignment.field.returned_on]
+label = "Palautuspäivä"
+description = "Päivä, jona laite palautui; tyhjä, kun se on vielä työntekijällä"
+
+[labels.fi.model.equipment_assignment.field.returned_hour]
+label = "Palautuksen kellonaika"
+description = "Tunti, jolloin laite palautui"
+
+[labels.fi.model.equipment_assignment.field.returned_hour.options]
+"00:00" = "00:00"
+"01:00" = "01:00"
+"02:00" = "02:00"
+"03:00" = "03:00"
+"04:00" = "04:00"
+"05:00" = "05:00"
+"06:00" = "06:00"
+"07:00" = "07:00"
+"08:00" = "08:00"
+"09:00" = "09:00"
+"10:00" = "10:00"
+"11:00" = "11:00"
+"12:00" = "12:00"
+"13:00" = "13:00"
+"14:00" = "14:00"
+"15:00" = "15:00"
+"16:00" = "16:00"
+"17:00" = "17:00"
+"18:00" = "18:00"
+"19:00" = "19:00"
+"20:00" = "20:00"
+"21:00" = "21:00"
+"22:00" = "22:00"
+"23:00" = "23:00"
+
+[labels.fi.model.equipment_assignment.field.return_condition]
+label = "Kunto palautettaessa"
+description = "Laitteen kunto sen palautuessa: hyvä, kulunut tai vaurioitunut"
+
+[labels.fi.model.equipment_assignment.field.return_condition.options]
+good = "Hyvä"
+worn = "Kulunut"
+damaged = "Vaurioitunut"
+
+[labels.fi.model.equipment_assignment.field.damage]
+label = "Vaurio"
+description = "Mikä oli kulunut tai vaurioitunut laitteen palautuessa; silloin pakollinen, hyväkuntoisella tyhjä"
+
+[labels.fi.model.equipment_assignment.field.note]
+label = "Muistiinpano"
+description = "Luovutuksesta muistettavaa, esimerkiksi mitä laitteen mukana annettiin"
+
+[labels.fi.model.equipment_purchase]
+name = "Osto"
+plural = "Ostot"
+description = "Yksi laitteiden kuitti tai lasku; sen kirjaaminen lisää laitteen jokaisesta rivistä"
+
+[labels.fi.model.equipment_purchase.guard]
+message = "Kirjattu kuitti säilyttää rivinsä ja valuuttansa. Muuta hintaa laitteen toiminnolla ”Korjaa hinta”."
+
+[labels.fi.model.equipment_purchase.section.receipt]
+label = "Kuitti"
+
+[labels.fi.model.equipment_purchase.section.payment]
+label = "Maksu"
+
+[labels.fi.model.equipment_purchase.filter.to_record]
+label = "Kirjattavat"
+
+[labels.fi.model.equipment_purchase.field.number]
+label = "Numero"
+description = "Kuitin numero, kuten EQP-2026-0001, jonka obop antaa; sarja alkaa alusta joka vuosi"
+
+[labels.fi.model.equipment_purchase.field.vendor_id]
+label = "Toimittaja"
+description = "Yhteystieto, jolta laitteet ostettiin"
+
+[labels.fi.model.equipment_purchase.field.bought_on]
+label = "Ostopäivä"
+description = "Kuitin päivämäärä"
+
+[labels.fi.model.equipment_purchase.field.payment_method]
+label = "Maksutapa"
+description = "Miten maksettiin: yrityskortti, tilisiirto tai oma kortti"
+
+[labels.fi.model.equipment_purchase.field.payment_method.options]
+company_card = "Yrityskortti"
+bank_transfer = "Tilisiirto"
+personal_card = "Oma kortti"
+
+[labels.fi.model.equipment_purchase.field.transaction_id]
+label = "Tapahtumanumero"
+description = "Kuitin tapahtuma- tai laskunumero; saman toimittajan sama numero kirjataan vain kerran"
+
+[labels.fi.model.equipment_purchase.field.receipt]
+label = "Kuitti"
+description = "Valokuva tai PDF kuitista"
+
+[labels.fi.model.equipment_purchase.field.currency]
+label = "Valuutta"
+description = "Hintojen ISO 4217 -valuuttakoodi, esimerkiksi EUR tai SEK"
+
+[labels.fi.model.equipment_purchase.field.total_before_vat]
+label = "Yhteensä ilman ALV:tä"
+description = "Rivien summa ilman ALV:tä"
+
+[labels.fi.model.equipment_purchase.field.state]
+label = "Tila"
+description = "Missä vaiheessa kuitti on: luonnos, tai kirjattu, kun sen laitteet on lisätty"
+
+[labels.fi.model.equipment_purchase.field.state.options]
+draft = "Luonnos"
+recorded = "Kirjattu"
+
+[labels.fi.model.equipment_purchase.action.record]
+label = "Kirjaa"
+description = "Kirjaa kuitti ja lisää varastoon yksi laite jokaisesta rivistä"
+confirm = "Kirjataanko tämä kuitti? Varastoon lisätään yksi laite jokaisesta rivistä."
+done = "Laitteet ovat varastossa"
+
+[labels.fi.model.equipment_purchase.action.record.assert.has_lines]
+message = "Lisää ensin vähintään yksi rivi: jokaisesta rivistä tulee esine."
+
+[labels.fi.model.equipment_purchase_line]
+name = "Ostorivi"
+plural = "Ostorivit"
+description = "Yksi laite kuitilla"
+
+[labels.fi.model.equipment_purchase_line.guard]
+message = "Kirjatun kuitin rivit säilyvät. Muuta hintaa laitteen toiminnolla ”Korjaa hinta”."
+
+[labels.fi.model.equipment_purchase_line.field.purchase_id]
+label = "Osto"
+description = "Kuitti, jolla rivi on"
+
+[labels.fi.model.equipment_purchase_line.field.description]
+label = "Kuvaus"
+description = "Mitä ostettiin, esimerkiksi MacBook Pro 14; laitteen nimi"
+
+[labels.fi.model.equipment_purchase_line.field.category_id]
+label = "Luokka"
+description = "Laitteen luokka; vain aktiivisia laiteluokkia voi valita"
+
+[labels.fi.model.equipment_purchase_line.field.unit_price]
+label = "Yksikköhinta"
+description = "Tämän yhden laitteen hinta ilman ALV:tä, kuitista syötettynä"
+
+[labels.fi.model.equipment_purchase_line.field.corrected_price]
+label = "Korjattu hinta"
+description = "Oikea hinta, kun syötetty oli väärä; sen kirjoittaa laitteen toiminto ”Korjaa hinta”"
+
+[labels.fi.model.equipment_purchase_line.field.price]
+label = "Hinta"
+description = "Voimassa oleva hinta: korjattu, tai muuten syötetty"
+
+[labels.fi.model.equipment_price_change]
+name = "Hinnanmuutos"
+plural = "Hinnanmuutokset"
+description = "Yksi asetettu tai korjattu hinta: mikä laite, vanha ja uusi hinta, miksi, kuka ja milloin"
+
+[labels.fi.model.equipment_price_change.guard]
+message = "Hintaloki säilyy sellaisena kuin se tapahtui."
+
+[labels.fi.model.equipment_price_change.rule.logged_by_correct_price]
+message = "Hinnanmuutos kirjataan laitteen toiminnolla ”Korjaa hinta”, ei käsin"
+
+[labels.fi.model.equipment_price_change.field.item_id]
+label = "Laite"
+description = "Laite, jonka hinta muuttui"
+
+[labels.fi.model.equipment_price_change.field.old_price]
+label = "Vanha hinta"
+description = "Aiempi hinta; tyhjä, jos laitteella ei ollut hintaa"
+
+[labels.fi.model.equipment_price_change.field.old_currency]
+label = "Vanha valuutta"
+description = "Vanhan hinnan ISO 4217 -valuuttakoodi; tyhjä, jos laitteella ei ollut hintaa"
+
+[labels.fi.model.equipment_price_change.field.new_price]
+label = "Uusi hinta"
+description = "Hinta muutoksen jälkeen"
+
+[labels.fi.model.equipment_price_change.field.currency]
+label = "Valuutta"
+description = "Uuden hinnan ISO 4217 -valuuttakoodi"
+
+[labels.fi.model.equipment_price_change.field.reason]
+label = "Syy"
+description = "Miksi hinta asetettiin tai korjattiin"
+
+[labels.fi.model.equipment_price_change.field.changed_by]
+label = "Muuttaja"
+description = "Kuka muutti hinnan"
+
+[labels.fi.model.equipment_price_change.field.changed_at]
+label = "Muutettu"
+description = "Milloin hinta muutettiin"
+
+[labels.fi.model.equipment_software_tool]
+name = "Ohjelmistotyökalu"
+plural = "Ohjelmistotyökalut"
+description = "Ohjelmisto, josta yritys maksaa: kaikkien lisenssien hinta, montako maksetaan ja montako on käytössä"
+
+[labels.fi.model.equipment_software_tool.section.tool]
+label = "Työkalu"
+
+[labels.fi.model.equipment_software_tool.section.seats]
+label = "Lisenssit"
+
+[labels.fi.model.equipment_software_tool.section.price]
+label = "Hinta"
+
+[labels.fi.model.equipment_software_tool.filter.active]
+label = "Aktiiviset"
+
+[labels.fi.model.equipment_software_tool.filter.unused_seats]
+label = "Käyttämättömiä lisenssejä"
+
+[labels.fi.model.equipment_software_tool.filter.prices_do_not_match]
+label = "Hinnat eivät täsmää"
+
+[labels.fi.model.equipment_software_tool.field.name]
+label = "Nimi"
+description = "Työkalun nimi"
+
+[labels.fi.model.equipment_software_tool.field.category_id]
+label = "Luokka"
+description = "Työkalun kestotilausluokka"
+
+[labels.fi.model.equipment_software_tool.field.vendor_id]
+label = "Toimittaja"
+description = "Yhteystieto, jolta työkalu ostetaan"
+
+[labels.fi.model.equipment_software_tool.field.total_price]
+label = "Kokonaishinta"
+description = "Kaikkien lisenssien yhteishinta ilman ALV:tä laskutuskertaa kohti"
+
+[labels.fi.model.equipment_software_tool.field.currency]
+label = "Valuutta"
+description = "Hintojen ISO 4217 -valuuttakoodi, esimerkiksi EUR tai SEK"
+
+[labels.fi.model.equipment_software_tool.field.billing]
+label = "Laskutus"
+description = "Kuinka usein hinta laskutetaan: kuukausittain, vuosittain"
+
+[labels.fi.model.equipment_software_tool.field.billing.options]
+monthly = "Kuukausittain"
+yearly = "Vuosittain"
+
+[labels.fi.model.equipment_software_tool.field.seats]
+label = "Lisenssit"
+description = "Kuinka monesta lisenssistä maksetaan, käytössä tai ei"
+
+[labels.fi.model.equipment_software_tool.field.used_seats]
+label = "Käytössä olevat lisenssit"
+description = "Kuinka monella on lisenssi nyt"
+
+[labels.fi.model.equipment_software_tool.field.free_seats]
+label = "Vapaat lisenssit"
+description = "Maksetut lisenssit, joita ei ole kenelläkään; alle nollan, kun lisenssi on useammalla kuin maksetaan"
+
+[labels.fi.model.equipment_software_tool.field.used_cost]
+label = "Käytössä olevien lisenssien hinta"
+description = "Mitä käytössä olevat lisenssit maksavat kuukaudessa"
+
+[labels.fi.model.equipment_software_tool.field.price_difference]
+label = "Hintaero"
+description = "Kuinka paljon lisenssit, käytössä olevat ja käyttämättömät, ylittävät työkalun kuukausihinnan; alle nollan, kun ne alittavat sen"
+
+[labels.fi.model.equipment_software_tool.field.price_warning]
+label = "Hintavaroitus"
+description = "Kertoo, kun lisenssien hinnat eivät yhteensä vastaa työkalun hintaa"
+
+[labels.fi.model.equipment_software_tool.field.seat_price]
+label = "Lisenssin hinta"
+description = "Mitä yksi lisenssi maksaa kuukaudessa: hinta jaettuna kaikille lisensseille, käytössä tai ei. Lisenssi noudattaa sitä, ellei pääkäyttäjä aseta henkilölle omaa hintaa"
+
+[labels.fi.model.equipment_software_tool.field.unused_cost]
+label = "Käyttämättömien lisenssien hinta"
+description = "Mitä lisenssit, joita ei ole kenelläkään, maksavat kuukaudessa"
+
+[labels.fi.model.equipment_software_tool.field.monthly_cost]
+label = "Kuukausihinta"
+description = "Mitä työkalu maksaa kuukaudessa, kaikki lisenssit yhteensä"
+
+[labels.fi.model.equipment_software_tool.field.employee_id]
+label = "Työntekijä"
+description = "Kuka saa lisenssin"
+
+[labels.fi.model.equipment_software_tool.field.paying]
+label = "Maksetaan"
+description = "Maksetaanko työkalusta nyt; tämän kirjoittavat ”Irtisano” ja ”Ota uudelleen käyttöön”"
+
+[labels.fi.model.equipment_software_tool.field.state]
+label = "Tila"
+description = "Maksetaanko työkalusta: aktiivinen, irtisanottu"
+
+[labels.fi.model.equipment_software_tool.field.state.options]
+active = "Aktiivinen"
+cancelled = "Irtisanottu"
+
+[labels.fi.model.equipment_software_tool.action.give_seat]
+label = "Anna lisenssi"
+description = "Anna työntekijälle lisenssi tästä päivästä alkaen; se noudattaa työkalun hintaa"
+confirm = "Lisenssi alkaa tänään ja noudattaa työkalun hintaa. Aseta lisenssille oma hinta, jos tämän henkilön lisenssi maksaa enemmän tai vähemmän."
+done = "Lisenssi on annettu"
+
+[labels.fi.model.equipment_software_tool.action.give_seat.assert.has_free_seat]
+message = "Kaikki maksetut paikat ovat käytössä: päätä yksi paikka tai lisää paikkojen määrää."
+
+[labels.fi.model.equipment_software_tool.action.give_seat.assert.paying]
+message = "Työkalu on irtisanottu: ota se ensin uudelleen käyttöön."
+
+[labels.fi.model.equipment_software_tool.action.cancel]
+label = "Irtisano"
+description = "Lopeta työkalusta maksaminen; sen lisenssit on päätettävä ensin"
+confirm = "Irtisanotaanko tämä työkalu? Aiemmat lisenssit säilyvät. Tämä ei irtisano sitä toimittajalta."
+done = "Työkalu on irtisanottu"
+
+[labels.fi.model.equipment_software_tool.action.cancel.assert.no_seats]
+message = "Joillakuilla on vielä paikka: päätä heidän paikkansa ensin."
+
+[labels.fi.model.equipment_software_tool.action.reopen]
+label = "Ota uudelleen käyttöön"
+description = "Maksa irtisanotusta työkalusta taas"
+done = "Työkalu on taas aktiivinen"
+
+[labels.fi.model.equipment_software_seat]
+name = "Ohjelmistolisenssi"
+plural = "Ohjelmistolisenssit"
+description = "Yhden työntekijän lisenssi työkaluun: mitä se maksaa kuukaudessa, mistä mihin"
+
+[labels.fi.model.equipment_software_seat.guard]
+message = "Päättynyt lisenssi säilyy sellaisena kuin se oli. Anna henkilölle sen sijaan uusi lisenssi."
+
+[labels.fi.model.equipment_software_seat.rule.given_by_the_tool]
+message = "Lisenssi annetaan työkalun toiminnolla ”Anna lisenssi”, ei käsin"
+
+[labels.fi.model.equipment_software_seat.section.seat]
+label = "Lisenssi"
+
+[labels.fi.model.equipment_software_seat.section.dates]
+label = "Päivämäärät"
+
+[labels.fi.model.equipment_software_seat.filter.active]
+label = "Aktiiviset"
+
+[labels.fi.model.equipment_software_seat.field.employee_id]
+label = "Työntekijä"
+description = "Kenellä lisenssi on"
+
+[labels.fi.model.equipment_software_seat.field.tool_id]
+label = "Työkalu"
+description = "Työkalu, johon lisenssi kuuluu"
+
+[labels.fi.model.equipment_software_seat.field.own_price]
+label = "Oma hinta"
+description = "Mitä tämän henkilön lisenssi maksaa kuukaudessa, kun hinta poikkeaa. Tyhjä: lisenssi noudattaa työkalun hintaa"
+
+[labels.fi.model.equipment_software_seat.field.price_source]
+label = "Hinnan lähde"
+description = "Noudattaako lisenssi työkalun hintaa vai onko sillä pääkäyttäjän asettama hinta"
+
+[labels.fi.model.equipment_software_seat.field.started_on]
+label = "Alkamispäivä"
+description = "Päivä, jona lisenssi annettiin"
+
+[labels.fi.model.equipment_software_seat.field.ended_on]
+label = "Päättymispäivä"
+description = "Päivä, jona lisenssi päätettiin"
+
+[labels.fi.model.equipment_software_seat.field.open_seat]
+label = "Avoin lisenssi"
+description = "Asetettu, kun lisenssi on avoin"
+
+[labels.fi.model.equipment_software_seat.field.state]
+label = "Tila"
+description = "Onko henkilöllä lisenssi: aktiivinen, päättynyt"
+
+[labels.fi.model.equipment_software_seat.field.state.options]
+active = "Aktiivinen"
+ended = "Päättynyt"
+
+[labels.fi.model.equipment_software_seat.action.end]
+label = "Päätä"
+description = "Päätä lisenssi tänään; se vapautuu jollekin toiselle"
+confirm = "Päätetäänkö tämä lisenssi tänään? Tieto säilyy. Tämä ei poista henkilöä itse työkalusta."
+done = "Lisenssi on vapaa"

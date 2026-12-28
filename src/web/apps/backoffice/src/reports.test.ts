@@ -10,6 +10,7 @@ import {
   addsUp,
   bucketLabel,
   cellValue,
+  compactMeasure,
   currenciesOf,
   currencySplit,
   defaultMeasure,
@@ -251,8 +252,10 @@ describe("measures", () => {
   });
 
   it("show minutes as hours, metres as km and an average as sum over count", () => {
-    const minutes = f("minutes", "number");
-    expect(formatMeasure({ field: minutes, op: "sum" }, 90)).toMatch(/1\.5/);
+    // Only a field with the hint holds minutes; the clock reads as the lists and the week grid do.
+    const minutes = f("minutes", "number", { ui: { display: "duration_minutes" } });
+    expect(formatMeasure({ field: minutes, op: "sum" }, 90)).toBe("1 h 30");
+    expect(compactMeasure({ field: minutes, op: "sum" }, 1200)).toBe("20 h");
     const dist = f("distance_m", "decimal", { scale: 2 });
     expect(formatMeasure({ field: dist, op: "sum" }, 165142.69)).toMatch(/165\.1/);
     expect(formatMeasure({ field: order.fields[3]!, op: "sum" }, 12550, "EUR")).toBe("€125.50");
@@ -384,6 +387,10 @@ describe("key figures", () => {
 describe("chart helpers", () => {
   it("round the axis and always include zero, below it too", () => {
     expect(niceTicks(0, 7.3, 4)).toEqual({ lo: 0, hi: 8, ticks: [0, 2, 4, 6, 8] });
+    // Minutes are round in hours: the axis of a duration counts whole hours (U237).
+    expect(niceTicks(0, 4000, 4, 60).ticks).toEqual([0, 1200, 2400, 3600, 4800]);
+    expect(niceTicks(0, 480, 4, 60).ticks).toEqual([0, 120, 240, 360, 480]);
+    expect(niceTicks(0, 540, 4, 60).ticks).toEqual([0, 300, 600]);
     const neg = niceTicks(-120, 380, 4);
     expect(neg.ticks).toContain(0);
     expect(neg.lo).toBeLessThanOrEqual(-120);

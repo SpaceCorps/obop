@@ -352,6 +352,21 @@ export function RecordHeader(p: RecordHeaderProps) {
         <p className="rec-lock" role="note">
           <Icon name="lock" size={15} />
           <span>{p.lock.message}</span>
+          {/* The way out it names, when the record offers it: in the menu alone it is not seen. */}
+          {p.actions.danger
+            .filter((a) => p.lock!.exits.has(a.id) && !why(a))
+            .map((a) => (
+              <Button
+                key={a.id}
+                variant="secondary"
+                className="small"
+                title={describeFor(a)}
+                disabled={busy}
+                onClick={() => p.runAction(a)}
+              >
+                {actionLabelFor(a, noun)}
+              </Button>
+            ))}
         </p>
       )}
       {actionRow && (

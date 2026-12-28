@@ -1,19 +1,19 @@
 [module]
 id = "equipment"
-version = "0.1.3"
+version = "0.2.1"
 name = "Equipment"
 description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost, with a history of who had each item and when. Receipts add the items bought on them, with their prices, for managers. Software tools show who has a seat and what the seats cost per month. Needs the Human Resources package."
 author = "SpaceCorps"
-summary = "Company devices, who holds them, and their categories."
+summary = "Company devices and software: who has them and what they cost."
 license = "Apache-2.0"
 homepage = "https://github.com/SpaceCorps/obop"
 repository = "https://github.com/SpaceCorps/obop"
 keywords = ["equipment", "assets", "subscriptions"]
 categories = ["productivity"]
-maturity = "experimental"
+maturity = "beta"
 requires_core = "^0.2.2"
 home = "equipment_item"
-changelog = "0.1.3: the filter and the message of an assigned item say Assigned, the word of the status, and the refusals of the actions are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected; software tools with their seats and what they cost per month. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
+changelog = "0.2.1: the filter and the message of an assigned item say Assigned, the word of the status, and the refusals of the actions are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.2.0: in the catalogue, with names in seven languages. 0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected; software tools with their seats and what they cost per month. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
 
 [module.dependencies]
 hr = ">=0.2, <1"
@@ -1476,113 +1476,3 @@ write_group = "equipment.manager"
     [[model.action.effect]]
     kind = "set"
     set = { ended_on = "$today", open_seat = "$null" }
-
-# The refusals of the actions in the languages of the back office (U068).
-
-[labels.de.model.equipment_item.action.return_to_holder.assert.has_holder]
-message = "Dieser Gegenstand war niemandem zugewiesen: Legen Sie ihn stattdessen wieder ins Lager."
-
-[labels.fr.model.equipment_item.action.return_to_holder.assert.has_holder]
-message = "Cet article n’avait pas de détenteur : remettez-le plutôt en stock."
-
-[labels.pl.model.equipment_item.action.return_to_holder.assert.has_holder]
-message = "Ten przedmiot nie miał posiadacza: zamiast tego odłóż go do magazynu."
-
-[labels.fi.model.equipment_item.action.return_to_holder.assert.has_holder]
-message = "Tällä esineellä ei ollut haltijaa: palauta se sen sijaan varastoon."
-
-[labels.sv.model.equipment_item.action.return_to_holder.assert.has_holder]
-message = "Föremålet hade ingen innehavare: lägg tillbaka det i lagret i stället."
-
-[labels.es.model.equipment_item.action.return_to_holder.assert.has_holder]
-message = "Este artículo no tenía a nadie asignado: devuélvalo al almacén."
-
-[labels.de.model.equipment_item.action.correct_price.assert.receipt_currency]
-message = "Der Preis steht auf einem Beleg in einer anderen Währung: Behalten Sie die Währung des Belegs bei."
-
-[labels.fr.model.equipment_item.action.correct_price.assert.receipt_currency]
-message = "Le prix figure sur un reçu dans une autre devise : conservez la devise du reçu."
-
-[labels.pl.model.equipment_item.action.correct_price.assert.receipt_currency]
-message = "Cena pochodzi z paragonu w innej walucie: zachowaj walutę paragonu."
-
-[labels.fi.model.equipment_item.action.correct_price.assert.receipt_currency]
-message = "Hinta on kuitilla toisessa valuutassa: säilytä kuitin valuutta."
-
-[labels.sv.model.equipment_item.action.correct_price.assert.receipt_currency]
-message = "Priset står på ett kvitto i en annan valuta: behåll kvittots valuta."
-
-[labels.es.model.equipment_item.action.correct_price.assert.receipt_currency]
-message = "El precio figura en un recibo en otra moneda: mantenga la moneda del recibo."
-
-[labels.de.model.equipment_purchase.action.record.assert.has_lines]
-message = "Fügen Sie zuerst mindestens eine Position hinzu: Aus jeder Position wird ein Gegenstand."
-
-[labels.fr.model.equipment_purchase.action.record.assert.has_lines]
-message = "Ajoutez d’abord au moins une ligne : chaque ligne devient un article."
-
-[labels.pl.model.equipment_purchase.action.record.assert.has_lines]
-message = "Najpierw dodaj co najmniej jedną pozycję: każda pozycja staje się przedmiotem."
-
-[labels.fi.model.equipment_purchase.action.record.assert.has_lines]
-message = "Lisää ensin vähintään yksi rivi: jokaisesta rivistä tulee esine."
-
-[labels.sv.model.equipment_purchase.action.record.assert.has_lines]
-message = "Lägg först till minst en rad: varje rad blir ett föremål."
-
-[labels.es.model.equipment_purchase.action.record.assert.has_lines]
-message = "Añada primero al menos una línea: cada línea se convierte en un artículo."
-
-[labels.de.model.equipment_software_tool.action.give_seat.assert.paying]
-message = "Das Tool ist gekündigt: Aktivieren Sie es zuerst wieder."
-
-[labels.fr.model.equipment_software_tool.action.give_seat.assert.paying]
-message = "L’outil est résilié : réactivez-le d’abord."
-
-[labels.pl.model.equipment_software_tool.action.give_seat.assert.paying]
-message = "Narzędzie jest anulowane: najpierw je przywróć."
-
-[labels.fi.model.equipment_software_tool.action.give_seat.assert.paying]
-message = "Työkalu on irtisanottu: ota se ensin uudelleen käyttöön."
-
-[labels.sv.model.equipment_software_tool.action.give_seat.assert.paying]
-message = "Verktyget är uppsagt: öppna det igen först."
-
-[labels.es.model.equipment_software_tool.action.give_seat.assert.paying]
-message = "La herramienta está cancelada: reábrala primero."
-
-[labels.de.model.equipment_software_tool.action.give_seat.assert.has_free_seat]
-message = "Alle bezahlten Plätze sind belegt: Beenden Sie einen Platz oder erhöhen Sie die Anzahl der Plätze."
-
-[labels.fr.model.equipment_software_tool.action.give_seat.assert.has_free_seat]
-message = "Tous les postes payés sont occupés : libérez un poste ou augmentez le nombre de postes."
-
-[labels.pl.model.equipment_software_tool.action.give_seat.assert.has_free_seat]
-message = "Wszystkie opłacone miejsca są zajęte: zakończ jedno albo zwiększ liczbę miejsc."
-
-[labels.fi.model.equipment_software_tool.action.give_seat.assert.has_free_seat]
-message = "Kaikki maksetut paikat ovat käytössä: päätä yksi paikka tai lisää paikkojen määrää."
-
-[labels.sv.model.equipment_software_tool.action.give_seat.assert.has_free_seat]
-message = "Alla betalda platser används: avsluta en plats eller höj antalet platser."
-
-[labels.es.model.equipment_software_tool.action.give_seat.assert.has_free_seat]
-message = "Todas las plazas pagadas están ocupadas: finalice una o aumente el número de plazas."
-
-[labels.de.model.equipment_software_tool.action.cancel.assert.no_seats]
-message = "Es sind noch Plätze belegt: Beenden Sie diese zuerst."
-
-[labels.fr.model.equipment_software_tool.action.cancel.assert.no_seats]
-message = "Des personnes occupent encore un poste : libérez d’abord leurs postes."
-
-[labels.pl.model.equipment_software_tool.action.cancel.assert.no_seats]
-message = "Niektóre osoby nadal mają miejsce: najpierw zakończ ich miejsca."
-
-[labels.fi.model.equipment_software_tool.action.cancel.assert.no_seats]
-message = "Joillakuilla on vielä paikka: päätä heidän paikkansa ensin."
-
-[labels.sv.model.equipment_software_tool.action.cancel.assert.no_seats]
-message = "Det finns personer som fortfarande har en plats: avsluta deras platser först."
-
-[labels.es.model.equipment_software_tool.action.cancel.assert.no_seats]
-message = "Todavía hay personas con una plaza: finalice primero sus plazas."

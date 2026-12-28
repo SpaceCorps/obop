@@ -7,7 +7,6 @@ import {
   Table,
   TwoFactorPanel,
   createTwoFactorApi,
-  fmt,
   t,
   type TwoFactorStatus,
 } from "@obop/ui";
@@ -27,6 +26,7 @@ import { ServiceAccountsSection } from "./ServiceAccounts.tsx";
 import { MicrosoftSignInSection } from "./SsoAdmin.tsx";
 import { GoogleSignInSection } from "./GoogleAdmin.tsx";
 import { eventWords } from "./securityEvents.ts";
+import { momentText } from "./format.ts";
 
 type Notify = (text: string, tone?: "ok" | "error" | "info") => void;
 
@@ -229,7 +229,7 @@ function EventLog({ token, refreshKey }: { token: string; refreshKey: number }) 
               const words = eventWords(String(r.kind), String(r.detail ?? ""));
               return (
                 <tr key={r.id}>
-                  <td data-label={t("Time")}>{fmt.dateTime(String(r.at))}</td>
+                  <td data-label={t("Time")}>{momentText(String(r.at))}</td>
                   <td data-label={t("Person")}>{String(r.user)}</td>
                   <td className="cell-main">{words ? t(words) : String(r.kind)}</td>
                   <td data-label={t("Done by")}>{String(r.actor)}</td>

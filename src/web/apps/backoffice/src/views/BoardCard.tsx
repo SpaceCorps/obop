@@ -13,11 +13,15 @@ import {
   titleOf,
   toneClassOf,
   type PresentCtx,
+  stateFieldOf,
+  templateFields,
+  titleChoices,
 } from "../presentation.ts";
 import { Icon } from "../ui.tsx";
 import { shownNumber } from "../inputs/display.ts";
 import { displayOf } from "../presentation.ts";
 import { dueTone, rangeEndOf, type BoardLayout } from "./board.ts";
+import { stillDue } from "./listLayout.ts";
 import { CardMenu, type CardMenuHandle } from "./CardMenu.tsx";
 
 /** What the presentation functions may ask the data layer: labels and cached rows of other models. */
@@ -148,16 +152,42 @@ function figureText(f: FieldMeta, v: unknown): string {
   return `${value} ${fieldTitle(f).toLowerCase()}`;
 }
 
+/** A field that names a person: a link to a party or an employee, or a role ("assignee"). */
+const ROLE =
+  /(^|_)(assignee|assigned_to|responsible|owner|employee|driver|worker|technician|salesperson|requester|requested_by|customer|contact)(_id|_name)?$/;
+const PEOPLE = new Set(["party", "hr_employee"]);
+
+/**
+ * How a card writes a link or a person: the first person as they are, every further one and a
+ * link to the card's own kind of record (a manager) after the field's name, so that two names
+ * side by side say who is who.
+ */
+function whoNamer(model: ModelMeta): (f: FieldMeta, text: string) => string {
+  let people = 0;
+  return (f, text) => {
+    const own = f.kind === "ref" && f.to === model.name;
+    const person =
+      own ||
+      (f.kind === "ref" && PEOPLE.has(f.to ?? "")) ||
+      (f.kind !== "select" && ROLE.test(f.name));
+    if (!person) return text;
+    return own || people++ > 0 ? `${fieldTitle(f)} ${text}` : text;
+  };
+}
+
 /**
  * The facts of a card as short texts in hint order: text as it is, a number with its unit or its
  * field's name ("Quantity 3"), a yes as the field's name, a time of day with the end of its range
- * ("09:00–17:00"). Empty and masked values are left out.
+ * ("09:00–17:00"), and every date after the card's first with its name ("Sent on 26 Nov";
+ * `dated`: the card shows one already). Empty and masked values are left out.
  */
 function factsOf(
   names: readonly string[],
   byName: (n: string | undefined) => FieldMeta | undefined,
   row: Row,
   text: (n: string) => string,
+  dated: boolean,
+  who: (f: FieldMeta, text: string) => string,
 ): string[] {
   const fields = names.map(byName).filter((f): f is FieldMeta => !!f);
   const out: string[] = [];
@@ -180,7 +210,10 @@ function factsOf(
       continue;
     }
     const s = text(f.name);
-    if (s) out.push(s);
+    if (!s) continue;
+    const isDate = f.kind === "date" || f.kind === "datetime";
+    out.push(isDate && dated ? `${fieldTitle(f)} ${s}` : who(f, s));
+    dated ||= isDate;
   }
   return out;
 }
@@ -237,8 +270,23 @@ export function BoardCard(p: BoardCardProps) {
   const text = (n: string) => fillTemplate(model, row, `{${n}}`, ctx) ?? "";
   const masked = (n: string | undefined) => !!n && isMasked(row[n]);
 
+  // The refs and dates the title says ("Draft · Hotel Vier …") are not said again below it.
+  const said = new Set(
+    layout.titleTemplate && fillTemplate(model, row, layout.titleTemplate, ctx)
+      ? templateFields(layout.titleTemplate)
+      : titleChoices(model, row, ctx)[0]!.used,
+  );
+  const unsaid = (n: string) =>
+    !said.has(n) || !["ref", "date", "datetime"].includes(byName(n)?.kind ?? "");
+  const who = whoNamer(model);
   const subtitle = layout.subtitle
-    .map((n) => (masked(n) ? String(row[n]) : text(n)))
+    .filter(unsaid)
+    .map((n) => {
+      if (masked(n)) return String(row[n]);
+      const f = byName(n);
+      const s = text(n);
+      return f && s ? who(f, s) : s;
+    })
     .filter(Boolean);
   const stateF = byName(layout.state);
   const badges = [stateF, ...layout.badges.map(byName)].filter(
@@ -256,7 +304,6 @@ export function BoardCard(p: BoardCardProps) {
     !money && figureF && !isEmpty(row[figureF.name]) && !isMasked(row[figureF.name])
       ? figureText(figureF, row[figureF.name])
       : "";
-  const facts = factsOf(layout.facts, byName, row, text);
   const dateF = byName(layout.date);
   const date =
     dateF && !isEmpty(row[dateF.name]) && !isMasked(row[dateF.name])
@@ -266,13 +313,13 @@ export function BoardCard(p: BoardCardProps) {
           text(dateF.name),
         )
       : "";
+  const facts = factsOf(layout.facts.filter(unsaid), byName, row, text, !!date, who);
+  const dueF = layout.dateEnd ? byName(layout.dateEnd) : dateF;
+  // Whether the date still counts is the record's status, as in a list and the Overdue filter; a
+  // finished column decides only where there is no status.
+  const finished = dueF && stateFieldOf(model) ? !stillDue(model, dueF, row) : p.finished;
   const late = date
-    ? dueTone(
-        layout.dateEnd ? byName(layout.dateEnd) : dateF,
-        layout.dateEnd ? row[layout.dateEnd] : row[dateF!.name],
-        localToday(),
-        p.finished,
-      )
+    ? dueTone(dueF, layout.dateEnd ? row[layout.dateEnd] : row[dateF!.name], localToday(), finished)
     : null;
   const overline = layout.overline && !isEmpty(row[layout.overline]) ? text(layout.overline) : "";
   const progressF = byName(layout.progress);
@@ -286,7 +333,7 @@ export function BoardCard(p: BoardCardProps) {
   const nextButton = p.next ? (
     <button
       type="button"
-      className={`btn small knext${date && !money ? " end" : ""}`}
+      className="btn small knext"
       disabled={p.next.busy}
       data-needs-approval={p.next.approval || undefined}
       onClick={(e) => {
@@ -376,8 +423,16 @@ export function BoardCard(p: BoardCardProps) {
         <div className="kname-block">
           {overline && <span className="kover">{overline}</span>}
           <strong className="ktitle">{p.title}</strong>
-          {subtitle.length > 0 && <span className="ksub">{subtitle.join(" · ")}</span>}
-          {facts.length > 0 && <span className="kfacts">{facts.join(" · ")}</span>}
+          {subtitle.length > 0 && (
+            <span className="ksub" title={subtitle.join(" · ")}>
+              {subtitle.join(" · ")}
+            </span>
+          )}
+          {facts.length > 0 && (
+            <span className="kfacts" title={facts.join(" · ")}>
+              {facts.join(" · ")}
+            </span>
+          )}
         </div>
         {p.menu.length > 0 && <CardMenu label={p.menuLabel} items={p.menu} handle={menu} />}
       </div>
@@ -413,14 +468,14 @@ export function BoardCard(p: BoardCardProps) {
               {date}
             </span>
           )}
-          {/* The next step shares the line with the date or the amount; with both it gets its own. */}
-          {nextButton && !(date && (money || figure)) && nextButton}
           {money && <span className="kmoney amount">{money}</span>}
           {figure && (
             <span className="kmoney amount kfigure" title={fieldTitle(figureF!)}>
               {figure}
             </span>
           )}
+          {/* The next step shares the line with the date or the amount; with both it gets its own. */}
+          {nextButton && !(date && (money || figure)) && nextButton}
         </div>
       )}
       {nextButton && date && (money || figure) && nextButton}

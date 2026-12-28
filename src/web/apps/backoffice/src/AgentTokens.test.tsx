@@ -5,8 +5,9 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { fmt, provideCatalogue, setLanguage } from "@obop/ui";
+import { provideCatalogue, setLanguage } from "@obop/ui";
 import { AgentTokensSection } from "./AgentTokens.tsx";
+import { momentText } from "./format.ts";
 import type { Notify } from "./SecurityAccount.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -167,7 +168,7 @@ describe("the list of agent tokens", () => {
     const cells = [...container.querySelectorAll('tbody td[data-label="Ends"]')].map(
       (td) => td.textContent,
     );
-    expect(cells).toEqual([fmt.dateTime(ENDS * 1000), "Until revoked"]);
+    expect(cells).toEqual([momentText(ENDS * 1000), "Until revoked"]);
   });
 
   it("shows each token with its label, its groups and when it was made", async () => {
@@ -175,7 +176,7 @@ describe("the list of agent tokens", () => {
     const row = container.querySelector("tbody tr")!;
     expect(row.textContent).toContain("Reporting");
     expect(row.textContent).toContain("base.user, crm.user");
-    expect(row.textContent).toContain(fmt.dateTime(CREATED * 1000));
+    expect(row.textContent).toContain(momentText(CREATED * 1000));
     expect(container.querySelector("caption")?.textContent).toBe("Agent tokens");
     expect(sent("GET", "/api/auth/agent-tokens")).toHaveLength(1);
     expect(calls[0]!.auth).toBe("Bearer session-token");

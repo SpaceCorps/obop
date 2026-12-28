@@ -10,6 +10,7 @@ import { currencyOf as presentCurrency } from "../presentation.ts";
 import { encodeState, type Cond } from "../query.ts";
 import {
   compactMeasure,
+  tickUnit,
   currenciesOf,
   dimCond,
   dimTitle,
@@ -390,6 +391,7 @@ function Series({
         data={points}
         format={format}
         compact={(n) => compactMeasure(m, n, cur)}
+        tickUnit={tickUnit(m)}
         title={w.title}
         summary={summary}
         onPick={go}

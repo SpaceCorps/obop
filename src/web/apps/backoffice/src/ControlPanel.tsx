@@ -240,12 +240,15 @@ export function ControlPanel(p: Props) {
   };
 
   const onKey = (e: React.KeyboardEvent) => {
+    // The suggestions and the filter panel open under the same edge: one of them at a time.
     if (e.key === "ArrowDown" && e.altKey) {
       e.preventDefault();
+      setSuggest(false);
       setOpen(true);
     } else if (e.key === "ArrowDown" && options.length) {
       e.preventDefault();
       setActive((a) => (suggest ? Math.min(a + 1, options.length - 1) : 0));
+      setOpen(false);
       setSuggest(true);
     } else if (e.key === "ArrowUp" && options.length) {
       e.preventDefault();
@@ -393,6 +396,7 @@ export function ControlPanel(p: Props) {
               enterKeyHint="search"
               onChange={(e) => {
                 setText(e.target.value);
+                setOpen(false);
                 setSuggest(true);
                 setActive(0);
               }}
@@ -422,6 +426,7 @@ export function ControlPanel(p: Props) {
               aria-controls={panelId}
               onClick={(e) => {
                 e.stopPropagation();
+                setSuggest(false);
                 setOpen(!open);
               }}
             >
@@ -500,6 +505,7 @@ export function ControlPanel(p: Props) {
             value={p.view}
             onChange={p.setView}
             options={p.views.map((v) => ({ value: v.id, label: t(v.label), icon: v.icon }))}
+            iconOnlyNarrow
           />
         )}
       </div>

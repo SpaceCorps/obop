@@ -115,6 +115,19 @@ test.describe("the command palette finds records", () => {
   });
 });
 
+test("the search box stands at the same place in every app (U051)", async ({ page, signIn }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await signIn("root");
+  const lefts: number[] = [];
+  for (const at of ["/crm/lead", "/invoicing/invoice", "/connectors/overview"]) {
+    await page.goto(`/#${at}`);
+    await expect(page.locator(".brand-app")).toBeVisible();
+    const box = (await page.locator(".searchpill").boundingBox())!;
+    lefts.push(Math.round(box.x));
+  }
+  expect(new Set(lefts).size, lefts.join(", ")).toBe(1);
+});
+
 test("a switch that gets focus in an open panel does not scroll the page (B1)", async ({
   page,
   signIn,

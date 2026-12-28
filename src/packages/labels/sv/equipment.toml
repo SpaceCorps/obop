@@ -1,0 +1,749 @@
+[labels.sv.module]
+name = "Utrustning"
+description = "Företagets enheter och vem som har dem: numrerade i kategorier, utlämnade till anställda, återtagna, reparerade, avvecklade eller anmälda som förlorade, med historik. Kvitton lägger till köpta enheter med pris, för ansvariga. Programvaruverktyg visar vem som har en licens och vad licenserna kostar per månad. Kräver paketet Personal."
+summary = "Företagets enheter och programvara: vem som har dem och vad de kostar."
+
+[labels.sv.model.equipment_category]
+name = "Kategori"
+plural = "Kategorier"
+description = "En typ av enhet eller abonnemang, till exempel Bärbar dator eller Designverktyg"
+
+[labels.sv.model.equipment_category.rule.device_needs_threshold]
+message = "En enhetskategori behöver en tillgångsgräns: ange det nettopris över vilket en enhet är en anläggningstillgång"
+
+[labels.sv.model.equipment_category.rule.subscription_has_no_threshold]
+message = "En abonnemangskategori har ingen tillgångsgräns: lämna fältet tomt"
+
+[labels.sv.model.equipment_category.rule.subscription_loses_no_value]
+message = "En abonnemangskategori har ingen årlig värdeminskning: lämna fältet tomt"
+
+[labels.sv.model.equipment_category.section.category]
+label = "Kategori"
+
+[labels.sv.model.equipment_category.section.accounting]
+label = "Redovisning"
+
+[labels.sv.model.equipment_category.filter.in_use]
+label = "I bruk"
+
+[labels.sv.model.equipment_category.field.name]
+label = "Namn"
+description = "Kategorins namn, till exempel Bärbar dator; två kategorier kan inte ha samma namn"
+
+[labels.sv.model.equipment_category.field.kind]
+label = "Typ"
+description = "Om kategorin innehåller enheter eller abonnemang"
+
+[labels.sv.model.equipment_category.field.kind.options]
+device = "Enhet"
+subscription = "Abonnemang"
+
+[labels.sv.model.equipment_category.field.useful_life_months]
+label = "Nyttjandeperiod (månader)"
+description = "Hur många månader något i den här kategorin väntas hålla"
+
+[labels.sv.model.equipment_category.field.active]
+label = "Aktiv"
+description = "Om kategorin fortfarande används; en avvecklad kategori behåller sin historik"
+
+[labels.sv.model.equipment_category.field.asset_threshold]
+label = "Tillgångsgräns"
+description = "Nettopris upp till vilket en enhet kostnadsförs direkt; över det är enheten en anläggningstillgång. Endast för enhetskategorier; en abonnemangskategori lämnar fältet tomt"
+
+[labels.sv.model.equipment_category.field.currency]
+label = "Valuta"
+description = "Valutakod enligt ISO 4217 för tillgångsgränsen, till exempel EUR eller SEK"
+
+[labels.sv.model.equipment_category.field.yearly_loss_percent]
+label = "Årlig värdeminskning (%)"
+description = "Hur mycket av sitt återstående värde en enhet i kategorin förlorar varje år, i hela procent. En enhet kopierar värdet när den läggs till; en ändring här påverkar inte enheter som redan finns"
+
+[labels.sv.model.equipment_item]
+name = "Enhet"
+plural = "Enheter"
+description = "En enhet som företaget äger, numrerad av obop, och vem som har den"
+
+[labels.sv.model.equipment_item.section.item]
+label = "Enhet"
+
+[labels.sv.model.equipment_item.section.holder]
+label = "Innehavare"
+
+[labels.sv.model.equipment_item.section.price]
+label = "Pris"
+
+[labels.sv.model.equipment_item.filter.in_stock]
+label = "I lager"
+
+[labels.sv.model.equipment_item.filter.assigned]
+label = "Tilldelade"
+
+[labels.sv.model.equipment_item.filter.in_repair]
+label = "På reparation"
+
+[labels.sv.model.equipment_item.filter.lost]
+label = "Förlorade"
+
+[labels.sv.model.equipment_item.field.number]
+label = "Nummer"
+description = "Inventarienummer som EQ-00042, ges av obop när enheten läggs till"
+
+[labels.sv.model.equipment_item.field.name]
+label = "Namn"
+description = "Vad enheten är, till exempel MacBook Pro 14"
+
+[labels.sv.model.equipment_item.field.category_id]
+label = "Kategori"
+description = "Enhetskategorin som enheten tillhör; bara aktiva enhetskategorier kan väljas"
+
+[labels.sv.model.equipment_item.field.serial_number]
+label = "Serienummer"
+description = "Tillverkarens serienummer; två enheter kan inte ha samma"
+
+[labels.sv.model.equipment_item.field.old_label]
+label = "Gammal etikett"
+description = "En etikett som redan satt på enheten före obop, till exempel IT-042, så att den går att söka på"
+
+[labels.sv.model.equipment_item.field.holder_id]
+label = "Innehavare"
+description = "Den anställda som har enheten; behålls medan en utlämnad enhet är på reparation eller anmäld som förlorad"
+
+[labels.sv.model.equipment_item.field.current_assignment_id]
+label = "Aktuell utlämning"
+description = "Överlämningen som enheten är ute på nu; tomt när ingen har den"
+
+[labels.sv.model.equipment_item.field.handed_to_id]
+label = "Överlämnad till"
+description = "Den anställda i överlämningen som enheten är ute på nu"
+
+[labels.sv.model.equipment_item.field.hour]
+label = "Klockslag"
+description = "Timmen för överlämningen eller återlämningen som registreras; 12:00 om inget annat väljs"
+
+[labels.sv.model.equipment_item.field.hour.options]
+"00:00" = "00:00"
+"01:00" = "01:00"
+"02:00" = "02:00"
+"03:00" = "03:00"
+"04:00" = "04:00"
+"05:00" = "05:00"
+"06:00" = "06:00"
+"07:00" = "07:00"
+"08:00" = "08:00"
+"09:00" = "09:00"
+"10:00" = "10:00"
+"11:00" = "11:00"
+"12:00" = "12:00"
+"13:00" = "13:00"
+"14:00" = "14:00"
+"15:00" = "15:00"
+"16:00" = "16:00"
+"17:00" = "17:00"
+"18:00" = "18:00"
+"19:00" = "19:00"
+"20:00" = "20:00"
+"21:00" = "21:00"
+"22:00" = "22:00"
+"23:00" = "23:00"
+
+[labels.sv.model.equipment_item.field.return_condition]
+label = "Skick vid återlämning"
+description = "Skicket på enheten som tas tillbaka när det inte är bra: slitet eller skadat"
+
+[labels.sv.model.equipment_item.field.return_condition.options]
+worn = "Slitet"
+damaged = "Skadat"
+
+[labels.sv.model.equipment_item.field.damage]
+label = "Skada"
+description = "Vad som är slitet eller skadat på enheten som tas tillbaka"
+
+[labels.sv.model.equipment_item.field.set_price]
+label = "Angivet pris"
+description = "Priset som det registrerades eller rättades; skrivs av ”Registrera” och ”Rätta pris”"
+
+[labels.sv.model.equipment_item.field.currency]
+label = "Valuta"
+description = "Valutakod enligt ISO 4217 för priset, till exempel EUR eller SEK; ändras med ”Rätta pris”"
+
+[labels.sv.model.equipment_item.field.bought_on]
+label = "Köpt den"
+description = "Dagen då enheten köptes"
+
+[labels.sv.model.equipment_item.field.yearly_loss_percent]
+label = "Årlig värdeminskning (%)"
+description = "Hur mycket av sitt återstående värde enheten förlorar varje år, i hela procent; kategorins värde om det inte ändras här"
+
+[labels.sv.model.equipment_item.field.first_year_loss]
+label = "Värdeminskning första året"
+description = "Vad enheten förlorar under sitt första år: den årliga procentsatsen av priset. Varje senare år förlorar den samma procentsats av det som är kvar"
+
+[labels.sv.model.equipment_item.field.price]
+label = "Pris"
+description = "Vad enheten kostade före moms; från kvittot eller angivet med ”Rätta pris”"
+
+[labels.sv.model.equipment_item.field.purchase_line_id]
+label = "Kvittorad"
+description = "Kvittoraden som enheten köptes på; skrivs när kvittot registreras"
+
+[labels.sv.model.equipment_item.field.new_price]
+label = "Nytt pris"
+description = "Rätt pris före moms"
+
+[labels.sv.model.equipment_item.field.reason]
+label = "Anledning"
+description = "Varför priset anges eller rättas"
+
+[labels.sv.model.equipment_item.field.set_currency]
+label = "Tidigare valuta"
+description = "Prisets valuta före en rättelse, för prisloggen"
+
+[labels.sv.model.equipment_item.field.receipt_currency]
+label = "Kvittots valuta"
+description = "Valutan på kvittot som enheten kom från; en rättelse behåller den"
+
+[labels.sv.model.equipment_item.field.price_status]
+label = "Prisstatus"
+description = "Om priset någon gång har angetts eller rättats för hand: som tillagt, rättat"
+
+[labels.sv.model.equipment_item.field.price_status.options]
+as_added = "Som tillagt"
+corrected = "Rättat"
+
+[labels.sv.model.equipment_item.field.notes]
+label = "Anteckningar"
+description = "Fria anteckningar om enheten, till exempel om dess skick"
+
+[labels.sv.model.equipment_item.field.state]
+label = "Status"
+description = "Var enheten är: i lager, tilldelad, på reparation, avvecklad, förlorad"
+
+[labels.sv.model.equipment_item.field.state.options]
+in_stock = "I lager"
+assigned = "Tilldelad"
+in_repair = "På reparation"
+retired = "Avvecklad"
+lost = "Förlorad"
+
+[labels.sv.model.equipment_item.action.assign]
+label = "Tilldela"
+description = "Lämna ut en enhet i lager till en anställd"
+done = "Enheten är tilldelad"
+
+[labels.sv.model.equipment_item.action.take_back]
+label = "Ta tillbaka"
+description = "Ta tillbaka en enhet i bra skick från innehavaren till lagret"
+done = "Enheten är tillbaka i lager"
+
+[labels.sv.model.equipment_item.action.take_back_damaged]
+label = "Ta tillbaka skadad"
+description = "Ta tillbaka en sliten eller skadad enhet från innehavaren till lagret, med en beskrivning av skadan"
+done = "Enheten är tillbaka i lager"
+
+[labels.sv.model.equipment_item.action.send_to_repair]
+label = "Skicka på reparation"
+description = "Skicka en enhet i lager på reparation"
+done = "Enheten är på reparation"
+
+[labels.sv.model.equipment_item.action.pick_up_for_repair]
+label = "Hämta för reparation"
+description = "Skicka en utlämnad enhet på reparation; den anställda är kvar som innehavare och får tillbaka den"
+done = "Enheten är på reparation"
+
+[labels.sv.model.equipment_item.action.return_to_holder]
+label = "Lämna till innehavaren"
+description = "Ge tillbaka en reparerad enhet till innehavaren, eller till en annan anställd som en ny överlämning"
+done = "Enheten är återlämnad till innehavaren"
+
+[labels.sv.model.equipment_item.action.return_to_holder.assert.has_holder]
+message = "Föremålet hade ingen innehavare: lägg tillbaka det i lagret i stället."
+
+[labels.sv.model.equipment_item.action.back_to_stock]
+label = "Tillbaka till lager"
+description = "Lägg en reparerad enhet i lager, utan innehavare"
+done = "Enheten är tillbaka i lager"
+
+[labels.sv.model.equipment_item.action.retire]
+label = "Avveckla"
+description = "Ta en enhet i lager ur bruk för gott (kräver en godkännare)"
+confirm = "Avveckla den här enheten för gott? Inget steg tar den tillbaka."
+done = "Enheten är avvecklad"
+
+[labels.sv.model.equipment_item.action.report_lost]
+label = "Anmäl som förlorad"
+description = "Anmäl en utlämnad enhet som förlorad; innehavaren står kvar (kräver en godkännare)"
+confirm = "Anmäla den här enheten som förlorad?"
+done = "Enheten är anmäld som förlorad"
+
+[labels.sv.model.equipment_item.action.found]
+label = "Återfunnen"
+description = "Lägg en förlorad enhet som har dykt upp tillbaka i lager, utan innehavare"
+done = "Enheten är tillbaka i lager"
+
+[labels.sv.model.equipment_item.action.correct_price]
+label = "Rätta pris"
+description = "Ange eller rätta priset på en enhet, med en anledning; ändringen sparas i prisloggen"
+confirm = "Ange rätt pris före moms. Det gamla priset, ditt namn och anledningen sparas i prisloggen."
+done = "Priset är ändrat och loggat"
+
+[labels.sv.model.equipment_item.action.correct_price.assert.receipt_currency]
+message = "Priset står på ett kvitto i en annan valuta: behåll kvittots valuta."
+
+[labels.sv.model.equipment_assignment]
+name = "Utlämning"
+plural = "Utlämningar"
+description = "En överlämning av en enhet till en anställd: vem som hade den, från när till när"
+
+[labels.sv.model.equipment_assignment.guard]
+message = "En enhets historik sparas som den var. Bara skicket, skadan och anteckningen kan ändras."
+
+[labels.sv.model.equipment_assignment.rule.recorded_by_assign]
+message = "En överlämning registreras genom att en enhet tilldelas, inte för hand"
+
+[labels.sv.model.equipment_assignment.rule.returned_after_handover]
+message = "En enhet kan inte komma tillbaka innan den lämnades ut: välj en senare timme"
+
+[labels.sv.model.equipment_assignment.rule.damage_is_described]
+message = "Beskriv vad som är slitet eller skadat"
+
+[labels.sv.model.equipment_assignment.rule.only_damage_is_described]
+message = "Bara en sliten eller skadad enhet har en beskrivning av skadan"
+
+[labels.sv.model.equipment_assignment.section.handover]
+label = "Överlämning"
+
+[labels.sv.model.equipment_assignment.filter.still_out]
+label = "Fortfarande ute"
+
+[labels.sv.model.equipment_assignment.filter.returned]
+label = "Återlämnade"
+
+[labels.sv.model.equipment_assignment.field.item_id]
+label = "Enhet"
+description = "Enheten som lämnades ut"
+
+[labels.sv.model.equipment_assignment.field.employee_id]
+label = "Anställd"
+description = "Den anställda som fick enheten"
+
+[labels.sv.model.equipment_assignment.field.handed_over_on]
+label = "Överlämnad den"
+description = "Dagen då den anställda fick enheten"
+
+[labels.sv.model.equipment_assignment.field.handed_over_hour]
+label = "Klockslag för överlämning"
+description = "Timmen då den anställda fick enheten"
+
+[labels.sv.model.equipment_assignment.field.handed_over_hour.options]
+"00:00" = "00:00"
+"01:00" = "01:00"
+"02:00" = "02:00"
+"03:00" = "03:00"
+"04:00" = "04:00"
+"05:00" = "05:00"
+"06:00" = "06:00"
+"07:00" = "07:00"
+"08:00" = "08:00"
+"09:00" = "09:00"
+"10:00" = "10:00"
+"11:00" = "11:00"
+"12:00" = "12:00"
+"13:00" = "13:00"
+"14:00" = "14:00"
+"15:00" = "15:00"
+"16:00" = "16:00"
+"17:00" = "17:00"
+"18:00" = "18:00"
+"19:00" = "19:00"
+"20:00" = "20:00"
+"21:00" = "21:00"
+"22:00" = "22:00"
+"23:00" = "23:00"
+
+[labels.sv.model.equipment_assignment.field.returned_on]
+label = "Återlämnad den"
+description = "Dagen då enheten kom tillbaka; tomt medan den anställda fortfarande har den"
+
+[labels.sv.model.equipment_assignment.field.returned_hour]
+label = "Klockslag för återlämning"
+description = "Timmen då enheten kom tillbaka"
+
+[labels.sv.model.equipment_assignment.field.returned_hour.options]
+"00:00" = "00:00"
+"01:00" = "01:00"
+"02:00" = "02:00"
+"03:00" = "03:00"
+"04:00" = "04:00"
+"05:00" = "05:00"
+"06:00" = "06:00"
+"07:00" = "07:00"
+"08:00" = "08:00"
+"09:00" = "09:00"
+"10:00" = "10:00"
+"11:00" = "11:00"
+"12:00" = "12:00"
+"13:00" = "13:00"
+"14:00" = "14:00"
+"15:00" = "15:00"
+"16:00" = "16:00"
+"17:00" = "17:00"
+"18:00" = "18:00"
+"19:00" = "19:00"
+"20:00" = "20:00"
+"21:00" = "21:00"
+"22:00" = "22:00"
+"23:00" = "23:00"
+
+[labels.sv.model.equipment_assignment.field.return_condition]
+label = "Skick vid återlämning"
+description = "Enhetens skick när den kom tillbaka: bra, slitet eller skadat"
+
+[labels.sv.model.equipment_assignment.field.return_condition.options]
+good = "Bra"
+worn = "Slitet"
+damaged = "Skadat"
+
+[labels.sv.model.equipment_assignment.field.damage]
+label = "Skada"
+description = "Vad som var slitet eller skadat när enheten kom tillbaka; krävs då, och är tomt vid bra skick"
+
+[labels.sv.model.equipment_assignment.field.note]
+label = "Anteckning"
+description = "Något värt att spara om överlämningen, till exempel vad som följde med enheten"
+
+[labels.sv.model.equipment_purchase]
+name = "Inköp"
+plural = "Inköp"
+description = "Ett kvitto eller en faktura för enheter; när det registreras läggs en enhet till för varje rad"
+
+[labels.sv.model.equipment_purchase.guard]
+message = "Ett registrerat kvitto behåller sina rader och sin valuta. Använd ”Rätta pris” på enheten för att ändra ett pris."
+
+[labels.sv.model.equipment_purchase.section.receipt]
+label = "Kvitto"
+
+[labels.sv.model.equipment_purchase.section.payment]
+label = "Betalning"
+
+[labels.sv.model.equipment_purchase.filter.to_record]
+label = "Att registrera"
+
+[labels.sv.model.equipment_purchase.field.number]
+label = "Nummer"
+description = "Kvittonummer som EQP-2026-0001, ges av obop; serien börjar om varje år"
+
+[labels.sv.model.equipment_purchase.field.vendor_id]
+label = "Leverantör"
+description = "Kontakten som enheterna köptes av"
+
+[labels.sv.model.equipment_purchase.field.bought_on]
+label = "Köpt den"
+description = "Datumet på kvittot"
+
+[labels.sv.model.equipment_purchase.field.payment_method]
+label = "Betalningssätt"
+description = "Hur det betalades: företagskort, banköverföring eller privat kort"
+
+[labels.sv.model.equipment_purchase.field.payment_method.options]
+company_card = "Företagskort"
+bank_transfer = "Banköverföring"
+personal_card = "Privat kort"
+
+[labels.sv.model.equipment_purchase.field.transaction_id]
+label = "Transaktionsnummer"
+description = "Transaktions- eller fakturanumret på kvittot; samma nummer från en leverantör anges bara en gång"
+
+[labels.sv.model.equipment_purchase.field.receipt]
+label = "Kvitto"
+description = "Ett foto eller en PDF av kvittot"
+
+[labels.sv.model.equipment_purchase.field.currency]
+label = "Valuta"
+description = "Valutakod enligt ISO 4217 för priserna, till exempel EUR eller SEK"
+
+[labels.sv.model.equipment_purchase.field.total_before_vat]
+label = "Summa före moms"
+description = "Summan av raderna, före moms"
+
+[labels.sv.model.equipment_purchase.field.state]
+label = "Status"
+description = "Var kvittot är: utkast, eller registrerat när dess enheter är tillagda"
+
+[labels.sv.model.equipment_purchase.field.state.options]
+draft = "Utkast"
+recorded = "Registrerat"
+
+[labels.sv.model.equipment_purchase.action.record]
+label = "Registrera"
+description = "Registrera kvittot och lägg till en enhet i lager för varje rad"
+confirm = "Registrera det här kvittot? En enhet läggs till i lager för varje rad."
+done = "Enheterna är i lager"
+
+[labels.sv.model.equipment_purchase.action.record.assert.has_lines]
+message = "Lägg först till minst en rad: varje rad blir ett föremål."
+
+[labels.sv.model.equipment_purchase_line]
+name = "Kvittorad"
+plural = "Kvittorader"
+description = "En enhet på ett kvitto"
+
+[labels.sv.model.equipment_purchase_line.guard]
+message = "Raderna på ett registrerat kvitto sparas. Använd ”Rätta pris” på enheten för att ändra ett pris."
+
+[labels.sv.model.equipment_purchase_line.field.purchase_id]
+label = "Inköp"
+description = "Kvittot som raden hör till"
+
+[labels.sv.model.equipment_purchase_line.field.description]
+label = "Beskrivning"
+description = "Vad som köptes, till exempel MacBook Pro 14; enhetens namn"
+
+[labels.sv.model.equipment_purchase_line.field.category_id]
+label = "Kategori"
+description = "Enhetens kategori; bara aktiva enhetskategorier kan väljas"
+
+[labels.sv.model.equipment_purchase_line.field.unit_price]
+label = "Styckpris"
+description = "Priset på just den här enheten före moms, som det angavs från kvittot"
+
+[labels.sv.model.equipment_purchase_line.field.corrected_price]
+label = "Rättat pris"
+description = "Rätt pris, när det angivna var fel; skrivs av ”Rätta pris” på enheten"
+
+[labels.sv.model.equipment_purchase_line.field.price]
+label = "Pris"
+description = "Priset som gäller: det rättade, annars det angivna"
+
+[labels.sv.model.equipment_price_change]
+name = "Prisändring"
+plural = "Prisändringar"
+description = "Ett angivet eller rättat pris: vilken enhet, gammalt och nytt pris, varför, av vem och när"
+
+[labels.sv.model.equipment_price_change.guard]
+message = "Prisloggen sparas som den var."
+
+[labels.sv.model.equipment_price_change.rule.logged_by_correct_price]
+message = "En prisändring loggas med ”Rätta pris” på enheten, inte för hand"
+
+[labels.sv.model.equipment_price_change.field.item_id]
+label = "Enhet"
+description = "Enheten vars pris ändrades"
+
+[labels.sv.model.equipment_price_change.field.old_price]
+label = "Gammalt pris"
+description = "Priset före; tomt om enheten inte hade något"
+
+[labels.sv.model.equipment_price_change.field.old_currency]
+label = "Gammal valuta"
+description = "Valutakod enligt ISO 4217 för det gamla priset; tomt om enheten inte hade något"
+
+[labels.sv.model.equipment_price_change.field.new_price]
+label = "Nytt pris"
+description = "Priset efter"
+
+[labels.sv.model.equipment_price_change.field.currency]
+label = "Valuta"
+description = "Valutakod enligt ISO 4217 för det nya priset"
+
+[labels.sv.model.equipment_price_change.field.reason]
+label = "Anledning"
+description = "Varför priset angavs eller rättades"
+
+[labels.sv.model.equipment_price_change.field.changed_by]
+label = "Ändrat av"
+description = "Vem som ändrade det"
+
+[labels.sv.model.equipment_price_change.field.changed_at]
+label = "Ändrat den"
+description = "När det ändrades"
+
+[labels.sv.model.equipment_software_tool]
+name = "Programvaruverktyg"
+plural = "Programvaruverktyg"
+description = "Programvara som företaget betalar för: priset för alla licenser, hur många som betalas och hur många som används"
+
+[labels.sv.model.equipment_software_tool.section.tool]
+label = "Verktyg"
+
+[labels.sv.model.equipment_software_tool.section.seats]
+label = "Licenser"
+
+[labels.sv.model.equipment_software_tool.section.price]
+label = "Pris"
+
+[labels.sv.model.equipment_software_tool.filter.active]
+label = "Aktiva"
+
+[labels.sv.model.equipment_software_tool.filter.unused_seats]
+label = "Oanvända licenser"
+
+[labels.sv.model.equipment_software_tool.filter.prices_do_not_match]
+label = "Priserna stämmer inte"
+
+[labels.sv.model.equipment_software_tool.field.name]
+label = "Namn"
+description = "Vad verktyget heter"
+
+[labels.sv.model.equipment_software_tool.field.category_id]
+label = "Kategori"
+description = "Verktygets abonnemangskategori"
+
+[labels.sv.model.equipment_software_tool.field.vendor_id]
+label = "Leverantör"
+description = "Kontakten som verktyget köps av"
+
+[labels.sv.model.equipment_software_tool.field.total_price]
+label = "Totalpris"
+description = "Priset för alla licenser tillsammans före moms, per fakturering"
+
+[labels.sv.model.equipment_software_tool.field.currency]
+label = "Valuta"
+description = "Valutakod enligt ISO 4217 för priserna, till exempel EUR eller SEK"
+
+[labels.sv.model.equipment_software_tool.field.billing]
+label = "Fakturering"
+description = "Hur ofta priset faktureras: månadsvis, årsvis"
+
+[labels.sv.model.equipment_software_tool.field.billing.options]
+monthly = "Månadsvis"
+yearly = "Årsvis"
+
+[labels.sv.model.equipment_software_tool.field.seats]
+label = "Licenser"
+description = "Hur många licenser som betalas, använda eller inte"
+
+[labels.sv.model.equipment_software_tool.field.used_seats]
+label = "Använda licenser"
+description = "Hur många personer som har en licens nu"
+
+[labels.sv.model.equipment_software_tool.field.free_seats]
+label = "Lediga licenser"
+description = "Betalda licenser som ingen har; under noll när fler personer har en licens än vad som betalas"
+
+[labels.sv.model.equipment_software_tool.field.used_cost]
+label = "Kostnad för använda licenser"
+description = "Vad licenserna som används kostar per månad"
+
+[labels.sv.model.equipment_software_tool.field.price_difference]
+label = "Prisskillnad"
+description = "Hur mycket licenserna, använda och oanvända, ligger över verktygets månadskostnad; under noll när de ligger under den"
+
+[labels.sv.model.equipment_software_tool.field.price_warning]
+label = "Prisvarning"
+description = "Säger till när licensernas priser inte tillsammans blir verktygets pris"
+
+[labels.sv.model.equipment_software_tool.field.seat_price]
+label = "Pris per licens"
+description = "Vad en licens kostar per månad: priset delat på alla licenser, använda eller inte. En licens följer det om inte en ansvarig anger ett pris för personen"
+
+[labels.sv.model.equipment_software_tool.field.unused_cost]
+label = "Kostnad för oanvända licenser"
+description = "Vad licenserna som ingen har kostar per månad"
+
+[labels.sv.model.equipment_software_tool.field.monthly_cost]
+label = "Månadskostnad"
+description = "Vad verktyget kostar per månad, alla licenser tillsammans"
+
+[labels.sv.model.equipment_software_tool.field.employee_id]
+label = "Anställd"
+description = "Vem som får licensen"
+
+[labels.sv.model.equipment_software_tool.field.paying]
+label = "Betalas"
+description = "Om verktyget betalas nu; skrivs av ”Säg upp” och ”Återuppta”"
+
+[labels.sv.model.equipment_software_tool.field.state]
+label = "Status"
+description = "Om verktyget betalas: aktivt, uppsagt"
+
+[labels.sv.model.equipment_software_tool.field.state.options]
+active = "Aktivt"
+cancelled = "Uppsagt"
+
+[labels.sv.model.equipment_software_tool.action.give_seat]
+label = "Ge en licens"
+description = "Ge en anställd en licens från och med i dag; den följer verktygets pris"
+confirm = "Licensen börjar i dag och följer verktygets pris. Ange ett pris på licensen om den här personens kostar mer eller mindre."
+done = "Licensen är given"
+
+[labels.sv.model.equipment_software_tool.action.give_seat.assert.has_free_seat]
+message = "Alla betalda platser används: avsluta en plats eller höj antalet platser."
+
+[labels.sv.model.equipment_software_tool.action.give_seat.assert.paying]
+message = "Verktyget är uppsagt: öppna det igen först."
+
+[labels.sv.model.equipment_software_tool.action.cancel]
+label = "Säg upp"
+description = "Sluta betala för verktyget; dess licenser måste avslutas först"
+confirm = "Säga upp det här verktyget? Tidigare licenser sparas. Det säger inte upp det hos leverantören."
+done = "Verktyget är uppsagt"
+
+[labels.sv.model.equipment_software_tool.action.cancel.assert.no_seats]
+message = "Det finns personer som fortfarande har en plats: avsluta deras platser först."
+
+[labels.sv.model.equipment_software_tool.action.reopen]
+label = "Återuppta"
+description = "Betala för ett uppsagt verktyg igen"
+done = "Verktyget är aktivt igen"
+
+[labels.sv.model.equipment_software_seat]
+name = "Programvarulicens"
+plural = "Programvarulicenser"
+description = "En anställds licens i ett verktyg: vad den kostar per månad, från när till när"
+
+[labels.sv.model.equipment_software_seat.guard]
+message = "En avslutad licens sparas som den var. Ge personen en ny licens i stället."
+
+[labels.sv.model.equipment_software_seat.rule.given_by_the_tool]
+message = "En licens ges med ”Ge en licens” på verktyget, inte för hand"
+
+[labels.sv.model.equipment_software_seat.section.seat]
+label = "Licens"
+
+[labels.sv.model.equipment_software_seat.section.dates]
+label = "Datum"
+
+[labels.sv.model.equipment_software_seat.filter.active]
+label = "Aktiva"
+
+[labels.sv.model.equipment_software_seat.field.employee_id]
+label = "Anställd"
+description = "Vem som har licensen"
+
+[labels.sv.model.equipment_software_seat.field.tool_id]
+label = "Verktyg"
+description = "Verktyget som licensen gäller"
+
+[labels.sv.model.equipment_software_seat.field.own_price]
+label = "Eget pris"
+description = "Vad den här personens licens kostar per månad, när det skiljer sig. Tomt: licensen följer verktygets pris"
+
+[labels.sv.model.equipment_software_seat.field.price_source]
+label = "Priskälla"
+description = "Om licensen följer verktygets pris eller har ett pris som en ansvarig har angett"
+
+[labels.sv.model.equipment_software_seat.field.started_on]
+label = "Började den"
+description = "Dagen då licensen gavs"
+
+[labels.sv.model.equipment_software_seat.field.ended_on]
+label = "Avslutad den"
+description = "Dagen då licensen avslutades"
+
+[labels.sv.model.equipment_software_seat.field.open_seat]
+label = "Öppen licens"
+description = "Satt medan licensen är öppen"
+
+[labels.sv.model.equipment_software_seat.field.state]
+label = "Status"
+description = "Om personen har licensen: aktiv, avslutad"
+
+[labels.sv.model.equipment_software_seat.field.state.options]
+active = "Aktiv"
+ended = "Avslutad"
+
+[labels.sv.model.equipment_software_seat.action.end]
+label = "Avsluta"
+description = "Avsluta licensen i dag; den blir ledig för någon annan"
+confirm = "Avsluta den här licensen i dag? Uppgiften sparas. Det tar inte bort personen i själva verktyget."
+done = "Licensen är ledig"

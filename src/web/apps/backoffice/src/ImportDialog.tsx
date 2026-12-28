@@ -25,6 +25,7 @@ import {
   shortName,
   targetOf,
   titleReads,
+  fromExport,
   type Look,
   type Problem,
   type Target,
@@ -41,6 +42,15 @@ import { serverMessage } from "./serverMessage.ts";
 
 /** The most the server takes in one call (kept in step with bulk_create). */
 const MAX_ROWS = 1000;
+
+/** The text of a file without its byte order mark, or `null` when the bytes are not UTF-8. */
+function utf8(bytes: ArrayBuffer): string | null {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    return null;
+  }
+}
 
 type Mode = "all_or_nothing" | "partial";
 type RowError = { row: number; line?: number; error: string };
@@ -124,8 +134,10 @@ export function ImportDialog({
    * `null`: with the ids in it, the file is over the server's limit.
    */
   async function prepare(
-    raw: string,
+    file: string,
   ): Promise<{ text: string; problems: Map<number, Problem> } | null> {
+    // An export of a list writes some values another way; read those back.
+    const raw = fromExport(file, model);
     const sheet = readSheet(raw);
     const wanted = lookupColumns(sheet, model);
     if (!sheet || wanted.length === 0) return { text: raw, problems: new Map() };
@@ -184,8 +196,19 @@ export function ImportDialog({
       });
       return;
     }
-    const raw = await file.text();
+    // Not `file.text()`: it turns each byte that is not UTF-8 into U+FFFD and says nothing.
+    const raw = utf8(await file.arrayBuffer());
     if (mine !== turn.current) return;
+    if (raw === null) {
+      setPhase({
+        at: "refused",
+        word: () =>
+          t(
+            "The file is not saved as UTF-8, so letters like ü or é would be damaged. In Excel, save it as “CSV UTF-8” and choose it again.",
+          ),
+      });
+      return;
+    }
     const ready = await prepare(raw);
     if (mine !== turn.current) return;
     if (!ready) {

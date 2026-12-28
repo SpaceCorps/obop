@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
 import { fmt, t } from "@obop/ui";
-import { clockOf, placeDay, snap, visibleHours, type CalEvent } from "./calendarModel.ts";
+import { byDay, clockOf, openHour, placeDay, snap, type CalEvent } from "./calendarModel.ts";
 import { CardMenu } from "./CardMenu.tsx";
 
 /** The height of one hour in the grid, in CSS pixels. */
@@ -31,6 +31,10 @@ export type TimeGridProps = {
   /** The text and the tone class of an event. */
   label: (ev: CalEvent) => string;
   tone: (ev: CalEvent) => string;
+  /** The line under the title: who and where. */
+  second?: (ev: CalEvent) => string;
+  /** Whether the record is over (held, done): it is dimmed. */
+  over?: (ev: CalEvent) => boolean;
   /** Moving and resizing write the record (an `update`); absent: events only open. */
   onMove?: (ev: CalEvent, day: string, startMin: number, endMin: number) => void;
   /** Dragging over empty time opens a new record for that time; absent: nothing to drag. */
@@ -53,22 +57,53 @@ export function TimeGrid(p: TimeGridProps) {
   const [ghost, setGhost] = useState<{ id?: string; dayIdx: number; s: number; e: number } | null>(
     null,
   );
-  const timedEvs = p.events.filter((e) => e.startMin !== undefined);
+  const timedEvs = p.events.filter((e) => e.startMin !== undefined).flatMap(byDay);
   const allDay = p.events.filter((e) => e.startMin === undefined);
-  const hours = visibleHours(timedEvs);
+  const inWeek = timedEvs.filter((e) => p.days.includes(e.start));
   const weekKey = p.days[0];
 
-  // Open on the working hours of the week (or of its events), once per week shown.
+  // What the grid shows, for the count of the events above and below it.
+  const [view, setView] = useState({ top: 0, height: 0 });
+  const measure = () => {
+    const el = scroller.current;
+    if (el) setView({ top: el.scrollTop, height: el.clientHeight });
+  };
+
+  // Open on the week's events (an hour before the first, or where most fit), once per week shown.
   // The events arrive after the week is drawn: it scrolls again when the first ones are there.
   const placedFor = useRef("");
-  const ready = timedEvs.length > 0 ? `${weekKey}:events` : `${weekKey}:empty`;
+  const ready = inWeek.length > 0 ? `${weekKey}:events` : `${weekKey}:empty`;
   useLayoutEffect(() => {
-    if (!scroller.current || placedFor.current === `${weekKey}:events`) return;
-    scroller.current.scrollTop = hours.from * HOUR;
+    const el = scroller.current;
+    if (!el || placedFor.current === `${weekKey}:events`) return;
+    el.scrollTop = openHour(inWeek, (el.clientHeight || 11 * HOUR) / HOUR) * HOUR;
     placedFor.current = ready;
+    measure();
     // only when the week changes or its events first arrive
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
+
+  // The selected (or just made) record is brought into view.
+  const chosen = inWeek.find((e) => e.row.id === p.selectedId);
+  const chosenAt = chosen ? `${chosen.row.id} ${chosen.start} ${chosen.startMin}` : "";
+  useLayoutEffect(() => {
+    if (!chosenAt) return;
+    scroller.current?.querySelector(".tg-ev.sel")?.scrollIntoView?.({ block: "nearest" });
+    measure();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chosenAt]);
+
+  const outOfSight = (hidden: (top: number, bottom: number) => boolean) =>
+    view.height
+      ? inWeek.filter((e) => hidden((e.startMin! / 60) * HOUR, (e.endMin! / 60) * HOUR))
+      : [];
+  const above = outOfSight((_, bottom) => bottom <= view.top);
+  const below = outOfSight((top) => top >= view.top + view.height);
+  /** Scroll to the first of the events that are out of sight. */
+  const reveal = (events: CalEvent[]) => {
+    scroller.current!.scrollTop = (Math.min(...events.map((e) => e.startMin!)) / 60 - 1) * HOUR;
+    measure();
+  };
 
   // How many events fit side by side depends on how wide a day is.
   const [colW, setColW] = useState(150);
@@ -78,8 +113,10 @@ export function TimeGrid(p: TimeGridProps) {
     const ro = new ResizeObserver(() => {
       const day = el.querySelector<HTMLElement>(".tg-day");
       if (day) setColW(day.clientWidth);
+      measure();
     });
     ro.observe(el);
+    ro.observe(el.parentElement!);
     return () => ro.disconnect();
   }, []);
   const maxCols = Math.max(2, Math.min(4, Math.floor(colW / 44)));
@@ -159,6 +196,7 @@ export function TimeGrid(p: TimeGridProps) {
     const s = g ? g.s : ev.startMin!;
     const e = g ? g.e : ev.endMin!;
     const title = p.label(ev);
+    const second = p.second?.(ev) ?? "";
     const time = `${hhmm(s)}–${hhmm(e)}`;
     // Under 45 minutes the time and the title share one line.
     const short = e - s < 45;
@@ -168,15 +206,15 @@ export function TimeGrid(p: TimeGridProps) {
       <button
         key={ev.row.id}
         type="button"
-        className={`tg-ev ${p.tone(ev)}${ev.row.id === p.selectedId ? " sel" : ""}${g ? " dragging" : ""}${p.onMove ? " movable" : ""}${short ? " short" : ""}`}
+        className={`tg-ev ${p.tone(ev)}${ev.row.id === p.selectedId ? " sel" : ""}${g ? " dragging" : ""}${p.onMove ? " movable" : ""}${short ? " short" : ""}${p.over?.(ev) ? " done" : ""}`}
         style={{
           insetBlockStart: (s / 60) * HOUR,
           blockSize: Math.max(20, ((e - s) / 60) * HOUR - 2),
           insetInlineStart: `calc(${(col / cols) * 100}% + 2px)`,
           inlineSize: `calc(${100 / cols}% - 4px)`,
         }}
-        title={`${time} ${title}`}
-        aria-label={`${time}, ${title}`}
+        title={[`${time} ${title}`, second].filter(Boolean).join(" · ")}
+        aria-label={[time, title, second].filter(Boolean).join(", ")}
         onClick={() => {
           if (!suppressClick.current) p.onOpen(ev.row.id);
         }}
@@ -198,6 +236,7 @@ export function TimeGrid(p: TimeGridProps) {
       >
         <span className="tg-time">{short || narrow ? hhmm(s) : time}</span>
         <span className="tg-title">{title}</span>
+        {second && !short && <span className="tg-second">{second}</span>}
         {p.onMove && (
           <span
             className="tg-resize"
@@ -253,9 +292,9 @@ export function TimeGrid(p: TimeGridProps) {
                   <button
                     key={ev.row.id}
                     type="button"
-                    className={`cal-ev ${p.tone(ev)}${ev.row.id === p.selectedId ? " sel" : ""}`}
+                    className={`cal-ev ${p.tone(ev)}${ev.row.id === p.selectedId ? " sel" : ""}${p.over?.(ev) ? " done" : ""}`}
                     onClick={() => p.onOpen(ev.row.id)}
-                    title={p.label(ev)}
+                    title={[p.label(ev), p.second?.(ev)].filter(Boolean).join(" · ")}
                   >
                     <span className="evdot" aria-hidden="true" />
                     <span className="evt">{p.label(ev)}</span>
@@ -265,104 +304,116 @@ export function TimeGrid(p: TimeGridProps) {
           ))}
         </div>
       )}
-      <div className="tg-scroll" ref={scroller}>
-        <div
-          className="tg-body"
-          ref={body}
-          style={{ blockSize: 24 * HOUR }}
-          onPointerMove={onMove}
-          onPointerUp={onUp}
-          onPointerCancel={() => {
-            drag.current = null;
-            setGhost(null);
-          }}
-        >
-          <div className="tg-hours" aria-hidden="true">
-            {Array.from({ length: 24 }, (_, h) => (
-              <span key={h} style={{ insetBlockStart: h * HOUR }}>
-                {h === 0 ? "" : hhmm(h * 60)}
-              </span>
-            ))}
+      <div className="tg-window">
+        {above.length > 0 && (
+          <button type="button" className="tg-off up" onClick={() => reveal(above)}>
+            {t("{count} more above", { count: above.length })}
+          </button>
+        )}
+        {below.length > 0 && (
+          <button type="button" className="tg-off down" onClick={() => reveal(below)}>
+            {t("{count} more below", { count: below.length })}
+          </button>
+        )}
+        <div className="tg-scroll" ref={scroller} onScroll={measure}>
+          <div
+            className="tg-body"
+            ref={body}
+            style={{ blockSize: 24 * HOUR }}
+            onPointerMove={onMove}
+            onPointerUp={onUp}
+            onPointerCancel={() => {
+              drag.current = null;
+              setGhost(null);
+            }}
+          >
+            <div className="tg-hours" aria-hidden="true">
+              {Array.from({ length: 24 }, (_, h) => (
+                <span key={h} style={{ insetBlockStart: h * HOUR }}>
+                  {h === 0 ? "" : hhmm(h * 60)}
+                </span>
+              ))}
+            </div>
+            {p.days.map((day, i) => {
+              const mine = timedEvs.filter((ev) => ev.start === day && ghost?.id !== ev.row.id);
+              const moving =
+                ghost?.id && ghost.dayIdx === i
+                  ? timedEvs.filter((ev) => ev.row.id === ghost.id)
+                  : [];
+              return (
+                <div
+                  key={day}
+                  className={`tg-day${day === p.today ? " today" : ""}`}
+                  role="group"
+                  aria-label={fmt.dateOf(new Date(`${day}T12:00:00`), { dateStyle: "full" })}
+                  onPointerDown={(pe) => {
+                    if (!p.onCreate) return;
+                    const s = snap(minuteAt(pe.clientY), 30);
+                    start(pe, {
+                      kind: "create",
+                      dayIdx: i,
+                      x0: pe.clientX,
+                      y0: pe.clientY,
+                      s0: Math.min(1425, s),
+                      e0: Math.min(1440, s + 60),
+                      moved: false,
+                    });
+                  }}
+                >
+                  {(() => {
+                    const { placed, overflow } = placeDay(mine, maxCols);
+                    return (
+                      <>
+                        {placed.map((pl) => block(pl.ev, pl.col, pl.cols))}
+                        {overflow.map((o) => (
+                          <div
+                            key={`more-${o.from}`}
+                            className="tg-overflow"
+                            style={{
+                              insetBlockStart: (o.from / 60) * HOUR,
+                              blockSize: Math.max(20, ((o.to - o.from) / 60) * HOUR - 2),
+                              insetInlineStart: `calc(${(o.col / o.cols) * 100}% + 2px)`,
+                              inlineSize: `calc(${100 / o.cols}% - 4px)`,
+                            }}
+                            onPointerDown={(pe) => pe.stopPropagation()}
+                          >
+                            <CardMenu
+                              className="tg-more"
+                              label={t("+{count} more", { count: o.events.length })}
+                              trigger={`+${o.events.length}`}
+                              items={o.events.map((ev) => ({
+                                label: `${hhmm(ev.startMin!)}–${hhmm(ev.endMin!)} ${p.label(ev)}`,
+                                onSelect: () => p.onOpen(ev.row.id),
+                              }))}
+                            />
+                          </div>
+                        ))}
+                      </>
+                    );
+                  })()}
+                  {moving.map((ev) => block(ev, 0, 1))}
+                  {ghost && !ghost.id && ghost.dayIdx === i && (
+                    <div
+                      className="tg-new"
+                      style={{
+                        insetBlockStart: (ghost.s / 60) * HOUR,
+                        blockSize: ((ghost.e - ghost.s) / 60) * HOUR,
+                      }}
+                    >
+                      {hhmm(ghost.s)}–{hhmm(ghost.e)}
+                    </div>
+                  )}
+                  {day === p.today && (
+                    <div
+                      className="tg-now"
+                      style={{ insetBlockStart: (nowMin / 60) * HOUR }}
+                      aria-hidden="true"
+                    />
+                  )}
+                </div>
+              );
+            })}
           </div>
-          {p.days.map((day, i) => {
-            const mine = timedEvs.filter((ev) => ev.start === day && ghost?.id !== ev.row.id);
-            const moving =
-              ghost?.id && ghost.dayIdx === i
-                ? timedEvs.filter((ev) => ev.row.id === ghost.id)
-                : [];
-            return (
-              <div
-                key={day}
-                className={`tg-day${day === p.today ? " today" : ""}`}
-                role="group"
-                aria-label={fmt.dateOf(new Date(`${day}T12:00:00`), { dateStyle: "full" })}
-                onPointerDown={(pe) => {
-                  if (!p.onCreate) return;
-                  const s = snap(minuteAt(pe.clientY), 30);
-                  start(pe, {
-                    kind: "create",
-                    dayIdx: i,
-                    x0: pe.clientX,
-                    y0: pe.clientY,
-                    s0: Math.min(1425, s),
-                    e0: Math.min(1440, s + 60),
-                    moved: false,
-                  });
-                }}
-              >
-                {(() => {
-                  const { placed, overflow } = placeDay(mine, maxCols);
-                  return (
-                    <>
-                      {placed.map((pl) => block(pl.ev, pl.col, pl.cols))}
-                      {overflow.map((o) => (
-                        <div
-                          key={`more-${o.from}`}
-                          className="tg-overflow"
-                          style={{
-                            insetBlockStart: (o.from / 60) * HOUR,
-                            blockSize: Math.max(20, ((o.to - o.from) / 60) * HOUR - 2),
-                            insetInlineStart: `calc(${(o.col / o.cols) * 100}% + 2px)`,
-                            inlineSize: `calc(${100 / o.cols}% - 4px)`,
-                          }}
-                          onPointerDown={(pe) => pe.stopPropagation()}
-                        >
-                          <CardMenu
-                            className="tg-more"
-                            label={t("+{count} more", { count: o.events.length })}
-                            trigger={`+${o.events.length}`}
-                            items={o.events.map((ev) => ({
-                              label: `${hhmm(ev.startMin!)}–${hhmm(ev.endMin!)} ${p.label(ev)}`,
-                              onSelect: () => p.onOpen(ev.row.id),
-                            }))}
-                          />
-                        </div>
-                      ))}
-                    </>
-                  );
-                })()}
-                {moving.map((ev) => block(ev, 0, 1))}
-                {ghost && !ghost.id && ghost.dayIdx === i && (
-                  <div
-                    className="tg-new"
-                    style={{
-                      insetBlockStart: (ghost.s / 60) * HOUR,
-                      blockSize: ((ghost.e - ghost.s) / 60) * HOUR,
-                    }}
-                  >
-                    {hhmm(ghost.s)}–{hhmm(ghost.e)}
-                  </div>
-                )}
-                {day === p.today && (
-                  <div
-                    className="tg-now"
-                    style={{ insetBlockStart: (nowMin / 60) * HOUR }}
-                    aria-hidden="true"
-                  />
-                )}
-              </div>
-            );
-          })}
         </div>
       </div>
     </div>

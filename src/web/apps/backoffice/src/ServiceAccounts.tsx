@@ -1,20 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import {
-  Badge,
-  Button,
-  Checkbox,
-  ConfirmDialog,
-  Dialog,
-  Input,
-  Notice,
-  Table,
-  fmt,
-  t,
-} from "@obop/ui";
+import { Badge, Button, Checkbox, ConfirmDialog, Dialog, Input, Notice, Table, t } from "@obop/ui";
 import { call } from "./api.ts";
 import { GroupPicker } from "./People.tsx";
 import { account, type Notify } from "./SecurityAccount.tsx";
 import { copyText } from "./signLinks.ts";
+import { momentText } from "./format.ts";
 
 /* D102: the service accounts of the instance, for administrators. A service account is a machine
    caller: it has permission groups and keys that end, and no password, no session and no sign-in.
@@ -283,7 +273,7 @@ function EditDialog({
   );
 }
 
-const when = (secs: number | null) => (secs ? fmt.dateTime(secs * 1000) : t("Never"));
+const when = (secs: number | null) => (secs ? momentText(secs * 1000) : t("Never"));
 
 /** The keys of one account, with a way to make one, to import one by its hash and to revoke. */
 function KeysPanel({
@@ -392,7 +382,7 @@ function KeysPanel({
                   {k.imported && <span className="hint"> {t("imported")}</span>}
                 </td>
                 <td data-label={t("Contracts")}>{k.contracts || t("None (a core key)")}</td>
-                <td data-label={t("Ends")}>{fmt.dateTime(k.expires_at * 1000)}</td>
+                <td data-label={t("Ends")}>{momentText(k.expires_at * 1000)}</td>
                 <td data-label={t("Last used")}>{when(k.last_used_at)}</td>
                 <td>
                   {k.status === "revoked" ? (

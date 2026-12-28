@@ -57,6 +57,44 @@
   color: var(--text-muted);
   font-size: var(--text-xs);
 }
+/* Everyone: a head row per person with their sums, which folds their lines away. */
+.tsgrid-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font: inherit;
+  font-weight: var(--weight-semibold);
+  text-align: start;
+  cursor: pointer;
+}
+.tsgrid-table .tsgrid-person th,
+.tsgrid-table .tsgrid-person td {
+  background: var(--surface-2);
+  font-weight: var(--weight-semibold);
+}
+.tsgrid-table .tsgrid-person td.hint {
+  color: var(--text-muted);
+  font-weight: var(--weight-regular);
+  text-align: start;
+}
+.tsgrid-list .tsgrid-person {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+  min-block-size: 2.75rem;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  background: var(--surface-2);
+}
+.tsgrid-list li + li {
+  border-block-start: 1px solid var(--border);
+}
+
 /* A day column is as wide as "10:30" with room around it; the task column takes the rest. */
 .tsgrid-table .tsgrid-dayhead-cell {
   inline-size: 4.75rem;
@@ -152,6 +190,13 @@
 }
 .tsgrid .tsgrid-input.filled {
   font-weight: var(--weight-semibold);
+}
+/* Why the text of a cell was not taken, under its box (the box has the error border). */
+.tsgrid-why {
+  display: block;
+  color: var(--danger-ink);
+  font-size: var(--text-2xs);
+  line-height: var(--leading-snug);
 }
 .tsgrid-locked {
   display: inline-flex;
@@ -298,13 +343,15 @@
 }
 .tsgrid-item {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
   min-block-size: 3.5rem;
   padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
 }
-.tsgrid-item + .tsgrid-item {
-  border-block-start: 1px solid var(--border);
+.tsgrid-item .tsgrid-why {
+  flex-basis: 100%;
+  text-align: end;
 }
 .tsgrid-item-text {
   flex: 1;

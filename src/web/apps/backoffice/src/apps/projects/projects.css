@@ -57,6 +57,9 @@
   color: var(--text);
   font-weight: var(--weight-medium);
 }
+.prj-facts .over dd {
+  color: var(--warning-ink);
+}
 .prj-facts .late dd,
 .prj-stone-date.late,
 .prj-due.late {

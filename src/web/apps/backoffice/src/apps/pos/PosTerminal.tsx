@@ -215,7 +215,6 @@ function OpenRegister(p: {
     setBusy(false);
     const row = rowOf(r);
     if (!row) return d.notify(failure(r), "error");
-    d.notify(t("Register open"), "ok");
     p.onOpened(row.id);
   };
 
