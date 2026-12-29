@@ -131,6 +131,7 @@ export interface Messages {
     server: string;
     recommended: string;
     tokens: string;
+    includedTokens: string;
     monthly: string;
     aiTitle: string;
     optional: string;

@@ -42,7 +42,7 @@ const selected = computed(() => choices.value[recommended]!);
           <div class="servers" role="radiogroup" aria-labelledby="server-title">
             <div aria-hidden="true" class="row heading">
               <span>{{ p.server }}</span
-              ><span>vCPU</span><span>RAM</span><span>{{ p.tokens }}</span
+              ><span>vCPU</span><span>RAM</span><span>{{ p.includedTokens }}</span
               ><span>{{ p.monthly }}</span>
             </div>
             <label
@@ -68,7 +68,7 @@ const selected = computed(() => choices.value[recommended]!);
               <span>{{ s.vcpu }}<small> vCPU</small></span
               ><span>{{ s.ram }}<small> RAM</small></span>
               <span
-                >{{ s.tokens }}<small>&nbsp;{{ p.tokens }}</small></span
+                >{{ s.tokens }}<small>&nbsp;{{ p.includedTokens }}</small></span
               ><strong
                 >{{ s.price }}<small>{{ p.plans[1]!.period }}</small></strong
               >
@@ -118,7 +118,7 @@ const selected = computed(() => choices.value[recommended]!);
               {{ selected.vcpu }} vCPU · {{ selected.ram }} RAM · {{ selected.storage }} NVMe
             </div>
             <div class="line">
-              <span>{{ p.tokens }}</span
+              <span>{{ p.includedTokens }}</span
               ><strong class="base-tokens">{{ selected.tokens }}</strong>
             </div>
             <div class="line addon-cost" hidden>

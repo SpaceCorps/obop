@@ -276,17 +276,19 @@ export const fi: Messages = {
     ownGuide: "Määritä tekoäly-yhteys",
     hosted: "Ylläpidetty palvelin",
     hostedLead:
-      "Aloita yhdellä tiimisi palvelimella. Jokaiseen palvelimeen sisältyy kuukausittain tekoälytokeneita. Lisää niitä tarpeen mukaan.",
+      "Yksi palvelin tiimillesi ilman käyttäjäkohtaisia maksuja. Jokaiseen pakettiin sisältyy kuukausittain AI-tokeneita ilman lisämaksua.",
     serverTitle: "Valitse palvelin",
     guidance:
       "Suosittelemme Teamia päivittäiseen käyttöön. Starter sopii kevyeen käyttöön ja suuremmat palvelimet raskaampaan työhön.",
     server: "Palvelin",
     recommended: "Suositus",
     tokens: "AI-tokenit",
+    includedTokens: "AI-tokenia mukana",
     monthly: "Kuukaudessa",
     aiTitle: "Lisää AI-tokeneita",
     optional: "Valinnainen",
-    aiLead: "Saat lisää tokeneita kuukausitilauksella vaihtamatta palvelinta.",
+    aiLead:
+      "Tarvitsetko lisää tokeneita? Voit hankkia maksullisen kuukausitilauksen vaihtamatta palvelinta.",
     estimate: "Kuukausiarvio",
     extra: "Lisätokenit",
     total: "AI-tokenit yhteensä",

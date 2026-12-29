@@ -269,17 +269,19 @@ export const en: Messages = {
     ownGuide: "Set up your AI connection",
     hosted: "Managed hosting",
     hostedLead:
-      "One server for your team, with no per-user fees. Each server includes monthly AI tokens. Add more if you need them.",
+      "One server for your team, with no per-user fees. Each plan includes AI tokens every month at no extra charge.",
     serverTitle: "Choose your server",
     guidance:
       "Start with Team for everyday work. Choose Starter for light use or scale up for heavier workloads.",
     server: "Server",
     recommended: "Recommended",
     tokens: "AI tokens",
+    includedTokens: "AI tokens included",
     monthly: "Monthly",
     aiTitle: "Add AI tokens",
     optional: "Optional",
-    aiLead: "Choose a monthly subscription for extra tokens without changing your server.",
+    aiLead:
+      "Need more than your plan includes? Choose a paid monthly add-on without changing servers.",
     estimate: "Monthly estimate",
     extra: "Extra tokens",
     total: "Total AI tokens",

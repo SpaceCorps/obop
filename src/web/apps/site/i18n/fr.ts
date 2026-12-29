@@ -275,17 +275,19 @@ export const fr: Messages = {
     ownGuide: "Configurer votre connexion IA",
     hosted: "Hébergement géré",
     hostedLead:
-      "Commencez avec un serveur pour votre équipe. Chaque serveur inclut des jetons IA mensuels. Ajoutez-en selon vos besoins.",
+      "Un serveur pour votre équipe, sans frais par utilisateur. Chaque offre inclut des jetons IA tous les mois sans supplément.",
     serverTitle: "Choisissez votre serveur",
     guidance:
       "Nous recommandons Team pour le quotidien. Starter convient à un usage léger. Pour les charges plus lourdes, choisissez un serveur plus puissant.",
     server: "Serveur",
     recommended: "Recommandé",
     tokens: "Jetons IA",
+    includedTokens: "Jetons IA inclus",
     monthly: "Par mois",
     aiTitle: "Ajoutez des jetons IA",
     optional: "Facultatif",
-    aiLead: "Un abonnement mensuel vous permet d’ajouter des jetons sans changer de serveur.",
+    aiLead:
+      "Besoin de plus de jetons ? Ajoutez un abonnement mensuel payant sans changer de serveur.",
     estimate: "Estimation mensuelle",
     extra: "Jetons en plus",
     total: "Total de jetons IA",
