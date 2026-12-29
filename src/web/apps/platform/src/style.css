@@ -138,6 +138,7 @@
 }
 .platform {
   display: flex;
+  overflow-wrap: anywhere;
   flex-direction: column;
   gap: var(--space-5);
   max-inline-size: 56rem;
@@ -368,6 +369,8 @@
   margin: 0;
 }
 .create .btn {
+  max-inline-size: 100%;
+  white-space: normal;
   margin-block-start: 0;
   align-self: flex-start;
 }
@@ -559,4 +562,17 @@
 }
 .allowance-bar.high span {
   background: var(--danger);
+}
+
+/* Keep room for the name and sign-in choices when text is enlarged on a phone. */
+@media (max-width: 24rem) {
+  .platform,
+  .p-empty,
+  .create,
+  .create .trial-alone {
+    padding-inline: min(var(--space-5), 4vw);
+  }
+  .p-empty .empty-art {
+    display: none;
+  }
 }

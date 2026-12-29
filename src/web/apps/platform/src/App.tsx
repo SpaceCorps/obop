@@ -3,6 +3,7 @@ import {
   AppIcon,
   Badge,
   Button,
+  Checkbox,
   ConfirmDialog,
   Icon,
   Input,
@@ -40,6 +41,7 @@ import {
   type AccountEnded,
   type AiUsage,
   type Instance,
+  type Me,
   type PlanChoice,
 } from "./api.ts";
 import { AccountEnd, AccountEndEntry, AccountEndedNotice } from "./AccountEnd.tsx";
@@ -48,11 +50,10 @@ import {
   GoogleButton,
   MicrosoftButton,
   providerProblem,
-  type Provider,
   readProviderReturn,
   type ProviderReturn,
 } from "./google.tsx";
-import { NAME_MAX, checkName } from "./names.ts";
+import { NAME_MAX, checkName, suggestedName } from "./names.ts";
 import { PlanPicker, dateOf, isOffered, usd, usePlans } from "./plans.tsx";
 import {
   TrialUpgrade,
@@ -773,7 +774,7 @@ function SignedIn({
   // The instance whose payment page is being opened.
   const [opening, setOpening] = useState("");
   // The name as typed. The address it becomes is shown while it is typed (D110, audit SGN9).
-  const [name, setName] = useState("");
+  const [typedName, setName] = useState<string | null>(null);
   const [nameSeen, setNameSeen] = useState(false);
   const {
     list: planList,
@@ -795,23 +796,22 @@ function SignedIn({
   // no plan is offered at all.
   const trialFull = plan === "trial" && trial !== null && !trial.open;
   const nothingToBuy = plan !== "trial" && buyable?.length === 0;
-  // Whose session this is. An account that signs in with Google has no password of its own, so an
-  // instance is made with one chosen for it. Until the answer is here (or when an older control
-  // plane does not say) the account is taken to have one, the way it always was; a request that got
-  // no answer, or a server in trouble, is asked again, or such a person would have no box for it.
-  const [account, setAccount] = useState<{
-    email: string;
-    password: boolean;
-    provider?: Provider;
-  } | null>(null);
-  const hasPassword = account?.password ?? true;
+  const [account, setAccount] = useState<Me | null>(null);
+  const hasPassword = account?.password !== false;
+  const ownerLogin = !hasPassword && account?.owner_login === true;
+  const [directLogin, setDirectLogin] = useState(false);
+  const askPassword = !hasPassword && (!ownerLogin || directLogin);
+  const providerName = account?.provider === "microsoft" ? "Microsoft" : "Google";
+  // A late account response must never replace a name the person edited or cleared.
+  const name =
+    typedName ?? (known?.length === 0 && account?.email ? suggestedName(account.email) : "");
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = async (wait: number) => {
       const r = await me(token);
       if (!live) return;
-      if (r.ok) setAccount({ ...r.value, password: r.value.password !== false });
+      if (r.ok) setAccount(r.value);
       else if (r.status === 0 || r.status >= 500)
         timer = setTimeout(() => void ask(Math.min(wait * 2, 30_000)), wait);
     };
@@ -944,7 +944,9 @@ function SignedIn({
             {account?.email && <>{t("Signed in as {email}.", { email: account.email })} </>}
             {hasPassword
               ? t("Sign in to an instance with the same email and password.")
-              : t("Sign in to an instance with your email and the password you chose for it.")}
+              : !ownerLogin &&
+                !instances.some((i) => i.owner_login) &&
+                t("Sign in to an instance with your email and the password you chose for it.")}
           </p>
         </div>
         {/* The person went to Google with this session in the tab, and nothing came of it. */}
@@ -1051,9 +1053,7 @@ function SignedIn({
                       </div>
                     )}
                   </div>
-                  {/* The address of an instance is its public site, which is empty on a new
-                      instance. The person wants the back office, where the same email and
-                      password sign in (2026-12-22, the first trial run on obop.dev). */}
+                  {/* Only linked instances accept a one-time launch from this dashboard. */}
                   {i.status === "running" && i.url && i.owner_login && (
                     <Button
                       variant="primary"
@@ -1145,7 +1145,7 @@ function SignedIn({
             // without the page hearing a keystroke.
             const f = new FormData(e.currentTarget);
             const chosen = String(f.get("admin_password") ?? "");
-            if (!hasPassword && String(f.get("admin_confirm") ?? "") !== chosen) {
+            if (askPassword && String(f.get("admin_confirm") ?? "") !== chosen) {
               setAdminAgainSeen(true);
               document.getElementById("admin-confirm")?.focus();
               say(() => t("The passwords do not match."));
@@ -1154,7 +1154,7 @@ function SignedIn({
             const at = document.activeElement;
             setPaying(true);
             try {
-              const r = await create(token, name, plan, autonomy, hasPassword ? undefined : chosen);
+              const r = await create(token, name, plan, autonomy, askPassword ? chosen : undefined);
               if (r.ok && r.value.checkout_url) {
                 // Stripe takes the payment and sends the person back here.
                 window.location.assign(r.value.checkout_url);
@@ -1165,6 +1165,7 @@ function SignedIn({
                 setCreateError(null);
                 setName("");
                 setNameSeen(false);
+                setDirectLogin(false);
                 setAdminPassword("");
                 setAdminAgain("");
                 setAdminAgainSeen(false);
@@ -1176,7 +1177,12 @@ function SignedIn({
               } else {
                 // Sent before it was known that the account has no password: now there are boxes.
                 if (needsInstancePassword(r.error))
-                  setAccount((a) => ({ ...a, email: a?.email ?? "", password: false }));
+                  setAccount((a) => ({
+                    ...a,
+                    email: a?.email ?? "",
+                    password: false,
+                    owner_login: false,
+                  }));
                 setCreateError(() => serverMessage(r.error, r.code));
               }
               await refresh();
@@ -1202,6 +1208,9 @@ function SignedIn({
             label={t("Name")}
             name="name"
             value={name}
+            onFocus={(event) => {
+              if (typedName === null) event.currentTarget.select();
+            }}
             onChange={(e) => setName(e.target.value)}
             onBlur={() => setNameSeen(true)}
             placeholder={t("Acme Trading")}
@@ -1219,7 +1228,26 @@ function SignedIn({
                 : undefined
             }
           />
-          {!hasPassword && (
+          {ownerLogin && (
+            <>
+              <p className="hint">
+                {t("Use {provider} to sign in here, then select “Open back office”.", {
+                  provider: providerName,
+                })}
+              </p>
+              <Checkbox
+                label={t("Add a password for direct sign-in (optional)")}
+                checked={directLogin}
+                onChange={(e) => {
+                  setDirectLogin(e.target.checked);
+                  setAdminPassword("");
+                  setAdminAgain("");
+                  setAdminAgainSeen(false);
+                }}
+              />
+            </>
+          )}
+          {askPassword && (
             <>
               {/* Says to a password manager whose password this is. */}
               <input
@@ -1239,10 +1267,14 @@ function SignedIn({
                 required
                 value={adminPassword}
                 onChange={(e) => setAdminPassword(e.target.value)}
-                hint={t(
-                  "Your account signs in with {provider} and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.",
-                  { provider: account?.provider === "microsoft" ? "Microsoft" : "Google" },
-                )}
+                hint={
+                  ownerLogin
+                    ? t("At least 12 characters.")
+                    : t(
+                        "Your account signs in with {provider} and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.",
+                        { provider: providerName },
+                      )
+                }
               />
               <Input
                 id="admin-confirm"
@@ -1291,7 +1323,7 @@ function SignedIn({
             <p>
               {t(
                 "You sign in with {provider}. Turn on 2-Step Verification in your {provider} Account to protect this sign-in.",
-                { provider: account?.provider === "microsoft" ? "Microsoft" : "Google" },
+                { provider: providerName },
               )}
             </p>
           )}
@@ -1315,7 +1347,7 @@ function SignedIn({
           token={token}
           email={account.email}
           instances={instances}
-          hasPassword={account.password}
+          hasPassword={hasPassword}
           provider={account.provider ?? "google"}
           twoFactor={twoFactor}
           proof={

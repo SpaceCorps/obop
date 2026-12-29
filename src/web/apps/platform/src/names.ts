@@ -148,3 +148,47 @@ export function checkName(name: string): NameCheck {
   if (!r.ok) return r;
   return RESERVED.includes(r.slug) ? { ok: false, problem: "reserved" } : r;
 }
+
+// This name becomes public. For personal mail, use only the first word of the
+// handle. Never include a tag, the full address, or the mail provider's brand.
+const PERSONAL_MAIL = new Set([
+  "gmail",
+  "googlemail",
+  "outlook",
+  "hotmail",
+  "live",
+  "msn",
+  "icloud",
+  "me",
+  "mac",
+  "yahoo",
+  "ymail",
+  "proton",
+  "protonmail",
+  "fastmail",
+  "aol",
+  "gmx",
+]);
+
+export function suggestedName(email: string): string {
+  const [handle, domain] = email.toLowerCase().split("@");
+  if (!handle || !domain) return "";
+  const parts = domain.split(".");
+  // Pick the company behind mail.example.com and common suffixes such as co.uk.
+  const nested =
+    parts.at(-1)?.length === 2 && /^(co|com|net|org|ac|gov|edu)$/.test(parts.at(-2) ?? "");
+  const company = parts.at(nested ? -3 : -2);
+  if (!company || company.startsWith("xn--")) return "";
+  const personal = PERSONAL_MAIL.has(company);
+  const base = personal ? handle.match(/^[a-z]+/)?.[0] : company;
+  if (!base) return "";
+  const title = base
+    .slice(0, SLUG_MAX)
+    .split("-")
+    .filter(Boolean)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+  if (!personal && checkName(title).ok) return title;
+  const studio = title.slice(0, SLUG_MAX - " Studio".length).trimEnd() + " Studio";
+  return title && checkName(studio).ok ? studio : "";
+}
