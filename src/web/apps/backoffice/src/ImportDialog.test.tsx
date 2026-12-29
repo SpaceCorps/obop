@@ -213,8 +213,8 @@ describe("the Import dialog with names in a reference column", () => {
     await mount();
     const file = `\ufefftitle;party_id\r\n"A; b";${ACME}\r\nB;\r\n`;
     await choose(file);
-    // As before this change: `File.text()` decodes UTF-8 and so drops a leading byte order mark
-    // (the Encoding standard); every other character is sent as written.
+    // The dialog decodes the file's bytes with a strict UTF-8 `TextDecoder`, which drops a leading
+    // byte order mark (the Encoding standard); every other character is sent as written.
     expect(bulk()[0]!.body.csv).toBe(file.slice(1));
     expect(searches("party")).toHaveLength(0);
   });
@@ -410,7 +410,9 @@ describe("a file that is not UTF-8", () => {
   const windows1252 = bytes("title\r\nK", [0xfc], "hl Caf", [0xe9], "\r\n");
   const utf8 = bytes("title\r\nK", [0xc3, 0xbc], "hl Caf", [0xc3, 0xa9], "\r\n");
   const importNow = () =>
-    [...document.body.querySelectorAll("button")].find((b) => /^Import/.test(b.textContent ?? ""))!;
+    [...document.body.querySelectorAll("button")].find((b) =>
+      (b.textContent ?? "").startsWith("Import"),
+    )!;
 
   it("is refused before anything is looked up or sent", async () => {
     await mount();

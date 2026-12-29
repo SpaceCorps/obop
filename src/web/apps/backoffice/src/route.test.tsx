@@ -327,6 +327,25 @@ describe("the browser's own address change: Back, a swipe", () => {
     expect(text()).toBe("elsewhere");
   });
 
+  it("shows the page when the address is that one already, and asks at the next change", async () => {
+    let leave!: (answer: boolean) => void;
+    const ask = vi.fn(() => new Promise<boolean>((resolve) => (leave = resolve)));
+    nav.ask = ask;
+    nav.dirty = () => true;
+    await change();
+    // Made up: the address changes under the open question, and no `hashchange` tells.
+    history.replaceState(null, "", "#/crm/lead");
+    await act(async () => leave(true));
+    await settle();
+    expect.soft(text()).toBe("elsewhere");
+    await act(async () => {
+      location.hash = "#/crm/party";
+    });
+    await settle();
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(location.hash).toBe("#/crm/lead");
+  });
+
   it("asks the one question that names both", async () => {
     const ask = answerWith(false);
     nav.dirty = () => true;
@@ -704,6 +723,14 @@ describe("the history around a question (Navigation API)", () => {
     await wait();
   };
   const answer = (leave: boolean) => press(() => open.pop()!(leave));
+  /** Back to an entry without the page hearing of it (made up: its `hashchange` is dropped). */
+  const unheardBack = async () => {
+    addEventListener("hashchange", (e) => e.stopImmediatePropagation(), {
+      capture: true,
+      once: true,
+    });
+    await press(() => history.back());
+  };
 
   beforeEach(async () => {
     entries = [];
@@ -771,6 +798,38 @@ describe("the history around a question (Navigation API)", () => {
     await answer(true);
     expect(places()).toEqual([...before, RECORD, "> #/crm/lead?view=kanban"]);
     expect(asked).toBe(1);
+  });
+
+  it("shows the page when the browser already stands there after Leave and discard", async () => {
+    await press(() => history.back());
+    await unheardBack();
+    expect(places()).toEqual(["#/product/product", "> #/crm/lead", RECORD]);
+    expect(asked).toBe(1);
+    await answer(true);
+    expect(places()).toEqual(["#/product/product", "> #/crm/lead", RECORD]);
+    expect.soft(text(), "the page of before is still on screen").toBe("elsewhere");
+    // The changes on this page are new ones: leaving it is a new question.
+    await press(() => history.back());
+    expect.soft(asked, "left without a question").toBe(2);
+    expect(places()).toEqual(["#/product/product", "> #/crm/lead", RECORD]);
+  });
+
+  it("after leaving for an earlier entry of the same record the next Back asks", async () => {
+    nav.dirty = null;
+    await press(() => (location.hash = "#/crm/lead"));
+    await press(() => (location.hash = RECORD));
+    nav.dirty = () => true;
+    // Two quick Backs in Chrome end like this: the question is about the record's other entry.
+    await unheardBack();
+    await press(() => history.back());
+    expect(asked).toBe(1);
+    // The address is the same on both entries, so no `hashchange` follows the answer.
+    await answer(true);
+    const there = ["#/product/product", "#/crm/lead", `> ${RECORD}`, "#/crm/lead", RECORD];
+    expect(places()).toEqual(there);
+    await press(() => history.back());
+    expect.soft(asked, "left without a question").toBe(2);
+    expect(places()).toEqual(there);
   });
 
   it("Back while a save is on its way goes to the page before once it is over", async () => {
