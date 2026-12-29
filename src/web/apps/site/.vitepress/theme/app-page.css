@@ -885,9 +885,11 @@
   transform: scaleX(-1);
 }
 
-.app-hero-text h1.crm-headline {
-  font-size: min(var(--h1), 2.5rem);
-  hyphens: auto;
+/* Let the longer CRM headline wrap on phones and stay above the desktop section size. */
+@media (min-width: 48rem) {
+  .app-hero-text h1.crm-headline {
+    font-size: 2.5rem;
+  }
 }
 .crm-example ol {
   padding-inline-start: 1.5em;
