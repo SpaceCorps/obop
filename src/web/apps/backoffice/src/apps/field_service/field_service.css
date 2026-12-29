@@ -26,6 +26,9 @@
   align-items: flex-start;
   margin: 0 0 var(--space-4);
 }
+.fs-day .notice {
+  margin-block-end: var(--space-4);
+}
 .fs-day-list {
   list-style: none;
   margin: 0;

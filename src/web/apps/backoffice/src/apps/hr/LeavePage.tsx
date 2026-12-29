@@ -9,7 +9,17 @@ import type { ModelPageProps } from "../../extensions.ts";
 import { ModelPage } from "../../ModelPage.tsx";
 import { EMPLOYEE } from "./links.ts";
 
-const cache = new Map<string, Promise<string>>();
+/**
+ * Who the person signed in is among the employees. "none": no employee has their login. "hidden":
+ * the server does not tell this person (no access to the employees or to the field). "failed": no
+ * answer, which says nothing about them.
+ */
+export type MyEmployee =
+  | { is: "one"; id: string }
+  | { is: "none" | "hidden" }
+  | { is: "failed"; error: string };
+
+const cache = new Map<string, Promise<MyEmployee>>();
 
 /** The signed-in user name, as the shell knows it (set by the registration of the app). */
 let signedInUser = "";
@@ -18,19 +28,26 @@ export function setSignedInUser(user: string): void {
 }
 
 /**
- * The id of the one employee whose `user` is the person signed in ("" when there is none, several,
- * or the reader cannot see the field). Asked once per session and user.
+ * The one employee whose `user` is the person signed in. An employee that was found is asked for
+ * once per session and user. Any other answer is shared by who asks at the same time and then
+ * forgotten: the connection may come back, and HR may link the person during the day.
  */
-export function myEmployee(token: string): Promise<string> {
+export function myEmployee(token: string): Promise<MyEmployee> {
   const user = signedInUser;
-  if (!user || !token) return Promise.resolve("");
+  if (!user || !token) return Promise.resolve({ is: "hidden" });
   const key = `${token.slice(-8)}:${user}`;
   let p = cache.get(key);
   if (!p) {
     p = search(token, EMPLOYEE, {
       filter: [{ field: "user", op: "eq", value: user }],
       limit: 2,
-    }).then((r) => ("error" in r || r.rows.length !== 1 ? "" : r.rows[0]!.id));
+    }).then((r): MyEmployee => {
+      if (!("error" in r) && r.rows.length === 1) return { is: "one", id: r.rows[0]!.id };
+      cache.delete(key);
+      if (!("error" in r)) return { is: "none" };
+      const refused = r.status === 400 || r.status === 403 || r.status === 404;
+      return refused ? { is: "hidden" } : { is: "failed", error: r.error };
+    });
     cache.set(key, p);
   }
   return p;
@@ -41,18 +58,21 @@ const hasUserField = (p: ModelPageProps) =>
   p.app.module.models.some((m) => m.name === EMPLOYEE && m.fields.some((f) => f.name === "user"));
 
 export function LeavePage(p: ModelPageProps) {
-  const { token } = useData();
-  const [me, setMe] = useState("");
+  const { token, mutations } = useData();
+  const [me, setMe] = useState({ token: "", id: "" });
   const linked = hasUserField(p);
   useEffect(() => {
     let live = true;
-    if (linked) void myEmployee(token).then((id) => live && setMe(id));
+    if (linked)
+      void myEmployee(token).then((r) => live && r.is === "one" && setMe({ token, id: r.id }));
     return () => {
       live = false;
     };
-  }, [token, linked]);
+    // Asked again with everything else on the page, such as when a lost connection is back.
+  }, [token, linked, mutations]);
   // The generic page asks for its starting values each time it opens a new record, under the values
   // it was given (a day picked in the calendar keeps its dates): a new request starts on the
   // person's own employee record.
-  return <ModelPage {...p} takeNewDefaults={() => (me ? { employee_id: me } : null)} />;
+  const mine = me.token === token && me.id;
+  return <ModelPage {...p} takeNewDefaults={() => (mine ? { employee_id: mine } : null)} />;
 }
