@@ -17,6 +17,7 @@ import {
   type TextareaHTMLAttributes,
 } from "react";
 import { createPortal } from "react-dom";
+import { CodeDigits } from "./digits.tsx";
 import { rovingKeys, useDismiss, useFocusTrap } from "./hooks.ts";
 import { Icon } from "./icons.tsx";
 import type { IconName } from "./icon-data.ts";
@@ -177,6 +178,52 @@ function FieldShell({
         </p>
       )}
     </div>
+  );
+}
+
+/** Recovery codes use a free-form field. Only authenticator codes have six digits. */
+export function FactorInput({
+  label,
+  recovery,
+  autoFocus,
+  hint,
+  error,
+  onEdit,
+}: {
+  label: string;
+  recovery?: boolean;
+  autoFocus?: boolean;
+  hint?: string;
+  error?: string;
+  onEdit?: () => void;
+}) {
+  const { base, describedBy } = useFieldIds(undefined, hint, error);
+  const message = error && <span role="alert">{error}</span>;
+  if (recovery) {
+    return (
+      <Input
+        label={label}
+        name="code"
+        autoComplete="off"
+        autoCapitalize="characters"
+        spellCheck={false}
+        required
+        autoFocus={autoFocus}
+        error={message}
+        onChange={onEdit}
+      />
+    );
+  }
+  return (
+    <FieldShell base={base} label={label} hint={hint} required error={message}>
+      <CodeDigits
+        id={base}
+        describedBy={describedBy}
+        invalid={!!error}
+        autoFocus={autoFocus}
+        onEdit={onEdit}
+      />
+    </FieldShell>
   );
 }
 

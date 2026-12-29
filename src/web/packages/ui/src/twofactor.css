@@ -115,3 +115,80 @@
   justify-content: space-between;
   gap: var(--space-2);
 }
+
+/* The input spans six equal hit targets. Give each character the same advance as
+   its target so native drag selection tracks the visible cells. */
+.tf-digits {
+  position: relative;
+  container-type: inline-size;
+  inline-size: 100%;
+  max-inline-size: 24rem;
+}
+.tf-digits input {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  block-size: 100%;
+  min-block-size: 0;
+  padding: 0;
+  border: 0;
+  font-family: var(--font-mono);
+  letter-spacing: calc(100cqi / 6 - 1ch);
+  opacity: 0;
+  cursor: text;
+}
+.tf-cells {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  user-select: none;
+}
+.tf-cells > span {
+  position: relative;
+  display: grid;
+  place-items: center;
+  margin-inline: 6%;
+  aspect-ratio: 1;
+  min-inline-size: 0;
+  min-block-size: 1.5rem;
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-size: clamp(1.125rem, 8cqi, var(--text-2xl));
+  font-weight: var(--weight-semibold);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.tf-digits input[aria-invalid] + .tf-cells > span {
+  border-color: var(--danger);
+}
+.tf-digits input:focus + .tf-cells :is(.current, .selected) {
+  outline: 2px solid var(--focus);
+  outline-offset: -1px;
+  box-shadow: var(--ring);
+}
+.tf-digits input:focus + .tf-cells .selected {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+.tf-digits input:focus + .tf-cells .current::after {
+  position: absolute;
+  content: "";
+  block-size: 1em;
+  border-inline-start: 2px solid var(--focus);
+}
+.tf-digits input:focus + .tf-cells .current:not(:empty)::after {
+  inset-inline-start: 14%;
+}
+.tf-digits input:focus + .tf-cells .current.complete::after {
+  inset-inline-start: auto;
+  inset-inline-end: 14%;
+}
+@media (forced-colors: active) {
+  .tf-digits input:focus + .tf-cells .selected {
+    forced-color-adjust: none;
+    background: Highlight;
+    color: HighlightText;
+    outline-color: Highlight;
+  }
+}
