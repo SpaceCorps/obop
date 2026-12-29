@@ -1917,7 +1917,9 @@ test.describe("website behaviour with JavaScript", () => {
     await page.locator("details.lang a", { hasText: "Deutsch" }).click();
     await expect(page).toHaveURL(`${base()}/de/docs/agents/mcp/`);
     await expect(page.locator("html")).toHaveAttribute("lang", "de");
-    await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Connect your CRM over MCP");
+    await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(
+      "Connect your CRM over MCP",
+    );
   });
 
   test("an untranslated page is linked at its English address only", async ({ page, request }) => {
