@@ -278,17 +278,19 @@ export const de: Messages = {
     ownGuide: "KI-Verbindung einrichten",
     hosted: "Verwaltetes Hosting",
     hostedLead:
-      "Startet mit einem Server für euer Team. Jeder Server enthält monatliche KI-Token. Bei Bedarf könnt ihr weitere dazubuchen.",
+      "Ein Server für euer Team, ohne Gebühren pro Nutzer. In jedem Tarif bekommt ihr jeden Monat KI-Token ohne Aufpreis.",
     serverTitle: "Server auswählen",
     guidance:
       "Für den Alltag empfehlen wir Team. Für gelegentliche Nutzung reicht Starter, für höhere Last gibt es größere Server.",
     server: "Server",
     recommended: "Empfohlen",
     tokens: "KI-Token",
+    includedTokens: "KI-Token inklusive",
     monthly: "Monatlich",
     aiTitle: "KI-Token hinzufügen",
     optional: "Optional",
-    aiLead: "Bucht zusätzliche Token im Monatsabo, ohne den Server zu wechseln.",
+    aiLead:
+      "Braucht ihr mehr Token? Mit einem kostenpflichtigen Monatsabo könnt ihr weitere dazubuchen, ohne den Server zu wechseln.",
     estimate: "Monatliche Kosten",
     extra: "Zusätzliche Token",
     total: "KI-Token gesamt",

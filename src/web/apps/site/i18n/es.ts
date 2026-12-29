@@ -278,17 +278,19 @@ export const es: Messages = {
     ownGuide: "Configurar la conexión de IA",
     hosted: "Alojamiento gestionado",
     hostedLead:
-      "Empieza con un servidor para tu equipo. Todos incluyen tokens de IA cada mes. Añade más cuando los necesites.",
+      "Un servidor para tu equipo, sin coste por usuario. Todos los planes incluyen tokens de IA cada mes sin coste adicional.",
     serverTitle: "Elige tu servidor",
     guidance:
       "Recomendamos Team para el día a día. Starter sirve para un uso ligero y los servidores más grandes para cargas intensivas.",
     server: "Servidor",
     recommended: "Recomendado",
     tokens: "Tokens de IA",
+    includedTokens: "Tokens de IA incluidos",
     monthly: "Al mes",
     aiTitle: "Añade tokens de IA",
     optional: "Opcional",
-    aiLead: "Elige una suscripción mensual para obtener más tokens sin cambiar de servidor.",
+    aiLead:
+      "¿Necesitas más tokens? Puedes añadir una suscripción mensual de pago sin cambiar de servidor.",
     estimate: "Estimación mensual",
     extra: "Tokens extra",
     total: "Total de tokens de IA",
