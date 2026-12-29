@@ -8,6 +8,28 @@ export const sv: Messages = {
   htmlLang: "sv",
   langName: "Svenska",
   ogLocale: "sv_SE",
+  discovery: {
+    description:
+      "Följ ett lead till offert och faktura. Se vad obop kopierar och vem som får bokföra fakturan.",
+    screenshots: "Jämför ordern och fakturan på skärmen",
+    homeTitle: "obop – CRM med öppen källkod, försäljning och fakturering med AI-agenter",
+    crmTitle: "CRM med öppen källkod, offerter och fakturering",
+    headline: "Från lead till faktura i ett CRM med öppen källkod",
+    question: "Hur går jag från lead till faktura?",
+    won: "Markera affären med Northwind Studio som vunnen i CRM. Bara statusen ändras.",
+    quote: "Skapa en offert för Northwind Studio i Försäljning med de tre raderna nedan.",
+    confirm:
+      "Bekräfta ordern. Du behöver också tillgång till Fakturering. obop kopierar raderna till ett fakturautkast.",
+    post: "Jämför utkastet med ordern. En behörig person bokför fakturan och obop ger den ett nummer.",
+    order: "Försäljningsorder",
+    draft: "Fakturautkast",
+    desks: "Skrivbord",
+    chairs: "Stolar",
+    setup: "Montering",
+    total: "Totalt",
+    trial: "Prova med exempeldata",
+    mcp: "Anslut ditt CRM via MCP",
+  },
   tagline: "Ett företag. En plattform.",
   description:
     "obop är en affärsplattform med öppen källkod: CRM, försäljning, fakturering och mer på en gemensam datamodell, med AI-agenter som föreslår och människor som godkänner, och en marknadsplats med moduler.",
@@ -110,7 +132,7 @@ export const sv: Messages = {
     badge: "Före 1.0",
     titleA: "Ett företag.",
     titleB: "En plattform.",
-    lead: "CRM, försäljning, fakturering och mer på en enda datamodell. Byggd för människor och för AI-agenter, med de behörigheter och det integritetsskydd som krävs för att du ska kunna lita på båda.",
+    lead: "Följ en affär från första samtal till offert och numrerad faktura. AI-agenter kan skapa utkast och be dig godkänna bokföringen.",
     ctaPrimary: "Kör det själv",
     ctaSecondary: "Se apparna",
     heroPoints: [

@@ -1,8 +1,19 @@
 ---
+seoTitle: "CRM de código abierto con servidor MCP y aprobación de facturas"
 title: "Conectar mediante MCP"
 description: "Conecta Claude Code, Cursor, VS Code, Windsurf, Codex o Gemini CLI a una instancia de obop por URL con el servidor MCP remoto (Streamable HTTP, bearer token), o ejecuta obop mcp sobre stdio. Configuración exacta para cada cliente."
 lead: "Cada instancia de obop tiene un servidor MCP en /mcp. Apunta un cliente a la URL con un token de agente y cada comando que el token puede usar se convierte en una herramienta MCP: no hace falta ningún binario local."
 ---
+
+## ¿Qué pasa si rechazo la contabilización de una factura?
+
+Conecta un cliente MCP con un modelo configurado y un token para leer oportunidades y proponer la contabilización de facturas. Los permisos y la acción determinan si se necesita aprobación.
+
+1. Abre el [ejemplo de CRM](/apps/crm/#lead-to-invoice). El agente ve [datos de contacto enmascarados](/docs/agents/masking/) como `CONTACT_NAME_1` y `CONTACT_EMAIL_2`. Busca el borrador de 800 € desde el pedido.
+2. Pide al agente que contabilice la factura. `invoice__post` devuelve `approval_required` y un `plan_id`.
+3. Con el permiso `invoicing.manager`, rechaza la solicitud en [Aprobaciones](/docs/agents/approvals/). La factura sigue en borrador y sin número. El agente puede consultar el rechazo con `plan__get`.
+
+[Preparar facturas para su aprobación](/docs/agents/workflows/#prepare-invoices-for-approval)
 
 ## MCP remoto: conectar por URL
 

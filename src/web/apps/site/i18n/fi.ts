@@ -8,6 +8,28 @@ export const fi: Messages = {
   htmlLang: "fi",
   langName: "Suomi",
   ogLocale: "fi_FI",
+  discovery: {
+    description:
+      "Liidistä tarjoukseen ja laskuun. Katso, mitkä tiedot obop kopioi ja kuka voi kirjata laskun.",
+    screenshots: "Vertaa tilaus- ja laskunäkymiä",
+    homeTitle: "obop – Avoimen lähdekoodin CRM, myynti ja laskutus tekoälyagenteilla",
+    crmTitle: "Avoimen lähdekoodin CRM, tarjoukset ja laskutus",
+    headline: "Liidistä laskuun avoimen lähdekoodin CRM:ssä",
+    question: "Miten liidistä tehdään lasku?",
+    won: "Merkitse Northwind Studion liidi voitetuksi CRM:ssä. Vain tila muuttuu.",
+    quote: "Luo Myynnissä Northwind Studiolle tarjous, jossa on alla näkyvät kolme riviä.",
+    confirm:
+      "Vahvista tilaus. Tarvitset oikeudet myös Laskutukseen. obop kopioi rivit laskuluonnokseen.",
+    post: "Vertaa luonnosta tilaukseen. Valtuutettu henkilö kirjaa laskun ja obop antaa sille numeron.",
+    order: "Myyntitilaus",
+    draft: "Laskuluonnos",
+    desks: "Työpöydät",
+    chairs: "Tuolit",
+    setup: "Asennus",
+    total: "Yhteensä",
+    trial: "Kokeile esimerkkitiedoilla",
+    mcp: "Yhdistä CRM MCP:n kautta",
+  },
   tagline: "Yksi yritys. Yksi alusta.",
   description:
     "obop on avoimen lähdekoodin yritysalusta: CRM, myynti, laskutus ja muuta yhdellä tietomallilla. Tekoälyagentit tekevät ehdotuksia, ihmiset hyväksyvät, ja lisää sovelluksia löytyy moduulikaupasta.",
@@ -110,7 +132,7 @@ export const fi: Messages = {
     badge: "Versio alle 1.0",
     titleA: "Yksi yritys.",
     titleB: "Yksi alusta.",
-    lead: "CRM, myynti, laskutus ja paljon muuta samassa tietomallissa. Tehty ihmisille ja tekoälyagenteille, ja käyttöoikeudet ja tietosuoja on rakennettu niin, että kumpaankin voi luottaa.",
+    lead: "Seuraa kauppaa ensimmäisestä keskustelusta tarjoukseen ja numeroituun laskuun. Tekoälyagentit voivat valmistella luonnoksia ja pyytää hyväksyntää kirjaukseen.",
     ctaPrimary: "Asenna itse",
     ctaSecondary: "Tutustu sovelluksiin",
     heroPoints: [

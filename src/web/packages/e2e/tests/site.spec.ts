@@ -246,6 +246,37 @@ async function pageWithTextSize(
 test.describe("website without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
+  test("the CRM walkthrough links the same order, draft and approval guide in each language", async ({
+    page,
+  }) => {
+    for (const [locale, m] of Object.entries(messages)) {
+      const prefix = locale === "en" ? "" : `/${locale}`;
+      const root = `${base()}${prefix}`;
+      const guide = `${prefix}/docs/agents/mcp/`;
+      await page.goto(`${root}/`);
+      await expect(page).toHaveTitle(m.discovery.homeTitle);
+      await expect(page.getByRole("link", { name: m.discovery.mcp, exact: true })).toHaveAttribute(
+        "href",
+        guide,
+      );
+      await page.goto(`${root}/apps/crm/`);
+      await expect(page).toHaveTitle(`${m.discovery.crmTitle} | obop`);
+      await expect(page.locator("main h1")).toHaveText(m.discovery.headline);
+      const example = page.locator(".crm-example");
+      await expect(example.locator("dl")).toHaveCount(2);
+      const [order, draft] = await example.locator("dl").allTextContents();
+      expect(order).toContain("€800");
+      expect(order).toBe(draft);
+      await expect(example.locator(".crm-links a").last()).toHaveAttribute("href", guide);
+      await page.goto(`${base()}${guide}`);
+      await expect(page.locator("main")).toContainText("invoice__post");
+      await expect(page.locator("main")).toContainText("approval_required");
+      await expect(page.locator(`main a[href="${prefix}/apps/crm/#lead-to-invoice"]`)).toHaveCount(
+        1,
+      );
+    }
+  });
+
   test("the home page is real HTML: headline, 28 apps, FAQ, pricing, no framework script", async ({
     page,
     request,

@@ -11,6 +11,29 @@ export const en: Messages = {
   htmlLang: "en",
   langName: "English",
   ogLocale: "en_US",
+  discovery: {
+    description:
+      "Follow one deal from lead to quotation to invoice. See which steps you take, what obop copies and who can post the invoice.",
+    screenshots: "Compare the order and invoice screens",
+    homeTitle: "obop – Open-source CRM, sales and invoicing with AI agents",
+    crmTitle: "Open-source CRM with quotes and invoicing",
+    headline: "From sales lead to invoice in one open-source CRM",
+    question: "How do I turn a lead into an invoice?",
+    won: "Mark the Northwind Studio lead as won in CRM. You still need to create the order.",
+    quote:
+      "On the lead, choose New quotation. Select Northwind Studio as the customer and add the three lines below in Sales.",
+    confirm:
+      "Confirm the order. You need access to Invoicing too. obop copies the lines into a draft invoice.",
+    post: "Compare the draft with the order. An authorized reviewer can choose Post to give the invoice its number.",
+    order: "Sales order",
+    draft: "Draft invoice",
+    desks: "Desks",
+    chairs: "Chairs",
+    setup: "Assembly",
+    total: "Total",
+    trial: "Try with sample data",
+    mcp: "Connect your CRM over MCP",
+  },
   tagline: "One business. One platform.",
   description:
     "obop is an open-source business platform: CRM, sales, invoicing and more on one data model, with AI agents that propose and humans who approve, and a marketplace of modules.",
@@ -112,7 +135,7 @@ export const en: Messages = {
     badge: "Pre-1.0",
     titleA: "One business.",
     titleB: "One platform.",
-    lead: "CRM, sales, invoicing and more on a single data model. Built for people and for AI agents, with the permissions and privacy to trust both.",
+    lead: "Follow a lead from the first conversation to a quote and a numbered invoice. AI agents can prepare drafts and ask you to approve posting.",
     ctaPrimary: "Run it yourself",
     ctaSecondary: "See the apps",
     heroPoints: ["Open source", "One database per business", "Agents propose, humans approve"],

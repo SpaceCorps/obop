@@ -8,6 +8,28 @@ export const fr: Messages = {
   htmlLang: "fr",
   langName: "Français",
   ogLocale: "fr_FR",
+  discovery: {
+    description:
+      "Du prospect au devis et à la facture. Découvrez ce que reprend obop et qui peut comptabiliser la facture.",
+    screenshots: "Comparer les écrans de commande et de facture",
+    homeTitle: "obop – CRM open source, ventes et facturation avec des agents IA",
+    crmTitle: "CRM open source avec devis et facturation",
+    headline: "Du prospect à la facture dans un CRM open source",
+    question: "Comment passer du prospect à la facture ?",
+    won: "Marquez l’opportunité Northwind Studio comme gagnée dans le CRM. Seul son statut change.",
+    quote: "Dans Ventes, créez un devis pour Northwind Studio avec les trois lignes ci-dessous.",
+    confirm:
+      "Confirmez la commande. Il vous faut aussi accès à la facturation. obop reprend les lignes dans un brouillon de facture.",
+    post: "Comparez le brouillon à la commande. Une personne habilitée comptabilise la facture et obop lui attribue un numéro.",
+    order: "Commande",
+    draft: "Brouillon de facture",
+    desks: "Bureaux",
+    chairs: "Chaises",
+    setup: "Montage",
+    total: "Total",
+    trial: "Essayer avec des données de démonstration",
+    mcp: "Connectez votre CRM via MCP",
+  },
   tagline: "Une entreprise. Une plateforme.",
   description:
     "obop est une plateforme de gestion open source : CRM, ventes, facturation et plus encore sur un seul modèle de données, avec des agents IA qui proposent, des personnes qui approuvent, et une place de marché de modules.",
@@ -110,7 +132,7 @@ export const fr: Messages = {
     badge: "Avant 1.0",
     titleA: "Une entreprise.",
     titleB: "Une plateforme.",
-    lead: "CRM, ventes, facturation et plus encore sur un seul modèle de données. Conçue pour les personnes comme pour les agents IA, avec des droits d’accès et une confidentialité qui permettent de se fier aux uns comme aux autres.",
+    lead: "Suivez un prospect du premier échange au devis puis à la facture numérotée. Les agents IA peuvent préparer des brouillons et demander votre accord pour les comptabiliser.",
     ctaPrimary: "Héberger obop vous-même",
     ctaSecondary: "Voir les applications",
     heroPoints: [

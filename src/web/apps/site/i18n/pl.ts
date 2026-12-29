@@ -8,6 +8,28 @@ export const pl: Messages = {
   htmlLang: "pl",
   langName: "Polski",
   ogLocale: "pl_PL",
+  discovery: {
+    description:
+      "Od leada przez ofertę do faktury. Zobacz, co kopiuje obop i kto może zaksięgować fakturę.",
+    screenshots: "Porównaj widoki zamówienia i faktury",
+    homeTitle: "obop – CRM open source, sprzedaż i fakturowanie z agentami AI",
+    crmTitle: "CRM open source z ofertami i fakturowaniem",
+    headline: "Od leada do faktury w jednym CRM open source",
+    question: "Jak przejść od leada do faktury?",
+    won: "Oznacz szansę sprzedaży dla Northwind Studio jako wygraną w CRM. Zmieni się tylko status.",
+    quote: "W module Sprzedaż utwórz ofertę dla Northwind Studio z trzema poniższymi pozycjami.",
+    confirm:
+      "Potwierdź zamówienie. Potrzebujesz też dostępu do fakturowania. obop kopiuje pozycje do projektu faktury.",
+    post: "Porównaj projekt z zamówieniem. Uprawniona osoba księguje fakturę, a obop nadaje jej numer.",
+    order: "Zamówienie sprzedaży",
+    draft: "Projekt faktury",
+    desks: "Biurka",
+    chairs: "Krzesła",
+    setup: "Montaż",
+    total: "Razem",
+    trial: "Wypróbuj na przykładowych danych",
+    mcp: "Połącz CRM przez MCP",
+  },
   tagline: "Jedna firma. Jedna platforma.",
   description:
     "obop to otwartoźródłowa platforma biznesowa: CRM, sprzedaż, fakturowanie i inne aplikacje na jednym modelu danych, z agentami AI, którzy proponują, i ludźmi, którzy zatwierdzają, oraz z marketplace modułów.",
@@ -110,7 +132,7 @@ export const pl: Messages = {
     badge: "Przed 1.0",
     titleA: "Jedna firma.",
     titleB: "Jedna platforma.",
-    lead: "CRM, sprzedaż, fakturowanie i inne aplikacje na jednym modelu danych. Platforma dla ludzi i dla agentów AI, z uprawnieniami i ochroną prywatności, dzięki którym można zaufać jednym i drugim.",
+    lead: "Śledź sprzedaż od pierwszej rozmowy przez ofertę po numerowaną fakturę. Agenci AI mogą przygotować projekty i poprosić o zatwierdzenie księgowania.",
     ctaPrimary: "Uruchom samodzielnie",
     ctaSecondary: "Zobacz aplikacje",
     heroPoints: [

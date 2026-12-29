@@ -8,6 +8,29 @@ export const de: Messages = {
   htmlLang: "de",
   langName: "Deutsch",
   ogLocale: "de_DE",
+  discovery: {
+    description:
+      "Vom Lead über das Angebot bis zur Rechnung. Sehen Sie, was obop übernimmt und wer die Rechnung buchen darf.",
+    screenshots: "Auftrag und Rechnung im Vergleich",
+    homeTitle: "obop – Open-Source-CRM, Vertrieb und Rechnungen mit KI-Agenten",
+    crmTitle: "Open-Source-CRM mit Angeboten und Rechnungen",
+    headline: "Vom Lead zur Rechnung im Open-Source-CRM",
+    question: "Wie wird aus einem Lead eine Rechnung?",
+    won: "Markieren Sie den Lead von Northwind Studio im CRM als gewonnen. Das ändert nur den Status.",
+    quote:
+      "Erstellen Sie im Vertrieb ein Angebot für Northwind Studio mit den drei Positionen unten.",
+    confirm:
+      "Bestätigen Sie den Auftrag. Dafür brauchen Sie auch Zugriff auf die Rechnungsstellung. obop übernimmt die Positionen in einen Rechnungsentwurf.",
+    post: "Vergleichen Sie Entwurf und Auftrag. Eine berechtigte Person bucht die Rechnung und obop vergibt die Nummer.",
+    order: "Auftrag",
+    draft: "Rechnungsentwurf",
+    desks: "Schreibtische",
+    chairs: "Stühle",
+    setup: "Montage",
+    total: "Summe",
+    trial: "Mit Beispieldaten testen",
+    mcp: "CRM über MCP verbinden",
+  },
   tagline: "Ein Unternehmen. Eine Plattform.",
   description:
     "obop ist eine Open-Source-Plattform für Unternehmen: CRM, Verkauf, Rechnungsstellung und mehr auf einem gemeinsamen Datenmodell, mit KI-Agenten, die Vorschläge machen, Menschen, die sie genehmigen, und einem Marktplatz für Module.",
@@ -110,7 +133,7 @@ export const de: Messages = {
     badge: "Vor 1.0",
     titleA: "Ein Unternehmen.",
     titleB: "Eine Plattform.",
-    lead: "CRM, Verkauf, Rechnungsstellung und mehr auf einem einzigen Datenmodell. Gebaut für Menschen und für KI-Agenten, mit Berechtigungen und Datenschutz, damit Sie beiden vertrauen können.",
+    lead: "Verfolge einen Lead vom ersten Gespräch bis zum Angebot und zur nummerierten Rechnung. KI-Agenten können Entwürfe vorbereiten und um Freigabe zur Buchung bitten.",
     ctaPrimary: "Selbst betreiben",
     ctaSecondary: "Apps ansehen",
     heroPoints: [

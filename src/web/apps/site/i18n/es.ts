@@ -8,6 +8,28 @@ export const es: Messages = {
   htmlLang: "es",
   langName: "Español",
   ogLocale: "es_ES",
+  discovery: {
+    description:
+      "Del cliente potencial al presupuesto y la factura. Descubre qué datos copia obop y quién puede contabilizar la factura.",
+    screenshots: "Comparar las pantallas del pedido y de la factura",
+    homeTitle: "obop – CRM de código abierto, ventas y facturación con agentes de IA",
+    crmTitle: "CRM de código abierto con presupuestos y facturación",
+    headline: "Del cliente potencial a la factura en un CRM de código abierto",
+    question: "¿Cómo paso de un cliente potencial a una factura?",
+    won: "Marca la oportunidad de Northwind Studio como ganada en el CRM. Solo cambia su estado.",
+    quote: "En Ventas, crea un presupuesto para Northwind Studio con las tres líneas del ejemplo.",
+    confirm:
+      "Confirma el pedido. También necesitas acceso a Facturación. obop copia las líneas en una factura en borrador.",
+    post: "Compara el borrador con el pedido. Una persona autorizada contabiliza la factura y obop le asigna un número.",
+    order: "Pedido de venta",
+    draft: "Borrador de factura",
+    desks: "Escritorios",
+    chairs: "Sillas",
+    setup: "Montaje",
+    total: "Total",
+    trial: "Probar con datos de ejemplo",
+    mcp: "Conecta tu CRM por MCP",
+  },
   tagline: "Una empresa. Una plataforma.",
   description:
     "obop es una plataforma empresarial de código abierto: CRM, ventas, facturación y más sobre un único modelo de datos, con agentes de IA que proponen y personas que aprueban, y un mercado de módulos.",
@@ -110,7 +132,7 @@ export const es: Messages = {
     badge: "Versión previa a la 1.0",
     titleA: "Una empresa.",
     titleB: "Una plataforma.",
-    lead: "CRM, ventas, facturación y más sobre un único modelo de datos. Pensada para personas y para agentes de IA, con los permisos y la privacidad necesarios para confiar en ambos.",
+    lead: "Sigue una oportunidad desde la primera conversación hasta el presupuesto y la factura numerada. Los agentes de IA pueden preparar borradores y pedir aprobación para contabilizarlos.",
     ctaPrimary: "Ejecútalo por tu cuenta",
     ctaSecondary: "Ver las aplicaciones",
     heroPoints: [

@@ -2,6 +2,7 @@
 import { computed } from "vue";
 import { Content } from "vitepress";
 import type { AppView } from "../../../scripts/lib/app-view.ts";
+import { crmExample } from "../../../scripts/lib/crm-example.ts";
 import { useSite } from "../composables.ts";
 import AppCards from "./AppCards.vue";
 import { softName } from "../softname.ts";
@@ -17,7 +18,10 @@ import Tile from "./Tile.vue";
 // whose own words say what an AI agent may do without approval, or that a step does not do what its
 // name suggests). The last row repeats the detail for developers (the package text, who sees which
 // field), so it is not the only place that says it.
-const { fm, m, href, locale } = useSite();
+const { fm, m, href, locale, signUp } = useSite();
+const example = computed(() =>
+  fm.value["appId"] === "crm" ? crmExample(m.value.discovery) : null,
+);
 const s = computed(() => m.value.apps.store);
 const view = computed(() => fm.value["view"] as AppView);
 const builtin = computed(() => fm.value["builtin"] === true);
@@ -45,7 +49,8 @@ const pathParts = (path: string) => path.split(new RegExp("(?<=/)|(?=\\.toml$)")
     <header class="app-hero">
       <Tile fluid :id="String(fm['appId'])" :name="String(fm['appId'])" :size="120" />
       <div class="app-hero-text">
-        <h1>{{ softName(String(fm["title"])) }}</h1>
+        <h1 v-if="example" class="crm-headline">{{ m.discovery.headline }}</h1>
+        <h1 v-else>{{ softName(String(fm["title"])) }}</h1>
         <p class="app-tagline">{{ fm["tagline"] }}</p>
         <a class="app-primary" :href="builtin ? href('/docs/getting-started/') : '#get'">{{
           builtin ? s.open : s.get
@@ -75,6 +80,44 @@ const pathParts = (path: string) => path.split(new RegExp("(?<=/)|(?=\\.toml$)")
         <summary>{{ s.readMore }}</summary>
         <p class="app-purpose-rest" :lang="en">{{ view.purposeMore }}</p>
       </details>
+    </section>
+
+    <section v-if="example" class="app-sec crm-example">
+      <h2 id="lead-to-invoice">{{ m.discovery.question }}</h2>
+      <ol>
+        <li v-for="step in example.steps" :key="step">{{ step }}</li>
+      </ol>
+      <div class="app-cards">
+        <div v-for="doc in example.documents" :key="doc.path" class="app-card">
+          <h3>
+            <a :href="href(doc.path)">{{ doc.title }}</a>
+          </h3>
+          <p>{{ example.customer }}</p>
+          <dl>
+            <div v-for="line in example.lines" :key="line.label">
+              <dt>{{ line.label }}</dt>
+              <dd>{{ line.value }}</dd>
+            </div>
+            <div>
+              <dt>{{ m.discovery.total }}</dt>
+              <dd>{{ example.total }}</dd>
+            </div>
+          </dl>
+        </div>
+      </div>
+      <details class="app-read">
+        <summary>{{ m.discovery.screenshots }}</summary>
+        <div class="app-cards">
+          <figure v-for="doc in example.documents" :key="doc.path">
+            <figcaption>{{ doc.title }} · {{ example.customer }} · {{ example.total }}</figcaption>
+            <img :src="doc.image" width="448" height="1572" loading="lazy" :alt="doc.title" />
+          </figure>
+        </div>
+      </details>
+      <p class="crm-links">
+        <a v-if="signUp" href="/app/" target="_self">{{ m.discovery.trial }}</a>
+        <a :href="href('/docs/agents/mcp/')">{{ m.discovery.mcp }}</a>
+      </p>
     </section>
 
     <section class="app-sec">

@@ -193,6 +193,7 @@ const openCards = computed(() =>
             </ul>
             <p class="more-left">
               <a class="btn" :href="href('/assistant/')">{{ m.home.assistantCta }}</a>
+              <a class="btn" :href="href('/docs/agents/mcp/')">{{ m.discovery.mcp }}</a>
             </p>
           </div>
           <figure class="shot">
