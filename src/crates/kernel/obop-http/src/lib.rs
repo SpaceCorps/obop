@@ -34,6 +34,7 @@ pub mod openapi {
         describe_brand, describe_commands, describe_oauth, describe_plans, instance, platform,
     };
 }
+mod observations;
 pub mod ops;
 pub(crate) mod passkeys;
 pub mod passthrough;
@@ -525,6 +526,8 @@ pub(crate) fn api_routes(state: Arc<HttpState>, not_found: brand::NotFound) -> R
             )),
         )
         .route("/oauth/callback", get(connectors::oauth_callback))
+        .route("/hooks/observe.js", get(observations::script))
+        .route("/hooks/observe/{source}", post(observations::receive).layer(axum::extract::DefaultBodyLimit::max(4096)))
         .route(
             "/hooks/pay/{provider}",
             post(payments::hook).layer(axum::extract::DefaultBodyLimit::max(payments::MAX_BODY)),

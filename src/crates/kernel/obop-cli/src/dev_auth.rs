@@ -18,6 +18,8 @@ const DEV_GROUPS: &[&str] = &[
     "connectors.user",
     "connectors.admin",
     "jobs.admin",
+    "observability.user",
+    "observability.manager",
     "mileage.driver",
     "mileage.reviewer",
     "mileage.admin",

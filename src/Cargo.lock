@@ -1422,6 +1422,7 @@ dependencies = [
  "obop-migrate",
  "obop-native",
  "obop-oauth",
+ "obop-observability",
  "obop-ops",
  "obop-payments",
  "obop-pkg",
@@ -1921,6 +1922,7 @@ dependencies = [
  "obop-mcp",
  "obop-migrate",
  "obop-oauth",
+ "obop-observability",
  "obop-ops",
  "obop-registry",
  "obop-site",
@@ -2127,6 +2129,20 @@ dependencies = [
  "serde_json",
  "sha2",
  "uuid",
+]
+
+[[package]]
+name = "obop-observability"
+version = "0.2.5"
+dependencies = [
+ "getrandom 0.4.3",
+ "obop-commands",
+ "obop-registry",
+ "obop-storage",
+ "obop-types",
+ "serde",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

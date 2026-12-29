@@ -8,6 +8,7 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+obop-observability.workspace = true
 obop-cli.workspace = true
 obop-remote.workspace = true
 obop-types.workspace = true
