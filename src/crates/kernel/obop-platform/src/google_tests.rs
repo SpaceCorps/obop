@@ -41,7 +41,7 @@ fn rig() -> Rig {
     let keys = Arc::new(Mutex::new(google.jwks()));
     let (t, k) = (token.clone(), keys.clone());
     let (port, seen) = testhttp::serve(move |req| {
-        if req.starts_with("POST /token ") {
+        if req.starts_with("POST /token ") || req.starts_with("POST /common/oauth2/v2.0/token ") {
             let (status, id) = t.lock().unwrap().clone();
             let body = if status == 200 {
                 json!({
@@ -55,7 +55,9 @@ fn rig() -> Rig {
                 json!({"error": "invalid_grant", "error_description": "Bad Request"})
             };
             (status, body.to_string())
-        } else if req.starts_with("GET /oauth2/v3/certs ") {
+        } else if req.starts_with("GET /oauth2/v3/certs ")
+            || req.starts_with("GET /common/discovery/v2.0/keys ")
+        {
             (200, k.lock().unwrap().clone())
         } else {
             (404, "{}".into())
@@ -294,7 +296,7 @@ fn a_control_plane_without_google_settings_offers_nothing() {
         GoogleStartError::NotOffered
     );
     let api = Api(r.p.clone());
-    assert!(!api.google_enabled());
+    assert!(!api.external_enabled(Provider::Google));
     assert_eq!(api.plans().unwrap()["google"], false);
     // A return, and the spending of a code, are refused with nothing read.
     let b = Begun {
@@ -316,8 +318,11 @@ fn a_control_plane_without_google_settings_offers_nothing() {
 fn the_plans_say_google_is_offered_when_it_is() {
     let r = rig();
     let api = Api(r.p.clone());
-    assert!(api.google_enabled());
-    assert!(api.google_secure(), "the public address is https");
+    assert!(api.external_enabled(Provider::Google));
+    assert!(
+        api.external_secure(Provider::Google),
+        "the public address is https"
+    );
     assert_eq!(api.plans().unwrap()["google"], true);
 }
 
@@ -1484,6 +1489,7 @@ fn an_instance_inherits_no_setting_of_google_stripe_or_the_proxy() {
         .filter(|s| {
             [
                 "OBOP_GOOGLE_",
+                "OBOP_MICROSOFT_",
                 "OBOP_STRIPE_",
                 "OBOP_LLMPROXY_",
                 "OBOP_PLATFORM_ALERT_",
@@ -1523,4 +1529,187 @@ fn the_start_says_so_when_google_is_off_and_where_to_register_when_it_is_on() {
     r.p.set_google(None);
     let off = r.p.announce().join("\n");
     assert!(off.contains("Continue with Google is off"), "{off}");
+}
+
+const MS_CLIENT: &str = "01234567-abcd-4123-a123-123456789abc";
+const PERSONAL: &str = "9188040d-6c67-4c5b-b112-36a304b66dad";
+const WORK: &str = "abcdef01-0123-4567-89ab-cdef12345678";
+const MS: Provider = Provider::Microsoft;
+
+fn microsoft_rig() -> Rig {
+    let r = rig();
+    let ms = google::HostedClient::configured(
+        GoogleConfig {
+            client_id: MS_CLIENT.into(),
+            client_secret: SECRET.into(),
+            public_url: "http://localhost:9000".into(),
+            test_base: r.p.google().unwrap().test_base().map(String::from),
+        },
+        MS,
+    )
+    .unwrap();
+    *r.p.microsoft.lock().unwrap() = Ok(Some(Arc::new(ms)));
+    r
+}
+
+fn microsoft_claims(b: &Begun, tenant: &str, email: &str) -> J {
+    json!({"iss":format!("https://login.microsoftonline.com/{tenant}/v2.0"),"tid":tenant,
+ "ver":"2.0","aud":MS_CLIENT,"sub":"pairwise-subject","oid":"aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+ "email":email,"nonce":b.nonce,"iat":T0,"exp":T0+3600})
+}
+
+#[test]
+fn microsoft_personal_and_work_signups_are_distinct_and_bound_to_the_browser() {
+    let r = microsoft_rig();
+    let api = Api(r.p.clone());
+    assert_eq!(api.plans().unwrap()["microsoft"], true);
+    for (tenant, address, expected) in [
+        (PERSONAL, ADA, ADA),
+        (PERSONAL, "new@outlook.com", ADA),
+        (WORK, "work@example.test", "work@example.test"),
+    ] {
+        let b = begun(r.p.external_begin(MS, "", false).unwrap());
+        assert_eq!(b.path, "/common/oauth2/v2.0/authorize");
+        assert_eq!(b.q["scope"], "openid profile email");
+        assert_eq!(
+            b.q["redirect_uri"],
+            "http://localhost:9000/api/platform/microsoft/callback"
+        );
+        assert_eq!(b.q["code_challenge_method"], "S256");
+        say(&r, &microsoft_claims(&b, tenant, address));
+        let q = returned(&b, "ms-code", "");
+        assert_eq!(word_of(r.p.google_back("", &q, &b.binder)), "failed");
+        let code = code_of(r.p.external_back(MS, "", &q, &b.binder));
+        assert_eq!(word_of(r.p.external_back(MS, "", &q, &b.binder)), "failed");
+        assert!(r.p.google_exchange("", &code, &b.binder).is_err());
+        let token = session_of(r.p.external_exchange(MS, "", &code, &b.binder));
+        assert!(r.p.external_exchange(MS, "", &code, &b.binder).is_err());
+        assert_eq!(api.me(&token).unwrap(), expected);
+        assert!(!api.has_password(&token).unwrap());
+        assert_eq!(
+            api.external_provider(expected).unwrap().as_deref(),
+            Some("microsoft")
+        );
+    }
+    assert_eq!(logged(&r, "microsoft_signup"), 2);
+    assert_eq!(logged(&r, "microsoft_login"), 3);
+}
+
+#[test]
+fn microsoft_cannot_claim_a_google_account_or_use_an_unrelated_signing_key() {
+    let r = microsoft_rig();
+    google_session(&r, "google-ada", ADA);
+    for (claim, bad, reason) in [
+        ("email", ADA, "another"),
+        ("email", "", "address"),
+        ("aud", "wrong", "failed"),
+        ("nonce", "wrong", "failed"),
+        ("tid", WORK, "failed"),
+        ("iss", "https://example.test", "failed"),
+    ] {
+        let b = begun(r.p.external_begin(MS, "", false).unwrap());
+        let mut c = microsoft_claims(&b, PERSONAL, ADA);
+        c[claim] = J::from(bad);
+        say(&r, &c);
+        assert_eq!(
+            word_of(r.p.external_back(MS, "", &returned(&b, "ms-code", ""), &b.binder)),
+            reason
+        );
+    }
+    let r = microsoft_rig();
+    let mut key = r.google.jwk_for(&r.google.kid);
+    key["issuer"] = J::from(format!("https://login.microsoftonline.com/{WORK}/v2.0"));
+    *r.keys.lock().unwrap() = StandIn::jwks_of(&[key]);
+    let b = begun(r.p.external_begin(MS, "", false).unwrap());
+    say(&r, &microsoft_claims(&b, PERSONAL, ADA));
+    assert_eq!(
+        word_of(r.p.external_back(MS, "", &returned(&b, "ms-code", ""), &b.binder)),
+        "failed"
+    );
+}
+
+#[test]
+fn microsoft_is_optional_and_uses_only_the_common_authority() {
+    assert!(settings::microsoft_from(&env(&[])).unwrap().is_none());
+    assert!(settings::microsoft_from(&env(&[("OBOP_MICROSOFT_CLIENT_ID", MS_CLIENT)])).is_err());
+    let ms = settings::microsoft_from(&env(&[
+        ("OBOP_MICROSOFT_CLIENT_ID", MS_CLIENT),
+        ("OBOP_MICROSOFT_CLIENT_SECRET", SECRET),
+        ("OBOP_PUBLIC_URL", PUBLIC),
+    ]))
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        ms.redirect_uri(),
+        "https://obop.test/api/platform/microsoft/callback"
+    );
+    assert!(!format!("{ms:?}").contains(SECRET));
+}
+
+#[test]
+fn the_hosted_owner_can_enter_only_their_own_new_instance_once() {
+    use obop_commands::SsoApi;
+    let r = microsoft_rig();
+    r.p.set_public_url(PUBLIC);
+    r.p.owner_launch
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let b = begun(r.p.external_begin(MS, "", false).unwrap());
+    say(&r, &microsoft_claims(&b, PERSONAL, ADA));
+    let code = code_of(r.p.external_back(MS, "", &returned(&b, "ms-code", ""), &b.binder));
+    let tok = session_of(r.p.external_exchange(MS, "", &code, &b.binder));
+    let other = google_session(&r, "other", "another@example.test");
+    let (i, _) =
+        r.p.create_instance_as(
+            &tok,
+            "acme",
+            "solo",
+            2,
+            false,
+            Some("local backup password"),
+        )
+        .unwrap();
+    let i = wait_for(&r.p, &tok, &i.id, "running");
+    assert!(i.owner_login);
+    let spec = r.fake.created.lock().unwrap()[0].clone();
+    let instance = Auth::with_test_params(obop_storage::open("memory:").unwrap());
+    instance.set_clock_for_test(T0);
+    instance
+        .create_hosted_user(
+            ADA,
+            &spec.password_hash,
+            &[obop_commands::ADMIN_GROUP.to_string()],
+            Some((&spec.control_url, spec.launch_key.as_deref().unwrap())),
+        )
+        .unwrap();
+    assert!(r.p.launch(&other, &i.id).is_err());
+    let launch = r.p.launch(&tok, &i.id).unwrap();
+    assert_eq!(
+        launch["action"],
+        "https://acme.fake.test/api/auth/oidc/hosted"
+    );
+    let ticket = launch["ticket"].as_str().unwrap();
+    let binder = "a".repeat(64);
+    assert!(
+        instance
+            .hosted_begin(ticket, "https://other.example", &binder)
+            .is_err()
+    );
+    assert!(
+        instance
+            .hosted_begin(&format!("{ticket}x"), PUBLIC, &binder)
+            .is_err()
+    );
+    let code = instance.hosted_begin(ticket, PUBLIC, &binder).unwrap();
+    assert!(instance.hosted_begin(ticket, PUBLIC, &binder).is_err());
+    let (user, out) = instance.exchange(&code, &binder).unwrap();
+    assert_eq!(user, ADA);
+    assert!(matches!(out, LoginOutcome::Session { .. }));
+    assert!(instance.exchange(&code, &binder).is_err());
+    let next = r.p.launch(&tok, &i.id).unwrap();
+    instance.set_clock_for_test(T0 + 60);
+    assert!(
+        instance
+            .hosted_begin(next["ticket"].as_str().unwrap(), PUBLIC, &binder)
+            .is_err()
+    );
 }

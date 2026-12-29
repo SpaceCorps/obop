@@ -333,6 +333,10 @@ fn is_sign_in_navigation(path: &str) -> bool {
         path,
         "/api/auth/oidc/start"
             | "/api/auth/oidc/callback"
+            | "/api/auth/oidc/hosted"
+            | "/api/platform/microsoft/start"
+            | "/api/platform/microsoft/confirm"
+            | "/api/platform/microsoft/callback"
             | "/api/platform/google/start"
             | "/api/platform/google/confirm"
             | "/api/platform/google/callback"

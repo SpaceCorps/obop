@@ -264,10 +264,31 @@ impl Platform {
         code: Option<&str>,
         recovery: Option<&str>,
     ) -> Result<usize, MfaError> {
+        self.delete_account_external(
+            token,
+            client,
+            crate::Proof {
+                provider: crate::Provider::Google,
+                code: proof,
+                binder,
+            },
+            code,
+            recovery,
+        )
+    }
+
+    pub(crate) fn delete_account_external(
+        self: &Arc<Self>,
+        token: &str,
+        client: &str,
+        proof: crate::Proof<'_>,
+        code: Option<&str>,
+        recovery: Option<&str>,
+    ) -> Result<usize, MfaError> {
         let name = self.owner(token).map_err(|_| MfaError::Expired)?;
-        // The second factor first: what Google said is good for one try.
+        // A provider proof is good for one try.
         self.auth.confirm_second_factor(&name, code, recovery)?;
-        self.google_confirmed(client, proof, binder, &name)?;
+        self.external_confirmed(client, proof, &name)?;
         self.end_account(&name)
     }
 

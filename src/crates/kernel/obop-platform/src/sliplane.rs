@@ -190,7 +190,13 @@ pub trait CellDb: Send + Sync {
     /// networks.
     fn create_database(&self, id: &str, slug: &str) -> Result<DbUrls, String>;
     /// Create the first admin in the new database from an existing password hash.
-    fn seed_admin(&self, url: &str, email: &str, hash: &str) -> Result<(), String>;
+    fn seed_admin(
+        &self,
+        url: &str,
+        email: &str,
+        hash: &str,
+        launch: Option<(&str, &str)>,
+    ) -> Result<(), String>;
     /// Remove the role and the database of `slug` if they were made for the instance `id`. What
     /// was made for somebody else is left as it is, and that is no failure: nothing of this
     /// instance is there. `unmarked` says that a role with no mark is the instance's own (it was
@@ -384,13 +390,20 @@ impl CellDb for PgCell {
         database_urls(&self.admin_url, self.instance_host.as_deref(), &name, &pw)
     }
 
-    fn seed_admin(&self, url: &str, email: &str, hash: &str) -> Result<(), String> {
+    fn seed_admin(
+        &self,
+        url: &str,
+        email: &str,
+        hash: &str,
+        launch: Option<(&str, &str)>,
+    ) -> Result<(), String> {
         // Another database than the one this process serves from: not under its pool settings.
         let backend = obop_storage::open_with(url, Some(obop_storage::PgPoolConfig::one_shot()))?;
-        Auth::new(backend).create_user_hashed(
+        Auth::new(backend).create_hosted_user(
             email,
             hash,
             &[obop_commands::ADMIN_GROUP.to_string()],
+            launch,
         )
     }
 
@@ -821,8 +834,14 @@ impl Provisioner for Sliplane {
         let mut service_id: Option<String> = None;
         let result = (|| {
             progress("Creating your admin account");
-            self.cell
-                .seed_admin(&urls.control, &spec.owner_email, &spec.password_hash)?;
+            self.cell.seed_admin(
+                &urls.control,
+                &spec.owner_email,
+                &spec.password_hash,
+                spec.launch_key
+                    .as_deref()
+                    .map(|key| (spec.control_url.as_str(), key)),
+            )?;
             progress("Creating the service");
             let mut args = self.base(&["services", "create"]);
             args.extend([
@@ -1261,7 +1280,13 @@ mod tests {
                 control: format!("postgres://obop_{slug}:pw@db:5432/obop_{slug}"),
             })
         }
-        fn seed_admin(&self, _: &str, email: &str, hash: &str) -> Result<(), String> {
+        fn seed_admin(
+            &self,
+            _: &str,
+            email: &str,
+            hash: &str,
+            _: Option<(&str, &str)>,
+        ) -> Result<(), String> {
             assert!(hash.starts_with("$argon2id$"));
             self.log.lock().unwrap().push(format!("admin {email}"));
             Ok(())
@@ -1355,6 +1380,7 @@ mod tests {
 
     fn spec() -> InstanceSpec {
         InstanceSpec {
+            launch_key: None,
             id: ID.into(),
             slug: "acme".into(),
             owner_email: "ada@example.test".into(),

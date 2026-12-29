@@ -361,6 +361,16 @@ pub enum SsoError {
 
 /// The identity provider's side of the sign-in with Microsoft (D91). Implemented by `obop-auth`.
 pub trait SsoApi: Send + Sync {
+    /// Consume an owner launch from the hosting control plane, when provisioned.
+    fn hosted_begin(
+        &self,
+        _ticket: &str,
+        _origin: &str,
+        _binder: &str,
+    ) -> Result<String, SsoError> {
+        Err(SsoError::Refused("no hosted owner".into()))
+    }
+
     /// Whether the sign-in button is offered: a provider is configured and enabled. A store that
     /// does not answer is "no" (nothing is offered on a guess).
     fn offered(&self) -> bool;

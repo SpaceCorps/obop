@@ -51,6 +51,7 @@ export type PlansState = {
   plansOpen: boolean;
   /** Signing in with Google is set up on this server, so the button is shown. */
   google: boolean;
+  microsoft: boolean;
   /** The plans could not be fetched (no answer, or an error): `retry` asks again. */
   failed: boolean;
   retry: () => void;
@@ -69,6 +70,7 @@ export function usePlans(): PlansState {
   const [billing, setBilling] = useState(false);
   const [trial, setTrial] = useState<TrialOffer | null>(null);
   const [plansOpen, setPlansOpen] = useState(true);
+  const [microsoft, setMicrosoft] = useState(false);
   const [google, setGoogle] = useState(false);
   const [failed, setFailed] = useState(false);
   const [round, setRound] = useState(0);
@@ -81,6 +83,7 @@ export function usePlans(): PlansState {
         setBilling(r.value.billing === true);
         setTrial(r.value.trial ?? null);
         setPlansOpen(r.value.plans_open !== false);
+        setMicrosoft(r.value.microsoft === true);
         setGoogle(r.value.google === true);
         setFailed(false);
       } else {
@@ -96,7 +99,7 @@ export function usePlans(): PlansState {
     setFailed(false);
     setRound((n) => n + 1);
   }, []);
-  return { list, billing, trial, plansOpen, google, failed, retry };
+  return { list, billing, trial, plansOpen, google, microsoft, failed, retry };
 }
 
 /** What the free trial is, as a list: the same lines on its card and where it stands alone. */
