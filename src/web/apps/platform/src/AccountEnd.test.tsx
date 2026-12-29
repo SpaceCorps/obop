@@ -10,7 +10,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage, type Lang } from "@obop/ui";
 import { App } from "./App.tsx";
-import { readGoogleReturn } from "./google.tsx";
+import { readProviderReturn } from "./google.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -307,10 +307,13 @@ describe("an account that signs in with Google", () => {
   });
 
   it("reads a proof for what it is and not for a sign-in", () => {
-    expect(readGoogleReturn("#google_confirm=abc-1_2")).toEqual({ confirm: "abc-1_2" });
-    expect(readGoogleReturn("#google=abc")).toEqual({ code: "abc" });
-    expect(readGoogleReturn("#google_confirm=")).toBeNull();
-    expect(readGoogleReturn("#google_confirm=a b")).toBeNull();
+    expect(readProviderReturn("#google_confirm=abc-1_2")).toEqual({
+      provider: "google",
+      confirm: "abc-1_2",
+    });
+    expect(readProviderReturn("#google=abc")).toEqual({ provider: "google", code: "abc" });
+    expect(readProviderReturn("#google_confirm=")).toBeNull();
+    expect(readProviderReturn("#google_confirm=a b")).toBeNull();
   });
 });
 

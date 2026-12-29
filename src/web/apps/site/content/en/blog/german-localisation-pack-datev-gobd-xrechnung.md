@@ -40,7 +40,7 @@ The exports are meant to be one hook family, `AuditFileExporter`, that reads the
 
 ## What is blocked?
 
-The chart. SKR03 and SKR04 are published by DATEV, and the document says it found no licence terms. Odoo and ERPNext ship them, which "tolerates the practice but is not legal clearance". Because everything in the obop repository is Apache-2.0 and anyone may copy it, the plan is that no SKR account list enters the public repository until DATEV confirms in writing that redistribution is allowed. The fallback is a data pack that each licensee downloads. Until then, the free sample sandbox would use a non-DATEV sample chart or none. The same section says that DATEV and ELSTER test systems were not reachable, so those parts rest on golden cases and an accountant's sign-off, and a claim beyond what the checks cover is not to be made.
+The chart. SKR03 and SKR04 are published by DATEV, and the document says it found no licence terms. Odoo and ERPNext ship them, which "tolerates the practice but is not legal clearance". Because everything in the obop repository is AGPL-3.0-only and anyone may copy it, the plan is that no SKR account list enters the public repository until DATEV confirms in writing that redistribution is allowed. The fallback is a data pack that each licensee downloads. Until then, the free sample sandbox would use a non-DATEV sample chart or none. The same section says that DATEV and ELSTER test systems were not reachable, so those parts rest on golden cases and an accountant's sign-off, and a claim beyond what the checks cover is not to be made.
 
 Another open point is DATEV Connect online, which depends on DATEV's own developer programme. The document says it is not placed in W1.
 
@@ -80,6 +80,6 @@ obop gives no compliance warranty. Pack content is law-defined and provided as i
 
 - [E-invoicing for Germany and Sweden](/blog/e-invoicing-for-germany-and-sweden/): the law and the first design previews.
 - [The e-invoice reader](/blog/e-invoice-reader-obop-edi/): what reads files today.
-- [Apache-2.0 and no paid tier](/blog/obop-apache-2-licence-and-no-paid-tier/): why the pack is free and why DATEV's licence matters.
+- [AGPL-3.0-only and no paid tier](/blog/obop-apache-2-licence-and-no-paid-tier/): why the pack is free and why DATEV's licence matters.
 - [obop and Odoo](/blog/obop-and-odoo-clean-room-reimplementation/): where the Odoo comparison in this post comes from.
 - The [Accounting app](/apps/accounting/) and the [FAQ](/docs/reference/faq/).

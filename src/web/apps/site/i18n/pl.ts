@@ -212,7 +212,7 @@ export const pl: Messages = {
       },
       {
         title: "Kod na GitHubie",
-        body: "Czytaj kod, decyzje i plan rozwoju. Licencja Apache-2.0: obop można używać i uruchamiać na własnym serwerze za darmo. Zajrzyj do repozytorium.",
+        body: "Czytaj kod, decyzje i plan rozwoju. Licencja AGPL-3.0-only: obop można używać i uruchamiać na własnym serwerze za darmo. Zajrzyj do repozytorium.",
       },
     ],
     pricingTitle: "Za darmo. Hosting planowany.",
@@ -252,17 +252,48 @@ export const pl: Messages = {
       },
       {
         q: "Czy obop ma otwarty kod źródłowy?",
-        a: "Kod źródłowy jest dostępny publicznie na GitHubie na licencji Apache-2.0: można go swobodnie używać, zmieniać i uruchamiać na własnym serwerze. Pełny tekst licencji znajdziesz w pliku LICENSE w repozytorium.",
+        a: "Kod źródłowy jest dostępny publicznie na GitHubie na licencji AGPL-3.0-only: można go swobodnie używać, zmieniać i uruchamiać na własnym serwerze. Pełny tekst licencji znajdziesz w pliku LICENSE w repozytorium.",
       },
     ],
     ctaTitle: "Jedna firma, jedna platforma.",
     ctaBody: "Otwarty kod źródłowy, serwer napisany w Rust, działa z SQLite lub PostgreSQL.",
     ctaButton: "Zacznij",
   },
+  blog: {
+    searchPosts: "Szukaj wpisów",
+    latest: "Najnowszy wpis",
+    allPosts: "Wszystkie wpisy",
+  },
   pricing: {
     title: "Cennik",
-    description: `obop jest darmowy i ma otwarty kod źródłowy (Apache-2.0). Planowany dedykowany hosting: własny serwer od ${eur(HOSTING.servers[0].eur)} miesięcznie, dodatkowe miejsce ${eur(HOSTING.extraStorage.eur)} za ${HOSTING.extraStorage.blockGb} GB. Jeszcze go nie oferujemy i nic za niego nie pobieramy.`,
-    lead: "obop można używać i uruchamiać na własnym serwerze za darmo. Jeśli wolisz nie prowadzić serwera, planujemy robić to za Ciebie: dedykowany serwer dla każdej firmy, w cenie zależnej od jego wielkości i dodanego miejsca, a nie od liczby użytkowników. To ceny planowane; hostingu jeszcze nie oferujemy i nic za niego nie pobieramy.",
+    description:
+      "Uruchom obop bezpłatnie na własnym serwerze lub porównaj nasze planowane opcje hostingu.",
+    lead: "Uruchom obop bezpłatnie na własnym serwerze lub porównaj nasze planowane opcje hostingu.",
+    ownAI: "Użyj własnej AI",
+    ownBody:
+      "Użyj własnego klucza API z punktem końcowym lub serwerem proxy obsługującym Anthropic Messages. W przypadku punktu końcowego zgodnego z OpenAI użyj proxy, które tłumaczy te żądania. Subskrypcja tokenów obop nie jest potrzebna.",
+    ownGuide: "Skonfiguruj połączenie z AI",
+    hosted: "Hosting zarządzany",
+    hostedLead:
+      "Zacznij od jednego serwera dla zespołu. Każdy serwer zawiera miesięczną pulę tokenów AI. W razie potrzeby dodaj więcej.",
+    serverTitle: "Wybierz serwer",
+    guidance:
+      "Do codziennej pracy polecamy Team. Starter wystarczy przy małym obciążeniu, a większe serwery sprawdzą się przy intensywnej pracy.",
+    server: "Serwer",
+    recommended: "Polecany",
+    tokens: "Tokeny AI",
+    monthly: "Miesięcznie",
+    aiTitle: "Dodaj tokeny AI",
+    optional: "Opcjonalnie",
+    aiLead: "Wybierz miesięczną subskrypcję dodatkowych tokenów bez zmiany serwera.",
+    estimate: "Szacowany koszt miesięczny",
+    extra: "Dodatkowe tokeny",
+    total: "Łącznie tokenów AI",
+    enterprise: "Enterprise",
+    custom:
+      "Indywidualna wycena dla zespołów potrzebujących większej mocy lub niestandardowej puli tokenów.",
+    selfHostTitle: "Bezpłatny własny hosting",
+    unit: "GB",
     plans: hostedPlans({
       eur,
       unit: "GB",
@@ -271,7 +302,8 @@ export const pl: Messages = {
         name: "Własny hosting",
         price: eur(0),
         period: "",
-        blurb: "Cały projekt na Twoim własnym serwerze. Licencja Apache-2.0, używasz go za darmo.",
+        blurb:
+          "Cały projekt na Twoim własnym serwerze. Licencja AGPL-3.0-only, używasz go za darmo.",
         features: [
           "Wszystkie dołączone aplikacje",
           "REST API, MCP i wiersz poleceń",
@@ -289,28 +321,18 @@ export const pl: Messages = {
       ],
     }),
     plannedBadge: "Planowane, na razie bez oferty i bez opłat",
-    proposedTitle: "Proponowane plany hostingu (nieustalone, nieoferowane)",
-    proposedBadge: "Tylko propozycja. Nic nie jest ustalone ani oferowane i nie pobieramy opłat",
     note: `Planowane ceny w euro za serwer miesięcznie, bez VAT. Dodatkowe miejsce NVMe: ${eur(HOSTING.extraStorage.eur)} za ${HOSTING.extraStorage.blockGb} GB miesięcznie. To plany, a nie oferta ani umowa.`,
-    selfHostTitle: "Za darmo i na Twoim serwerze",
     selfHostBody:
-      "obop nie ma płatnej edycji ani zablokowanych funkcji: wszystkie aplikacje, REST API, MCP i wiersz poleceń są w darmowym wydaniu na licencji Apache-2.0. Uruchamiasz go samodzielnie, z bazą SQLite lub PostgreSQL.",
-    hostingTitle: "Planowany hosting",
-    hostingBody:
-      "Planowana usługa: SpaceCorps prowadzi dedykowany serwer dla Twojej firmy w infrastrukturze Sliplane, z zainstalowanym obop i PostgreSQL. Cena zależy od wielkości serwera; nie ma opłat za użytkowników.",
+      "obop nie ma płatnej edycji ani zablokowanych funkcji: wszystkie aplikacje, REST API, MCP i wiersz poleceń są w darmowym wydaniu na licencji AGPL-3.0-only. Uruchamiasz go samodzielnie, z bazą SQLite lub PostgreSQL.",
     faqTitle: "Pytania o cennik",
     faq: [
       {
-        q: "Czy dziś muszę za coś płacić?",
-        a: "Nie. obop jest darmowy, podobnie jak wersja próbna na obop.dev, która nie wymaga karty. Płatnego hostingu dla innych jeszcze nie oferujemy. Gdy zaczniemy, ogłosimy to tutaj, a bez Twojej zgody nie pobierzemy żadnej opłaty.",
+        q: "Co obejmuje cena serwera?",
+        a: `Na dedykowanym serwerze zespołu działają obop i PostgreSQL. Każdy wariant obejmuje ${HOSTING.servers[0].storageGb} GB przestrzeni NVMe, wszystkie aplikacje i miesięczną pulę tokenów. Bez opłat za użytkownika.`,
       },
       {
-        q: "Dlaczego cena hostingu zależy od serwera, a nie od liczby użytkowników?",
-        a: "Każda firma korzystająca z hostingu dostałaby dedykowany serwer, więc cena zależałaby od wielkości serwera i dodanego miejsca. Dodawanie kolejnych osób nic by nie kosztowało.",
-      },
-      {
-        q: "Czy mogę odejść i zabrać dane?",
-        a: "Tak. obop ma licencję Apache-2.0, więc możesz samodzielnie uruchomić to samo oprogramowanie; polecenia obop backup i obop restore są wbudowane.",
+        q: "Jak działają tokeny AI?",
+        a: "Zespół korzysta ze wspólnej puli tokenów serwera. Opcjonalna subskrypcja zwiększa ją co miesiąc. Podane liczby są szacunkowe i mogą się zmienić przed premierą.",
       },
     ],
     cta: "Uruchom samodzielnie",

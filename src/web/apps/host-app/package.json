@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "obop: React Native (Expo SDK 58) app that shows the back office of one obop instance in a WebView.",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "main": "index.ts",
   "scripts": {
     "start": "expo start --dev-client",

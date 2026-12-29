@@ -63,6 +63,10 @@
           "name": {
             "type": "string"
           },
+          "owner_login": {
+            "description": "The hosted owner can open this instance through the launch endpoint.",
+            "type": "boolean"
+          },
           "paid_until": {
             "description": "End of the paid period, seconds since the epoch; 0 when unknown.",
             "type": "integer"
@@ -289,7 +293,7 @@
             }
           }
         },
-        "summary": "Where Google sends the browser back. A navigation is always answered with a 303 to /app/ with #google=<one-time code>, #google_confirm=<one-time proof> (after /google/confirm) or #google_error=<cancelled|unavailable|failed|exists|another|limited|address|unverified|not_yours>: never a session, an address or a text of Google's in the address. An identity is bound to an account it made, never to an account that exists (exists: one with a password; another: one that another Google account made). Not for scripts"
+        "summary": "Where Google sends the browser back. A navigation is always answered with a 303 to /app/ with #google=<one-time code>, #google_confirm=<one-time proof> (after /google/confirm) or #google_error=<cancelled|unavailable|failed|exists|another|limited|address|unverified|not_yours>: never a session, an address or a text of Google's in the address. An identity is bound to an account it made, never to an account that exists (exists: one with a password; another: one made with a different identity). Not for scripts"
       }
     },
     "/api/platform/google/confirm": {
@@ -1051,6 +1055,89 @@
         "summary": "Delete an instance (returns at once with status deleting)"
       }
     },
+    "/api/platform/instances/{id}/launch": {
+      "post": {
+        "operationId": "launchInstance",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "action": {
+                      "type": "string"
+                    },
+                    "ticket": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Destination and signed ticket for this browser."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "description": "Instance not available for launch."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "One-use form POST for a hosted owner to open their running back office. Expires in 60 seconds."
+      }
+    },
     "/api/platform/instances/{id}/pay": {
       "post": {
         "operationId": "payInstance",
@@ -1598,8 +1685,15 @@
                       "type": "string"
                     },
                     "password": {
-                      "description": "False for an account that signs in with Google and has no password: creating an instance then needs admin_password.",
+                      "description": "False for an external account without a password.",
                       "type": "boolean"
+                    },
+                    "provider": {
+                      "enum": [
+                        "google",
+                        "microsoft"
+                      ],
+                      "type": "string"
                     }
                   },
                   "type": "object"
@@ -1711,12 +1805,336 @@
         "summary": "Optional TOTP two-factor of your own account: status. Also POST /api/platform/mfa/begin, /confirm, /disable and /recovery, as on an instance (/api/auth/mfa/*)"
       }
     },
+    "/api/platform/microsoft/callback": {
+      "get": {
+        "operationId": "microsoftCallback",
+        "responses": {
+          "303": {
+            "description": "Back to the sign-up app."
+          },
+          "400": {
+            "description": "Not a navigation of a browser."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Where Microsoft sends the browser back. A navigation is always answered with a 303 to /app/ with #microsoft=<one-time code>, #microsoft_confirm=<one-time proof> (after /microsoft/confirm) or #microsoft_error=<cancelled|unavailable|failed|exists|another|limited|address|unverified|not_yours>: never a session, an address or a text of Microsoft's in the address. An identity is bound to an account it made, never to an account that exists (exists: one with a password; another: one made with a different identity). Not for scripts"
+      }
+    },
+    "/api/platform/microsoft/confirm": {
+      "get": {
+        "operationId": "microsoftConfirm",
+        "responses": {
+          "303": {
+            "description": "To Microsoft, or to the sign-up app with the word of the failure."
+          },
+          "400": {
+            "description": "Not a navigation of a browser."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Continue with Microsoft once more, for a person who is signed in and wants what cannot be taken back. Ends at /app/#microsoft_confirm=<code> (proof for ten minutes that the person was there, and no sign-in) or /app/#microsoft_error=<word>. Makes no account. For a browser, not for a client"
+      }
+    },
+    "/api/platform/microsoft/delete-account": {
+      "post": {
+        "operationId": "deleteAccountWithMicrosoft",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "proof": {
+                    "type": "string"
+                  },
+                  "recovery_code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "proof"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "deleted": {
+                      "description": "The account is gone already.",
+                      "type": "boolean"
+                    },
+                    "instances": {
+                      "description": "How many of its instances have to be taken down first.",
+                      "type": "integer"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Deleted, or on its way."
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The input was rejected; the error says which field and why."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "description": "Continue with Microsoft is not set up."
+          },
+          "429": {
+            "description": "Too many wrong passwords or codes; wait a minute."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "summary": "As deleteAccount, for an account that signs in with Microsoft and has no password: proof is the code of #microsoft_confirm=<code>, sent with the cookie that came with it"
+      }
+    },
+    "/api/platform/microsoft/exchange": {
+      "post": {
+        "operationId": "microsoftExchange",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "code"
+                ],
+                "type": "object"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "properties": {
+                    "token": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                }
+              }
+            },
+            "description": "A session token."
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "Missing, expired or revoked bearer token."
+          },
+          "404": {
+            "description": "Continue with Microsoft is not set up."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Spend the one-time code of #microsoft=<code>, once and within a minute, with the cookie that came with the code to the browser that signed in. Answers as login does: a session token, or mfa_required with an mfa_token for an account that has two-factor on"
+      }
+    },
+    "/api/platform/microsoft/start": {
+      "get": {
+        "operationId": "microsoftStart",
+        "responses": {
+          "303": {
+            "description": "To Microsoft; to the same address at the site's own name when the browser is at another one; or back to /app/ with #microsoft_error=limited or #microsoft_error=unavailable (also when it is not set up)."
+          },
+          "400": {
+            "description": "Not a navigation of a browser."
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "description": "The store was busy, unreachable or too slow (D74): error is storage_busy, storage_unavailable or storage_timeout, and Retry-After says how many seconds to wait. applied (and the X-Obop-Applied header) says what became of the request's own changes: none (nothing was changed: repeat the request), unknown (storage_unavailable only: a change that was in flight when the connection broke may or may not have been applied: read before you repeat a write) or partial (a change was committed and a step the request needed was refused: do not repeat it blindly, read the records it touched and finish or undo the rest). A request that committed a change and lost only an optional follow-up, such as the read-back of what it wrote, keeps its own answer and is not a 503.",
+            "headers": {
+              "Retry-After": {
+                "description": "Seconds to wait before trying again.",
+                "schema": {
+                  "type": "integer"
+                }
+              },
+              "X-Obop-Applied": {
+                "description": "none, unknown or partial: what became of the request's own changes (see the response description).",
+                "schema": {
+                  "enum": [
+                    "none",
+                    "unknown",
+                    "partial"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Begin Continue with Microsoft: a 303 to Microsoft's sign-in page (scopes openid, profile and email, PKCE, a nonce), with a cookie that ties the sign-in to this browser. For a navigation of a browser, not for scripts. Offered when the operator set it up (the plans reply says microsoft: true). Sixty in ten minutes for each client address"
+      }
+    },
     "/api/platform/plans": {
       "get": {
         "operationId": "plans",
         "responses": {
           "200": {
-            "description": "{plans: [{id, name, price_eur, currency, interval, instances, ai_cap_usd, approx_tokens, models, rpm}], google: whether Continue with Google is offered, billing: whether this control plane has Stripe set up, so that a new instance waits for its payment (false: instances are made without one), trial: the free trial that is offered or null, plans_open: whether one of the plans can be chosen now}"
+            "description": "{plans: [{id, name, price_eur, currency, interval, instances, ai_cap_usd, approx_tokens, models, rpm}], google and microsoft: whether each sign-in provider is offered, billing: whether this control plane has Stripe set up, so that a new instance waits for its payment (false: instances are made without one), trial: the free trial that is offered or null, plans_open: whether one of the plans can be chosen now}"
           },
           "503": {
             "content": {

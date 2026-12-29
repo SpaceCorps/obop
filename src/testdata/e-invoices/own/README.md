@@ -59,4 +59,4 @@ The VAT rate of each line in 10 follows Skatteverket's page ["Momssatser och und
 
 Files 10 to 12 validate against the OASIS UBL 2.1 schemas (`UBL-Invoice-2.1.xsd`, `UBL-CreditNote-2.1.xsd`) and pass both Peppol BIS Billing 3.1.0 rule files above with no failed assertion, fatal or warning. They were run on 2026-12-12: the schemas with xmllint (libxml2 2.13.1), the rule files with Saxon-HE 12.7 and SchXslt 1.10.1. The tools ran locally and are not part of the repository or of CI. A copy of 10 with a wrong Luhn digit, a 13 % rate and no F-skatt text failed SE-R-005, SE-R-006, SE-R-013, PEPPOL-COMMON-R049, BR-S-09 and BR-CO-17, which shows the run can fail. They have not been through a Peppol access point.
 
-Written for obop by its contributors; Apache-2.0 like the rest of the repository.
+Written for obop by its contributors; these test invoices retain their Apache-2.0 licence.

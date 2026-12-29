@@ -1,5 +1,7 @@
 # Localisation and compliance packs: operating model and country programme
 
+> **Licence update, 2026-12-28.** This version uses [AGPL-3.0-only](../LICENSE). The [owner update](DECISIONS.md) supersedes earlier Apache guidance about obop below. Third-party licences are unchanged.
+
 - **Status:** Draft 0.1
 - **Date:** 2026-10-01
 - **Scope:** How obop ships country law (charts, taxes, e-invoicing, audit files, fiscal devices, payroll stance, locale data, translations) as signed, versioned packs, who maintains them, that every pack is free and open (Apache-2.0, OR-1, OR-2), which typed commands manage them (CLI, API and MCP, OR-4) and which countries come when.

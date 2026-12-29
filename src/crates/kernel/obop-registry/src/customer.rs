@@ -9,9 +9,8 @@ impl ModuleMeta {
     /// The metadata of a customer's module: the customer's own author and licence, origin
     /// [`Origin::Customer`], version 0.1.0 (set the real one with `with_version`), and a
     /// requirement on exactly the core series this build was made with. `ModuleMeta::first_party`
-    /// is for obop's own crates and sets the author SpaceCorps and the licence Apache-2.0; this
-    /// constructor takes both from the caller, and [`check_meta`] refuses a customer module that
-    /// names SpaceCorps as its author or Apache-2.0 as its licence.
+    /// sets the first-party author and licence. Customer modules name their own author
+    /// and terms. A licence identifier alone does not establish authorship.
     pub fn customer(author: &str, licence: &str, summary: &str) -> Self {
         let mut parts = obop_types::CORE_VERSION.split('.');
         let (major, minor) = (parts.next().unwrap_or("0"), parts.next().unwrap_or("0"));
@@ -73,11 +72,6 @@ pub fn check_meta(m: &Module) -> Vec<Violation> {
     }
     if meta.license.trim().is_empty() {
         bad("license", "a customer module names its licence".into());
-    } else if meta.license.trim().eq_ignore_ascii_case("apache-2.0") {
-        bad(
-            "license",
-            "a customer module cannot name Apache-2.0 as its licence: that is the licence of the built-in modules; name the module's own terms (a LicenseRef-..., proprietary, or the expression of its own choice)".into(),
-        );
     }
     for (what, text) in [
         ("id", m.id.as_str()),
@@ -94,9 +88,7 @@ pub fn check_meta(m: &Module) -> Vec<Violation> {
     v
 }
 
-/// What the owner of a build should read once about a customer module (D98 Decision 5). Not a
-/// violation: the module is allowed. A proprietary licence is the customer's right under obop's
-/// Apache-2.0 licence, and the warning says what stays with the binary.
+/// Flag terms that warrant review before distribution or network use.
 pub fn warnings(m: &Module) -> Vec<String> {
     if m.meta.origin != Origin::Customer {
         return Vec::new();
@@ -104,8 +96,8 @@ pub fn warnings(m: &Module) -> Vec<String> {
     let licence = m.meta.license.trim();
     if licence.eq_ignore_ascii_case("proprietary") || licence.eq_ignore_ascii_case("unlicensed") {
         vec![format!(
-            "the licence is {licence}: the Apache-2.0 licence of the platform lets a build link it into a proprietary binary, \
-             and the build keeps the platform's LICENSE and NOTICE; this module's terms are the customer's own and nobody reading the platform's files can see them"
+            "the licence is {licence}. Review AGPL-3.0-only compatibility before distributing this build or offering it over a network. \
+             Keep LICENSE and NOTICE, preserve LICENSE-APACHE and meet applicable source obligations."
         )]
     } else {
         Vec::new()
@@ -138,21 +130,20 @@ mod tests {
         let first = ModuleMeta::first_party("s", &["other"], &["k"], "box", &[]);
         assert_eq!(first.origin, Origin::FirstParty);
         assert_eq!(first.author, "SpaceCorps");
+        assert_eq!(first.license, "AGPL-3.0-only");
         assert_eq!(ModuleMeta::default().origin, Origin::Undeclared);
     }
 
     #[test]
     fn only_a_customer_module_is_checked_for_what_it_says_about_itself() {
-        // A first-party module may say SpaceCorps and Apache-2.0.
+        // A first-party module may say SpaceCorps and AGPL-3.0-only.
         let first = module(ModuleMeta::first_party("s", &["other"], &["k"], "box", &[]));
         assert!(check_meta(&first).is_empty());
         assert!(warnings(&first).is_empty());
-        // A customer module may not.
+        // Customers may use the same licence but cannot claim the publisher's name.
         for (author, licence, said) in [
             ("SpaceCorps", "LicenseRef-X", "SpaceCorps"),
             (" SPACECORPS ", "LicenseRef-X", "SpaceCorps"),
-            ("Example AB", "Apache-2.0", "Apache-2.0"),
-            ("Example AB", "APACHE-2.0", "Apache-2.0"),
             ("", "LicenseRef-X", "names its author"),
             ("Example AB", "  ", "names its licence"),
         ] {
@@ -165,7 +156,10 @@ mod tests {
         let mut m = ModuleMeta::customer("Example AB", "LicenseRef-X", "s");
         m.authors = vec!["spacecorps".into()];
         assert_eq!(check_meta(&module(m)).len(), 1);
-        // An expression that merely contains Apache-2.0 is the customer's own choice.
+        for licence in ["AGPL-3.0-only", "Apache-2.0"] {
+            let customer = module(ModuleMeta::customer("Example AB", licence, "s"));
+            assert!(check_meta(&customer).is_empty());
+        }
         let m = module(ModuleMeta::customer("Example AB", "MIT OR Apache-2.0", "s"));
         assert!(check_meta(&m).is_empty());
     }

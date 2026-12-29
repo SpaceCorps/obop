@@ -1,6 +1,6 @@
 ---
 title: "obop pricing and hosting: free software, a free trial and planned servers"
-description: "What obop costs today: free self-hosting under Apache-2.0, a 14-day trial on obop.dev with no card, and planned dedicated servers that are not offered or charged."
+description: "What obop costs today: free self-hosting under AGPL-3.0-only, a 14-day trial on obop.dev with no card, and planned dedicated servers that are not offered or charged."
 date: "2026-12-23"
 author: "obop"
 ---
@@ -9,7 +9,7 @@ obop pricing is short: the software is free, you can self-host it, and nothing i
 
 ## What does obop cost?
 
-obop is licensed under [Apache-2.0](https://www.apache.org/licenses/LICENSE-2.0), the whole project, with no paid edition, no held-back feature and no per-user fee. The [licence file](https://github.com/SpaceCorps/obop/blob/main/LICENSE) is in the repository, and the owner's rulings are in the [decision register](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md). One paid service is planned, a hosting service run by SpaceCorps. We wrote about the licence side in [Apache-2.0 and no paid tier](/blog/obop-apache-2-licence-and-no-paid-tier/).
+obop is licensed under [AGPL-3.0-only](https://www.gnu.org/licenses/agpl-3.0.html), the whole project, with no paid edition, no held-back feature and no per-user fee. The [licence file](https://github.com/SpaceCorps/obop/blob/main/LICENSE) is in the repository, and the owner's rulings are in the [decision register](https://github.com/SpaceCorps/obop/blob/main/docs/DECISIONS.md). One paid service is planned, a hosting service run by SpaceCorps. We wrote about the licence side in [AGPL-3.0-only and no paid tier](/blog/obop-apache-2-licence-and-no-paid-tier/).
 
 Free software is not a free business. If you self-host, you still pay for your server, your backups, your domain and your time. obop adds no licence bill on top.
 

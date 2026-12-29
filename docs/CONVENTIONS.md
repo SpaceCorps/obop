@@ -1,5 +1,7 @@
 # Conventions: naming and contract authority
 
+> **Licence update, 2026-12-28.** This version uses [AGPL-3.0-only](../LICENSE). The [owner update](DECISIONS.md) supersedes earlier Apache guidance about obop below. Third-party licences are unchanged.
+
 - **Status:** Draft 0.1
 - **Date:** 2026-10-01
 - **Scope:** The spellings and cross-document contracts that more than one obop document uses: identifier forms, the CLI grammar names, the plugin and registry names, the event catalogue, permission groups, data classes, shared entities and states, hub ports and provider traits, and the rename map that aligns the other documents. It defines no product behaviour.

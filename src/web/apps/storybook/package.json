@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "The web Storybook of the obop front-end packages. It draws the React Native components of @obop/ui-native through react-native-web (OR-34 g, Q42).",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "scripts": {
     "storybook": "storybook dev --port 6006 --no-open --disable-telemetry",

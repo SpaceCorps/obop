@@ -5,7 +5,7 @@ lead: "Fråga om dina egna poster med vanliga ord, eller säg vad som ska ändra
 eyebrow: "I back office"
 ---
 
-obops back office har en AI-assistent. Den ingår i den kostnadsfria Apache-2.0-versionen, precis som allt annat i obop. Den svarar när den som driver instansen har anslutit en AI-modell till den: se [Kör den med din egen nyckel](#kor-den-med-din-egen-nyckel).
+obops back office har en AI-assistent. Den ingår i den kostnadsfria AGPL-3.0-only-versionen, precis som allt annat i obop. Den svarar när den som driver instansen har anslutit en AI-modell till den: se [Kör den med din egen nyckel](#kor-den-med-din-egen-nyckel).
 
 ## Läget i dag
 

@@ -1,5 +1,7 @@
 # How to write a module
 
+> **Licence update, 2026-12-28.** This version uses [AGPL-3.0-only](https://github.com/SpaceCorps/obop/blob/main/LICENSE). The [owner update](DECISIONS.md) supersedes earlier Apache guidance about obop below. Third-party licences are unchanged.
+
 Audience: a developer or a business analyst who wants to add an app to obop without writing Rust. Everything here is checked against the code (`crates/kernel/obop-pkg-manifest/src/manifest.rs`, `installer.rs`, `marketplace.rs` and the command layer in `obop-commands`). The tutorial module is a real file, `docs/modules/assets.toml`, and the end-to-end test `the_tutorial_module_and_its_documented_errors_are_real` in `crates/obop/src/main.rs` installs it and triggers every error quoted in section 3.5.
 
 ## 1. What a module is
@@ -18,7 +20,7 @@ X1 packages cannot run anything, so an administrator can install one from an upl
 
 ### What ships
 
-Built-in modules (Rust crates, not removable): `base` (model `party`), `product` (`product`), `crm`, `sales` (`sale_order`), `invoicing` (`invoice`), `connectors` (`connection`, `consent`, the provider catalogue and the other records of docs/CONNECTORS.md), `mileage` (`mileage_trip`, `mileage_point`: trips recorded by the Mileage app and reviewed in the back office, docs/spec/mobile.md 8.6). Bundled packages in `packages/*.toml` (installed from the Customize app or `obop modules install-from ID`). Built-in modules version with the core (the version of the running core, D55); every bundled package declares `license = "Apache-2.0"`, a `requires_core` range (`"^0.2"`, or `"^0.2.1"` for `accounting_se`), its own version and its dependencies with ranges:
+Built-in modules (Rust crates, not removable): `base` (model `party`), `product` (`product`), `crm`, `sales` (`sale_order`), `invoicing` (`invoice`), `connectors` (`connection`, `consent`, the provider catalogue and the other records of docs/CONNECTORS.md), `mileage` (`mileage_trip`, `mileage_point`: trips recorded by the Mileage app and reviewed in the back office, docs/spec/mobile.md 8.6). Bundled packages in `packages/*.toml` (installed from the Customize app or `obop modules install-from ID`). Built-in modules version with the core (the version of the running core, D55); every bundled package declares `license = "AGPL-3.0-only"`, a `requires_core` range (`"^0.2"`, or `"^0.2.1"` for `accounting_se`), its own version and its dependencies with ranges:
 
 | Package | Needs | What it holds |
 |---|---|---|
@@ -51,7 +53,7 @@ name = "Assets"
 summary = "A register of company equipment with a holder and a life cycle from stock to retired."
 description = "A register of company equipment: categories, individual assets with a holder, and a stock, assigned, in repair, retired life cycle. Purchase prices are visible to managers only; retiring an asset needs a human approval."
 author = "Example Ltd"
-license = "Apache-2.0"
+license = "AGPL-3.0-only"
 homepage = "https://example.com/assets"
 keywords = ["assets", "equipment"]
 categories = ["productivity"]

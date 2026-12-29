@@ -119,6 +119,8 @@ pub struct Jwk {
     pub kid: String,
     /// The `RSAPublicKey` DER, ready for `ring`.
     pub der: Vec<u8>,
+    /// Microsoft common keys can be restricted to a particular tenant.
+    pub issuer: Option<String>,
 }
 
 /// The keys of a JWKS that can verify an RS256 signature.
@@ -172,6 +174,7 @@ impl Jwks {
                 keys.push(Jwk {
                     kid: kid.to_string(),
                     der: rsa_public_key_der(&n, &e),
+                    issuer: k["issuer"].as_str().map(String::from),
                 });
             }
         }
@@ -276,6 +279,50 @@ pub fn verify_id_token(
 /// be checked by the caller against what it expects of this provider: nothing here says whose token
 /// it is, only that a key of the key set signed it with RS256.
 pub(crate) fn verify_signature(token: &str, jwks: &Jwks) -> Result<J, VerifyError> {
+    signed_claims(token, jwks).map(|(c, _)| c)
+}
+
+/// Hosted accounts accept both personal and organizational Microsoft identities. Validate the
+/// issuer of the signing key as well as the token. Never use an email to identify a returning user.
+pub fn verify_microsoft_account(
+    token: &str,
+    jwks: &Jwks,
+    client_id: &str,
+    nonce: &str,
+    now: u64,
+) -> Result<(String, Option<String>), VerifyError> {
+    let (c, key) = signed_claims(token, jwks)?;
+    let Some(tenant) = text(&c, "tid").filter(|t| is_guid(t)) else {
+        return refuse("missing Microsoft tenant");
+    };
+    if c["ver"] != "2.0" || text(&c, "sub").is_none() {
+        return refuse("invalid Microsoft identity");
+    }
+    let Some(scope) = &key.issuer else {
+        return refuse("missing Microsoft key issuer");
+    };
+    if scope != &issuer(AUTHORITY, "{tenantid}") && scope != &issuer(AUTHORITY, tenant) {
+        return refuse("Microsoft key issuer mismatch");
+    }
+    let identity = claims(
+        &c,
+        &Expect {
+            authority: AUTHORITY,
+            tenant,
+            client_id,
+            nonce,
+            now,
+        },
+    )?;
+    let subject = format!("{}:{}", identity.tenant, identity.oid);
+    // Only an initial account name, with the same trust as the email on the password form.
+    let email = text(&c, "email")
+        .filter(|s| s.len() <= 120 && s.contains('@'))
+        .map(str::to_lowercase);
+    Ok((subject, email))
+}
+
+fn signed_claims<'a>(token: &str, jwks: &'a Jwks) -> Result<(J, &'a Jwk), VerifyError> {
     if token.len() > MAX_TOKEN_BYTES {
         return refuse("the token is too large");
     }
@@ -315,6 +362,7 @@ pub(crate) fn verify_signature(token: &str, jwks: &Jwks) -> Result<J, VerifyErro
     // Only a token the provider signed is read as claims.
     b64url_decode(payload)
         .and_then(|b| serde_json::from_slice(&b).ok())
+        .map(|c| (c, key))
         .ok_or(VerifyError::Refused("the claims are not base64url JSON"))
 }
 

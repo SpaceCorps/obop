@@ -9,7 +9,7 @@ Helpdesk ticketing in obop is a small package: a ticket with a number, a priorit
 
 ## What is a ticket?
 
-Install Helpdesk from the Marketplace tab under Customize, Modules, or from the command line with `obop modules install-from helpdesk`. The package is marked beta, version 0.5.3, and licensed Apache-2.0. The [Helpdesk app page](/apps/helpdesk/) summarises it, and the definition is in [helpdesk.toml](https://github.com/SpaceCorps/obop/blob/main/src/packages/helpdesk.toml).
+Install Helpdesk from the Marketplace tab under Customize, Modules, or from the command line with `obop modules install-from helpdesk`. The package is marked beta, version 0.5.3, and licensed AGPL-3.0-only. The [Helpdesk app page](/apps/helpdesk/) summarises it, and the definition is in [helpdesk.toml](https://github.com/SpaceCorps/obop/blob/main/src/packages/helpdesk.toml).
 
 Every ticket gets a number such as `TCK-00042` from a series when it is created. It has a subject, a description, a category (question, incident, problem or feature request), a priority (low, normal, high or urgent) and a severity (minor, major or critical). It records the requester's name and email, the assignee, the dates it was opened, first answered, due and resolved, and a text for the resolution. The app opens on a kanban board, with a calendar by due date and a report of category against state.
 

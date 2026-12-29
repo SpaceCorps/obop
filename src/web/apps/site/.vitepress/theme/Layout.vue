@@ -10,6 +10,7 @@ import AppsIndex from "./components/AppsIndex.vue";
 import AppPage from "./components/AppPage.vue";
 import DocPage from "./components/DocPage.vue";
 import GenericPage from "./components/GenericPage.vue";
+import BlogIndex from "./components/BlogIndex.vue";
 import PricingPage from "./components/PricingPage.vue";
 import SearchPage from "./components/SearchPage.vue";
 import NotFound from "./components/NotFound.vue";
@@ -30,6 +31,8 @@ const view = computed(() => {
       return AppPage;
     case "doc":
       return DocPage;
+    case "blog":
+      return BlogIndex;
     case "pricing":
       return PricingPage;
     case "search":

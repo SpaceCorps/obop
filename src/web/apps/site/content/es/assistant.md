@@ -5,7 +5,7 @@ lead: "Pregunta por tus propios registros con palabras sencillas, o di qué debe
 eyebrow: "En el back office"
 ---
 
-El back office de obop tiene un asistente de IA. Forma parte de la versión gratuita con licencia Apache-2.0, como todo lo demás en obop. Responde cuando la persona que lleva la instancia le ha conectado un modelo de IA: consulta [Úsalo con tu propia clave](#usalo-con-tu-propia-clave).
+El back office de obop tiene un asistente de IA. Forma parte de la versión gratuita con licencia AGPL-3.0-only, como todo lo demás en obop. Responde cuando la persona que lleva la instancia le ha conectado un modelo de IA: consulta [Úsalo con tu propia clave](#usalo-con-tu-propia-clave).
 
 ## Cómo está hoy
 

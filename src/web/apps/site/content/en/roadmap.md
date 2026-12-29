@@ -58,7 +58,7 @@ From wave 2 on, the apps and features in this table are an ordered backlog, not 
 
 ## Decisions that are still open
 
-Several choices are recorded as proposals and wait for the project owner, including the exact calendar. The licence is settled: Apache-2.0 for the whole project. The hosting prices on this site are marked as planned and not charged.
+Several choices are recorded as proposals and wait for the project owner, including the exact calendar. The licence is settled: AGPL-3.0-only for the whole project. The hosting prices on this site are marked as planned and not charged.
 
 ## How to follow along
 
