@@ -57,7 +57,7 @@ export function MoneyInput({
   const read = box.focused && box.text.trim() ? fmt.parseMoney(box.text, cur) : null;
   return (
     <div className="moneyfield">
-      <div className="moneyin">
+      <div className={field.name === "cost_rate" ? "moneyin hourly" : "moneyin"}>
         <TypedBox shown={box.shown}>
           <input
             {...common}
@@ -77,7 +77,10 @@ export function MoneyInput({
             onChange={(e) => box.onChange(e.target.value)}
           />
         </TypedBox>
-        <span aria-hidden="true">{currencySymbol(cur)}</span>
+        <span aria-hidden="true">
+          {currencySymbol(cur)}
+          {field.name === "cost_rate" && "/h"}
+        </span>
       </div>
       {read?.ambiguous && !compact && (
         <small className="hint money-read" id={hintId} role="status">

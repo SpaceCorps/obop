@@ -31,8 +31,8 @@ export const VIEW_REGISTRY: Record<ViewKind, ViewEntry> = {
   pivot: { id: "pivot", label: msg("Pivot"), icon: "pivot", component: PivotView },
   graph: { id: "graph", label: msg("Graph"), icon: "graph", component: GraphView },
   gallery: { id: "gallery", label: msg("Gallery"), icon: "grid", component: GalleryView },
-  // The week grid (Timesheets): offered only where a package asks for it (`default_view = "grid"`).
-  grid: { id: "grid", label: msg("Week"), icon: "clock", component: GridView },
+  // The time grid (Timesheets): offered only where a package asks for it (`default_view = "grid"`).
+  grid: { id: "grid", label: msg("Hours"), icon: "clock", component: GridView },
 };
 
 export const isViewKind = (v: string): v is ViewKind => Object.hasOwn(VIEW_REGISTRY, v);

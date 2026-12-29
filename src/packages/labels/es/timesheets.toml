@@ -87,3 +87,7 @@ label = "Míos"
 
 [labels.es.model.timesheets_entry.filter.to_approve]
 label = "Por aprobar"
+
+[labels.es.model.timesheets_entry.field.start_minute]
+label = "Hora de inicio"
+description = "Hora de inicio opcional para detectar solapamientos"

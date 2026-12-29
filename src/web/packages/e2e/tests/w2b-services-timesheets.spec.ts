@@ -1,6 +1,6 @@
 import { expect, test, type Api } from "../support/fixtures.ts";
 
-// Timesheets (wave 2, services, plan 3.5): time entries open on a week grid. Typing hours into an
+// Timesheets (wave 2, services, plan 3.5): time entries open on a month grid with a weekly option. Typing hours into an
 // empty cell creates an entry, changing them updates it, and "Submit week" submits the week's
 // drafts, one `timesheets_entry.submit` each. Every step is a command, so the API sees it all.
 
@@ -35,6 +35,8 @@ test("a week of time is typed into the grid and submitted for approval", async (
   const { root, task } = await setUp(api, uid);
   try {
     await signIn("root", "/timesheets/timesheets_entry");
+    await expect(page.getByRole("button", { name: "This month" })).toBeVisible();
+    await page.getByRole("radio", { name: "Week", exact: true }).click();
     await expect(page.getByRole("button", { name: "This week" })).toBeVisible();
 
     // A line for the task, then 1:30 on its first day.
@@ -100,7 +102,7 @@ test.describe("on a phone", () => {
     try {
       await signIn("root", "/timesheets/timesheets_entry");
       const days = page.getByRole("tab");
-      await expect(days).toHaveCount(7);
+      await expect.poll(() => days.count()).toBeGreaterThanOrEqual(28);
       await page.getByPlaceholder(/Search task/).fill(task.title);
       await page.getByRole("option", { name: new RegExp(task.title) }).click();
       await days.nth(1).click();
@@ -115,7 +117,7 @@ test.describe("on a phone", () => {
       // The day tab writes its total as a clock, short enough for a 320 px phone.
       await expect(days.nth(1)).toContainText("0:45");
       // The Mine / Everyone switch is a tap target too.
-      await expect(page.locator(".tsgrid .switcher button")).toHaveCount(2);
+      await expect(page.locator(".tsgrid .switcher button")).toHaveCount(4);
       for (const b of await page.locator(".tsgrid .switcher button").all())
         expect((await b.boundingBox())?.height ?? 0).toBeGreaterThanOrEqual(44);
       const sideways = await page.evaluate(
@@ -126,4 +128,70 @@ test.describe("on a phone", () => {
       await tearDown(api, root);
     }
   });
+});
+
+test("a past month links to its drafts, checks overlaps and submits only that month", async ({
+  page,
+  signIn,
+  api,
+  uid,
+}) => {
+  const { root, task } = await setUp(api, uid);
+  try {
+    for (const [worked_on, start_minute] of [
+      ["2024-02-29", 540],
+      ["2024-02-29", 570],
+      ["2024-03-01", 600],
+    ] as const) {
+      await api.create("root", "timesheets_entry", {
+        task_id: task.id,
+        worked_on,
+        start_minute,
+        minutes: 60,
+      });
+    }
+    await signIn("root", "/timesheets/timesheets_entry");
+    const bell = page.getByRole("button", { name: "Timesheets needing attention" });
+    await bell.click();
+    await page.getByText(/Submit time · February 2024/).click();
+    await expect(page.locator(".tsgrid-dayhead-cell")).toHaveCount(29);
+    await expect(page.locator("tfoot .tsgrid-total")).toHaveText("2 h");
+    // When enabled the assistant prepares a question. Nothing goes to a model in this test.
+    const ask = page.getByRole("button", { name: "Ask AI to review" });
+    if (await ask.isVisible()) {
+      await ask.click();
+      await expect(page.locator(".ai-composer textarea")).toHaveValue(
+        /2024-02-01 through 2024-02-29/,
+      );
+      await page.keyboard.press("Escape");
+    }
+    await page.getByText(/Check these entries/).click();
+    await expect(page.getByText("Overlapping hours")).toHaveCount(2);
+    await page.getByRole("button", { name: "Submit month (2)" }).click();
+    await page.getByRole("button", { name: "Check entries" }).click();
+    expect((await mine(api, task.id)).every((r) => r.state === "draft")).toBe(true);
+    await page.getByRole("button", { name: "Submit month (2)" }).click();
+    await page.getByRole("button", { name: "Submit anyway" }).click();
+    await expect
+      .poll(async () =>
+        (await mine(api, task.id)).filter((r) => r.state === "draft").map((r) => r.worked_on),
+      )
+      .toEqual(["2024-03-01"]);
+    await expect(page.getByText("Review for approval (2)")).toBeVisible();
+    await bell.click();
+    await page.getByText(/Review for approval · February 2024/).click();
+    await expect(page.getByRole("radio", { name: "Everyone" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    await page.getByRole("button", { name: "Next month" }).click();
+    await expect(page.locator(".tsgrid-dayhead-cell")).toHaveCount(31);
+    await expect(page.locator("tfoot .tsgrid-total")).toHaveText("1 h");
+    await page.getByRole("button", { name: "New", exact: true }).first().click();
+    await expect(page.locator(".moneyin.hourly span")).toContainText("/h");
+    await expect(page.locator(".tsgrid .calhead")).toHaveText("March 2024");
+    await expect(page.locator(".datefield input").first()).toHaveValue("03/01/2024");
+  } finally {
+    await tearDown(api, root);
+  }
 });

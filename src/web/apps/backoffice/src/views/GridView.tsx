@@ -1,16 +1,16 @@
 /**
- * The week grid (plan 3.5, Timesheets): one line per task, one column per day of a week, hours in
+ * The time grid (plan 3.5, Timesheets): one line per task, one column per day of a month or week, hours in
  * the cells, with day and line totals. A model fits it when it has a ref, a date and minutes shown
  * as a duration (gridModel.ts `gridSpecOf`); the package asks for it with `default_view = "grid"`.
  *
  * Every keystroke that counts is a command (OR-4): typing hours into an empty cell runs
  * `<model>.create`, changing them `<model>.update` (the minutes alone), clearing them
- * `<model>.delete`, and "Submit week" runs the status action from the first option (`submit`) on
- * each draft of the week, one call each. A cell with more than one entry, or one that is no longer
+ * `<model>.delete`, and Submit runs the status action from the first option (`submit`) on
+ * each draft of the period, one call each. A cell with more than one entry, or one that is no longer
  * a draft, is not typed over: it opens the entry instead. "Everyone" groups the lines by person,
  * with each one's sums, and names the employees who have no entry yet.
  *
- * On a phone the week is a strip of seven days with their totals, and the lines of the chosen day
+ * On a phone the period is a strip of days with their totals, and the lines of the chosen day
  * are a list with one large box each.
  */
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -38,6 +38,8 @@ import {
   parseCellHours,
   seesOthers,
   submittable,
+  monthDays,
+  shiftMonth,
   weekDays,
   weekStart,
   type GridLine,
@@ -45,6 +47,8 @@ import {
   type OwnerGroup,
 } from "./gridModel.ts";
 import type { ViewProps } from "./types.ts";
+import { reviewTime } from "./timeReview.ts";
+import { TimeReview } from "./TimeReview.tsx";
 import "./grid.css";
 
 /** What became of a typed cell: `why` says why its text was not taken. */
@@ -66,6 +70,7 @@ const weekdayShort = (day: string) =>
 const dayNumber = (day: string) => fmt.dateOf(dayDate(day), { day: "numeric", timeZone: "UTC" });
 const dayLong = (day: string) =>
   fmt.dateOf(dayDate(day), { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+const weekend = (day: string) => [0, 6].includes(dayDate(day).getUTCDay());
 const hours = (m: number) => (m ? durationText(m) : "");
 
 /** "Nov 9 – 15, 2026": the week as a heading. */
@@ -93,7 +98,7 @@ function submitActionOf(actions: readonly Command[], spec: GridSpec): Command | 
 }
 
 /**
- * Every entry of the week, read a page at a time. The grid adds them up, and a sum over the first
+ * Every entry of the period, read a page at a time. The grid adds them up, and a sum over the first
  * page alone would be wrong without saying so, so nothing is shown before all of them are read.
  */
 export async function weekRows(token: string, model: string, filter: ServerFilter[]) {
@@ -113,12 +118,29 @@ export function GridView(p: ViewProps) {
   const phone = useMedia(PHONE_QUERY);
   const user = me();
   const today = todayIn(getTime().zone);
-  const [monday, setMonday] = useState(() => weekStart(today));
-  const days = useMemo(() => weekDays(monday), [monday]);
+  const weekly =
+    /^\d{4}-\d{2}-\d{2}$/.test(route.week) && Number.isFinite(dayDate(route.week).getTime());
+  const month = /^\d{4}-(0[1-9]|1[0-2])$/.test(route.month ?? "")
+    ? route.month!
+    : today.slice(0, 7);
+  const monday = weekStart(weekly ? route.week : today);
+  const days = useMemo(
+    () => (weekly ? weekDays(monday) : monthDays(month)),
+    [weekly, monday, month],
+  );
+  const periodName = weekly ? t("Week") : t("Month");
   const [picked, setPicked] = useState(today);
   const pickedDay = days.includes(picked) ? picked : days[0]!;
   // Only the signed-in person's entries, unless they choose to see everyone's (a manager).
-  const [scope, setScope] = useState<"mine" | "all">("mine");
+  const scope = route.tab === "team" && seesOthers(p.model) ? "all" : "mine";
+  const setScope = (v: "mine" | "all") => goTo({ ...route, tab: v === "all" ? "team" : "" });
+  function navigate(day: string, week = weekly) {
+    setPicked(day);
+    goTo({ ...route, week: week ? weekStart(day) : "", month: week ? "" : day.slice(0, 7) });
+  }
+  function shift(delta: number) {
+    navigate(weekly ? addDays(pickedDay, delta * 7) : shiftMonth(month, delta) + "-01");
+  }
   const [extra, setExtra] = useState<{ ref: string; owner: string }[]>([]);
   const [adding, setAdding] = useState("");
   const [busy, setBusy] = useState(false);
@@ -128,12 +150,18 @@ export function GridView(p: ViewProps) {
   const [loaded, setLoaded] = useState<{ key: string; rows: Row[] } | null>(null);
   // Below 360 px the strip of days scrolls inside itself: keep the chosen day in view.
   const strip = useRef<HTMLDivElement>(null);
+  const scroll = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const box = scroll.current;
+    const cell = box?.querySelector<HTMLElement>("thead .today");
+    if (box) box.scrollLeft = cell ? Math.max(0, cell.offsetLeft - box.clientWidth / 2) : 0;
+  }, [days, phone]);
   useEffect(() => {
     const s = strip.current;
     const tab = s?.querySelector<HTMLElement>('[aria-selected="true"]');
     if (s && tab && s.scrollWidth > s.clientWidth)
       s.scrollLeft = tab.offsetLeft - (s.clientWidth - tab.offsetWidth) / 2;
-  }, [pickedDay, phone]);
+  }, [pickedDay, phone, weekly]);
 
   const mine = scope === "mine" && !!spec?.owner && !!user;
   const filter = useMemo<ServerFilter[] | null>(() => {
@@ -141,7 +169,7 @@ export function GridView(p: ViewProps) {
     const f: ServerFilter[] = [
       ...p.server.filter,
       { field: spec.day.name, op: "gte", value: days[0] },
-      { field: spec.day.name, op: "lte", value: days[6] },
+      { field: spec.day.name, op: "lte", value: days.at(-1) },
     ];
     if (mine) f.push({ field: spec.owner!.name, op: "eq", value: user });
     return f;
@@ -183,15 +211,34 @@ export function GridView(p: ViewProps) {
         : null,
     [rows, spec, days, extra, mine, user],
   );
+  const entries = useMemo(
+    () => grid?.lines.flatMap((l) => Object.values(l.cells).flat()) ?? [],
+    [grid],
+  );
+  const findings = useMemo(
+    () => (p.model.name === "timesheets_entry" ? reviewTime(entries) : []),
+    [entries, p.model.name],
+  );
+  const review = ready && p.model.name === "timesheets_entry" && (
+    <TimeReview
+      entries={entries}
+      findings={findings}
+      days={days}
+      team={!mine}
+      canApprove={p.model.actions.some((a) => a.id === "timesheets_entry.approve")}
+      filtered={!filter || !!p.server?.filter.length}
+      open={p.onOpen}
+    />
+  );
   const submit = spec ? submitActionOf(p.model.actions, spec) : undefined;
-  // Each person submits their own week: a manager who looks at everyone's submits only theirs.
+  // Each person submits their own period: a manager who looks at everyone's submits only theirs.
   const drafts =
     grid && spec
       ? submittable(grid, spec).filter((r) => !spec.owner || r[spec.owner.name] === user)
       : [];
 
   // After "Add a line" the cursor goes into that line, so that what is typed next is its hours:
-  // today's cell, else the first day of the week that takes typing; on a phone the chosen day.
+  // today's cell, else the first day of the period that takes typing; on a phone the chosen day.
   const root = useRef<HTMLDivElement>(null);
   const [wanted, setWanted] = useState<{ line: string; day?: string } | null>(null);
   useEffect(() => {
@@ -273,9 +320,9 @@ export function GridView(p: ViewProps) {
     return "saved";
   };
 
-  const submitWeek = async () => {
+  const submitPeriod = async () => {
     if (!submit || !drafts.length) return;
-    // The week is not sent without a cell that was not taken: the cursor goes to the first one.
+    // The period is not sent without a cell that was not taken: the cursor goes to the first one.
     for (const l of grid.lines)
       for (const day of days)
         if (wrong[`${l.key}|${day}`] && p.canUpdate && cellEditable(l.cells[day]!, spec)) {
@@ -284,6 +331,16 @@ export function GridView(p: ViewProps) {
           setWanted({ line: l.key, day });
           return;
         }
+    const ids = new Set(drafts.map((r) => r.id));
+    if (
+      findings.some((f) => ids.has(f.entry.id)) &&
+      !(await d.confirm(
+        t("Some entries need review. Submit them anyway?"),
+        t("Submit anyway"),
+        t("Check entries"),
+      ))
+    )
+      return;
     setBusy(true);
     let done = 0;
     let failed = "";
@@ -333,13 +390,15 @@ export function GridView(p: ViewProps) {
         variant={drafts.length ? "primary" : "secondary"}
         icon="check"
         disabled={busy || drafts.length === 0}
-        onClick={() => void submitWeek()}
+        onClick={() => void submitPeriod()}
       >
         {drafts.length
-          ? t("{action} week ({count})", {
-              action: actionTitle(submit),
-              count: String(drafts.length),
-            })
+          ? weekly
+            ? t("{action} week ({count})", {
+                action: actionTitle(submit),
+                count: String(drafts.length),
+              })
+            : t("Submit month ({count})", { count: String(drafts.length) })
           : t("Nothing to submit")}
       </Button>
     ) : null;
@@ -363,33 +422,43 @@ export function GridView(p: ViewProps) {
 
   const nav = (
     <div className="viewbar tsgrid-bar">
+      <Segmented
+        label={t("Period")}
+        value={weekly ? "week" : "month"}
+        onChange={(v) => navigate(pickedDay, v === "week")}
+        options={[
+          { value: "month", label: t("Month") },
+          { value: "week", label: t("Week") },
+        ]}
+      />
       <div className="calnav" role="group" aria-label={t("Navigate")}>
         <button
           className="icon-btn"
-          aria-label={t("Previous week")}
-          onClick={() => setMonday(addDays(monday, -7))}
+          aria-label={weekly ? t("Previous week") : t("Previous month")}
+          onClick={() => shift(-1)}
         >
           <Icon name="chevron-left" size={16} />
         </button>
         <button
           className="btn small"
           onClick={() => {
-            setMonday(weekStart(today));
-            setPicked(today);
+            navigate(today);
           }}
         >
-          {t("This week")}
+          {weekly ? t("This week") : t("This month")}
         </button>
         <button
           className="icon-btn"
-          aria-label={t("Next week")}
-          onClick={() => setMonday(addDays(monday, 7))}
+          aria-label={weekly ? t("Next week") : t("Next month")}
+          onClick={() => shift(1)}
         >
           <Icon name="chevron-right" size={16} />
         </button>
       </div>
       <h2 className="calhead" aria-live="polite">
-        {weekHeading(days)}
+        {weekly
+          ? weekHeading(days)
+          : fmt.dateOf(dayDate(days[0]!), { month: "long", year: "numeric", timeZone: "UTC" })}
       </h2>
       <span className="grow" />
       {scopeSwitch}
@@ -409,7 +478,7 @@ export function GridView(p: ViewProps) {
         {personName(l.owner)}
       </span>
     ) : null;
-  // Who has no entry this week, known only when every entry of the week was read: no search
+  // Who has no entry this period, known only when every entry was read: no search
   // narrows them and no row rule holds any back. A person with a line added by hand has a head row
   // already.
   const whole = ready && !!filter && !p.server!.filter.length && p.model.access?.sees_all !== false;
@@ -446,7 +515,7 @@ export function GridView(p: ViewProps) {
   // A line of an entry that names no person stands alone, under no head.
   const shownLines = (g: OwnerGroup) => (g.owner && folded.has(g.owner) ? [] : g.lines);
 
-  // A search finds entries, but none of them in this week (or none of this person's): say so,
+  // A search finds entries, but none of them in this period (or none of this person's): say so,
   // instead of "No time recorded" over the entries the search counts (U223).
   const elsewhere = ready && !!p.server?.filter.length && p.total > 0;
   const empty =
@@ -454,15 +523,17 @@ export function GridView(p: ViewProps) {
     (elsewhere ? (
       <div className="tsgrid-none hint">
         <p>
-          {mine
-            ? t(
-                "{count, plural, one {# entry matches the search} other {# entries match the search}}, none of yours in this week.",
-                { count: p.total },
-              )
-            : t(
-                "{count, plural, one {# entry matches the search} other {# entries match the search}}, none in this week.",
-                { count: p.total },
-              )}
+          {!weekly
+            ? t("No matching time entries this month.")
+            : mine
+              ? t(
+                  "{count, plural, one {# entry matches the search} other {# entries match the search}}, none of yours in this week.",
+                  { count: p.total },
+                )
+              : t(
+                  "{count, plural, one {# entry matches the search} other {# entries match the search}}, none in this week.",
+                  { count: p.total },
+                )}
         </p>
         <div className="actionrow">
           {mine && !!scopeSwitch && (
@@ -477,7 +548,11 @@ export function GridView(p: ViewProps) {
       </div>
     ) : (
       <p className="tsgrid-none hint">
-        {ready ? t("No time recorded this week yet. Add a line to start.") : t("Loading…")}
+        {ready
+          ? weekly
+            ? t("No time recorded this week yet. Add a line to start.")
+            : t("No time recorded this month yet. Add a line to start.")
+          : t("Loading…")}
       </p>
     ));
 
@@ -504,9 +579,19 @@ export function GridView(p: ViewProps) {
       </li>
     );
     return (
-      <div ref={root} className="tsgrid tsgrid-phone" aria-busy={!ready || busy || undefined}>
+      <div
+        ref={root}
+        className={weekly ? "tsgrid tsgrid-phone" : "tsgrid tsgrid-phone tsgrid-month"}
+        aria-busy={!ready || busy || undefined}
+      >
         {nav}
-        <div ref={strip} className="tsgrid-days" role="tablist" aria-label={t("Days of the week")}>
+        {review}
+        <div
+          ref={strip}
+          className="tsgrid-days"
+          role="tablist"
+          aria-label={weekly ? t("Days of the week") : t("Days of the month")}
+        >
           {days.map((day) => (
             <button
               key={day}
@@ -533,7 +618,7 @@ export function GridView(p: ViewProps) {
                   <li key={g.owner} className="tsgrid-person">
                     {foldButton(g)}
                     <span className="num">
-                      {durationText(g.dayTotals[pickedDay] ?? 0)} · {t("Week")}{" "}
+                      {durationText(g.dayTotals[pickedDay] ?? 0)} · {periodName}{" "}
                       {durationText(g.total)}
                     </span>
                   </li>
@@ -551,7 +636,7 @@ export function GridView(p: ViewProps) {
         {adder}
         <div className="tsgrid-foot">
           <span>
-            {t("Week")} <strong className="num">{durationText(grid.total)}</strong>
+            {periodName} <strong className="num">{durationText(grid.total)}</strong>
           </span>
           {submitButton}
         </div>
@@ -566,8 +651,11 @@ export function GridView(p: ViewProps) {
         {parentLine(l)}
         {ownerLine(l)}
       </th>
-      {days.map((day, i) => (
-        <td key={day} className={`${day === today ? "today" : ""}${i >= 5 ? " weekend" : ""}`}>
+      {days.map((day) => (
+        <td
+          key={day}
+          className={`${day === today ? "today" : ""}${weekend(day) ? " weekend" : ""}`}
+        >
           <Cell
             line={l}
             day={day}
@@ -585,20 +673,25 @@ export function GridView(p: ViewProps) {
     </tr>
   );
   return (
-    <div ref={root} className="tsgrid" aria-busy={!ready || busy || undefined}>
+    <div
+      ref={root}
+      className={weekly ? "tsgrid" : "tsgrid tsgrid-month"}
+      aria-busy={!ready || busy || undefined}
+    >
       {nav}
-      <div className="tsgrid-scroll">
+      {review}
+      <div ref={scroll} className="tsgrid-scroll">
         <table className="tsgrid-table">
           <thead>
             <tr>
               <th scope="col" className="tsgrid-linehead">
                 {fieldTitle(spec.line)}
               </th>
-              {days.map((day, i) => (
+              {days.map((day) => (
                 <th
                   key={day}
                   scope="col"
-                  className={`tsgrid-dayhead-cell${day === today ? " today" : ""}${i >= 5 ? " weekend" : ""}`}
+                  className={`tsgrid-dayhead-cell${day === today ? " today" : ""}${weekend(day) ? " weekend" : ""}`}
                 >
                   <span className="tsgrid-dname">{weekdayShort(day)}</span>
                   <span className="tsgrid-dnum">{dayNumber(day)}</span>
@@ -642,10 +735,10 @@ export function GridView(p: ViewProps) {
           <tfoot>
             <tr>
               <th scope="row">{t("Total")}</th>
-              {days.map((day, i) => (
+              {days.map((day) => (
                 <td
                   key={day}
-                  className={`num${day === today ? " today" : ""}${i >= 5 ? " weekend" : ""}`}
+                  className={`num${day === today ? " today" : ""}${weekend(day) ? " weekend" : ""}`}
                 >
                   {hours(grid.dayTotals[day] ?? 0)}
                 </td>

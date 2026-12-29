@@ -12,7 +12,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Dialog, IconButton, Notice, t, Tooltip } from "@obop/ui";
 import { mayCall } from "../approvals/planApi.ts";
 import { aiStatus, type AiReply, type AiStatus } from "./aiApi.ts";
-import { holdAiState, useAiState } from "./aiState.ts";
+import { holdAiState, useAiState, setActive, setDraft, draftOf } from "./aiState.ts";
 import { isApple, shortcut } from "../keys.ts";
 import { AiPanel, aiHref, AI_PAGE } from "./AiPanel.tsx";
 import { noticeText } from "./problems.tsx";
@@ -89,6 +89,15 @@ function entryLabel(working: boolean, unread: boolean): string {
   return unread ? t("AI assistant (new answer)") : t("AI assistant");
 }
 
+/** Open a fresh, editable question. Never submit automatically or replace an unsent draft. */
+export function prepareQuestion(question: string) {
+  if (draftOf(null)) return false;
+  setActive(null);
+  setDraft(null, question);
+  bus?.dispatchEvent(new Event("open-question"));
+  return true;
+}
+
 /** The button, the sheet and the shortcut. Rendered by the top bar; draws nothing while AI is off. */
 export function AiEntry({ token }: { token: string }) {
   const [status, setStatus] = useAiStatus(token);
@@ -109,8 +118,13 @@ export function AiEntry({ token }: { token: string }) {
       if (onAiPage()) document.querySelector<HTMLTextAreaElement>(".ai-composer textarea")?.focus();
       else setOpen((o) => !o);
     };
+    const openQuestion = () => setOpen(true);
+    bus?.addEventListener("open-question", openQuestion);
     addEventListener("keydown", on);
-    return () => removeEventListener("keydown", on);
+    return () => {
+      bus?.removeEventListener("open-question", openQuestion);
+      removeEventListener("keydown", on);
+    };
   }, [live]);
   // The sheet lies over the page. A link inside it (a proposal card's, to the approvals inbox) moves
   // the page behind it, so the sheet gives way when the address changes; left open it would cover

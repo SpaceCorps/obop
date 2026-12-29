@@ -1,3 +1,4 @@
+import { selectedPeriodDay } from "./views/gridModel.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { fmt, getCurrency, inSentence, t } from "@obop/ui";
 import { sentText } from "./approvals/sent.ts";
@@ -277,6 +278,9 @@ export function ModelPage({
       go(
         {
           ...base,
+          ...(model.ui?.default_view === "grid"
+            ? { month: route.month, week: route.week, tab: route.tab }
+            : {}),
           ...(patch.field ? { field: patch.field } : {}),
           view: patch.view ?? route.view,
           id,
@@ -289,7 +293,19 @@ export function ModelPage({
         { replace },
       );
     },
-    [go, base, route.view, route.id, route.st, route.page, route.full],
+    [
+      go,
+      base,
+      route.view,
+      route.id,
+      route.st,
+      route.page,
+      route.full,
+      route.week,
+      route.month,
+      route.tab,
+      model.ui?.default_view,
+    ],
   );
   // A new search starts on the first page.
   const setState = useCallback((s: ViewState) => put({ st: encodeState(s), page: "" }), [put]);
@@ -439,15 +455,20 @@ export function ModelPage({
    * a list of lines was opened from), over the defaults of presentation.ts `newDefaults` (today,
    * the instance currency, `active`, the package's `default` hints).
    */
+  // New from a historical grid belongs to that period. Explicit values still win.
+  const gridDay =
+    view === "grid" && model.name === "timesheets_entry"
+      ? selectedPeriodDay(route, today())
+      : undefined;
   const startValues = useCallback(
     (given: Record<string, unknown> = {}) =>
       newDefaults(model, {
         facets: state.facets,
-        route: given,
+        route: gridDay ? { worked_on: gridDay, ...given } : given,
         user,
         instanceCurrency: getCurrency(),
       }),
-    [model, state.facets, user],
+    [model, state.facets, user, gridDay],
   );
   const [newValues, setNewValues] = useState<Record<string, unknown>>(() =>
     route.id === "new" ? startValues(takeNewDefaults?.() ?? {}) : {},
