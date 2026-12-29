@@ -135,10 +135,10 @@ export const en: Messages = {
     badge: "Pre-1.0",
     titleA: "One business.",
     titleB: "One platform.",
-    lead: "Follow a lead from the first conversation to a quote and a numbered invoice. AI agents can prepare drafts and ask you to approve posting.",
+    lead: "Manage leads in CRM, create quotes in Sales and turn confirmed orders into draft invoices. AI agents can prepare the paperwork. You decide whether to post.",
     ctaPrimary: "Run it yourself",
     ctaSecondary: "See the apps",
-    heroPoints: ["Open source", "One database per business", "Agents propose, humans approve"],
+    heroPoints: ["Open source", "One database per business", "People approve invoice posting"],
     mockCaption: "Illustration with sample data",
     appsTitle: "All your business apps. One database.",
     appsSub:
@@ -152,7 +152,7 @@ export const en: Messages = {
         icon: "sparkle",
         title: "Agents are first-class",
         body: "Every action is available on the REST API, as an MCP tool and on the command line, from the same definition. An agent gets exactly the permissions you grant, never more than its owner.",
-        tag: "Agents propose. Humans approve.",
+        tag: "People approve invoice posting",
       },
       {
         icon: "shield-check",

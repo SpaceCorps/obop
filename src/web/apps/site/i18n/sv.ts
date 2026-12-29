@@ -132,14 +132,10 @@ export const sv: Messages = {
     badge: "Före 1.0",
     titleA: "Ett företag.",
     titleB: "En plattform.",
-    lead: "Följ en affär från första samtal till offert och numrerad faktura. AI-agenter kan skapa utkast och be dig godkänna bokföringen.",
+    lead: "Följ leads i CRM, skapa offerter i Försäljning och gör fakturautkast av bekräftade order. AI-agenter kan förbereda utkasten. Du avgör om de ska bokföras.",
     ctaPrimary: "Kör det själv",
     ctaSecondary: "Se apparna",
-    heroPoints: [
-      "Öppen källkod",
-      "En databas per företag",
-      "Agenter föreslår, människor godkänner",
-    ],
+    heroPoints: ["Öppen källkod", "En databas per företag", "En person godkänner bokföringen"],
     mockCaption: "Illustration med exempeldata",
     appsTitle: "Alla företagets appar. En databas.",
     appsSub:
@@ -153,7 +149,7 @@ export const sv: Messages = {
         icon: "sparkle",
         title: "Agenter är fullvärdiga användare",
         body: "Varje åtgärd finns i REST-API:et, som MCP-verktyg och på kommandoraden, från samma definition. En agent får precis de behörigheter du ger den, aldrig fler än sin ägare.",
-        tag: "Agenter föreslår. Människor godkänner.",
+        tag: "En person godkänner bokföringen",
       },
       {
         icon: "shield-check",

@@ -1,13 +1,13 @@
 ---
 seoTitle: "CRM open source avec serveur MCP et approbation des factures"
-title: "Se connecter via MCP"
+title: "Connectez votre CRM via MCP"
 description: "Connectez Claude Code, Cursor, VS Code, Windsurf, Codex ou Gemini CLI à une instance obop par URL avec le serveur MCP distant (Streamable HTTP, jeton Bearer), ou lancez obop mcp via stdio. Configuration exacte pour chaque client."
 lead: "Chaque instance obop dispose d’un serveur MCP à l’adresse /mcp. Donnez cette URL et un jeton d’agent à un client : chaque commande que le jeton peut utiliser devient un outil MCP, sans binaire local."
 ---
 
 ## Que se passe-t-il si je refuse la comptabilisation ?
 
-Connectez un client MCP avec un modèle configuré et un jeton qui permet de lire les prospects et de proposer la comptabilisation. Les droits et l’action déterminent si une approbation est requise.
+Connectez un client MCP avec un modèle configuré et un jeton qui permet de lire les prospects et de proposer la comptabilisation. Les droits et l’action déterminent si une approbation est requise. Votre client MCP fournit le modèle. Pour l’[assistant intégré](/assistant/) sur votre serveur, configurez séparément l’URL et la clé API du fournisseur du modèle.
 
 1. Ouvrez l’[exemple CRM](/apps/crm/#lead-to-invoice). L’agent voit des [coordonnées masquées](/docs/agents/masking/) comme `CONTACT_NAME_1` et `CONTACT_EMAIL_2`. Retrouvez le brouillon de 800 € via la commande.
 2. Demandez à l’agent de comptabiliser la facture. `invoice__post` renvoie `approval_required` et un `plan_id`.

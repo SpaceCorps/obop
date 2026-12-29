@@ -1,13 +1,13 @@
 ---
 seoTitle: "Open-Source-CRM mit MCP-Server und Rechnungsfreigabe"
-title: "Über MCP verbinden"
+title: "CRM über MCP verbinden"
 description: "Verbinden Sie Claude Code, Cursor, VS Code, Windsurf, Codex oder Gemini CLI per URL mit einer obop-Instanz, über den Remote-MCP-Server (Streamable HTTP, Bearer-Token), oder starten Sie obop mcp über stdio. Mit der genauen Konfiguration für jeden Client."
 lead: "Jede obop-Instanz hat einen MCP-Server unter /mcp. Geben Sie einem Client diese URL und ein Agent-Token, und jeder Befehl, den das Token nutzen darf, wird zu einem MCP-Tool: Ein lokales Programm ist nicht nötig."
 ---
 
 ## Was passiert, wenn ich die Buchung ablehne?
 
-Verbinden Sie einen MCP-Client mit eingerichtetem Modell und einem Token, das Leads lesen und Rechnungsbuchungen vorschlagen darf. Aktion und Rechte bestimmen, wann eine Freigabe nötig ist.
+Verbinden Sie einen MCP-Client mit eingerichtetem Modell und einem Token, das Leads lesen und Rechnungsbuchungen vorschlagen darf. Aktion und Rechte bestimmen, wann eine Freigabe nötig ist. Der MCP-Client stellt das Modell bereit. Für den [integrierten Assistenten](/assistant/) auf Ihrem Server richten Sie die URL und den API-Schlüssel des Modellanbieters separat ein.
 
 1. Öffnen Sie das [CRM-Beispiel](/apps/crm/#lead-to-invoice). Der Agent sieht [maskierte Kontaktdaten](/docs/agents/masking/) wie `CONTACT_NAME_1` und `CONTACT_EMAIL_2`. Suchen Sie über den Auftrag den Entwurf über 800 €.
 2. Bitten Sie den Agenten, die Rechnung zu buchen. `invoice__post` liefert `approval_required` und eine `plan_id`.

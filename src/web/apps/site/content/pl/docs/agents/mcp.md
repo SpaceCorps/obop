@@ -1,13 +1,13 @@
 ---
 seoTitle: "CRM open source z serwerem MCP i zatwierdzaniem faktur"
-title: "Połączenie przez MCP"
+title: "Połącz CRM przez MCP"
 description: "Połącz Claude Code, Cursor, VS Code, Windsurf, Codex lub Gemini CLI z instancją obop przez adres URL za pomocą zdalnego serwera MCP (Streamable HTTP, token Bearer) albo uruchom obop mcp przez stdio. Dokładna konfiguracja dla każdego klienta."
 lead: "Każda instancja obop ma serwer MCP pod adresem /mcp. Skieruj klienta na ten adres z tokenem agenta, a każde polecenie dostępne dla tokenu stanie się narzędziem MCP: lokalny plik wykonywalny nie jest potrzebny."
 ---
 
 ## Co się stanie, gdy odrzucę księgowanie faktury?
 
-Połącz klienta MCP ze skonfigurowanym modelem i tokenem do odczytu leadów i proponowania księgowania faktur. O konieczności zatwierdzenia decydują uprawnienia i rodzaj operacji.
+Połącz klienta MCP ze skonfigurowanym modelem i tokenem do odczytu leadów i proponowania księgowania faktur. O konieczności zatwierdzenia decydują uprawnienia i rodzaj operacji. Klient MCP zapewnia model. Dla [wbudowanego asystenta](/assistant/) na własnym serwerze skonfiguruj osobno adres URL i klucz API dostawcy modelu.
 
 1. Otwórz [przykład CRM](/apps/crm/#lead-to-invoice). Agent widzi [zamaskowane dane kontaktowe](/docs/agents/masking/), takie jak `CONTACT_NAME_1` i `CONTACT_EMAIL_2`. Odszukaj projekt na 800 € w zamówieniu.
 2. Poproś agenta o zaksięgowanie faktury. `invoice__post` zwraca `approval_required` i `plan_id`.

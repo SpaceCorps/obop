@@ -1,6 +1,6 @@
 {
   "/": {
-    "hash": "a47231a35adb2f7d",
+    "hash": "5a768ec2c8ea2a7e",
     "date": "2026-12-29"
   },
   "/about/": {
@@ -380,7 +380,7 @@
     "date": "2026-12-04"
   },
   "/changelog/": {
-    "hash": "d4d8792f6c31f051",
+    "hash": "e83063d82b7b4203",
     "date": "2026-12-29"
   },
   "/contact/": {
@@ -388,7 +388,7 @@
     "date": "2026-12-04"
   },
   "/de/": {
-    "hash": "582fbb5c2c9ca870",
+    "hash": "db38adf90ee5bb70",
     "date": "2026-12-29"
   },
   "/de/about/": {
@@ -556,7 +556,7 @@
     "date": "2026-12-25"
   },
   "/de/docs/agents/mcp/": {
-    "hash": "cbfb5b00a6f2b7a6",
+    "hash": "438985db1a6f09fd",
     "date": "2026-12-29"
   },
   "/de/docs/agents/tokens/": {
@@ -604,7 +604,7 @@
     "date": "2026-12-04"
   },
   "/docs/agents/mcp/": {
-    "hash": "08f33971981c17f2",
+    "hash": "633eae1e9413fdd1",
     "date": "2026-12-29"
   },
   "/docs/agents/rest/": {
@@ -700,7 +700,7 @@
     "date": "2026-12-22"
   },
   "/es/": {
-    "hash": "617a2c566266b566",
+    "hash": "c32a363856c7b8eb",
     "date": "2026-12-29"
   },
   "/es/about/": {
@@ -868,7 +868,7 @@
     "date": "2026-12-25"
   },
   "/es/docs/agents/mcp/": {
-    "hash": "96c4e895b76173dc",
+    "hash": "11b408e58d248e83",
     "date": "2026-12-29"
   },
   "/es/docs/agents/tokens/": {
@@ -896,7 +896,7 @@
     "date": "2026-12-04"
   },
   "/fi/": {
-    "hash": "c90cbd3e37ebb9b0",
+    "hash": "e7d95c55ba3d4c11",
     "date": "2026-12-29"
   },
   "/fi/about/": {
@@ -1064,7 +1064,7 @@
     "date": "2026-12-25"
   },
   "/fi/docs/agents/mcp/": {
-    "hash": "95bcca6de6555297",
+    "hash": "6306d99925241f29",
     "date": "2026-12-29"
   },
   "/fi/docs/agents/tokens/": {
@@ -1092,7 +1092,7 @@
     "date": "2026-12-04"
   },
   "/fr/": {
-    "hash": "20a9b763a8bb355f",
+    "hash": "0035da1c90a5ccba",
     "date": "2026-12-29"
   },
   "/fr/about/": {
@@ -1260,7 +1260,7 @@
     "date": "2026-12-25"
   },
   "/fr/docs/agents/mcp/": {
-    "hash": "a189e37c9df7f00f",
+    "hash": "73cf8f45a519bdf3",
     "date": "2026-12-29"
   },
   "/fr/docs/agents/tokens/": {
@@ -1292,7 +1292,7 @@
     "date": "2026-12-29"
   },
   "/pl/": {
-    "hash": "3c3914243d288845",
+    "hash": "3afcfe6d02118f62",
     "date": "2026-12-29"
   },
   "/pl/about/": {
@@ -1460,7 +1460,7 @@
     "date": "2026-12-25"
   },
   "/pl/docs/agents/mcp/": {
-    "hash": "c8461145cb6800c7",
+    "hash": "c1e629003ca5c7bf",
     "date": "2026-12-29"
   },
   "/pl/docs/agents/tokens/": {
@@ -1512,7 +1512,7 @@
     "date": "2026-12-25"
   },
   "/sv/": {
-    "hash": "01d2d4cf3802ed4d",
+    "hash": "22dd3a8906c14787",
     "date": "2026-12-29"
   },
   "/sv/about/": {
@@ -1680,7 +1680,7 @@
     "date": "2026-12-25"
   },
   "/sv/docs/agents/mcp/": {
-    "hash": "a1fde4d2ae053e54",
+    "hash": "1fad06b1c9793165",
     "date": "2026-12-29"
   },
   "/sv/docs/agents/tokens/": {

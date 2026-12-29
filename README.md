@@ -14,6 +14,8 @@
 
 <img src="src/web/apps/site/public/pictures/assistant/chat.en.png" alt="The obop AI assistant answers a question about open leads and proposes a new lead that waits for approval" width="480">
 
+Follow [one lead through a quote, a confirmed order and an €800 draft invoice](https://obop.dev/apps/crm/#lead-to-invoice). The [MCP guide](https://obop.dev/docs/agents/mcp/) shows what an agent sees and why rejecting a posting request leaves the draft unnumbered.
+
 ## Status
 
 **Early code.** Research and product definition were completed on 2026-10-01 and are Draft 0.1 documents (most decisions are still Proposed). A first working core now exists in this repository: the `obop` binary (server, generated CLI, REST and MCP on one command catalogue), a registry-driven backoffice on Vite+, storage on SQLite locally and PostgreSQL for deployments, an installable package system, and a few modules (base, product, CRM, sales, invoicing). Accounting with tax, German e-invoicing, stock and most of the Odoo-class suite exist only as specifications and as small declarative sample packages ([src/packages/](src/packages/)), not as the finished modules. To run what exists, see [docs/DEPLOY.md](docs/DEPLOY.md) and [docs/HANDOFF.md](docs/HANDOFF.md).

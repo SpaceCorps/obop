@@ -1,13 +1,13 @@
 ---
 seoTitle: "CRM med öppen källkod, MCP-server och fakturagodkännande"
-title: "Anslut via MCP"
+title: "Anslut ditt CRM via MCP"
 description: "Anslut Claude Code, Cursor, VS Code, Windsurf, Codex eller Gemini CLI till en obop-instans via URL med fjärr-MCP-servern (Streamable HTTP, bärartoken), eller kör obop mcp över stdio. Exakt konfiguration för varje klient."
 lead: "Varje obop-instans har en MCP-server på /mcp. Ange URL:en och en agenttoken i en klient, så blir varje kommando som token får använda ett MCP-verktyg: ingen lokal binärfil behövs."
 ---
 
 ## Vad händer om jag nekar bokföringen av en faktura?
 
-Anslut en MCP-klient med en konfigurerad modell och en token som får läsa leads och föreslå bokföring. Åtgärden och behörigheterna avgör om godkännande krävs.
+Anslut en MCP-klient med en konfigurerad modell och en token som får läsa leads och föreslå bokföring. Åtgärden och behörigheterna avgör om godkännande krävs. MCP-klienten tillhandahåller modellen. För den [inbyggda assistenten](/assistant/) på din egen server anger du modellleverantörens URL och API-nyckel separat.
 
 1. Öppna [CRM-exemplet](/apps/crm/#lead-to-invoice). Agenten ser [maskerade kontaktuppgifter](/docs/agents/masking/) som `CONTACT_NAME_1` och `CONTACT_EMAIL_2`. Leta upp utkastet på 800 € via ordern.
 2. Be agenten bokföra fakturan. `invoice__post` svarar med `approval_required` och ett `plan_id`.

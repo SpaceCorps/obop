@@ -1639,9 +1639,9 @@ test.describe("website without JavaScript", () => {
   }) => {
     await page.goto(`${base()}/docs/`);
     const side = page.locator(".docs-side").getByRole("navigation", { name: "Documentation" });
-    await side.getByRole("link", { name: "Connect over MCP" }).click();
+    await side.getByRole("link", { name: "Connect your CRM over MCP" }).click();
     await expect(page).toHaveURL(`${base()}/docs/agents/mcp/`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Connect over MCP");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Connect your CRM over MCP");
     await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(
       "Documentation",
     );
@@ -1917,7 +1917,7 @@ test.describe("website behaviour with JavaScript", () => {
     await page.locator("details.lang a", { hasText: "Deutsch" }).click();
     await expect(page).toHaveURL(`${base()}/de/docs/agents/mcp/`);
     await expect(page.locator("html")).toHaveAttribute("lang", "de");
-    await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Connect over MCP");
+    await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Connect your CRM over MCP");
   });
 
   test("an untranslated page is linked at its English address only", async ({ page, request }) => {
@@ -2178,16 +2178,16 @@ test.describe("crawlers and agents", () => {
       expect(r.status(), p).toBe(200);
     }
     const full = await (await request.get(`${base()}/llms-full.txt`)).text();
-    expect(full).toContain("Connect over MCP");
+    expect(full).toContain("Connect your CRM over MCP");
     expect(full.length).toBeGreaterThan(100_000);
   });
 
   test("every page has a Markdown mirror with front matter", async ({ request }) => {
     const md = await (await request.get(`${base()}/docs/agents/mcp.md`)).text();
     expect(md).toMatch(
-      /^---\ntitle: "Connect over MCP"\ndescription: ".+"\ncanonical: "https?:\/\/.+\/docs\/agents\/mcp\/"/,
+      /^---\ntitle: "Connect your CRM over MCP"\ndescription: ".+"\ncanonical: "https?:\/\/.+\/docs\/agents\/mcp\/"/,
     );
-    expect(md).toContain("# Connect over MCP");
+    expect(md).toContain("# Connect your CRM over MCP");
     expect((await request.get(`${base()}/index.md`)).status()).toBe(200);
     expect((await request.get(`${base()}/de/index.md`)).status()).toBe(200);
     expect((await request.get(`${base()}/apps/crm.md`)).status()).toBe(200);
