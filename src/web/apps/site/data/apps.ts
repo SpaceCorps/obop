@@ -127,7 +127,15 @@ export interface CardCopy {
   keep?: boolean;
 }
 
-export const BUILTIN_IDS = ["base", "product", "crm", "sales", "invoicing", "connectors"] as const;
+export const BUILTIN_IDS = [
+  "base",
+  "product",
+  "crm",
+  "sales",
+  "invoicing",
+  "connectors",
+  "observability",
+] as const;
 
 export const APP_COPY: AppCopy[] = [
   {
@@ -236,6 +244,34 @@ export const APP_COPY: AppCopy[] = [
     // (obop-connectors/src/egress.rs:643-693). Nothing else reacts to the command (a search for
     // "party.erase" in crates/ finds only those two, the error tests and the CLI test), and a lead keeps
     // its contact name and email as plain text with no reference to a contact (crates/modules/crm/src/lib.rs:26-39).
+  },
+  {
+    id: "observability",
+    category: "operations",
+    name: "Observability",
+    tagline: "Track usage and search logs",
+    purpose:
+      "See how people use your projects. Connect a website or server, compare projects on a dashboard and search logs. Readers can see all projects and logs on the instance.",
+    cards: {
+      "observation.query": {
+        title: "Build a report",
+        text: "Choose measurements and compare totals across projects or over time.",
+      },
+      "observation.rotate": {
+        title: "Replace a key",
+        text: "Issue a new key for one source. The previous key stops working immediately.",
+      },
+      "observation.revoke": {
+        title: "Revoke a key",
+        text: "Stop a server from sending data with this key.",
+      },
+      "observation.ingest": {
+        title: "Send a measurement",
+        text: "Record an event, a number or a log message for one source.",
+      },
+    },
+    technical:
+      "Send events, counters, gauges, histogram samples and structured logs to a write-only endpoint. Browser submissions are unverified and cannot include logs. Server integrations use a separate key per source. Reports cover up to 90 days.",
   },
   {
     id: "connectors",

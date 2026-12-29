@@ -8,6 +8,8 @@
  */
 const SHY = "­";
 const SEAMS: Record<string, string[]> = {
+  Havainnoitavuus: ["Havainnoi", "tavuus"],
+  Obserwowalność: ["Obserwo", "walność"],
   Rechnungsstellung: ["Rechnungs", "stellung"],
   Sähköpostimarkkinointi: ["Sähkö", "posti", "markkinointi"],
   Varastonhallinta: ["Varaston", "hallinta"],

@@ -76,6 +76,9 @@ const pathParts = (path: string) => path.split(new RegExp("(?<=/)|(?=\\.toml$)")
       <p v-if="en" class="app-note">{{ s.purposeEnglish }}</p>
       <p class="app-purpose" :lang="en">{{ view.purposeLead }}</p>
       <p v-if="view.purposeRest" class="app-purpose-rest" :lang="en">{{ view.purposeRest }}</p>
+      <p v-if="fm['appId'] === 'observability'" lang="en">
+        <a href="/docs/observability/">Connect a project and build your first dashboard</a>
+      </p>
       <details v-if="view.purposeMore" class="app-read">
         <summary>{{ s.readMore }}</summary>
         <p class="app-purpose-rest" :lang="en">{{ view.purposeMore }}</p>

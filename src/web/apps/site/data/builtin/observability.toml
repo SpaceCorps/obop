@@ -1,0 +1,132 @@
+# Snapshot of crates/modules/obop-observability/src/lib.rs (built-in).
+[module]
+id = "observability"
+version = "0.2.5"
+name = "Observability"
+description = "Monitor projects with custom metrics, events, structured logs and shared dashboards."
+summary = "Metrics, events, logs and dashboards for your projects."
+author = "SpaceCorps"
+license = "AGPL-3.0-only"
+homepage = "https://github.com/SpaceCorps/obop"
+repository = "https://github.com/SpaceCorps/obop"
+keywords = ["monitoring", "metrics", "logs"]
+categories = ["platform"]
+maturity = "stable"
+requires_core = "^0.2"
+
+[[model]]
+name = "observation_source"
+description = "A project sending observations"
+read_group = "observability.user"
+write_group = "observability.manager"
+
+[[model.field]]
+name = "title"
+description = "Project name"
+class = "internal"
+required = true
+
+[[model.field]]
+name = "origin"
+description = "Browser collection only from this exact origin, including scheme and port. Leave blank for server only"
+class = "internal"
+
+[[model.field]]
+name = "paused"
+description = "Suspend all ingestion"
+class = "internal"
+kind = "bool"
+
+[[model]]
+name = "observation_board"
+description = "A saved observability dashboard"
+read_group = "observability.user"
+write_group = "observability.user"
+
+[[model.field]]
+name = "title"
+description = "Dashboard title"
+class = "internal"
+required = true
+
+[[model.field]]
+name = "owner"
+description = "Login of the dashboard owner"
+class = "internal"
+required = true
+personal_data = true
+
+[[model.field]]
+name = "members"
+description = "Logins to share the board with, separated by commas"
+class = "internal"
+personal_data = true
+
+[[model.field]]
+name = "widgets"
+description = "Ordered tiles with source, query, display and size"
+class = "internal"
+required = true
+kind = "json"
+
+[[model]]
+name = "observation"
+description = "Incoming signals and time series reports"
+read_group = "observability.user"
+write_group = "observability.manager"
+
+[[model.field]]
+name = "source"
+description = "Source record id"
+class = "internal"
+
+[[model.field]]
+name = "sample"
+description = "One signal: kind, name, optional value, tags, level and message"
+class = "internal"
+kind = "json"
+
+[[model.field]]
+name = "request"
+description = "Report options: source, hours or from_ms and to_ms, queries, search and level"
+class = "internal"
+kind = "json"
+
+[[model.field]]
+name = "result"
+description = "Report, source receipt or ingestion timestamp"
+class = "internal"
+kind = "json"
+
+[[model.field]]
+name = "write_key"
+description = "Server credential returned only at rotation"
+class = "internal"
+group = "observability.manager"
+
+[[model.action]]
+name = "ingest"
+description = "Record one sample for a source"
+group = "observability.manager"
+
+[[model.action]]
+name = "query"
+description = "Discover signals and aggregate a batch of dashboard queries"
+group = "observability.user"
+
+[[model.action]]
+name = "logs"
+description = "Search recent log messages by source, level, text and time"
+group = "observability.user"
+
+[[model.action]]
+name = "rotate"
+description = "Issue a write key for one source and invalidate its previous key"
+group = "observability.manager"
+approval = true
+
+[[model.action]]
+name = "revoke"
+description = "Revoke a source write key"
+group = "observability.manager"
+approval = true

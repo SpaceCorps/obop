@@ -177,12 +177,16 @@ function toApp(raw: Raw, builtin: boolean, source: string): App {
   };
 }
 
-/** All 28 apps in display order: the six built in first, then the bundled marketplace packages. */
+/** Built-in apps and marketplace packages in display order. */
 export function loadApps(): App[] {
   const apps: App[] = [];
   for (const id of BUILTIN_IDS) {
     apps.push(
-      toApp(load(join(SITE_ROOT, "data/builtin", `${id}.toml`)), true, `crates/modules/${id}`),
+      toApp(
+        load(join(SITE_ROOT, "data/builtin", `${id}.toml`)),
+        true,
+        `crates/modules/${id === "observability" ? "obop-observability" : id}`,
+      ),
     );
   }
   const bundled = new Set(APP_COPY.map((a) => a.id));

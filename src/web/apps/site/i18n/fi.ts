@@ -521,6 +521,7 @@ export const fi: Messages = {
       readMore: "Lue lisää",
     },
     taglines: {
+      observability: "Seuraa käyttöä ja hae lokeista",
       crm: "Seuraa liidejäsi",
       sales: "Tarjoukset ja tilaukset",
       invoicing: "Laskuta asiakkaitasi",
