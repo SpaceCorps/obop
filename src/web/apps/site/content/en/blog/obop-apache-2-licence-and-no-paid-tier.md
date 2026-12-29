@@ -5,7 +5,7 @@ date: "2026-12-28"
 author: "obop"
 ---
 
-obop is free to use and self-host. The current version uses the [GNU Affero General Public License, version 3 only](https://github.com/SpaceCorps/obop/blob/main/LICENSE). On 28 December 2026 the owner changed the licence for new work. Earlier [Apache 2.0 grants](https://github.com/SpaceCorps/obop/blob/main/LICENSE-APACHE) remain in effect. The original address of this article still works.
+obop is free to use and self-host. The current version uses the [GNU Affero General Public License, version 3 only](https://github.com/SpaceCorps/obop/blob/main/LICENSE). On 28 December 2026 the owner changed the licence for new work. Earlier [Apache 2.0 grants](https://github.com/SpaceCorps/obop/blob/061df2d8bd17b37bc5e610a1fbe3631fa1d3d0de/LICENSE-APACHE) remain in effect. The original address of this article still works.
 
 ## Can I run obop for my business?
 
