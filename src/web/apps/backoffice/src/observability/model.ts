@@ -18,6 +18,8 @@ export type Result = {
   groups: { key: string; value: number }[];
 };
 export type Report = {
+  from_ms: number;
+  to_ms: number;
   results: Result[];
   signals: Signal[];
   sources: { source: string; count: number; last: number; errors: number }[];
@@ -91,6 +93,28 @@ export function widgets(raw: unknown): Widget[] | null {
       Object.values(w.query.filter).every((x) => typeof x === "string"),
   );
   return valid ? (raw as Widget[]) : null;
+}
+// Count charts can fill empty intervals with zero. A missing gauge, sum or
+// percentile does not imply a numeric reading.
+export function points(w: Widget, r: Result, from: number, to: number) {
+  const step =
+    w.query.group === "minute"
+      ? 60000
+      : w.query.group === "hour"
+        ? 3600000
+        : w.query.group === "day"
+          ? 86400000
+          : 0;
+  if (!step || w.display !== "Line" || w.query.aggregate !== "count" || r.value == null)
+    return r.groups;
+  const start = from - (from % step);
+  const count = Math.floor((to - start) / step) + 1;
+  if (count > 512) return r.groups;
+  const values = new Map(r.groups.map((x) => [x.key, x.value]));
+  return Array.from({ length: count }, (_, i) => {
+    const key = String(start + i * step);
+    return { key, value: values.get(key) ?? 0 };
+  });
 }
 export function move<T>(items: T[], from: number, to: number) {
   const result = items.slice();

@@ -5,6 +5,8 @@ monitoring service is required. The module sends nothing until a site or
 application is explicitly connected. Installing obop does not report to
 SpaceCorps.
 
+![An example dashboard comparing three projects](observability.png)
+
 ## First project
 
 1. Give readers `observability.user`. Give the person who connects sources
@@ -22,7 +24,8 @@ SpaceCorps.
    **Add a tile**. Discovery uses the selected period and project.
 5. The Portfolio and Website templates are starting points. Edit a template
    to create a personal copy. Use **New dashboard** to duplicate a layout,
-   **Name and sharing** to invite collaborators by login, and drag tiles or
+   **Edit dashboard** to arrange tiles or open **Name and sharing** to invite
+   collaborators by login. Drag tiles or
    use the arrows to reorder. Choose full width in the editor for larger
    charts. The configuration lists also support ordinary record management.
 

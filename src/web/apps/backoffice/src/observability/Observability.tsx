@@ -8,6 +8,7 @@ import { Connect } from "./Connect.tsx";
 import { Visual } from "./Visual.tsx";
 import {
   move,
+  points,
   number,
   template,
   tile,
@@ -78,7 +79,7 @@ function Logs({
   );
   return (
     <article className="wcard">
-      <div className="obs-row">
+      <div className="obs-row obs-search">
         <Input label={t("Search logs")} value={search} onChange={(e) => find(e.target.value)} />
         <Select label={t("Severity")} value={level} onChange={(e) => choose(e.target.value)}>
           <option value="">{t("All levels")}</option>
@@ -136,13 +137,24 @@ export function Observability() {
   const [editing, edit] = useState(-1);
   const [busy, working] = useState(false);
   const [drag, grab] = useState(-1);
+  const [layout, arrange] = useState(false);
   const board = boards.find((b) => b.id === id);
   const saved = board ? widgets(board.widgets) : id === "website" ? web : overview;
   const list = saved ?? [];
+  const visible = list.map((w) => {
+    const g = w.query.group;
+    const group =
+      (g === "minute" || g === "hour") && hours > 480
+        ? "day"
+        : g === "minute" && hours > 8
+          ? "hour"
+          : g;
+    return g === group ? w : { ...w, query: { ...w.query, group } };
+  });
   const tracking = tab === "logs";
   const result = useReport<Report>(
     "query",
-    { hours, source, queries: tracking ? [] : list.map((w) => w.query) },
+    { hours, source, queries: tracking ? [] : visible.map((w) => w.query) },
     false,
     version,
   );
@@ -284,7 +296,12 @@ export function Observability() {
                   <div className="obs-row">
                     <h2>{board?.title ?? (id === "website" ? t("Website") : t("Portfolio"))}</h2>
                     <Button onClick={() => copy(true)}>{t("New dashboard")}</Button>
-                    {board && <Button onClick={() => copy(false)}>{t("Name and sharing")}</Button>}
+                    <Button onClick={() => arrange(!layout)}>
+                      {layout ? t("Done") : t("Edit dashboard")}
+                    </Button>
+                    {layout && board && (
+                      <Button onClick={() => copy(false)}>{t("Name and sharing")}</Button>
+                    )}
                     <Button
                       variant="primary"
                       disabled={!saved || list.length >= 32}
@@ -307,7 +324,7 @@ export function Observability() {
                     report && (
                       <>
                         <div className="obs-grid">
-                          {list.map((w, i) => {
+                          {visible.map((w, i) => {
                             const r = report.results[i];
                             const project = sources.find((s) => s.id === w.query.source);
                             return (
@@ -315,7 +332,7 @@ export function Observability() {
                                 key={i}
                                 aria-label={w.title}
                                 className={"wcard obs-tile" + (w.wide ? " obs-wide" : "")}
-                                draggable
+                                draggable={layout}
                                 onDragStart={() => grab(i)}
                                 onDragEnd={() => grab(-1)}
                                 onDragOver={(e) => e.preventDefault()}
@@ -327,7 +344,7 @@ export function Observability() {
                               >
                                 <header>
                                   <strong>{w.title}</strong>
-                                  <Button onClick={() => modify(i)}>{t("Edit")}</Button>
+                                  {layout && <Button onClick={() => modify(i)}>{t("Edit")}</Button>}
                                 </header>
                                 <span className="hint">
                                   {[
@@ -340,8 +357,17 @@ export function Observability() {
                                     .filter(Boolean)
                                     .join(" · ")}
                                 </span>
-                                {r && <Visual widget={w} result={r} sources={sources} />}
-                                <div className="obs-row obs-actions">
+                                {r && (
+                                  <Visual
+                                    widget={w}
+                                    result={{
+                                      ...r,
+                                      groups: points(w, r, report.from_ms, report.to_ms),
+                                    }}
+                                    sources={sources}
+                                  />
+                                )}
+                                <div className="obs-row obs-actions" hidden={!layout}>
                                   <Button
                                     aria-label={t("Move earlier")}
                                     disabled={!i || busy}

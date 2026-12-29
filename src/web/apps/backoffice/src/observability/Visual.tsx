@@ -74,7 +74,7 @@ export function Visual({
     );
   if (
     w.display === "Table" ||
-    data.length < 2 ||
+    (data.length < 2 && w.display !== "Bar") ||
     (w.display === "Pie" && data.some((x) => x.value < 0)) ||
     (!ordered && data.length > 7 && !["sum", "count"].includes(w.query.aggregate))
   )

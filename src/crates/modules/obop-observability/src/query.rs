@@ -186,10 +186,10 @@ pub fn run(db: &dyn Backend, request: &J, now: u64, logs: bool) -> Result<J> {
                 if s.kind == "log"
                     && (r.level.is_empty() || s.level == r.level)
                     && (r.search.is_empty()
-                        || serde_json::to_string(s)
-                            .unwrap_or_default()
-                            .to_lowercase()
-                            .contains(&r.search))
+                        || [&s.name, &s.message, &s.level]
+                            .into_iter()
+                            .chain(s.tags.iter().flat_map(|(key, value)| [key, value]))
+                            .any(|value| value.to_lowercase().contains(&r.search)))
                 {
                     messages.insert((p.at, scanned), json!({"source":id,"point":p}));
                     if messages.len() > 200 {
@@ -245,9 +245,21 @@ pub fn run(db: &dyn Backend, request: &J, now: u64, logs: bool) -> Result<J> {
         .into_iter()
         .map(|((kind, name), tags)| json!({"kind":kind,"name":name,"tags":tags}))
         .collect::<Vec<_>>();
-    let results=tiles.into_iter().zip(&r.queries).map(|(tile,q)|{
- let groups=tile.groups.into_iter().map(|(k,v)|json!({"key":k,"value":v.finish(q)})).collect::<Vec<_>>();
- json!({"value":tile.current.finish(q),"previous":tile.previous.finish(q),"groups":groups})
- }).collect::<Vec<_>>();
+    let results = tiles
+        .into_iter()
+        .zip(&r.queries)
+        .map(|(tile, q)| {
+            let groups = tile
+                .groups
+                .into_iter()
+                .map(|(k, v)| json!({"key": k, "value": v.finish(q)}))
+                .collect::<Vec<_>>();
+            json!({
+                "value": tile.current.finish(q),
+                "previous": tile.previous.finish(q),
+                "groups": groups
+            })
+        })
+        .collect::<Vec<_>>();
     Ok(json!({"from_ms":from,"to_ms":to,"signals":signals,"sources":summary,"results":results}))
 }

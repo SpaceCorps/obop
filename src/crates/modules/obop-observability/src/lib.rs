@@ -209,7 +209,8 @@ fn source(db: &dyn Backend, id: &str) -> Result<J> {
 
 pub fn register(d: &Dispatcher, store: &Store) {
     let mut m = module();
-    m.models.pop();
+    // The computed observation model must never acquire generic CRUD.
+    m.models.retain(|model| model.name != OBS);
     d.register_crud(&m, store);
     let m = module();
     for op in ["query", "logs"] {

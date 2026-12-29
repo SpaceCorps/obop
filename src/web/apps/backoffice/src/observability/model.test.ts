@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
-import { delta, move, template, widgets } from "./model.ts";
+import { delta, move, points, template, tile, widgets } from "./model.ts";
 
 describe("saved observability tiles", () => {
+  it("fills count gaps without manufacturing gauge readings", () => {
+    const w = tile("Requests", "", "event", "Line", "minute");
+    const r = { value: 2, previous: null, groups: [{ key: "60000", value: 2 }] };
+    expect(points(w, r, 1, 120000).map((p) => p.value)).toEqual([0, 2, 0]);
+    w.query.aggregate = "last";
+    expect(points(w, r, 1, 120000)).toEqual(r.groups);
+  });
   it("round trips templates and rejects malformed external boards", () => {
     for (const site of [true, false]) {
       const list = template(site);

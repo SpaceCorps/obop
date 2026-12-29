@@ -71,10 +71,7 @@ impl Sample {
                     && matches!(
                         s.level.as_str(),
                         "trace" | "debug" | "info" | "warn" | "error" | "fatal"
-                    ) =>
-            {
-                ()
-            }
+                    ) => {}
             _ => return Err("invalid kind, measurement or log".into()),
         }
         Ok(s)
