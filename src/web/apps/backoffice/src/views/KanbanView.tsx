@@ -267,6 +267,16 @@ export function KanbanView(p: ViewProps) {
   const d = useData();
   const { fields, model } = p;
   const gf = kanbanField(fields, p.state.group[0], model);
+  // Group by Sign's read-only status while actions still target the governed state.
+  const grouping = useMemo(() => {
+    if (
+      model.name !== "sign_request" ||
+      gf?.name !== "state" ||
+      !model.fields.some((f) => f.name === "request_status")
+    )
+      return gf;
+    return { ...gf, name: "request_status", options: [...(gf.options ?? []), "revoked"] };
+  }, [model, gf]);
   const server = p.server;
   const phone = useMedia(PHONE_QUERY);
   const ctx = usePresentCtx(d.models.get(model.name)?.module.id);
@@ -339,29 +349,29 @@ export function KanbanView(p: ViewProps) {
     enabled: !!server && !!gf,
     model: model.name,
     filter: server?.filter ?? [],
-    groupBy: gf ? boardGroups(gf, split?.field) : [],
+    groupBy: grouping ? boardGroups(grouping, split?.field) : [],
     measures: money1 ? [{ op: "count" }, { op: "sum", field: money1.name }] : [{ op: "count" }],
   });
   const totals = useMemo(
     () =>
-      gf && server
-        ? columnTotals(agg.groups, gf, money1, getCurrency(), (k) =>
+      grouping && server
+        ? columnTotals(agg.groups, grouping, money1, getCurrency(), (k) =>
             currencyOfKey(split ? k[split.field] : undefined),
           )
         : null,
     // `version` brings the rows a `currency_from` path reads.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [gf, server, agg.groups, money1, split, d.version],
+    [grouping, server, agg.groups, money1, split, d.version],
   );
 
   const clientRows = p.rows;
   const keys = useMemo(() => {
-    if (!gf) return [];
-    if (!server) return groupDomain(gf, clientRows, d.lookup);
+    if (!grouping) return [];
+    if (!server) return groupDomain(grouping, clientRows, d.lookup);
     const present = [...(totals?.keys() ?? [])];
-    return domainOf(gf, present, d.lookup);
+    return domainOf(grouping, present, d.lookup);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [gf, server, clientRows, totals, d.version, d.lang, d.locale]);
+  }, [grouping, server, clientRows, totals, d.version, d.lang, d.locale]);
   const countOf = (key: string) =>
     server
       ? (totals?.get(key)?.count ?? 0)
@@ -393,7 +403,7 @@ export function KanbanView(p: ViewProps) {
     base: server?.filter ?? [],
     order,
     byLocale,
-    field: gf,
+    field: grouping,
     keys,
     folded: phone ? keys.filter((k) => k !== active) : foldedKeys,
     limits,
@@ -519,7 +529,7 @@ export function KanbanView(p: ViewProps) {
         items.push(
           { heading: t("Move to…") },
           ...targets.map((k): MenuItem => {
-            const m = governed ? canMove(model, gf, key, k, noun, r) : null;
+            const m = governed ? canMove(model, gf, r[gf.name] as string, k, noun, r) : null;
             return {
               label: `${groupLabel(gf, k, d.lookup)}${m?.allowed && m.needsApproval ? " *" : ""}`,
               disabled: frozen ? true : m ? !m.allowed : false,

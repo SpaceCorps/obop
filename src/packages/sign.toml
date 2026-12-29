@@ -1,6 +1,6 @@
 [module]
 id = "sign"
-version = "0.3.2"
+version = "0.3.3"
 name = "Sign"
 description = "Document templates and signature requests with a draft, sent, signed, declined, expired flow. A request names the signer (personal data) and keeps the signature evidence. A request can point at a PDF in Documents: sending it takes the SHA-256 of the file and keeps an exact copy, and a person with the manager role creates a one-time signing link that the signer opens without an account to read that copy, type their full name and agree. This is a simple electronic signature only: a typed name does not prove who typed it, the time is the server clock, and the address is the one the proxy chain reports. At signing the evidence is stored on the request and an entry is written to the security log (the log has only read commands, so no caller can write or change an entry through a command; the server writes the entries, and the database does not stop someone who can write it). A manager can switch on a history for files that several named people sign together: the signer then sees the typed names and the times of the others who signed the same file. A signed request can be changed or deleted only by an administrator, who can still change any record. Sending and recording a signature need a human approval for agents, and agents cannot create signing links. Once every request about a Document is signed, the manager role can make a link to the signed copy: the PDF with a certificate page that lists the signatures."
 author = "SpaceCorps"
@@ -13,7 +13,7 @@ categories = ["productivity"]
 maturity = "experimental"
 requires_core = "^0.2.2"
 home = "sign_request"
-changelog = "A link to the signed copy (sign_copy_link): once every request about a Document is signed, a person with the manager role makes a link, shown once, that opens the PDF the signers signed with a certificate page added at the end (the typed names, the times, the hash of the file). The signed file is unchanged at the start of the copy. The link works until it ends (30 days at most) or is revoked."
+changelog = "0.3.3: The board distinguishes requests whose signing links have all been revoked. A replacement link returns a pending request to Sent. 0.3.2: A link to the signed copy (sign_copy_link): once every request about a Document is signed, a person with the manager role makes a link, shown once, that opens the PDF the signers signed with a certificate page added at the end (the typed names, the times, the hash of the file). The signed file is unchanged at the start of the copy. The link works until it ends (30 days at most) or is revoked."
 
 [module.dependencies]
 documents = ">=0.3, <1"
@@ -268,6 +268,14 @@ write_group = "sign.user"
     tones = { matches = "ok", differs = "bad", no_entry = "warn" }
     # Shown by the panel of a signed request (it asks get, which works it out), not as a form field.
     hidden = true
+
+  [[model.field]]
+  name = "request_status"
+  description = "Status for lists and reports. A sent request with only revoked signing links appears as revoked until another link is issued or restored."
+  class = "none"
+  computed = 'if(state == "sent" && count(sign_link where is_set(revoked_at)) > 0 && count(sign_link where !is_set(revoked_at)) == 0, "revoked", state)'
+  [model.field.ui]
+  hidden = true
 
   [[model.field]]
   name = "state"

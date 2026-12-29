@@ -205,10 +205,23 @@ export function ModelPage({
   // serverQuery.ts.
   // Without a sort of the person's own, the list starts in the model's default order (L2.4).
   const listDefault = useMemo(() => listOrder(model, fields), [model, fields]);
+  // Sign keeps the transition field intact so a fresh link can always be issued.
+  // Search and group by the derived value, including links revoked before the upgrade.
+  const linkStatus =
+    model.name === "sign_request" && model.fields.some((f) => f.name === "request_status");
   // i18n-memo-ok: a range bound is read the same in every language and region (a dot or a comma is
   // taken as the decimal mark); the only reader of the i18n store is fmt.exponent(), the digits of
   // the instance currency, which a change of language or region does not change
-  const plan = useMemo(() => toServer(query, fields, listDefault), [query, fields, listDefault]);
+  const plan = useMemo(() => {
+    const result = toServer(query, fields, listDefault);
+    if (!linkStatus) return result;
+    return {
+      ...result,
+      filter: result.filter.map((f) =>
+        f.field === "state" ? { ...f, field: "request_status" } : f,
+      ),
+    };
+  }, [query, fields, listDefault, linkStatus]);
   // The search's order: the person's sort, else the list's default (listLayout.ts `listOrder`).
   const order = plan.order;
   const grouped = query.group.length > 0;
@@ -357,7 +370,12 @@ export function ModelPage({
     if (untouched) chose.current = false;
   };
 
-  const rows = store.rows;
+  const displayRows = (items: Row[]) =>
+    items.map((r) => (r.request_status === "revoked" ? { ...r, state: "revoked" } : r));
+  const rows = useMemo(
+    () => (linkStatus ? displayRows(store.rows) : store.rows),
+    [linkStatus, store.rows],
+  );
   const filtered = useMemo(
     () =>
       serverMode || aggMode
@@ -388,7 +406,9 @@ export function ModelPage({
   const shown: Row[] = aggMode
     ? []
     : serverMode
-      ? srv.rows
+      ? linkStatus
+        ? displayRows(srv.rows)
+        : srv.rows
       : paging
         ? filtered.slice(offset, offset + pageSize)
         : filtered;
@@ -461,7 +481,7 @@ export function ModelPage({
     setNewValues(startValues({ ...takeNewDefaults?.(), ...given }));
     put({ id: "new", full: asPage ? "1" : "" });
   };
-  const found = useRecord(model.name, route.id, serverMode || aggMode ? srv.rows : rows);
+  const found = useRecord(model.name, route.id, serverMode || aggMode ? srv.rows : store.rows);
   const selected = route.id === "new" ? "new" : found;
   useMissingRecord(found, route.id, () => put({ id: "", full: "" }, true));
   useAskAgainAfterClose(model.name, route.id);

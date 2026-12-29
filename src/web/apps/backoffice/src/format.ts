@@ -52,6 +52,7 @@ export function optionKey(v: string): string {
  */
 export function optionLabel(v: string, field?: Pick<FieldMeta, "option_labels">): string {
   if (v === "") return t("None");
+  if (v === "revoked" && !field?.option_labels?.[v]) return t("Revoked");
   return labelFor({ labels: field?.option_labels?.[v] }, getLang(), tx("option", optionKey(v)));
 }
 
