@@ -74,7 +74,16 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
   const [draft, setDraft] = useState<Row | null>(null);
   // The order whose line the server refused: the dialog links to it.
   const [refused, setRefused] = useState<Row | null>(null);
-  const [error, setError] = useWorded();
+  // The server's answer stays until the next try; what is wrong with a field, until it changes.
+  const [failed, setFailed] = useWorded();
+  const [invalid, setInvalid] = useState<"vendor" | "quantity" | null>(null);
+  const edited = (field: "vendor" | "quantity") => setInvalid((x) => (x === field ? null : x));
+  const error =
+    invalid === "vendor"
+      ? t("Choose a vendor")
+      : invalid === "quantity"
+        ? t("Enter a quantity above zero")
+        : failed;
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -114,25 +123,26 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
   }, [d.token, vendorId, placeId]);
 
   async function submit() {
+    setFailed("");
+    setInvalid(null);
     const need = (f: FieldMeta | undefined, v: Edit) =>
       f ? fromEdit({ ...f, required: true }, v) : null;
     const who = need(vendorField, vendor);
     if (!who || "error" in who) {
-      setError(() => t("Choose a vendor"));
+      setInvalid("vendor");
       return;
     }
     const n = /^\d+$/.test(quantity.trim()) ? Number(quantity.trim()) : 0;
     if (n <= 0) {
-      setError(() => t("Enter a quantity above zero"));
+      setInvalid("quantity");
       return;
     }
     setBusy(true);
-    setError("");
     setRefused(null);
     const known = last?.vendor === who.value ? last : null;
     const fail = (m: string) => {
       setBusy(false);
-      setError(() => serverMessage(m));
+      setFailed(() => serverMessage(m));
     };
     let order = draft;
     if (!order) {
@@ -217,7 +227,15 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
             <label className="flabel" htmlFor="om-vendor">
               {fieldTitle(vendorField)}
             </label>
-            <FieldInput field={vendorField} id="om-vendor" value={vendor} onChange={setVendor} />
+            <FieldInput
+              field={vendorField}
+              id="om-vendor"
+              value={vendor}
+              onChange={(v) => {
+                setVendor(v);
+                edited("vendor");
+              }}
+            />
           </div>
         )}
         <Input
@@ -225,7 +243,10 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
           label={t("Quantity")}
           inputMode="numeric"
           value={quantity}
-          onChange={(e) => setQuantity(e.currentTarget.value)}
+          onChange={(e) => {
+            setQuantity(e.currentTarget.value);
+            edited("quantity");
+          }}
           onFocus={(e) => e.currentTarget.select()}
         />
         {placeField && (
