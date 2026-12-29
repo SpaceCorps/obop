@@ -134,6 +134,15 @@ export function MoveDialog(p: { kind: Kind; onClose: () => void }) {
   const [overOk, setOverOk] = useState("");
   const fromField = fields.find((f) => f.name === "from_location_id");
   const from = fromField ? String(value(fromField) ?? "") : "";
+  const toField = fields.find((f) => f.name === "to_location_id");
+  const to = toField ? String(value(toField) ?? "") : "";
+  // What is wrong with a field. A location can also be answered from elsewhere: the product fills
+  // in where the goods leave, and two equal locations differ once either changes.
+  const wrong = (name: string): string | undefined => {
+    if (name === "from_location_id" && from) return undefined;
+    if (name === "to_location_id" && to && to !== from) return undefined;
+    return errors[name];
+  };
   const qtyField = fields.find((f) => f.name === "quantity");
   const qty = qtyField ? Number(value(qtyField)) : NaN;
   // The lots that lie where the goods leave. The choice holds for this product and place only.
@@ -156,6 +165,7 @@ export function MoveDialog(p: { kind: Kind; onClose: () => void }) {
   const overKey = `${product}|${from}|${lot}|${qty}`;
 
   async function submit() {
+    setFailed("");
     const body: Record<string, unknown> = { kind: p.kind };
     const errs: Record<string, string> = {};
     for (const f of fields) {
@@ -176,7 +186,6 @@ export function MoveDialog(p: { kind: Kind; onClose: () => void }) {
       return;
     }
     setBusy(true);
-    setFailed("");
     const out = await makeMove(d.run, move, body);
     setBusy(false);
     if (out.kind === "error") {
@@ -230,6 +239,7 @@ export function MoveDialog(p: { kind: Kind; onClose: () => void }) {
         <p className="hint">{copy.lead}</p>
         {fields.map((f, i) => {
           const id = `mv-${f.name}`;
+          const error = wrong(f.name);
           return (
             <div key={f.name} className="field">
               <label className="flabel" htmlFor={id}>
@@ -241,13 +251,16 @@ export function MoveDialog(p: { kind: Kind; onClose: () => void }) {
                 id={id}
                 autoFocus={i === 0}
                 value={value(f)}
-                invalid={!!errors[f.name]}
-                describedBy={errors[f.name] ? `${id}-err` : undefined}
-                onChange={(v) => setValues((x) => ({ ...x, [f.name]: v }))}
+                invalid={!!error}
+                describedBy={error ? `${id}-err` : undefined}
+                onChange={(v) => {
+                  setValues((x) => ({ ...x, [f.name]: v }));
+                  setErrors((x) => ({ ...x, [f.name]: "" }));
+                }}
               />
-              {errors[f.name] && (
+              {error && (
                 <p id={`${id}-err`} role="alert" className="error">
-                  {errors[f.name]}
+                  {error}
                 </p>
               )}
               {f.name === "from_location_id" && leaves && product && stock && (

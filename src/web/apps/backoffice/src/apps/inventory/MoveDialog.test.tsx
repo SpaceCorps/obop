@@ -23,6 +23,7 @@ const move = {
   fields: [
     field("product_id"),
     field("from_location_id"),
+    field("to_location_id"),
     field("quantity", "number"),
     field("origin"),
     field("lot"),
@@ -121,5 +122,79 @@ describe("a write-off where the product lies in lots", () => {
     await type("quantity", "1");
     await book();
     expect(created()).not.toHaveProperty("lot");
+  });
+});
+
+describe("the messages of a refused move", () => {
+  const message = (name: string) => document.getElementById(`mv-${name}-err`)?.textContent ?? null;
+  const same = "Choose another location than where it leaves";
+  const press = async (name: string) => {
+    const button = [...document.querySelectorAll("button")].find((b) => b.textContent === name)!;
+    await act(async () => button.click());
+  };
+  const open = () =>
+    act(async () => root.render(<MoveDialog kind="internal" onClose={() => {}} />));
+
+  it("go one by one, each with its own field", async () => {
+    await open();
+    await press("Move");
+    const all = ["product_id", "quantity", "from_location_id", "to_location_id"];
+    const said = () => all.filter((name) => message(name));
+    expect(said()).toEqual(all);
+    await type("quantity", "3");
+    expect(said()).toEqual(["product_id", "from_location_id", "to_location_id"]);
+    // The product fills in where it leaves, which answers that message too.
+    await type("product_id", "drill");
+    expect(said()).toEqual(["to_location_id"]);
+    await type("from_location_id", "shelf");
+    expect(said()).toEqual(["to_location_id"]);
+    await type("to_location_id", "floor");
+    expect(said()).toEqual([]);
+  });
+
+  it.each(["to_location_id", "from_location_id"])(
+    "about two equal locations goes once %s changes, and not with the quantity",
+    async (name) => {
+      await open();
+      await type("product_id", "drill");
+      await type("quantity", "1");
+      await type("to_location_id", "floor");
+      await press("Move");
+      expect(message("to_location_id")).toBe(same);
+      await type("quantity", "2");
+      expect(message("to_location_id")).toBe(same);
+      await type(name, "shelf");
+      expect(message("to_location_id")).toBeNull();
+    },
+  );
+
+  it("stay when the server refused, until the move is tried again", async () => {
+    await open();
+    await type("product_id", "drill");
+    await type("quantity", "1");
+    await type("to_location_id", "shelf");
+    run.mockResolvedValueOnce({ kind: "error", message: "The period is closed" } as never);
+    await press("Move");
+    const refused = () => document.body.textContent!.includes("The period is closed");
+    expect(refused()).toBe(true);
+    await type("quantity", "");
+    await type("to_location_id", "dock");
+    await type("from_location_id", "shelf");
+    expect(refused()).toBe(true);
+    await press("Move");
+    expect(message("quantity")).not.toBeNull();
+    expect(refused()).toBe(false);
+  });
+
+  it("leave the second press for more than is there as it was", async () => {
+    await open();
+    await type("product_id", "drill");
+    await type("quantity", "3");
+    await type("to_location_id", "shelf");
+    await press("Move");
+    expect(document.body.textContent).toContain("Only 2 on hand");
+    expect(run).not.toHaveBeenCalled();
+    await press("Move anyway");
+    expect(created()).toMatchObject({ quantity: 3, to_location_id: "shelf" });
   });
 });

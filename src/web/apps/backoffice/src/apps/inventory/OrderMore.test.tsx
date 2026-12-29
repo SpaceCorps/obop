@@ -57,6 +57,7 @@ let root: Root;
 let sent: [string, Record<string, unknown>][];
 let drafts: Row[];
 let refuseLine: string;
+let bought: boolean;
 const notify = vi.fn<(text: string, tone?: string, opts?: { action?: ToastAction }) => void>();
 
 beforeEach(async () => {
@@ -65,6 +66,7 @@ beforeEach(async () => {
   sent = [];
   drafts = [];
   refuseLine = "";
+  bought = true;
   notify.mockReset();
   vi.stubGlobal(
     "fetch",
@@ -75,7 +77,10 @@ beforeEach(async () => {
       const path = url.split("/api/")[1]!.split("?")[0]!;
       const where = JSON.stringify(body.filter ?? []);
       if (path === "purchase_order_line/search")
-        return rows([{ id: "l0", order_id: "o0", product_id: "p1", unit_price: 750 }]);
+        return rows(
+          bought ? [{ id: "l0", order_id: "o0", product_id: "p1", unit_price: 750 }] : [],
+        );
+      if (path === "purchase_vendor/search") return rows([{ id: "v2", name: "Acme" }]);
       if (path === "purchase_order/search") {
         if (where.includes("draft")) return rows(drafts);
         // A newer order of the product, to another vendor, was cancelled.
@@ -194,5 +199,76 @@ describe("order more of a low item", () => {
         { order_id: "o7", product_id: "p1", quantity: 8, unit_price: 750 },
       ],
     ]);
+  });
+});
+
+describe("the message of a refused order", () => {
+  const vendors = {
+    ...purchase,
+    models: [...purchase.models, model("purchase_vendor", [field("name")])],
+  } as unknown as ModuleMeta;
+  const message = () => document.body.querySelector("[role=alert]")?.textContent ?? null;
+  const create = async () => {
+    await act(async () => button("Create draft order")!.click());
+    for (let i = 0; i < 4; i++) await settle();
+  };
+  const quantity = async (value: string) => {
+    const box = document.body.querySelector<HTMLInputElement>("#om-qty")!;
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      set.call(box, value);
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+  };
+  const chooseVendor = async () => {
+    await act(async () => document.getElementById("om-vendor")!.click());
+    await settle();
+    const acme = [...document.body.querySelectorAll("[role=option]")].find((o) =>
+      o.textContent?.includes("Acme"),
+    )!;
+    await act(async () => {
+      acme.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    });
+    await settle();
+  };
+
+  it("goes once a vendor is chosen, and not when the quantity changes", async () => {
+    bought = false;
+    await show(item, [inventory, vendors]);
+    await orderMore();
+    await create();
+    expect(message()).toBe("Choose a vendor");
+    await quantity("9");
+    expect(message()).toBe("Choose a vendor");
+    await chooseVendor();
+    expect(message()).toBeNull();
+  });
+
+  it("goes once the quantity changes, and not when a vendor is chosen", async () => {
+    await show(item, [inventory, vendors]);
+    await orderMore();
+    await quantity("0");
+    await create();
+    expect(message()).toBe("Enter a quantity above zero");
+    await chooseVendor();
+    expect(message()).toBe("Enter a quantity above zero");
+    await quantity("9");
+    expect(message()).toBeNull();
+  });
+
+  it("stays when the server refused, until the order is tried again", async () => {
+    refuseLine = "The period is closed";
+    await show(item, [inventory, vendors]);
+    await orderMore();
+    await create();
+    expect(message()).toContain("The period is closed");
+    await quantity("0");
+    await chooseVendor();
+    expect(message()).toContain("The period is closed");
+    // The next try replaces it, and what that try says goes with its field again.
+    await create();
+    expect(message()).toBe("Enter a quantity above zero");
+    await quantity("9");
+    expect(message()).toBeNull();
   });
 });

@@ -32,7 +32,10 @@ function CountDialog({ row, onClose }: { row: RecordExtProps["row"]; onClose: ()
   const d = useData();
   const onHand = Number(row.quantity ?? 0);
   const [counted, setCounted] = useState(String(onHand));
-  const [error, setError] = useWorded();
+  // The server's answer stays until the next try; a count that is no number, until it changes.
+  const [failed, setFailed] = useWorded();
+  const [invalid, setInvalid] = useState(false);
+  const error = invalid ? t("Enter the number of units you counted") : failed;
   const [busy, setBusy] = useState(false);
   const n = /^\d+$/.test(counted.trim()) ? Number(counted.trim()) : null;
   const diff = n === null ? null : n - onHand;
@@ -41,21 +44,19 @@ function CountDialog({ row, onClose }: { row: RecordExtProps["row"]; onClose: ()
   const lot = String(row.lot ?? "");
 
   async function submit() {
-    if (n === null) {
-      setError(() => t("Enter the number of units you counted"));
-      return;
-    }
+    setFailed("");
+    setInvalid(n === null);
+    if (n === null) return;
     if (diff === 0) {
       d.notify(t("The count matches the stock; nothing changed."), "info");
       onClose();
       return;
     }
     setBusy(true);
-    setError("");
     const out = await d.run("stock_count.apply", { item: row.id, counted: n });
     setBusy(false);
     if (out.kind !== "ok") {
-      setError(() =>
+      setFailed(() =>
         out.kind === "error"
           ? serverMessage(out.message)
           : t("The move was proposed and waits for approval."),
@@ -126,7 +127,10 @@ function CountDialog({ row, onClose }: { row: RecordExtProps["row"]; onClose: ()
           autoFocus
           value={counted}
           aria-invalid={!!error || undefined}
-          onChange={(e) => setCounted(e.currentTarget.value)}
+          onChange={(e) => {
+            setCounted(e.currentTarget.value);
+            setInvalid(false);
+          }}
           onFocus={(e) => e.currentTarget.select()}
         />
         <p className="hint">
