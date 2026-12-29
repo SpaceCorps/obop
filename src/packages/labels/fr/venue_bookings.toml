@@ -101,19 +101,19 @@ message = "La réservation se termine avant de commencer : choisissez une heure
 [labels.fr.model.venue_bookings_booking.action.mark_played]
 label = "Marquer comme jouée"
 description = "Marque une réservation confirmée comme jouée"
-confirm = "Marquer cette réservation comme jouée ? Elle ne pourra plus être modifiée ensuite."
+confirm = "Marquer cette réservation comme jouée ? Pour modifier la réservation, vous devrez d'abord annuler cette action."
 done = "Marquée comme jouée"
 
 [labels.fr.model.venue_bookings_booking.action.cancel_requested]
 label = "Annuler"
 description = "Annule une réservation encore demandée, pas encore confirmée"
-confirm = "Annuler cette réservation ? Elle ne pourra plus être modifiée ensuite."
+confirm = "Annuler cette réservation ? Pour modifier la réservation, vous devrez d'abord annuler cette action."
 done = "Annulée"
 
 [labels.fr.model.venue_bookings_booking.action.cancel_confirmed]
 label = "Annuler"
 description = "Annule une réservation déjà confirmée"
-confirm = "Annuler cette réservation ? Elle ne pourra plus être modifiée ensuite."
+confirm = "Annuler cette réservation ? Pour modifier la réservation, vous devrez d'abord annuler cette action."
 done = "Annulée"
 
 [labels.fr.model.venue_bookings_booking.action.no_show]

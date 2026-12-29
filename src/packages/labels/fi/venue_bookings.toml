@@ -101,19 +101,19 @@ message = "Varaus päättyy ennen alkamistaan: aseta päättymisaika alkamisajan
 [labels.fi.model.venue_bookings_booking.action.mark_played]
 label = "Merkitse toteutuneeksi"
 description = "Merkitse vahvistettu varaus toteutuneeksi"
-confirm = "Merkitäänkö tämä varaus toteutuneeksi? Sitä ei voi sen jälkeen muuttaa."
+confirm = "Merkitäänkö tämä varaus toteutuneeksi? Jos haluat muokata varausta, kumoa ensin tämä toiminto."
 done = "Merkitty toteutuneeksi"
 
 [labels.fi.model.venue_bookings_booking.action.cancel_requested]
 label = "Peruuta"
 description = "Peruuta varaus, jota ei ole vielä vahvistettu"
-confirm = "Peruutetaanko tämä varaus? Sitä ei voi sen jälkeen muuttaa."
+confirm = "Peruutetaanko tämä varaus? Jos haluat muokata varausta, kumoa ensin tämä toiminto."
 done = "Peruutettu"
 
 [labels.fi.model.venue_bookings_booking.action.cancel_confirmed]
 label = "Peruuta"
 description = "Peruuta jo vahvistettu varaus"
-confirm = "Peruutetaanko tämä varaus? Sitä ei voi sen jälkeen muuttaa."
+confirm = "Peruutetaanko tämä varaus? Jos haluat muokata varausta, kumoa ensin tämä toiminto."
 done = "Peruutettu"
 
 [labels.fi.model.venue_bookings_booking.action.no_show]

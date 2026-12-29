@@ -101,19 +101,19 @@ message = "Rezerwacja kończy się, zanim się zacznie: ustaw godzinę zakończe
 [labels.pl.model.venue_bookings_booking.action.mark_played]
 label = "Oznacz jako odbytą"
 description = "Oznacza potwierdzoną rezerwację jako odbytą"
-confirm = "Oznaczyć tę rezerwację jako odbytą? Potem nie będzie można jej zmienić."
+confirm = "Oznaczyć tę rezerwację jako odbytą? Przed edycją rezerwacji trzeba będzie cofnąć tę czynność."
 done = "Oznaczono jako odbytą"
 
 [labels.pl.model.venue_bookings_booking.action.cancel_requested]
 label = "Anuluj"
 description = "Anuluje rezerwację, której jeszcze nie potwierdzono"
-confirm = "Anulować tę rezerwację? Potem nie będzie można jej zmienić."
+confirm = "Anulować tę rezerwację? Przed edycją rezerwacji trzeba będzie cofnąć tę czynność."
 done = "Anulowano"
 
 [labels.pl.model.venue_bookings_booking.action.cancel_confirmed]
 label = "Anuluj"
 description = "Anuluje rezerwację, którą już potwierdzono"
-confirm = "Anulować tę rezerwację? Potem nie będzie można jej zmienić."
+confirm = "Anulować tę rezerwację? Przed edycją rezerwacji trzeba będzie cofnąć tę czynność."
 done = "Anulowano"
 
 [labels.pl.model.venue_bookings_booking.action.no_show]

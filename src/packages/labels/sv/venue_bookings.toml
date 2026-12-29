@@ -101,19 +101,19 @@ message = "Bokningen slutar innan den börjar: ange en sluttid efter starttiden"
 [labels.sv.model.venue_bookings_booking.action.mark_played]
 label = "Markera som spelad"
 description = "Markera en bekräftad bokning som spelad"
-confirm = "Markera den här bokningen som spelad? Den kan inte ändras efteråt."
+confirm = "Markera den här bokningen som spelad? För att ändra bokningen behöver du först ångra detta steg."
 done = "Markerad som spelad"
 
 [labels.sv.model.venue_bookings_booking.action.cancel_requested]
 label = "Avboka"
 description = "Avboka en förfrågan som inte har bekräftats"
-confirm = "Avboka den här bokningen? Den kan inte ändras efteråt."
+confirm = "Avboka den här bokningen? För att ändra bokningen behöver du först ångra detta steg."
 done = "Avbokad"
 
 [labels.sv.model.venue_bookings_booking.action.cancel_confirmed]
 label = "Avboka"
 description = "Avboka en bekräftad bokning"
-confirm = "Avboka den här bokningen? Den kan inte ändras efteråt."
+confirm = "Avboka den här bokningen? För att ändra bokningen behöver du först ångra detta steg."
 done = "Avbokad"
 
 [labels.sv.model.venue_bookings_booking.action.no_show]
