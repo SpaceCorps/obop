@@ -927,3 +927,126 @@ fn rules_lists_every_rule_once_in_the_order_they_run() {
     once.dedup();
     assert_eq!(once.len(), rules.len(), "{rules:?}");
 }
+
+// ---- BR-CO-17: the VAT amount of a rate ----------------------------------------------------------
+
+/// The record of `xml` with one VAT group: its rate, taxable amount and VAT amount.
+fn with_vat_group(xml: &str, rate: Option<&str>, taxable: &str, vat: &str) -> EInvoice {
+    let mut inv = read(xml.as_bytes()).unwrap();
+    inv.vat_breakdown.truncate(1);
+    let group = &mut inv.vat_breakdown[0];
+    group.rate = rate.map(dec);
+    group.taxable_amount = dec(taxable);
+    group.tax_amount = dec(vat);
+    inv
+}
+
+/// CEN allows a difference of up to 1.00, the limit itself only in CII. obop warns from more than
+/// 0.01, which CEN does not.
+#[test]
+fn br_co_17_vat_amount_is_taxable_amount_times_rate() {
+    const OK: Option<Severity> = None;
+    const WARN: Option<Severity> = Some(Severity::Warning);
+    const FATAL: Option<Severity> = Some(Severity::Fatal);
+    // (rate, taxable amount, VAT, UBL, CII)
+    let cases = [
+        (Some("19.00"), "1000.00", "190.00", OK, OK),
+        (Some("19.00"), "1000.00", "190.01", OK, OK),
+        (Some("19.00"), "1000.00", "189.99", OK, OK),
+        (Some("19.00"), "1000.00", "190.02", WARN, WARN),
+        (Some("19.00"), "1000.00", "190.99", WARN, WARN),
+        (Some("19.00"), "1000.00", "191.00", FATAL, WARN),
+        (Some("19.00"), "1000.00", "189.00", FATAL, WARN),
+        (Some("19.00"), "1000.00", "191.01", FATAL, FATAL),
+        // The product is rounded: 33.33 x 19% = 6.3327.
+        (Some("19"), "33.33", "6.33", OK, OK),
+        // CEN compares without the sign; obop expects the sign of the taxable amount.
+        (Some("19.00"), "-1000.00", "-190.00", OK, OK),
+        (Some("19.00"), "-1000.00", "190.00", WARN, WARN),
+        // A rate that rounds to 0, or none: the VAT must round to 0.
+        (Some("0.00"), "1000.00", "0.00", OK, OK),
+        (Some("0.00"), "1000.00", "0.49", WARN, WARN),
+        (Some("0.00"), "1000.00", "0.50", FATAL, FATAL),
+        (Some("0.00"), "1000.00", "-0.50", WARN, WARN),
+        (Some("0.00"), "1000.00", "-0.51", FATAL, FATAL),
+        (Some("0.4"), "1000.00", "4.00", FATAL, FATAL),
+        (Some("0.5"), "1000.00", "5.00", OK, OK),
+        (None, "1000.00", "0.00", OK, OK),
+        (None, "1000.00", "190.00", FATAL, FATAL),
+    ];
+    for (rate, taxable, vat, ubl, cii) in cases {
+        for (syntax, xml, want) in [("UBL", S10, ubl), ("CII", S01, cii)] {
+            let found = rule(&with_vat_group(xml, rate, taxable, vat), "BR-CO-17");
+            let got: Vec<_> = found.iter().map(|f| f.severity).collect();
+            let want: Vec<_> = want.into_iter().collect();
+            assert_eq!(
+                got, want,
+                "{syntax}: {taxable} x {rate:?} = {vat}: {found:?}"
+            );
+        }
+    }
+}
+
+/// CEN's Hungarian example gives its VAT in whole forints: 18678.60 as 18679.00.
+#[test]
+fn br_co_17_allows_whole_units_in_a_currency_without_cents() {
+    let warns = |currency: &str, vat| {
+        let mut inv = with_vat_group(S01, Some("27.00"), "69180.00", vat);
+        inv.currency = currency.to_owned();
+        let found = rule(&inv, "BR-CO-17");
+        assert!(found.iter().all(|f| !f.is_fatal()), "{found:?}");
+        !found.is_empty()
+    };
+    for currency in ["HUF", "JPY"] {
+        assert!(!warns(currency, "18679.00"), "{currency}");
+        // Rounded the wrong way, or not whole and off by more than 0.01.
+        assert!(warns(currency, "18678.00"), "{currency}");
+        assert!(warns(currency, "18678.70"), "{currency}");
+    }
+    // Half a unit is still a rounding.
+    let mut half = with_vat_group(S01, Some("5.00"), "10.00", "1.00");
+    assert_eq!(rule(&half, "BR-CO-17").len(), 1);
+    half.currency = "JPY".to_owned();
+    assert_eq!(rule(&half, "BR-CO-17"), vec![]);
+    assert!(warns("EUR", "18679.00"));
+}
+
+#[test]
+fn br_co_17_names_the_group_and_what_was_expected() {
+    let mut inv = with_vat_group(S01, Some("19.00"), "1000.00", "190.00");
+    let mut second = inv.vat_breakdown[0].clone();
+    second.rate = Some(dec("7.00"));
+    second.tax_amount = dec("190.00");
+    inv.vat_breakdown.push(second);
+    assert_eq!(
+        rule(&inv, "BR-CO-17"),
+        vec![Finding {
+            rule: "BR-CO-17",
+            severity: Severity::Fatal,
+            message: "VAT breakdown 2: VAT is 190.00 but 1000.00 x 7.00% = 70.00".to_owned(),
+            amounts: Some(Amounts {
+                term: "BT-117",
+                given: dec("190.00"),
+                computed: dec("70.00"),
+            }),
+            terms: vec!["BT-117", "BT-116", "BT-119"],
+        }]
+    );
+    let none = with_vat_group(S01, None, "1000.00", "190.00");
+    assert_eq!(
+        rule(&none, "BR-CO-17")[0].message,
+        "VAT breakdown 1: VAT is 190.00 but there is no VAT rate"
+    );
+    let low = with_vat_group(S01, Some("0.4"), "1000.00", "4.00");
+    assert_eq!(
+        rule(&low, "BR-CO-17")[0].message,
+        "VAT breakdown 1: VAT is 4.00 but the rate 0.4% rounds to 0, which allows no VAT"
+    );
+}
+
+#[test]
+fn br_co_17_that_cannot_be_computed_is_fatal_not_silent() {
+    let inv = with_vat_group(S01, Some("19.00"), &"9".repeat(38), "1.00");
+    let terms = ["BT-117", "BT-116", "BT-119"];
+    assert_eq!(rule(&inv, "BR-CO-17"), vec![unchecked("BR-CO-17", &terms)]);
+}

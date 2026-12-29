@@ -24,7 +24,7 @@ use obop_values::{Decimal, Round};
 use std::fmt;
 
 /// How serious a finding is. An EN 16931 business rule is fatal: an invoice that breaks one is
-/// refused. Warnings (BR-CO-25, BR-CO-15 when a CII file did not add its VAT, BR-CO-16 in a CII
+/// refused. Warnings (BR-CO-25, BR-CO-17 within CEN's limit, BR-CO-15 when a CII file did not add its VAT, BR-CO-16 in a CII
 /// file of the XRechnung extension, some Peppol rules, a very large file) are shown but do not
 /// refuse it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -87,6 +87,7 @@ const CHECKS: &[(&[&str], Check)] = &[
         &["BR-DEX-11", "BR-DEX-13", "BR-DEX-14"],
         third_party_payments,
     ),
+    (&["BR-CO-17"], br_co_17),
     (&["BR-CO-25"], br_co_25),
 ];
 
@@ -418,6 +419,127 @@ fn third_party_payments(inv: &EInvoice, out: &mut Vec<Finding>) {
             format!("third-party payment {n} {currency}"),
             vec!["BT-DEX-002", "BT-5"],
         );
+    }
+}
+
+/// Whether XPath's `round(x)` is 0: x is at least -0.5 and less than 0.5.
+fn rounds_to_zero(x: Decimal) -> bool {
+    let half = Decimal::new(5, 1).expect("0.5 is a decimal");
+    x.compare(half).is_lt() && x.compare(half.negated()).is_ge()
+}
+
+/// Whether amounts in this currency are written without cents: the currencies without a minor unit
+/// in ISO 4217, and the forint, whose fillér is no longer in use.
+fn without_cents(currency: &str) -> bool {
+    matches!(
+        currency,
+        "BIF"
+            | "CLP"
+            | "DJF"
+            | "GNF"
+            | "HUF"
+            | "ISK"
+            | "JPY"
+            | "KMF"
+            | "KRW"
+            | "PYG"
+            | "RWF"
+            | "UGX"
+            | "UYI"
+            | "VND"
+            | "VUV"
+            | "XAF"
+            | "XOF"
+            | "XPF"
+    )
+}
+
+/// Whether x is a whole number, whatever its written scale.
+fn is_whole(x: Decimal) -> bool {
+    x.to_string()
+        .split_once('.')
+        .is_none_or(|(_, decimals)| decimals.bytes().all(|b| b == b'0'))
+}
+
+/// BR-CO-17: the VAT amount of each VAT group (BT-117) = its taxable amount (BT-116) x its rate
+/// (BT-119) / 100, rounded to two decimals.
+///
+/// CEN compares the amounts without their sign and allows a difference of less than 1.00 in UBL,
+/// and of up to 1.00 in CII. At a rate that rounds to 0, or without a rate, the VAT amount must
+/// round to 0. Within these limits obop gives a warning from a difference of more than 0.01, with
+/// the sign, which CEN does not. A whole amount in a currency without cents may differ by 0.50.
+fn br_co_17(inv: &EInvoice, out: &mut Vec<Finding>) {
+    let zero = Decimal::zero(2);
+    let is_negative = |x: Decimal| x.compare(zero).is_lt();
+    let abs = |x: Decimal| if is_negative(x) { x.negated() } else { x };
+    for (i, group) in inv.vat_breakdown.iter().enumerate() {
+        let (taxable, vat) = (group.taxable_amount, group.tax_amount);
+        let rate = or_zero(group.rate);
+        // Of the amount without its sign, as in CEN's rule.
+        let product = if rate.compare(zero).is_eq() {
+            Some(zero)
+        } else {
+            Decimal::new(1, 2)
+                .and_then(|percent| rate.checked_mul(percent).ok())
+                .and_then(|rate| abs(taxable).checked_mul(rate).ok())
+                .and_then(round2)
+        };
+        let difference = product.and_then(|p| abs(vat).checked_sub(p).ok()).map(abs);
+        let mut finding = Finding {
+            rule: "BR-CO-17",
+            severity: Severity::Fatal,
+            message: UNCHECKED.to_owned(),
+            amounts: None,
+            terms: vec!["BT-117", "BT-116", "BT-119"],
+        };
+        if let (Some(product), Some(difference)) = (product, difference) {
+            let computed = if is_negative(taxable) {
+                product.negated()
+            } else {
+                product
+            };
+            // 0.01, or half a unit for a whole amount in a currency without cents.
+            let slack = if without_cents(&inv.currency) && is_whole(vat) {
+                Decimal::new(5, 1)
+            } else {
+                Decimal::new(1, 2)
+            }
+            .expect("0.5 and 0.01 are decimals");
+            // The difference with the sign. Too large to compute is more than that.
+            let close = vat
+                .checked_sub(computed)
+                .is_ok_and(|d| abs(d).compare(slack).is_le());
+            let to_limit = difference.compare(Decimal::new(1, 0).expect("1 is a decimal"));
+            let low_rate = rounds_to_zero(rate);
+            let accepted = if low_rate {
+                rounds_to_zero(vat)
+            } else if inv.format.syntax() == Syntax::Ubl {
+                to_limit.is_lt()
+            } else {
+                to_limit.is_le()
+            };
+            if accepted && close {
+                continue;
+            }
+            if accepted {
+                finding.severity = Severity::Warning;
+            }
+            finding.amounts = Some(Amounts {
+                term: "BT-117",
+                given: vat,
+                computed,
+            });
+            let why = match group.rate {
+                None => "there is no VAT rate".to_owned(),
+                Some(rate) if close => {
+                    finding.amounts = None; // right by the sum, and still refused by CEN
+                    format!("the rate {rate}% rounds to 0, which allows no VAT")
+                }
+                Some(rate) => format!("{taxable} x {rate}% = {computed}"),
+            };
+            finding.message = format!("VAT breakdown {}: VAT is {vat} but {why}", i + 1);
+        }
+        out.push(finding);
     }
 }
 
