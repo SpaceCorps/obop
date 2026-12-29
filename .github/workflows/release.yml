@@ -1,26 +1,28 @@
-# Builds the `obop` binary for every supported platform and publishes a GitHub Release, with the
-# shared web packages that apps outside this repository install (`packages`, below).
-# Run it by pushing a tag `vX.Y.Z` (it must equal the version in src/Cargo.toml), or by hand
-# (workflow_dispatch) with a tag to build and attach. Actions are pinned by commit SHA
-# (docs/ENGINEERING.md 2.3); the release itself is made with the `gh` CLI, so no third-party
-# release action is trusted.
+# Push the version tag to build a draft. After native signing, dispatch on the
+# same tag with the verified SHA-256 of SHA256SUMS. See docs/RELEASING.md.
 name: release
 on:
   push:
     tags: ["v*"]
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Tag to build and attach to (for example v0.2.2). Created from the selected ref if missing."
+      manifest_sha256:
+        description: SHA-256 of SHA256SUMS after native signing and verification
         required: true
+        type: string
 permissions:
   contents: read
 
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
-  TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  TAG: ${{ github.ref_name }}
 
 jobs:
   create-release:
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -28,6 +30,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: The tag matches the workspace version
         run: |
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
           version=$(grep -m1 '^version' src/Cargo.toml | sed 's/.*"\(.*\)".*/\1/')
           if [ "$TAG" != "v$version" ]; then
             echo "tag $TAG does not match src/Cargo.toml version $version"; exit 1
@@ -36,14 +39,19 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view "$TAG" >/dev/null 2>&1 || \
-            gh release create "$TAG" --draft --title "obop $TAG" --generate-notes \
-              --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY"
+          if draft=$(gh release view "$TAG" --json isDraft --jq .isDraft); then
+            test "$draft" = true
+            exit 0
+          fi
+          gh release create "$TAG" --verify-tag --draft --title "obop $TAG" --generate-notes \
+            --repo "$GITHUB_REPOSITORY"
 
   build:
     needs: create-release
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     strategy:
       fail-fast: false
       matrix:
@@ -92,7 +100,13 @@ jobs:
       - name: Smoke test the packaged binary (every runner is native to its target)
         run: |
           exe=obop; [ "${{ matrix.archive }}" = zip ] && exe=obop.exe
-          "obop-${TAG}-${{ matrix.target }}/$exe" --version
+          line=$("obop-${TAG}-${{ matrix.target }}/$exe" --version)
+          echo "$line"
+          test "$line" = "obop ${TAG#v} (${GITHUB_SHA:0:12})"
+      - name: Attest the archive from this native build before external signing
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: src/${{ env.ASSET }}
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -108,6 +122,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
       - name: Pack trip-core and ui-native
@@ -131,18 +147,60 @@ jobs:
             sha256sum "$file" > "$file.sha256"
             printf '%s\n%s\n' "$file" "$file.sha256" >> assets.txt
           done
+      - name: Attest the shared packages
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: "obop-*.tgz"
       - name: Attach to the release
         env:
           GH_TOKEN: ${{ github.token }}
         run: xargs gh release upload "$TAG" --clobber --repo "$GITHUB_REPOSITORY" < assets.txt
 
-  publish:
-    needs: [build, packages]
+  sign:
+    if: github.event_name == 'workflow_dispatch' && github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write
+      attestations: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - name: Publish the release (all binaries and packages are attached)
+      - name: Check the draft and regenerate the manifest from its eight archives
         env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release edit "$TAG" --draft=false --repo "$GITHUB_REPOSITORY"
+          EXPECTED: ${{ inputs.manifest_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ && "$EXPECTED" =~ ^[0-9a-f]{64}$ ]]
+          test "$(gh release view "$TAG" --json isDraft --jq .isDraft)" = true
+          gh release download "$TAG" --pattern 'obop-*'
+          files=(obop-"$TAG"-{aarch64,x86_64}-{apple-darwin.tar.gz,pc-windows-msvc.zip,unknown-linux-gnu.tar.gz}
+                 obop-{trip-core,ui-native}-"${TAG#v}".tgz)
+          for file in "${files[@]}"; do
+            sha256sum "$file" | cmp - "$file.sha256"
+          done
+          LC_ALL=C sha256sum "${files[@]}" | LC_ALL=C sort -k2 > SHA256SUMS
+          echo "$EXPECTED  SHA256SUMS" | sha256sum --check -
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+        with:
+          cosign-release: v3.1.7
+      - name: Attest the final release archives
+        id: provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-checksums: SHA256SUMS
+      - name: Sign the manifest and verify the tag identity and each archive
+        env:
+          BUNDLE: ${{ steps.provenance.outputs.bundle-path }}
+        run: |
+          set -euo pipefail
+          identity="https://github.com/$GH_REPO/.github/workflows/release.yml@$GITHUB_REF"
+          cosign sign-blob --yes --bundle SHA256SUMS.sigstore.json SHA256SUMS
+          cosign verify-blob --bundle SHA256SUMS.sigstore.json --certificate-identity "$identity" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com SHA256SUMS
+          while read -r _ file; do
+            gh attestation verify "$file" --repo "$GH_REPO" --bundle "$BUNDLE" \
+              --cert-identity "$identity" --source-digest "$GITHUB_SHA"
+          done < SHA256SUMS
+          gh release upload "$TAG" SHA256SUMS SHA256SUMS.sigstore.json --clobber
