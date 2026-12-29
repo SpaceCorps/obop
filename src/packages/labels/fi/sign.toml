@@ -230,3 +230,7 @@ description = "Milloin linkki mitätöitiin (UTC); anna arvo, jos haluat mität�
 [labels.fi.model.sign_copy_link.field.link]
 label = "Linkki"
 description = "Itse linkki: vain create-kutsun vastauksessa. Se näytetään kerran, sitä ei koskaan tallenneta, eivätkä get, list ja search palauta sitä"
+
+[labels.fi.model.sign_request.field.request_status]
+label = "Pyynnön tila"
+description = "Lähetetty pyyntö näkyy peruttuna, kun kaikki sille luodut allekirjoituslinkit on peruttu."

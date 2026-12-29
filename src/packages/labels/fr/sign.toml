@@ -230,3 +230,7 @@ description = "Quand le lien a été révoqué (UTC) ; renseignez-le pour révo
 [labels.fr.model.sign_copy_link.field.link]
 label = "Lien"
 description = "Le lien lui-même : uniquement dans la réponse de create, affiché une fois, jamais conservé et jamais renvoyé par get, list ou search"
+
+[labels.fr.model.sign_request.field.request_status]
+label = "Statut de la demande"
+description = "Une demande envoyée apparaît comme révoquée tant que tous les liens de signature émis sont révoqués."

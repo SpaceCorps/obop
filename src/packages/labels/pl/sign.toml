@@ -230,3 +230,7 @@ description = "Kiedy unieważniono link (UTC); ustaw wartość, aby unieważnić
 [labels.pl.model.sign_copy_link.field.link]
 label = "Adres linku"
 description = "Sam link: tylko w odpowiedzi na create, pokazywany raz, nigdy niezapisywany i nigdy niezwracany przez get, list ani search"
+
+[labels.pl.model.sign_request.field.request_status]
+label = "Stan prośby"
+description = "Wysłana prośba jest wyświetlana jako wycofana, gdy wszystkie wystawione linki do podpisu zostały unieważnione."
