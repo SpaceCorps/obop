@@ -464,6 +464,15 @@ impl Dispatcher {
     /// `module` against `store`, and the guards the registry metadata implies.
     pub fn register_crud(&self, module: &Module, store: &Store) {
         let eng = self.engine(store);
+        // A command namespace owns no records, indexes or generated guards.
+        let mut records;
+        let module = if module.models.iter().any(|d| d.ext.commands_only) {
+            records = module.clone();
+            records.models.retain(|d| !d.ext.commands_only);
+            &records
+        } else {
+            module
+        };
         for def in &module.models {
             let name = def.name;
             self.register_reads(module, def, &eng);
@@ -556,7 +565,11 @@ impl Dispatcher {
     /// must not be created, changed or deleted through a command (logs, runs, computed views).
     pub fn register_read_only_models(&self, module: &Module, store: &Store, models: &[&str]) {
         let eng = self.engine(store);
-        for def in module.models.iter().filter(|d| models.contains(&d.name)) {
+        for def in module
+            .models
+            .iter()
+            .filter(|d| !d.ext.commands_only && models.contains(&d.name))
+        {
             self.register_reads(module, def, &eng);
             for c in ["list", "search"] {
                 self.register_guard(

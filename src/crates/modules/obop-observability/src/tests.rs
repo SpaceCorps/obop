@@ -16,6 +16,13 @@ fn shared_commands_permissions_and_credentials() {
     let admin = Principal::user("ana", &[READ, MANAGE]);
     let reader = Principal::user("bob", &[READ]);
     let cli = |cmd: &str, v: J| call(&d, &admin, Surface::Cli, cmd, v).unwrap();
+    let catalogue = module();
+    let commands = catalogue.models.iter().find(|m| m.name == OBS).unwrap();
+    assert_eq!(commands.all_commands().len(), 5);
+    assert!(!commands.is_generated_command("create"));
+    for surface in [Surface::Cli, Surface::Mcp, Surface::Rest] {
+        assert!(call(&d, &admin, surface, "observation.create", json!({})).is_err());
+    }
     let id = cli(
         "observation_source.create",
         json!({"title":"shop","origin":"https://shop.test"}),

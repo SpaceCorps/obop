@@ -238,6 +238,16 @@ impl Registered {
     }
 }
 
+/// Write-only hook provided by the host. The collector authorizes the origin or key
+/// before accepting the payload. No principal or command permissions are granted.
+pub type ObservationCollector = fn(
+    &dyn obop_storage::Backend,
+    &str,
+    Option<&str>,
+    Option<&str>,
+    &serde_json::Value,
+) -> obop_storage::Result<()>;
+
 /// Commands can be registered and removed while the server runs (module install and uninstall),
 /// so the tables sit behind locks and handlers run on `Arc` clones taken out of the lock.
 #[derive(Default)]
@@ -254,6 +264,7 @@ pub struct Dispatcher {
     /// bring this process's modules in line with what another process installed (B1).
     sync_hook: std::sync::OnceLock<Box<dyn Fn() + Send + Sync>>,
     shared: std::sync::OnceLock<Shared>,
+    observation_collector: std::sync::OnceLock<ObservationCollector>,
     commands: std::sync::RwLock<HashMap<String, Arc<Registered>>>,
     /// Shared with the generated `delete` handler, which looks for records that refer to the
     /// one being deleted in every registered model.
@@ -600,6 +611,14 @@ pub struct ModuleInfo {
 }
 
 impl Dispatcher {
+    pub fn set_observation_collector(&self, collect: ObservationCollector) {
+        let _ = self.observation_collector.set(collect);
+    }
+
+    pub fn observation_collector(&self) -> Option<ObservationCollector> {
+        self.observation_collector.get().copied()
+    }
+
     pub fn new() -> Self {
         Self::default()
     }

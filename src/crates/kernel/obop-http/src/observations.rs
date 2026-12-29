@@ -30,6 +30,9 @@ pub async fn receive(
     let browser = !headers.contains_key("authorization");
     let site = headers.get("origin").cloned();
     let status = blocking(move || {
+        let Some(collect) = s.dispatcher.observation_collector() else {
+            return StatusCode::NOT_FOUND;
+        };
         let Some(db) = s.dispatcher.shared_backend() else {
             return StatusCode::SERVICE_UNAVAILABLE;
         };
@@ -47,7 +50,7 @@ pub async fn receive(
                 None => return StatusCode::UNAUTHORIZED,
             },
         };
-        match obop_observability::collect(&*db, &id, origin, token, &sample) {
+        match collect(&*db, &id, origin, token, &sample) {
             Ok(()) => StatusCode::NO_CONTENT,
             Err(e) => match e.as_str() {
                 "limited" => StatusCode::TOO_MANY_REQUESTS,

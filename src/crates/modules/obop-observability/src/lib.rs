@@ -151,7 +151,10 @@ pub fn module() -> Module {
                 .of_model()
                 .approval(),
         ],
-        ext: Default::default(),
+        ext: obop_registry::ModelExt {
+            commands_only: true,
+            ..Default::default()
+        },
     };
     Module {
         id: "observability".into(),
@@ -217,11 +220,8 @@ fn source(db: &dyn Backend, id: &str) -> Result<J> {
 }
 
 pub fn register(d: &Dispatcher, store: &Store) {
-    let mut m = module();
-    // The computed observation model must never acquire generic CRUD.
-    m.models.retain(|model| model.name != OBS);
-    d.register_crud(&m, store);
     let m = module();
+    d.register_crud(&m, store);
     for op in ["query", "logs"] {
         let db = store.backend();
         d.register_read(

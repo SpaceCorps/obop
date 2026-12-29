@@ -1922,7 +1922,6 @@ dependencies = [
  "obop-mcp",
  "obop-migrate",
  "obop-oauth",
- "obop-observability",
  "obop-ops",
  "obop-registry",
  "obop-site",

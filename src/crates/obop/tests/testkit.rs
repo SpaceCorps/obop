@@ -277,7 +277,17 @@ fn surface_parity_of_a_stock_build_has_nothing_to_check_but_names_the_built_in_o
     assert!(surface_parity(&stock).is_empty());
     // Built-in modules satisfy the same rule, so the kit's reading of the four surfaces is not
     // vacuous: if it were wrong about a surface it would find something here.
-    assert_surface_parity_of(&stock, &["base", "crm", "sales", "invoicing", "mileage"]);
+    assert_surface_parity_of(
+        &stock,
+        &[
+            "base",
+            "crm",
+            "sales",
+            "invoicing",
+            "mileage",
+            "observability",
+        ],
+    );
     // An id that is no module is a finding, not a pass.
     let findings = surface_parity_of(&stock, &["nothing"]);
     assert!(

@@ -171,6 +171,7 @@ impl App {
         invoicing::register(&d, &store);
         mileage::register(&d, &store);
         obop_observability::register(&d, &store);
+        d.set_observation_collector(obop_observability::collect);
         let secrets =
             SecretBox::open_for(&store.backend()).map_err(|e| BuildError::new(e.to_string()))?;
         // The providers a build adds join the catalogue here, before any module is bound to the
