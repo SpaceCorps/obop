@@ -338,6 +338,54 @@ describe("the section Sign in with Microsoft", () => {
     expect(localStorage.length + sessionStorage.length).toBe(0);
   });
 
+  it("the set-up and the change form start with Microsoft's pages, in a new tab, and the steps there", async () => {
+    /** Every link of the open form, as a screen reader names it, and where it goes. */
+    const links = () =>
+      [...dialog()!.querySelectorAll("a")].map((a) => ({
+        name: a.textContent,
+        href: a.getAttribute("href"),
+        target: a.getAttribute("target"),
+        rel: a.getAttribute("rel"),
+      }));
+    const newTab = (name: string, href: string) => ({
+      name: `${name} (opens in a new tab)`,
+      href,
+      target: "_blank",
+      rel: "noopener noreferrer",
+    });
+    const pages = [
+      newTab(
+        "Register an application at Microsoft",
+        "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/CreateApplicationBlade/quickStartType~/null/isMSAApp~/false",
+      ),
+      newTab(
+        "Registered already? Open your app registrations",
+        "https://entra.microsoft.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade",
+      ),
+    ];
+    await mountSection();
+    await click(button("Set up Microsoft sign-in"));
+    expect(links()).toEqual(pages);
+    expect(dialog()!.querySelector("a")!.className).toBe("btn primary");
+    const guide = dialog()!.querySelector("form")!.firstElementChild!;
+    expect(guide.className).toBe("setup-guide");
+    const steps = [...guide.querySelectorAll("ol li")].map((li) => li.textContent);
+    expect(steps).toEqual([
+      "Give it a name. Under “Supported account types”, choose the single tenant option.",
+      "Under “Redirect URI”, choose the platform “Web”, paste the redirect address below and choose “Register”.",
+      "Copy “Directory (tenant) ID” and “Application (client) ID” from the Overview page into the fields below.",
+      "Under “Certificates & secrets”, choose “New client secret” and copy its “Value” (not the “Secret ID”) into the client secret field.",
+    ]);
+    // The redirect address the steps point to is under the guide.
+    expect(field("Redirect address")!.value).toBe(`${location.origin}/api/auth/oidc/callback`);
+    await click(button("Cancel", dialog()!));
+
+    server.provider = stored();
+    await mountSection(1);
+    await click(button("Change settings", container));
+    expect(links()).toEqual(pages);
+  });
+
   it("change: configure is sent without client_secret when the field is left empty", async () => {
     server.provider = stored();
     await mountSection();

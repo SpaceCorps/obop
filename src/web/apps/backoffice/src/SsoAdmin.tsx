@@ -12,6 +12,8 @@ import {
   useWorded,
 } from "@obop/ui";
 import { call } from "./api.ts";
+import { microsoftSignInGuide } from "./providerGuides.ts";
+import { SetupGuide } from "./ProviderSetup.tsx";
 import { Refusal } from "./Refusal.tsx";
 import { account, type Notify } from "./SecurityAccount.tsx";
 import { serverMessage } from "./serverMessage.ts";
@@ -207,6 +209,7 @@ function SsoFormDialog({
           void save();
         }}
       >
+        <SetupGuide guide={microsoftSignInGuide()} />
         <div className="sso-address">
           {/* The address is a text area so that a long one wraps and is read in full on a phone. */}
           <div className="sso-address-row">
