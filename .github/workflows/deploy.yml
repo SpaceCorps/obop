@@ -1,14 +1,5 @@
-# Puts the daily blog posts on obop.dev (docs/DEPLOY.md "The daily posts go live by themselves").
-#
-# obop.dev does not follow main: a deploy takes everything that is on main, so it is a decision. The
-# owner made it once for the daily blog task (2026-12-23): when `ci` and `image` have both passed
-# for the newest commit of main and a daily post of it is not on obop.dev, this job tries the image
-# out, lets Sliplane deploy it and looks at the live site. No other merge deploys anything.
-#
-# By hand ("Run workflow", or `gh workflow run deploy.yml`): everything is checked and nothing is
-# changed; with `deploy` ticked, main goes live whether posts wait or not. That is for the
-# administrators of the repository only.
-#
+# Deploy the current main after both push workflows pass. See docs/DEPLOY.md.
+# Manual runs rehearse by default. Only administrators can request a manual deploy.
 # Actions are pinned by commit SHA (docs/ENGINEERING.md 2.3).
 name: deploy
 on:
@@ -46,7 +37,7 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: main
-      - name: Do posts wait, and is main tested and built?
+      - name: Check the current main against CI, the image and production
         id: decide
         run: src/deploy/deploy-obop-dev.sh decide
       - name: Start the image here as the control plane

@@ -1,15 +1,14 @@
 #!/usr/bin/env bash
-# Puts the newest obop on obop.dev when daily blog posts wait for it
-# (.github/workflows/deploy.yml; docs/DEPLOY.md "The daily posts go live by themselves").
+# Deploy the newest tested main to obop.dev (.github/workflows/deploy.yml).
 #
-#   src/deploy/deploy-obop-dev.sh decide     do posts of main wait, and is main fit to deploy?
+#   src/deploy/deploy-obop-dev.sh decide     is main ready and different from production?
 #   src/deploy/deploy-obop-dev.sh rehearse   start that image here as the control plane, look at it
 #   src/deploy/deploy-obop-dev.sh deploy     let Sliplane deploy, wait for it, look at obop.dev
 #
 # Only `deploy` changes anything. It needs SLIPLANE_DEPLOY_HOOK_URL, the address that makes
 # Sliplane deploy this one service: a secret, never printed. HEAD_SHA is the commit of main all
-# three speak about (`decide` finds it when it is not set). BY_HAND=true is a person's own run: it
-# goes on when no post waits, and what the automatic run leaves to a person it only points out.
+# three speak about (`decide` finds it when it is not set). BY_HAND=true allows an intentional
+# redeploy and reports conditions that would stop an automatic deploy.
 # Needs git, gh (signed in), curl, jq and docker.
 set -euo pipefail
 export LC_ALL=C # sort and comm have to agree on the order
@@ -54,7 +53,7 @@ missing() {
 # is then in $wrong.
 look() {
   local path answer gone
-  for path in /readyz /healthz / /app/ /docs/ /blog/ /blog/feed.xml /sitemap.xml $newest; do
+  for path in /readyz /healthz / /app/ /docs/ /pricing/ /blog/ /blog/feed.xml /sitemap.xml $newest; do
     answer=$(code "$1$path")
     if [ "$answer" != 200 ]; then
       wrong="$path answers $answer"
@@ -108,11 +107,9 @@ ended() {
 }
 
 # Why this deploy is a person's to decide. Prints nothing when it may go by itself. $1: the posts
-# that wait.
+# that wait. $2: the commit of the most recent successful deployment.
 objection() {
-  local all live back steps before after
-  all=$(deploys) || return 1
-  live=$(awk '$2 == "SUCCESS" {print $3; exit}' <<< "$all")
+  local live=$2 back steps before after
   if [ -z "$live" ]; then
     echo "Sliplane has reported no finished deploy, so nobody knows what obop.dev runs"
     return
@@ -133,16 +130,24 @@ objection() {
 }
 
 decide() {
-  local waiting='' workflow answer why
+  local waiting='' workflow answer why all live
   if ! waiting=$(missing "$site"); then
     by_hand || die "obop.dev has no list of its posts, so it is not well: a person has to look first"
     say "obop.dev is not well: it has no list of its posts."
   elif [ -n "$waiting" ]; then
     say "Not live yet: $(listed "$waiting")."
-  elif ! by_hand; then
-    say "Every daily post is on obop.dev: nothing to deploy."
+  fi
+  # The image and CI can finish close together. The second serialized run must
+  # not restart the same release. A missing post still needs a rollback check.
+  all=$(deploys) || die "GitHub did not say what obop.dev runs now"
+  live=$(awk '$2 == "SUCCESS" {print $3; exit}' <<< "$all")
+  if ! by_hand && [ "$live" = "$head" ] && [ -z "$waiting" ]; then
+    say "obop.dev already runs $head."
     output go=false
     return
+  fi
+  if ! by_hand && ! git show "$head:src/deploy/control.Dockerfile" | grep -Fx "FROM $image:main" > /dev/null; then
+    die "the control plane image is pinned. Check the rollback before resuming automatic deployment"
   fi
   for workflow in ci image; do
     answer=$(ended "$workflow") || die "GitHub did not say how \`$workflow\` ended for $head"
@@ -163,7 +168,7 @@ decide() {
       *) die "\`$workflow\` ended as ${answer:-nothing} for $head, so main is not fit to deploy" ;;
     esac
   done
-  why=$(objection "$waiting") || die "GitHub did not say what obop.dev runs now"
+  why=$(objection "$waiting" "$live") || die "GitHub did not say what obop.dev runs now"
   if [ -n "$why" ]; then
     by_hand || die "a person has to decide this deploy: $why"
     say "Mind this: $why."
@@ -254,6 +259,12 @@ newest=$(jq -r '(.used | map(.date) | max) as $day | .used[] | select(.date == $
 wrong=
 case ${1:-} in
   decide)
+    if [ "$(git rev-parse HEAD)" != "$head" ]; then
+      by_hand && die "main moved during checkout. Run this again for the latest commit"
+      say "main moved during checkout. Its own checks will trigger a new run."
+      output go=false
+      exit 0
+    fi
     output "head=$head"
     decide
     ;;

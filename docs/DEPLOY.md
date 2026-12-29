@@ -682,7 +682,7 @@ sliplane services deploy -a spacecorps --project-id project_2x9d8q51m9lt --servi
 
 The sign-up app then says that trials are full, nobody can start one, and the trials that run keep their end and are deleted when it comes. **Do not remove `OBOP_TRIAL_DAYS` to stop them:** a control plane with neither a trial nor Stripe settings makes free instances for anyone with no end (its mode for local development; the start warns about it), which is what obop.dev's old sign-up did. To end the running trials at once, delete them in the sign-up app (each person's own) or by their service names in Sliplane.
 
-**Going back to the static website** (turn the daily deploy off first, below):
+**Going back to the static website** (turn automatic deployment off first, below):
 
 ```powershell
 gh workflow disable deploy.yml --repo SpaceCorps/obop
@@ -693,20 +693,21 @@ sliplane services deploy -a spacecorps --project-id project_2x9d8q51m9lt --servi
 
 That website has no "Try it free" and no "Sign in" buttons (`src/deploy/site.Dockerfile` builds it with `OBOP_SITE_SIGNUP=0`), and a bookmark to `/app/` is answered with 404 (`src/deploy/site.nginx.conf`); trial instances that exist keep running as services of their own until they are deleted in Sliplane. The include path of step 2 stays, so Sliplane's automatic deploys start only when `src/deploy/control.Dockerfile` changes: clear it in the settings of the service, or deploy the site by hand.
 
-### The daily posts go live by themselves
+### Automatic deployment from main
 
-The owner decided on 2026-12-23 that the merge of the daily blog task (`daily/README.md`) deploys obop.dev. A deploy takes everything that is on `main`, so what else was merged by then goes live with the posts. Only trial instances stay behind: they start from the image in `OBOP_IMAGE`, which a person moves. `.github/workflows/deploy.yml` does it with `src/deploy/deploy-obop-dev.sh`, whenever `ci` or `image` ends on `main`:
+Every push to `main` starts the release process for obop.dev, including changes without new blog posts (owner decision, 2026-12-29). Trial instances still use the separately managed `OBOP_IMAGE`.
 
-1. **Is there something to do, and may it go by itself?** A post waits when `daily/state.json` names it and the sitemap of obop.dev does not. When none waits the job ends here: no other merge deploys anything. When one waits, the required checks of `ci` and the `image` workflow must have passed for the newest commit on `main`. The job leaves the deploy to a person when
+1. **Check the latest commit.** Whenever `ci` or `image` finishes on `main`, `.github/workflows/deploy.yml` runs `src/deploy/deploy-obop-dev.sh`. Both the required `ci` job (`all`) and the image build must pass for the current tip of `main`. Runs are serialized. They skip superseded commits and avoid restarting a version already live. The following conditions require operator review.
+    - The control plane Dockerfile pins an older image.
     - obop.dev is not well (it has no list of its posts), or Sliplane has reported no finished deploy;
     - obop.dev lacks posts of the version deployed last: an older version runs there, and somebody may have put it back. One with the same posts is not noticed;
     - the new version has other migration steps. It changes the database, no older version opens it after that, and nothing backs it up (ISSUES Z20). Set `OBOP_BACKUP_DIR` to a folder on the volume of the service first (`/data/backups`): the server then takes a verified backup before it migrates, and does not migrate when that fails ("Backups").
-2. **The rehearsal.** The published image starts on the runner with the command of `src/deploy/control.Dockerfile`, stand-in values for the settings of the service and an empty database. The home page, the sign-up app, the docs, the blog with every daily post, the health checks and the offer of the trial must all be there. A version that needs a new setting stops here: put it on the service, then into the script. The rehearsal cannot see the real database, the sign-in of the `sliplane` tool at the start (its key is left out) and the command that is set on the service, which wins over the one in the file.
+2. **The rehearsal.** The published image starts on the runner with the command of `src/deploy/control.Dockerfile`, stand-in values for the settings of the service and an empty database. The home page, the sign-up app, the docs, pricing, the blog with every daily post, the health checks and the offer of the trial must all be there. A version that needs a new setting stops here: put it on the service, then into the script. The rehearsal cannot see the real database, the sign-in of the `sliplane` tool at the start (its key is left out) and the command that is set on the service, which wins over the one in the file.
 3. **The deploy.** When `main` has not moved on, the job opens the deploy hook of the service, waits until Sliplane reports to GitHub how it ended (the environment `obop-platform - obop`) and looks at obop.dev as it did in the rehearsal.
 
 The restart cuts off what the control plane is doing at that moment: a set-up is made again five to ten minutes later, a deletion is taken up again (`recovery.rs`), and running instances are services of their own. Only an update of an instance would hang (ISSUES AA23); obop.dev offers none.
 
-**When a run is red,** posts wait and its summary says why. Before the last step nothing was changed. In the last step, look at obop.dev at once: it may be down, because Sliplane stops the old container of a service with a volume before it starts the new one.
+**When a run fails,** check its summary for the cause. Before the last step nothing was changed. In the last step, look at obop.dev at once: it may be down, because Sliplane stops the old container of a service with a volume before it starts the new one.
 
 **Putting an older version back** is a person's decision; the job never does it. Write the commit of that version into `src/deploy/control.Dockerfile` on `main` (`FROM ghcr.io/spacecorps/obop:<commit>`) and deploy that with `sliplane services deploy` as in step 2 above. This lists what was deployed before:
 
@@ -714,7 +715,7 @@ The restart cuts off what the control plane is doing at that moment: a set-up is
 gh api "repos/SpaceCorps/obop/deployments?environment=obop-platform%20-%20obop" --jq '.[] | [.created_at, .sha] | @tsv'
 ```
 
-While a commit stands in that file the job cannot undo it: its rehearsal tries the same old image, which lacks the new posts, and stops. An older version put back in any other way is deployed over at the next merge with new posts, so turn the job off first.
+Automatic deployment stops while the Dockerfile pins a commit. Disable the workflow before rolling back by other means, or the next push to `main` could overwrite that rollback.
 
 **The key.** The address of the deploy hook is a secret: whoever has it can deploy this service, and nothing else. It is the repository secret `SLIPLANE_DEPLOY_HOOK_URL`, which a workflow on any branch of this repository can read, so everybody who can push here can deploy. This puts it there without showing it (PowerShell, with `sliplane` and `gh` signed in); run it again after the hook was rotated in the settings of the service:
 

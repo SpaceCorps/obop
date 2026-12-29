@@ -49,7 +49,7 @@ Known flakes (rerun alone before assuming a regression): `obop-community` multi-
 
 ## 5. Deploying the platform (control plane, site, sign-up)
 
-See [DEPLOY.md](DEPLOY.md), "Putting it on obop.dev (Sliplane)" and "The daily posts go live by themselves". The control plane has no `/api/health`; use `/readyz`.
+See [DEPLOY.md](DEPLOY.md), "Putting it on obop.dev (Sliplane)" and "Automatic deployment from main". The control plane has no `/api/health`; use `/readyz`.
 
 Customer instances are separate Sliplane services (`obop-<slug>`) created by the control plane, each with its own Postgres database in the shared cell (`obop-postgres.internal`). They do **not** update when the platform is redeployed: recreate them or use `obop platform upgrade-instances --image TAG [--only SLUG] [--dry-run]` (never run against live Sliplane yet; try one instance first). Whether Sliplane can switch a repository-built service to an image is unverified.
 
