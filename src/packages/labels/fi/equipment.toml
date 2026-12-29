@@ -72,6 +72,9 @@ label = "Haltija"
 [labels.fi.model.equipment_item.section.price]
 label = "Hinta"
 
+[labels.fi.model.equipment_item.filter.with_a_person]
+label = "Henkilöllä"
+
 [labels.fi.model.equipment_item.filter.in_stock]
 label = "Varastossa"
 
@@ -83,6 +86,9 @@ label = "Korjattavana"
 
 [labels.fi.model.equipment_item.filter.lost]
 label = "Kadonneet"
+
+[labels.fi.model.equipment_item.filter.no_price]
+label = "Ei hintaa"
 
 [labels.fi.model.equipment_item.field.number]
 label = "Numero"
