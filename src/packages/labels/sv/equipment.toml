@@ -72,6 +72,9 @@ label = "Innehavare"
 [labels.sv.model.equipment_item.section.price]
 label = "Pris"
 
+[labels.sv.model.equipment_item.filter.with_a_person]
+label = "Hos en person"
+
 [labels.sv.model.equipment_item.filter.in_stock]
 label = "I lager"
 
@@ -83,6 +86,9 @@ label = "På reparation"
 
 [labels.sv.model.equipment_item.filter.lost]
 label = "Förlorade"
+
+[labels.sv.model.equipment_item.filter.no_price]
+label = "Utan pris"
 
 [labels.sv.model.equipment_item.field.number]
 label = "Nummer"

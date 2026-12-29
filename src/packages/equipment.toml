@@ -1,6 +1,6 @@
 [module]
 id = "equipment"
-version = "0.2.1"
+version = "0.2.2"
 name = "Equipment"
 description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost, with a history of who had each item and when. Receipts add the items bought on them, with their prices, for managers. Software tools show who has a seat and what the seats cost per month. Needs the Human Resources package."
 author = "SpaceCorps"
@@ -13,7 +13,7 @@ categories = ["productivity"]
 maturity = "beta"
 requires_core = "^0.2.2"
 home = "equipment_item"
-changelog = "0.2.1: the filter and the message of an assigned item say Assigned, the word of the status, and the refusals of the actions are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.2.0: in the catalogue, with names in seven languages. 0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected; software tools with their seats and what they cost per month. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
+changelog = "0.2.2: the report of the items (Pivot) opens on what the devices of each person cost, per category; one filter shows only the items a person has, another the items without a price. 0.2.1: the filter and the message of an assigned item say Assigned, the word of the status, and the refusals of the actions are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.2.0: in the catalogue, with names in seven languages. 0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected; software tools with their seats and what they cost per month. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
 
 [module.dependencies]
 hr = ">=0.2, <1"
@@ -139,6 +139,7 @@ write_group = "equipment.manager"
   default_view = "list"
   menu = "main"
   menu_order = 1
+  report = { rows = "holder_id", cols = "category_id", measure = "price" }
 
   [[model.ui.section]]
   label = "Item"
@@ -162,6 +163,11 @@ write_group = "equipment.manager"
   via = "item_id"
   shape = "lines"
 
+  # Everybody with a device, also the one who lost it: a lost item keeps its holder.
+  [[model.ui.filter]]
+  label = "With a person"
+  where = "holder_id != null"
+
   [[model.ui.filter]]
   label = "In stock"
   where = "state = in_stock"
@@ -177,6 +183,11 @@ write_group = "equipment.manager"
   [[model.ui.filter]]
   label = "Lost"
   where = "state = lost"
+
+  # The report counts these as 0.
+  [[model.ui.filter]]
+  label = "No price"
+  where = "price = null"
 
   [[model.field]]
   name = "number"
@@ -343,7 +354,9 @@ write_group = "equipment.manager"
   group = "equipment.manager"
   computed = "set_price"
 
+    # Without this the report shows the average of the prices.
     [model.field.ui]
+    aggregate = "sum"
     currency_from = "currency"
 
   [[model.field]]
