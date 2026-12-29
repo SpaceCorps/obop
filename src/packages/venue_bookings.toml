@@ -12,7 +12,7 @@ keywords = ["booking", "scheduling", "venue"]
 categories = ["services"]
 maturity = "experimental"
 requires_core = "^0.2.2"
-changelog = "0.3.0: the list opens on what is coming up, while the calendar shows all days; the question before Mark as played says that the booking can no longer be changed (machine-drafted translations). 0.2.1: the card text is translated into French, Polish, Finnish, Swedish and Spanish (machine-drafted). A booking is titled with its performer, stage and day, without the English word on. 0.2.0: initial draft. Stages and bookings with a requested -> confirmed -> played / cancelled status flow and no double booking."
+changelog = "0.3.0: no-show state and undo actions (no_show, undo_no_show, undo_played, undo_cancel); exit_to on the guard so undo works on locked records. The list opens on what is coming up, while the calendar shows all days; the question before Mark as played says that the booking can no longer be changed (machine-drafted translations). 0.2.1: the card text is translated into French, Polish, Finnish, Swedish and Spanish (machine-drafted). A booking is titled with its performer, stage and day, without the English word on. 0.2.0: initial draft. Stages and bookings with a requested -> confirmed -> played / cancelled status flow and no double booking."
 home = "venue_bookings_booking"
 
 [[model]]
@@ -82,8 +82,13 @@ write_group = "venue_bookings.booker"
   where = "state = requested"
 
   [model.guard]
-  immutable_when = ["played", "cancelled"]
-  message = "A played or cancelled booking cannot be changed. Book a new one instead."
+  immutable_when = ["played", "cancelled", "no_show"]
+  message = "A played, cancelled or no-show booking cannot be changed. Use an undo action to revert it."
+  exit_to = [
+    { to = "confirmed", action = "undo_played" },
+    { to = "confirmed", action = "undo_no_show" },
+    { to = "requested", action = "undo_cancel" },
+  ]
 
   [[model.rule]]
   key = "ends_after_start"
@@ -95,7 +100,7 @@ write_group = "venue_bookings.booker"
   key = ["stage_id", "day"]
   start = "start_minute"
   end = "end_minute"
-  ignore_states = ["cancelled"]
+  ignore_states = ["cancelled", "no_show"]
   message = "The stage is already booked at that time: pick another time or another stage"
 
   [[model.field]]
@@ -175,9 +180,9 @@ write_group = "venue_bookings.booker"
   description = "Status of the booking."
   class = "none"
   kind = "select"
-  options = ["requested", "confirmed", "played", "cancelled"]
+  options = ["requested", "confirmed", "played", "cancelled", "no_show"]
     [model.field.ui]
-    tones = { requested = "info", confirmed = "warn", played = "ok", cancelled = "neutral" }
+    tones = { requested = "info", confirmed = "warn", played = "ok", cancelled = "neutral", no_show = "bad" }
 
   [[model.action]]
   name = "confirm"
@@ -222,4 +227,45 @@ write_group = "venue_bookings.booker"
     danger = true
     confirm = "Cancel this booking? It can no longer be changed afterwards."
     done = "Cancelled"
+
+  [[model.action]]
+  name = "no_show"
+  description = "Mark a confirmed booking as no-show: the performer did not show up"
+  field = "state"
+  from = "confirmed"
+  to = "no_show"
+    [model.action.ui]
+    danger = true
+    confirm = "Mark this booking as no-show?"
+    done = "Marked as no-show"
+
+  [[model.action]]
+  name = "undo_no_show"
+  description = "Undo a no-show: the booking goes back to confirmed"
+  field = "state"
+  from = "no_show"
+  to = "confirmed"
+    [model.action.ui]
+    confirm = "Undo no-show? The booking will go back to confirmed."
+    done = "No-show undone"
+
+  [[model.action]]
+  name = "undo_played"
+  description = "Undo played: the booking goes back to confirmed"
+  field = "state"
+  from = "played"
+  to = "confirmed"
+    [model.action.ui]
+    confirm = "Undo played? The booking will go back to confirmed."
+    done = "Played undone"
+
+  [[model.action]]
+  name = "undo_cancel"
+  description = "Undo a cancellation: the booking goes back to requested"
+  field = "state"
+  from = "cancelled"
+  to = "requested"
+    [model.action.ui]
+    confirm = "Undo cancellation? The booking will go back to requested."
+    done = "Cancellation undone"
 

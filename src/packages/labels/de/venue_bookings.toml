@@ -24,7 +24,7 @@ plural = "Buchungen"
 description = "Die Buchung eines Künstlers auf einer Bühne zu einem bestimmten Termin."
 
 [labels.de.model.venue_bookings_booking.guard]
-message = "Eine gespielte oder stornierte Buchung kann nicht geändert werden. Erstellen Sie stattdessen eine neue."
+message = "Eine gespielte, stornierte oder nicht erschienene Buchung kann nicht geändert werden. Verwenden Sie eine Rückgängig-Aktion, um sie zurückzusetzen."
 
 [labels.de.model.venue_bookings_booking.field.stage_id]
 label = "Bühne"
@@ -67,6 +67,7 @@ requested = "Angefragt"
 confirmed = "Bestätigt"
 played = "Gespielt"
 cancelled = "Storniert"
+no_show = "Nicht erschienen"
 
 [labels.de.model.venue_bookings_booking.action.confirm]
 label = "Bestätigen"
@@ -93,6 +94,30 @@ label = "Stornieren"
 description = "Eine bereits bestätigte Buchung stornieren"
 confirm = "Diese Buchung stornieren? Sie kann danach nicht mehr geändert werden."
 done = "Storniert"
+
+[labels.de.model.venue_bookings_booking.action.no_show]
+label = "Als nicht erschienen markieren"
+description = "Eine bestätigte Buchung als nicht erschienen markieren: der Künstler ist nicht aufgetreten"
+confirm = "Diese Buchung als nicht erschienen markieren?"
+done = "Als nicht erschienen markiert"
+
+[labels.de.model.venue_bookings_booking.action.undo_no_show]
+label = "Nicht erschienen rückgängig"
+description = "Nicht erschienen rückgängig machen: die Buchung geht zurück auf bestätigt"
+confirm = "Nicht erschienen rückgängig machen? Die Buchung wird wieder auf bestätigt gesetzt."
+done = "Nicht erschienen rückgängig gemacht"
+
+[labels.de.model.venue_bookings_booking.action.undo_played]
+label = "Gespielt rückgängig"
+description = "Gespielt rückgängig machen: die Buchung geht zurück auf bestätigt"
+confirm = "Gespielt rückgängig machen? Die Buchung wird wieder auf bestätigt gesetzt."
+done = "Gespielt rückgängig gemacht"
+
+[labels.de.model.venue_bookings_booking.action.undo_cancel]
+label = "Stornierung rückgängig"
+description = "Stornierung rückgängig machen: die Buchung geht zurück auf angefragt"
+confirm = "Stornierung rückgängig machen? Die Buchung wird wieder auf angefragt gesetzt."
+done = "Stornierung rückgängig gemacht"
 
 [labels.de.model.venue_bookings_booking.rule.ends_after_start]
 message = "Die Buchung endet, bevor sie beginnt: Wählen Sie eine Endzeit nach der Startzeit"

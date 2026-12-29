@@ -24,7 +24,7 @@ plural = "Bokningar"
 description = "En bokning av en artist på en scen ett visst datum och klockslag."
 
 [labels.sv.model.venue_bookings_booking.guard]
-message = "En spelad eller avbokad bokning kan inte ändras. Gör en ny bokning i stället."
+message = "En spelad, avbokad eller utebliven bokning kan inte ändras. Använd en ångra-åtgärd för att återställa den."
 
 [labels.sv.model.venue_bookings_booking.rule.ends_after_start]
 message = "Bokningen slutar innan den börjar: ange en sluttid efter starttiden"
@@ -88,6 +88,7 @@ requested = "Förfrågan"
 confirmed = "Bekräftad"
 played = "Spelad"
 cancelled = "Avbokad"
+no_show = "Utebliven"
 
 [labels.sv.model.venue_bookings_booking.action.confirm]
 label = "Bekräfta"
@@ -114,3 +115,27 @@ label = "Avboka"
 description = "Avboka en bekräftad bokning"
 confirm = "Avboka den här bokningen? Den kan inte ändras efteråt."
 done = "Avbokad"
+
+[labels.sv.model.venue_bookings_booking.action.no_show]
+label = "Markera som utebliven"
+description = "Markera en bekräftad bokning som utebliven: artisten dök inte upp"
+confirm = "Markera den här bokningen som utebliven?"
+done = "Markerad som utebliven"
+
+[labels.sv.model.venue_bookings_booking.action.undo_no_show]
+label = "Ångra utebliven"
+description = "Ångra utebliven: bokningen återgår till bekräftad"
+confirm = "Ångra utebliven? Bokningen återgår till bekräftad."
+done = "Utebliven ångrad"
+
+[labels.sv.model.venue_bookings_booking.action.undo_played]
+label = "Ångra spelad"
+description = "Ångra spelad: bokningen återgår till bekräftad"
+confirm = "Ångra spelad? Bokningen återgår till bekräftad."
+done = "Spelad ångrad"
+
+[labels.sv.model.venue_bookings_booking.action.undo_cancel]
+label = "Ångra avbokning"
+description = "Ångra avbokning: bokningen återgår till förfrågan"
+confirm = "Ångra avbokning? Bokningen återgår till förfrågan."
+done = "Avbokning ångrad"
