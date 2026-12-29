@@ -6,7 +6,8 @@ This product includes software developed by SpaceCorps and contributors
 
 This version of obop is licensed under the GNU Affero General Public
 License, version 3 only (LICENSE). It includes material previously
-licensed under the Apache License, Version 2.0 (LICENSE-APACHE).
+licensed under the Apache License, Version 2.0. See the historical text at
+https://github.com/SpaceCorps/obop/blob/061df2d8bd17b37bc5e610a1fbe3631fa1d3d0de/LICENSE-APACHE
 Previous grants remain in effect. Third-party terms are unchanged.
 
 Third-party components that obop redistributes in its web interface and website:

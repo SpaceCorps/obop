@@ -10,7 +10,7 @@ A customer build is a Rust workspace of your own. It depends on obop's crates at
 
 - The stock image and the marketplace never load native code. There is no plugin ABI, no dynamic loading, and no registry that installs a crate. Native code reaches an instance only by being compiled into the binary by whoever builds it.
 - obop's core stays generic. Your rules, schemas, providers and jobs live in your crates. If you need something that every customer of this kind needs, ask for it in obop.
-- obop uses AGPL-3.0-only. Review the terms of a linked build before distribution or network use. Keep `LICENSE`, `LICENSE-APACHE` and `NOTICE` with it and provide corresponding source as required. A successful build or metadata check does not establish licence compatibility.
+- obop uses AGPL-3.0-only. Review the terms of a linked build before distribution or network use. Keep `LICENSE` and `NOTICE` with it and provide corresponding source as required. A successful build or metadata check does not establish licence compatibility.
 - Your crates are outside obop's security support. obop's security fixes cover obop's crates. You take a fix by moving your pin and rebuilding, and the native API version tells you whether your crates still compile.
 
 ## 2. The layout
