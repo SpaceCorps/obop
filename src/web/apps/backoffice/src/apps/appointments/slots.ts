@@ -48,7 +48,8 @@ export function freeSlots(
   now?: number,
   capacity = 1,
 ): Slot[] {
-  const len = Math.max(STEP, length);
+  // An appointment may be shorter than a slot; without a length it takes a whole one.
+  const len = length <= 0 ? STEP : length;
   let from = OPEN;
   let to = CLOSE;
   for (const b of taken) {
