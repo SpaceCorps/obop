@@ -671,6 +671,7 @@ test.describe("website without JavaScript", () => {
       "Fakturering",
       "Produkter",
       "Kontakter",
+      "Övervakning",
       "Kopplingar",
     ]);
     await expect(page.locator(".store-row", { hasText: "Kundtjänst" })).toHaveAttribute(
@@ -2766,7 +2767,7 @@ test.describe("accessibility", () => {
       let checked = 0;
       for (const locale of Object.keys(messages) as (keyof typeof messages)[]) {
         const urls = (await pagesOf(request, locale)).filter((u) => /\/apps\/(.+\/)?$/.test(u));
-        expect(urls.length, `${locale} apps pages`).toBe(29);
+        expect(urls.length, `${locale} apps pages`).toBe(30);
         for (const url of urls) {
           await page.goto(`${base()}${url}`, { waitUntil: "domcontentloaded" });
           const problems = await page.evaluate((htmlLang) => {
@@ -2833,7 +2834,7 @@ test.describe("accessibility", () => {
           checked++;
         }
       }
-      expect(checked).toBe(7 * 29);
+      expect(checked).toBe(7 * 30);
     });
 
     test("the apps pages show a focus ring on every stop of a Tab walk, forward and back, and the focused control is never under the header", async ({
@@ -4383,7 +4384,7 @@ test.describe("accessibility", () => {
       // low rem floor), so a word that fits stays whole; a word wider than the column even at the
       // smallest size a heading may have cannot be kept whole by any size and breaks at the column's
       // edge. Those words are listed here, and nothing else may be on the list. (Hyphenation is
-      // switched off, so that the result is the same on every browser.) The list is empty: the five
+      // switched off, so that the result is the same on every browser.) The list is empty: the
       // long page names carry the seams of their compound (softname.ts), like the names on the index, so
       // the browser breaks them at a joint, with a hyphen, and never inside a word; they were on this
       // list at 150 and 200 percent text, and the headings are no wider than a column at any size.
