@@ -1,6 +1,6 @@
 {
   "/": {
-    "hash": "336c12980ce4c4b0",
+    "hash": "ddc997abe6330e52",
     "date": "2026-12-29"
   },
   "/about/": {
@@ -36,7 +36,7 @@
     "date": "2026-12-29"
   },
   "/apps/crm/": {
-    "hash": "1fdba021e7cdcc8d",
+    "hash": "78927fe21cf09895",
     "date": "2026-12-29"
   },
   "/apps/dashboards/": {
@@ -384,7 +384,7 @@
     "date": "2026-12-04"
   },
   "/changelog/": {
-    "hash": "d4d8792f6c31f051",
+    "hash": "d7bbcb6793f2d9b5",
     "date": "2026-12-29"
   },
   "/contact/": {
@@ -392,7 +392,7 @@
     "date": "2026-12-04"
   },
   "/de/": {
-    "hash": "9ec2820a1c9bdc27",
+    "hash": "6fb8e1abd7cf6704",
     "date": "2026-12-29"
   },
   "/de/about/": {
@@ -420,7 +420,7 @@
     "date": "2026-12-29"
   },
   "/de/apps/crm/": {
-    "hash": "4bfa9cdcb6880dde",
+    "hash": "73b284b14c23826b",
     "date": "2026-12-29"
   },
   "/de/apps/dashboards/": {
@@ -564,8 +564,8 @@
     "date": "2026-12-25"
   },
   "/de/docs/agents/mcp/": {
-    "hash": "4ff8e0462325b3a9",
-    "date": "2026-12-25"
+    "hash": "438985db1a6f09fd",
+    "date": "2026-12-29"
   },
   "/de/docs/agents/tokens/": {
     "hash": "e00975d806bdbd64",
@@ -612,8 +612,8 @@
     "date": "2026-12-04"
   },
   "/docs/agents/mcp/": {
-    "hash": "0c7d9be576276304",
-    "date": "2026-12-04"
+    "hash": "633eae1e9413fdd1",
+    "date": "2026-12-29"
   },
   "/docs/agents/rest/": {
     "hash": "a4b3a91e80e73d5f",
@@ -712,7 +712,7 @@
     "date": "2026-12-22"
   },
   "/es/": {
-    "hash": "3989c924115a8192",
+    "hash": "bac1ef131dd40b05",
     "date": "2026-12-29"
   },
   "/es/about/": {
@@ -740,7 +740,7 @@
     "date": "2026-12-29"
   },
   "/es/apps/crm/": {
-    "hash": "05c9af3b973a3066",
+    "hash": "1bf50d40c519e4e7",
     "date": "2026-12-29"
   },
   "/es/apps/dashboards/": {
@@ -884,8 +884,8 @@
     "date": "2026-12-25"
   },
   "/es/docs/agents/mcp/": {
-    "hash": "3f88ee512c9fa856",
-    "date": "2026-12-25"
+    "hash": "11b408e58d248e83",
+    "date": "2026-12-29"
   },
   "/es/docs/agents/tokens/": {
     "hash": "557afc26fba30fba",
@@ -912,7 +912,7 @@
     "date": "2026-12-04"
   },
   "/fi/": {
-    "hash": "c3118704d774b12d",
+    "hash": "a6ec3c4ea8ddf949",
     "date": "2026-12-29"
   },
   "/fi/about/": {
@@ -940,7 +940,7 @@
     "date": "2026-12-29"
   },
   "/fi/apps/crm/": {
-    "hash": "309d7bcab505e35e",
+    "hash": "548dbebe0331983b",
     "date": "2026-12-29"
   },
   "/fi/apps/dashboards/": {
@@ -1084,8 +1084,8 @@
     "date": "2026-12-25"
   },
   "/fi/docs/agents/mcp/": {
-    "hash": "b9e476a9b35452e2",
-    "date": "2026-12-25"
+    "hash": "6306d99925241f29",
+    "date": "2026-12-29"
   },
   "/fi/docs/agents/tokens/": {
     "hash": "6835f9d3f9e3dd69",
@@ -1112,7 +1112,7 @@
     "date": "2026-12-04"
   },
   "/fr/": {
-    "hash": "3106f057de16250a",
+    "hash": "933a1b487a2893cc",
     "date": "2026-12-29"
   },
   "/fr/about/": {
@@ -1140,7 +1140,7 @@
     "date": "2026-12-29"
   },
   "/fr/apps/crm/": {
-    "hash": "cf37b33f775e3326",
+    "hash": "b21a41de80e5ae4f",
     "date": "2026-12-29"
   },
   "/fr/apps/dashboards/": {
@@ -1284,8 +1284,8 @@
     "date": "2026-12-25"
   },
   "/fr/docs/agents/mcp/": {
-    "hash": "1aa73e43f002c7d7",
-    "date": "2026-12-25"
+    "hash": "73cf8f45a519bdf3",
+    "date": "2026-12-29"
   },
   "/fr/docs/agents/tokens/": {
     "hash": "ca83a15f199f3b80",
@@ -1316,7 +1316,7 @@
     "date": "2026-12-29"
   },
   "/pl/": {
-    "hash": "024fb17b13249683",
+    "hash": "76be88f946b8a346",
     "date": "2026-12-29"
   },
   "/pl/about/": {
@@ -1344,7 +1344,7 @@
     "date": "2026-12-29"
   },
   "/pl/apps/crm/": {
-    "hash": "06697fb6d9e42d7d",
+    "hash": "8669d4c3fbafdb40",
     "date": "2026-12-29"
   },
   "/pl/apps/dashboards/": {
@@ -1488,8 +1488,8 @@
     "date": "2026-12-25"
   },
   "/pl/docs/agents/mcp/": {
-    "hash": "22799d975df4f5b3",
-    "date": "2026-12-25"
+    "hash": "c1e629003ca5c7bf",
+    "date": "2026-12-29"
   },
   "/pl/docs/agents/tokens/": {
     "hash": "d9c21db671318ef0",
@@ -1540,7 +1540,7 @@
     "date": "2026-12-25"
   },
   "/sv/": {
-    "hash": "9bbbf0b660a886af",
+    "hash": "657657fbd7da6db2",
     "date": "2026-12-29"
   },
   "/sv/about/": {
@@ -1568,7 +1568,7 @@
     "date": "2026-12-29"
   },
   "/sv/apps/crm/": {
-    "hash": "2ccbc40027d3bdba",
+    "hash": "d251819a2fa7e1ea",
     "date": "2026-12-29"
   },
   "/sv/apps/dashboards/": {
@@ -1712,8 +1712,8 @@
     "date": "2026-12-25"
   },
   "/sv/docs/agents/mcp/": {
-    "hash": "44d92a344edf112a",
-    "date": "2026-12-24"
+    "hash": "1fad06b1c9793165",
+    "date": "2026-12-29"
   },
   "/sv/docs/agents/tokens/": {
     "hash": "5f5e8c92c5c65e9e",

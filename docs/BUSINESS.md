@@ -143,7 +143,7 @@ flowchart LR
 
 The [2026-12-28 owner update](DECISIONS.md) supersedes the earlier licence decision. Anyone may use, host, sell or fork obop under the [AGPL](../LICENSE). People receiving binaries must have access to corresponding source under section 6. Users interacting with a modified version over a network must receive a prominent offer for that version’s corresponding source at no charge under section 13. This obligation is owed to the users. There is no requirement to submit changes upstream.
 
-Earlier Apache-licensed material keeps its original permissions. Preserve the [Apache text](../LICENSE-APACHE) and [notices](../NOTICE). The software licence does not confer branding rights.
+Earlier Apache-licensed material keeps its original permissions. The [notices](../NOTICE) link to the [earlier Apache text](https://github.com/SpaceCorps/obop/blob/061df2d8bd17b37bc5e610a1fbe3631fa1d3d0de/LICENSE-APACHE). The software licence does not confer branding rights.
 
 ### 3.3 Extensions
 

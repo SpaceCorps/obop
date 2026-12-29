@@ -668,6 +668,9 @@ canvas.ascii {
   font-size: var(--text-lg);
 }
 .more-left {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
   margin-block-start: var(--space-6);
 }
 

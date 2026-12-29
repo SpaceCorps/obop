@@ -1,8 +1,19 @@
 ---
-title: "Connect over MCP"
+seoTitle: "Open-source CRM with an MCP server and invoice approvals"
+title: "Connect your CRM over MCP"
 description: "Connect Claude Code, Cursor, VS Code, Windsurf, Codex or Gemini CLI to an obop instance by URL with the remote MCP server (Streamable HTTP, bearer token), or run obop mcp over stdio. Exact configuration per client."
 lead: "Every obop instance has an MCP server at /mcp. Point a client at the URL with an agent token and every command the token may use becomes an MCP tool: no local binary needed."
 ---
+
+## What happens if I reject an invoice posting?
+
+Connect an MCP client with a configured model and a token allowed to read leads and propose invoice posting. Permissions and the action determine which changes need approval. Your MCP client supplies the model. For the [built-in assistant](/assistant/) on your own server, configure the model provider’s URL and API key separately.
+
+1. Open the [CRM example](/apps/crm/#lead-to-invoice). An agent reading the lead sees [masked contact fields](/docs/agents/masking/) such as `CONTACT_NAME_1` and `CONTACT_EMAIL_2`. Use the linked order to find the €800 draft.
+2. Ask the agent to post that draft. `invoice__post` returns `approval_required` and a `plan_id`.
+3. As a reviewer with `invoicing.manager`, choose **Reject** in [Approvals](/docs/agents/approvals/). Check the invoice again. It stays in draft without a number. The agent can check the rejected plan with `plan__get`.
+
+[Prepare invoices for approval](/docs/agents/workflows/#prepare-invoices-for-approval)
 
 ## Remote MCP: connect by URL
 

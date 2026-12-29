@@ -1,8 +1,19 @@
 ---
-title: "Yhdistä MCP:n kautta"
+seoTitle: "Avoimen lähdekoodin CRM, MCP-palvelin ja laskujen hyväksyntä"
+title: "Yhdistä CRM MCP:n kautta"
 description: "Yhdistä Claude Code, Cursor, VS Code, Windsurf, Codex tai Gemini CLI obop-instanssiin verkko-osoitteella MCP-etäpalvelimen kautta (Streamable HTTP, Bearer-tunniste) tai käytä komentoa obop mcp stdio-yhteydellä. Tarkat asetukset jokaiselle asiakasohjelmalle."
 lead: "Jokaisella obop-instanssilla on MCP-palvelin osoitteessa /mcp. Anna asiakasohjelmalle osoite ja agenttitunniste, niin jokaisesta komennosta, jota tunniste saa käyttää, tulee MCP-työkalu: paikallista ohjelmaa ei tarvita."
 ---
+
+## Mitä tapahtuu, jos hylkään laskun kirjauksen?
+
+Yhdistä MCP-asiakas, jolle on määritetty malli ja tunniste, jolla saa lukea liidejä ja ehdottaa laskun kirjausta. Toiminto ja käyttöoikeudet ratkaisevat, tarvitaanko hyväksyntä. MCP-asiakas tarjoaa mallin. Jos käytät [sisäistä avustajaa](/assistant/) omalla palvelimellasi, määritä mallipalvelun URL-osoite ja API-avain erikseen.
+
+1. Avaa [CRM-esimerkki](/apps/crm/#lead-to-invoice). Agentti näkee [peitetyt yhteystiedot](/docs/agents/masking/), kuten `CONTACT_NAME_1` ja `CONTACT_EMAIL_2`. Avaa 800 €:n luonnos tilauksen kautta.
+2. Pyydä agenttia kirjaamaan lasku. `invoice__post` palauttaa tilan `approval_required` ja tunnisteen `plan_id`.
+3. Hylkää pyyntö [hyväksynnöissä](/docs/agents/approvals/) oikeudella `invoicing.manager`. Lasku jää luonnokseksi ilman numeroa. Agentti voi tarkistaa hylkäyksen komennolla `plan__get`.
+
+[Valmistele laskut hyväksyttäviksi](/docs/agents/workflows/#prepare-invoices-for-approval)
 
 ## MCP-etäpalvelin: yhdistä osoitteella
 

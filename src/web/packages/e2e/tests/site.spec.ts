@@ -246,6 +246,40 @@ async function pageWithTextSize(
 test.describe("website without JavaScript", () => {
   test.use({ javaScriptEnabled: false });
 
+  test("the CRM walkthrough links the same order, draft and approval guide in each language", async ({
+    page,
+  }) => {
+    for (const [locale, m] of Object.entries(messages)) {
+      const prefix = locale === "en" ? "" : `/${locale}`;
+      const root = `${base()}${prefix}`;
+      const guide = `${prefix}/docs/agents/mcp/`;
+      await page.goto(`${root}/`);
+      await expect(page).toHaveTitle(m.discovery.homeTitle);
+      await expect(page.getByRole("link", { name: m.discovery.mcp, exact: true })).toHaveAttribute(
+        "href",
+        guide,
+      );
+      await page.goto(`${root}/apps/crm/`);
+      await expect(page).toHaveTitle(`${m.discovery.crmTitle} | obop`);
+      await expect(page.locator("main h1")).toHaveText(m.discovery.headline);
+      const example = page.locator(".crm-example");
+      await expect(example.locator("dl")).toHaveCount(2);
+      const [order, draft] = await example.locator("dl").allTextContents();
+      expect(order).toContain("€800");
+      expect(order).toBe(draft);
+      const trial = example.getByRole("link", { name: m.discovery.trial, exact: true });
+      await expect(trial).toHaveAttribute("href", "/app/");
+      await expect(trial).toHaveAttribute("target", "_self");
+      await expect(example.locator(".crm-links a").last()).toHaveAttribute("href", guide);
+      await page.goto(`${base()}${guide}`);
+      await expect(page.locator("main")).toContainText("invoice__post");
+      await expect(page.locator("main")).toContainText("approval_required");
+      await expect(page.locator(`main a[href="${prefix}/apps/crm/#lead-to-invoice"]`)).toHaveCount(
+        1,
+      );
+    }
+  });
+
   test("the home page is real HTML: headline, 29 apps, FAQ, pricing, no framework script", async ({
     page,
     request,
@@ -1632,9 +1666,9 @@ test.describe("website without JavaScript", () => {
   }) => {
     await page.goto(`${base()}/docs/`);
     const side = page.locator(".docs-side").getByRole("navigation", { name: "Documentation" });
-    await side.getByRole("link", { name: "Connect over MCP" }).click();
+    await side.getByRole("link", { name: "Connect your CRM over MCP" }).click();
     await expect(page).toHaveURL(`${base()}/docs/agents/mcp/`);
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Connect over MCP");
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Connect your CRM over MCP");
     await expect(page.getByRole("navigation", { name: "Breadcrumb" })).toContainText(
       "Documentation",
     );
@@ -1910,7 +1944,9 @@ test.describe("website behaviour with JavaScript", () => {
     await page.locator("details.lang a", { hasText: "Deutsch" }).click();
     await expect(page).toHaveURL(`${base()}/de/docs/agents/mcp/`);
     await expect(page.locator("html")).toHaveAttribute("lang", "de");
-    await expect(page.getByRole("heading", { level: 1 })).not.toHaveText("Connect over MCP");
+    await expect(page.getByRole("heading", { level: 1 })).not.toHaveText(
+      "Connect your CRM over MCP",
+    );
   });
 
   test("an untranslated page is linked at its English address only", async ({ page, request }) => {
@@ -2171,16 +2207,16 @@ test.describe("crawlers and agents", () => {
       expect(r.status(), p).toBe(200);
     }
     const full = await (await request.get(`${base()}/llms-full.txt`)).text();
-    expect(full).toContain("Connect over MCP");
+    expect(full).toContain("Connect your CRM over MCP");
     expect(full.length).toBeGreaterThan(100_000);
   });
 
   test("every page has a Markdown mirror with front matter", async ({ request }) => {
     const md = await (await request.get(`${base()}/docs/agents/mcp.md`)).text();
     expect(md).toMatch(
-      /^---\ntitle: "Connect over MCP"\ndescription: ".+"\ncanonical: "https?:\/\/.+\/docs\/agents\/mcp\/"/,
+      /^---\ntitle: "Connect your CRM over MCP"\ndescription: ".+"\ncanonical: "https?:\/\/.+\/docs\/agents\/mcp\/"/,
     );
-    expect(md).toContain("# Connect over MCP");
+    expect(md).toContain("# Connect your CRM over MCP");
     expect((await request.get(`${base()}/index.md`)).status()).toBe(200);
     expect((await request.get(`${base()}/de/index.md`)).status()).toBe(200);
     expect((await request.get(`${base()}/apps/crm.md`)).status()).toBe(200);
@@ -2443,9 +2479,9 @@ test.describe("crawlers and agents", () => {
 
   // Since 2026-12-22 SpaceCorps runs a free trial at obop.dev (OR-53): the header of every page has
   // "Sign in" and "Try it free" (in the language of the page), both to the sign-up app under /app/,
-  // its menu for narrow screens has the same two, and the home page's hero has the second. No other
-  // link on the site leads there, and every other call to action still leads to Getting started.
-  test("only the header, its menu and the home page's hero link to the sign-up app; the other calls to action lead to Getting started", async ({
+  // its menu for narrow screens has the same two. The home hero and the CRM walkthrough each
+  // offer one additional trial link. The primary buttons on app pages still lead to Getting started.
+  test("only the header, its menu, the home hero and the CRM example link to the sign-up app", async ({
     request,
   }) => {
     const toApp = /(?:\bhref="|\]\()(?:https?:\/\/[^/"\s)]+)?(?:\/[a-z]{2})?\/app(?:[/"#?)]|$)/g;
@@ -2477,19 +2513,13 @@ test.describe("crawlers and agents", () => {
     expect(files.filter((f) => f.endsWith(".md")).length, "the Markdown copies").toBeGreaterThan(
       500,
     );
-    // A page has the header's two and the menu's two; a home page has the hero's besides. The
-    // Markdown copy of a home page has one link, and so has llms-full.txt, which holds the English
-    // home page; every other Markdown copy and text file has none.
+    // The full text includes both English pages. All other pages keep only the navigation links.
     const wrong = files.flatMap((f) => {
       const name = f.slice(siteDir.length + 1).replaceAll("\\", "/");
-      const home = /^(?:[a-z]{2}\/)?index\.(?:html|md)$/.test(name);
-      const want = name.endsWith(".html")
-        ? home
-          ? 5
-          : 4
-        : home || name === "llms-full.txt"
-          ? 1
-          : 0;
+      const path = name.replace(/^[a-z]{2}\//, "");
+      const trial = ["index.html", "index.md", "apps/crm/index.html", "apps/crm.md"].includes(path);
+      const navigation = name.endsWith(".html") ? 4 : 0;
+      const want = name === "llms-full.txt" ? 2 : navigation + Number(trial);
       const got = count(readFileSync(f, "utf8"));
       return got === want ? [] : [`${name}: ${got} links to /app/, expected ${want}`];
     });

@@ -221,3 +221,61 @@ test.describe("remote MCP over Streamable HTTP", () => {
     expect(meta.headers()["link"]).toContain('rel="mcp"');
   });
 });
+
+// Exercise the public lead-to-invoice example with the same amounts and an actual MCP session.
+test("a rejected posting leaves the €800 invoice in draft without a number", async ({
+  api,
+  request,
+}) => {
+  const party = await api.create("root", "party", { name: "Northwind Studio" });
+  const lead = await api.create("root", "lead", {
+    title: "New office",
+    contact_name: "Ada Example",
+    contact_email: "ada@example.test",
+  });
+  await api.run("root", "lead.mark_won", { id: lead.id });
+  expect((await api.list("root", "sale_order")).some((o) => o.lead_id === lead.id)).toBe(false);
+  const order = await api.create("root", "sale_order", {
+    party_id: party.id,
+    lead_id: lead.id,
+    currency: "EUR",
+  });
+  for (const [description, quantity, unit_price_minor] of [
+    ["Desks", 2, 20000],
+    ["Chairs", 4, 7500],
+    ["Assembly", 1, 10000],
+  ]) {
+    await api.create("root", "sale_order_line", {
+      order_id: order.id,
+      description,
+      quantity,
+      unit_price_minor,
+    });
+  }
+  expect((await api.run("root", "sale_order.get", { id: order.id })).total_minor).toBe(80000);
+  await api.run("root", "sale_order.confirm", { id: order.id });
+  const inv = (await api.list("root", "invoice")).find((i) => i.sale_order_id === order.id);
+  expect(inv.total_minor).toBe(80000);
+  const owner = await api.token("root");
+  const issued = await api.post(
+    "/api/auth/agent-token",
+    { scopes: ["crm.user", "invoicing.user", "invoicing.manager"], label: "CRM walkthrough" },
+    owner,
+  );
+  expect(issued.status).toBe(200);
+  const client = new McpClient(request, issued.json.token);
+  await client.initialize();
+  const masked = (await client.call("lead__get", { id: lead.id })).result.structuredContent.value;
+  expect(masked.contact_name).toMatch(/^CONTACT_NAME_\d+$/);
+  expect(masked.contact_email).toMatch(/^CONTACT_EMAIL_\d+$/);
+  const proposal = (await client.call("invoice__post", { id: inv.id })).result.structuredContent;
+  expect(proposal.status).toBe("approval_required");
+  expect((await api.post("/api/plan/reject", { id: proposal.plan_id }, owner)).status).toBe(200);
+  const after = await api.run("root", "invoice.get", { id: inv.id });
+  expect(after.state).toBe("draft");
+  expect(after.number).toBeFalsy();
+  expect(
+    (await client.call("plan__get", { id: proposal.plan_id })).result.structuredContent.value
+      .status,
+  ).toBe("rejected");
+});

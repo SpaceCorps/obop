@@ -97,7 +97,7 @@ pub fn warnings(m: &Module) -> Vec<String> {
     if licence.eq_ignore_ascii_case("proprietary") || licence.eq_ignore_ascii_case("unlicensed") {
         vec![format!(
             "the licence is {licence}. Review AGPL-3.0-only compatibility before distributing this build or offering it over a network. \
-             Keep LICENSE and NOTICE, preserve LICENSE-APACHE and meet applicable source obligations."
+             Keep LICENSE and NOTICE and meet applicable source obligations."
         )]
     } else {
         Vec::new()

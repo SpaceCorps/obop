@@ -14,6 +14,8 @@
 
 <img src="src/web/apps/site/public/pictures/assistant/chat.en.png" alt="The obop AI assistant answers a question about open leads and proposes a new lead that waits for approval" width="480">
 
+Follow [one lead through a quote, a confirmed order and an €800 draft invoice](https://obop.dev/apps/crm/#lead-to-invoice). The [MCP guide](https://obop.dev/docs/agents/mcp/) shows what an agent sees and why rejecting a posting request leaves the draft unnumbered.
+
 ## Status
 
 **Early code.** Research and product definition were completed on 2026-10-01 and are Draft 0.1 documents (most decisions are still Proposed). A first working core now exists in this repository: the `obop` binary (server, generated CLI, REST and MCP on one command catalogue), a registry-driven backoffice on Vite+, storage on SQLite locally and PostgreSQL for deployments, an installable package system, and a few modules (base, product, CRM, sales, invoicing). Accounting with tax, German e-invoicing, stock and most of the Odoo-class suite exist only as specifications and as small declarative sample packages ([src/packages/](src/packages/)), not as the finished modules. To run what exists, see [docs/DEPLOY.md](docs/DEPLOY.md) and [docs/HANDOFF.md](docs/HANDOFF.md).
@@ -68,7 +70,7 @@ Wave W1, 2027-01-01 to 2027-09-30, cut to the smallest honest loop: the kernel, 
 
 This version of obop is free software under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). There is no paid edition. You can run, change and redistribute it, including commercially. When distributing binaries, provide corresponding source as required by section 6. If people use your modified version over a network, prominently offer them the corresponding source for that version at no charge under section 13.
 
-[Source code](https://github.com/SpaceCorps/obop) · [Attribution and third-party terms](NOTICE) · [Earlier Apache terms](LICENSE-APACHE)
+[Source code](https://github.com/SpaceCorps/obop) · [Attribution and third-party terms](NOTICE) · [Earlier Apache terms](https://github.com/SpaceCorps/obop/blob/061df2d8bd17b37bc5e610a1fbe3631fa1d3d0de/LICENSE-APACHE)
 
 Earlier Apache grants remain in force. The code licence grants no right to brand a fork as an official SpaceCorps release. Contributions carry a DCO sign-off and no CLA: the owner signs off every commit, and agents are recorded with a `Co-Authored-By` trailer. Nothing here is legal advice; open legal items are listed for counsel in [docs/BUSINESS.md](docs/BUSINESS.md).
 

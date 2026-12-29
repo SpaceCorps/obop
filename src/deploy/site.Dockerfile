@@ -37,6 +37,6 @@ FROM nginxinc/nginx-unprivileged:1.30.6-alpine3.24
 COPY src/deploy/site.nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=web /src/web/apps/site/dist /usr/share/nginx/html
 COPY --from=web /src/web/apps/site/.generated/md-canonical.map /etc/nginx/md-canonical.map
-# The AGPL, prior Apache terms and attribution notice travel with the image.
-COPY --chmod=0644 LICENSE LICENSE-APACHE NOTICE /usr/share/doc/obop/
+# The AGPL and attribution notice travel with the image.
+COPY --chmod=0644 LICENSE NOTICE /usr/share/doc/obop/
 EXPOSE 8080

@@ -79,7 +79,7 @@ jobs:
           name="obop-${TAG}-${{ matrix.target }}"
           exe=obop; [ "${{ matrix.archive }}" = zip ] && exe=obop.exe
           mkdir "$name"
-          cp "target/${{ matrix.target }}/release/$exe" ../LICENSE ../LICENSE-APACHE ../NOTICE ../README.md "$name/"
+          cp "target/${{ matrix.target }}/release/$exe" ../LICENSE ../NOTICE ../README.md "$name/"
           if [ "${{ matrix.archive }}" = zip ]; then
             7z a "$name.zip" "$name" >/dev/null
             file="$name.zip"
@@ -120,7 +120,7 @@ jobs:
             mkdir "$root/package"
             cp -r "$dir/src" "$root/package/src"
             find "$root/package/src" -name '*.test.*' -delete
-            cp LICENSE LICENSE-APACHE NOTICE "$root/package/"
+            cp LICENSE NOTICE "$root/package/"
             # The tag's version; the scripts and dev dependencies serve this repository only.
             jq --arg v "$version" '.version = $v | del(.scripts) | del(.devDependencies)' \
               "$dir/package.json" > "$root/package/package.json"
