@@ -14,11 +14,11 @@ import {
 import {
   NETWORK,
   deleteAccount,
-  deleteAccountWithGoogle,
+  deleteAccountWithProvider,
   type AccountEnded,
   type Instance,
 } from "./api.ts";
-import { GoogleConfirm } from "./google.tsx";
+import { ProviderConfirm, type Provider } from "./google.tsx";
 import { serverMessage } from "./serverMessage.ts";
 
 const BOLD = { b: (c: ReactNode) => <strong>{c}</strong> };
@@ -51,6 +51,7 @@ export function AccountEnd({
   email,
   instances,
   hasPassword,
+  provider = "google",
   twoFactor,
   proof: cameBackWith,
   onClose,
@@ -61,6 +62,7 @@ export function AccountEnd({
   /** Everything of the account that still stands. */
   instances: Instance[];
   hasPassword: boolean;
+  provider?: Provider;
   twoFactor: TwoFactorApi;
   proof: string | null;
   onClose: () => void;
@@ -107,13 +109,15 @@ export function AccountEnd({
     );
   }
 
-  async function withGoogle(code: string) {
-    const r = await deleteAccountWithGoogle(token, code);
+  async function withProvider(code: string) {
+    const r = await deleteAccountWithProvider(token, code, provider);
     if (r.ok) return onEnded(r.value);
     if (r.status === 401 || r.code === "invalid_input") setProof(null);
     setError(() =>
       r.status === 401
-        ? t("That took too long, or was used already. Confirm with Google again.")
+        ? t("That took too long, or was used already. Confirm with {provider} again.", {
+            provider: provider === "microsoft" ? "Microsoft" : "Google",
+          })
         : serverMessage(r.error, r.code),
     );
   }
@@ -145,7 +149,7 @@ export function AccountEnd({
           setError(null);
           try {
             if (hasPassword) await withPassword(f);
-            else if (proof) await withGoogle(proof);
+            else if (proof) await withProvider(proof);
           } finally {
             setBusy(false);
           }
@@ -205,14 +209,21 @@ export function AccountEnd({
             )}
           </>
         ) : proof ? (
-          <p>{t("Google confirmed that it is you.")}</p>
+          <p>
+            {t("{provider} confirmed that it is you.", {
+              provider: provider === "microsoft" ? "Microsoft" : "Google",
+            })}
+          </p>
         ) : (
           <>
             <p>
-              {t("You sign in with Google. Confirm there that it is you. You then come back here.")}
+              {t(
+                "You sign in with {provider}. Confirm there that it is you. You then come back here.",
+                { provider: provider === "microsoft" ? "Microsoft" : "Google" },
+              )}
             </p>
             <div>
-              <GoogleConfirm />
+              <ProviderConfirm provider={provider} />
             </div>
           </>
         )}

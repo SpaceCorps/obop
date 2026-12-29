@@ -46,11 +46,16 @@ export const localPosts = (
       : p;
   });
 
+export const postsPerPage = 7;
+export const archivePath = (page: number) => (page === 1 ? "/blog/" : `/blog/page/${page}/`);
+export const newestFirst = (a: Post, b: Post) =>
+  b.date.localeCompare(a.date) || a.title.localeCompare(b.title);
+
 /** Markdown for the index: newest first, ties by title. */
 export function blogMarkdown(posts: Post[]): string {
   if (posts.length === 0) return "No posts yet.";
   return [...posts]
-    .sort((a, b) => b.date.localeCompare(a.date) || a.title.localeCompare(b.title))
+    .sort(newestFirst)
     .map((p) => `### [${p.title}](${p.path})\n\n${postEyebrow(p)}\n\n${p.description}`)
     .join("\n\n");
 }

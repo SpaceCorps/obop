@@ -194,6 +194,27 @@ pub fn google_from(
     }
 }
 
+/// The hosted Microsoft client is independent of every instance's tenant-pinned SSO.
+pub fn microsoft_from(
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<Option<crate::google::HostedClient>, String> {
+    let id = get(env, "OBOP_MICROSOFT_CLIENT_ID");
+    let secret = get(env, "OBOP_MICROSOFT_CLIENT_SECRET");
+    if id.is_none() && secret.is_none() {
+        return Ok(None);
+    }
+    crate::google::HostedClient::configured(
+        crate::google::GoogleConfig {
+            client_id: id.ok_or("OBOP_MICROSOFT_CLIENT_ID is not set")?,
+            client_secret: secret.ok_or("OBOP_MICROSOFT_CLIENT_SECRET is not set")?,
+            public_url: get(env, "OBOP_PUBLIC_URL").ok_or("OBOP_PUBLIC_URL is not set")?,
+            test_base: None,
+        },
+        crate::Provider::Microsoft,
+    )
+    .map(Some)
+}
+
 impl Platform {
     /// Read the Stripe and llmproxy settings and the address of the control plane from the
     /// environment, set them up, start the timer that retries and recovers (it runs once at
@@ -242,6 +263,7 @@ impl Platform {
         // stop the start, because a host restarts the control plane at every changed setting, so
         // half a pair is what an operator passes through while setting it up or taking it away.
         let google = google_from(env);
+        let microsoft = microsoft_from(env);
         // No Stripe but an AI proxy: every sign-up on a public address would get an instance
         // and a funded key for nothing, at the operator's cost. That is for a trial on this
         // machine, or for an operator who says so (D110, audit SGN1 and PRX3).
@@ -264,6 +286,16 @@ impl Platform {
         self.set_past_due_ai_days(past_due_ai);
         self.set_alert_hook(alert_hook);
         self.set_google_from(google);
+        // Activate only after the provisioner points at an image with the hosted callback.
+        self.owner_launch.store(
+            get(env, "OBOP_HOSTED_OWNER_LOGIN").as_deref() == Some("1"),
+            std::sync::atomic::Ordering::Relaxed,
+        );
+        *self
+            .microsoft
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner) =
+            microsoft.map(|v| v.map(std::sync::Arc::new));
         if let Some(n) = signups {
             self.set_signup_limit(n);
         }

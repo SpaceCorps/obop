@@ -2,10 +2,10 @@
 # checked in CI (.github/workflows/ci.yml, jobs `licences` and `advisories`). Run it here with
 #   cargo deny check licenses advisories
 #
-# obop is Apache-2.0 (OR-1): every dependency must be under a licence compatible with it, with no
+# obop is AGPL-3.0-only: every dependency must be under a licence compatible with it, with no
 # copyleft-only component. The list is what the graph uses today, read on 2026-10-26 and again
 # when this file was written; a new licence fails the check until a person has read it and added
-# it here. MPL-2.0 (file-level copyleft, compatible with Apache-2.0) is allowed for the crates
+# it here. MPL-2.0 (file-level copyleft, subject to compatibility review) is allowed for the crates
 # that carry it (cssparser and dtoa-short, through the CSS parsing of the website renderer).
 # MIT-0, BSD-2-Clause and CC0-1.0 were removed on 2026-11-20 (U73): no crate of the graph used
 # them any more, and an allowance nobody uses would let a new one in unread.
@@ -29,7 +29,7 @@ allow = [
     "CDLA-Permissive-2.0",
     "MPL-2.0",
 ]
-# The workspace's own crates are Apache-2.0 and not published.
+# The workspace's own crates are AGPL-3.0-only and not published.
 private = { ignore = true }
 
 [advisories]

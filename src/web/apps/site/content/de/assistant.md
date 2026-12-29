@@ -5,7 +5,7 @@ lead: "Fragen Sie in einfachen Worten nach Ihren eigenen Datensätzen, oder sage
 eyebrow: "Im Backoffice"
 ---
 
-Das Backoffice von obop hat einen KI-Assistenten. Er gehört wie alles andere in obop zur kostenlosen Apache-2.0-Version. Er antwortet, sobald die Person, die die Instanz betreibt, ein KI-Modell mit ihm verbunden hat: siehe [Mit eigenem Schlüssel betreiben](#mit-eigenem-schlussel-betreiben).
+Das Backoffice von obop hat einen KI-Assistenten. Er gehört wie alles andere in obop zur kostenlosen AGPL-3.0-only-Version. Er antwortet, sobald die Person, die die Instanz betreibt, ein KI-Modell mit ihm verbunden hat: siehe [Mit eigenem Schlüssel betreiben](#mit-eigenem-schlussel-betreiben).
 
 ## Der Stand heute
 

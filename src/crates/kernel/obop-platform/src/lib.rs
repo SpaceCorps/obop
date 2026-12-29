@@ -12,6 +12,7 @@ pub mod billing;
 #[cfg(test)]
 mod billing_events_tests;
 pub mod google;
+use obop_http::platform_google::{Proof, Provider};
 #[cfg(test)]
 mod google_tests;
 mod keys;
@@ -59,7 +60,7 @@ const TABLE: &str = "platform_instance";
 /// instance came with none: the instance has its own administrator, who signs in with the email of
 /// the account and the password chosen here.
 pub(crate) const NEEDS_INSTANCE_PASSWORD: &str =
-    "choose a password for the instance: your account signs in with Google and has none";
+    "choose a password for the instance: your account has no password";
 
 /// What a customer is told when Stripe or the llmproxy refuses a call or cannot be reached. What
 /// the upstream said goes to the log (it can name a key, a price or a customer) and never to the
@@ -171,6 +172,7 @@ fn room_for(all: &[Instance], owner: &str, plan: &plans::Plan) -> Result<(), Str
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Instance {
+    pub owner_login: bool,
     pub id: String,
     pub owner: String,
     pub name: String,
@@ -207,7 +209,7 @@ pub struct Instance {
 
 impl Instance {
     pub fn to_json(&self) -> J {
-        json!({"id": self.id, "name": self.name, "slug": self.slug, "status": self.status, "url": self.url, "error": self.error, "phase": self.phase,
+        json!({"owner_login":self.owner_login,"id": self.id, "name": self.name, "slug": self.slug, "status": self.status, "url": self.url, "error": self.error, "phase": self.phase,
             "plan": self.plan, "autonomy": self.autonomy, "paid_until": self.paid_until, "ai": self.ai, "billing": self.billing,
             "trial_ends_at": self.trial_ends_at, "payment": self.payment, "pending_plan": self.pending_plan})
     }
@@ -215,6 +217,7 @@ impl Instance {
     fn from_fields(id: &str, f: &Fields) -> Instance {
         let g = |k: &str| f.get(k).and_then(J::as_str).unwrap_or("").to_string();
         Instance {
+            owner_login: f.get("owner_login").and_then(J::as_bool) == Some(true),
             id: id.into(),
             owner: g("owner"),
             name: g("name"),
@@ -251,6 +254,7 @@ pub struct Platform {
     llm: std::sync::Mutex<Option<Arc<dyn llmproxy::LlmProxy>>>,
     /// Sign in with Google, when the operator set it up (`google`).
     google: std::sync::Mutex<Option<Arc<google::Google>>>,
+    microsoft: std::sync::Mutex<Result<Option<Arc<google::HostedClient>>, String>>,
     /// What is wrong with the Google settings, when that is why it is off (`announce` prints it).
     google_problem: std::sync::Mutex<Option<String>>,
     /// Seconds since the epoch the control plane works by; 0 means the real clock (tests set it).
@@ -261,6 +265,7 @@ pub struct Platform {
     active: std::sync::Mutex<std::collections::HashSet<String>>,
     /// The address of a client is read from the proxy's headers (`--trust-proxy`).
     trust_proxy: std::sync::atomic::AtomicBool,
+    owner_launch: std::sync::atomic::AtomicBool,
     /// Sign-ups one client address may make in an hour (`OBOP_PLATFORM_SIGNUPS_PER_HOUR`).
     signup_limit: std::sync::atomic::AtomicU64,
     /// The free trial, when the operator switched it on (`OBOP_TRIAL_DAYS`, see `trial`).
@@ -292,6 +297,10 @@ pub struct Platform {
 /// address or an IP address could be, by trying every candidate), and that still say "the same
 /// again". The secret is made on first use.
 fn keyed_ref(backend: &Arc<dyn Backend>, purpose: &str, data: &str) -> Result<String, String> {
+    Ok(obop_keys::hex(&platform_mac(backend, purpose, data)?[..8]))
+}
+
+fn platform_mac(backend: &Arc<dyn Backend>, purpose: &str, data: &str) -> Result<[u8; 32], String> {
     const MODEL: &str = "platform_meta";
     const ID: &str = "owner_ref_key";
     let secret = match backend.get(MODEL, ID)? {
@@ -319,7 +328,7 @@ fn keyed_ref(backend: &Arc<dyn Backend>, purpose: &str, data: &str) -> Result<St
     let tag = ring
         .mac(&key, purpose, data.as_bytes())
         .map_err(|e| e.to_string())?;
-    Ok(obop_keys::hex(&tag[..8]))
+    Ok(tag)
 }
 
 /// An opaque reference to an owner for the proxy's key metadata: no email, no name, and not an
@@ -382,11 +391,13 @@ impl Platform {
             billing: std::sync::Mutex::default(),
             llm: std::sync::Mutex::default(),
             google: std::sync::Mutex::default(),
+            microsoft: std::sync::Mutex::new(Ok(None)),
             google_problem: std::sync::Mutex::default(),
             clock_at: std::sync::atomic::AtomicU64::new(0),
             retry: std::sync::Mutex::default(),
             active: std::sync::Mutex::default(),
             trust_proxy: std::sync::atomic::AtomicBool::new(false),
+            owner_launch: std::sync::atomic::AtomicBool::new(false),
             signup_limit: std::sync::atomic::AtomicU64::new(SIGNUPS_PER_ADDRESS_PER_HOUR),
             trial: std::sync::Mutex::new(None),
             key_cap_usd: std::sync::Mutex::new(None),
@@ -519,6 +530,18 @@ impl Platform {
                 t.days, t.max_instances, t.per_account_per_day
             )),
             None => {}
+        }
+        match &*self
+            .microsoft
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+        {
+            Ok(Some(m)) => v.push(format!(
+                "Continue with Microsoft is on. Register the web redirect URI {}",
+                m.redirect_uri()
+            )),
+            Ok(None) => {}
+            Err(why) => v.push(format!("WARNING: Continue with Microsoft is off: {why}")),
         }
         match (self.google(), self.google_problem()) {
             (Some(g), _) => {
@@ -770,6 +793,55 @@ impl Platform {
         }
     }
 
+    /// Derive an independent launch key for this instance and this exact outside identity.
+    /// A different account subsequently reusing the name cannot sign launches with the same key.
+    fn launch_key(
+        &self,
+        owner: &str,
+        id: &str,
+    ) -> Result<obop_auth::oidc::hosted::SigningKey, String> {
+        let identity = self
+            .backend
+            .get("auth_user", owner)?
+            .and_then(|u| u.get("external")?.as_str().map(String::from))
+            .ok_or("no external identity")?;
+        let seed = platform_mac(
+            &self.backend,
+            "hosted-owner-v1",
+            &format!("{id}\n{identity}"),
+        )?;
+        obop_auth::oidc::hosted::SigningKey::from_seed(&seed)
+    }
+
+    fn launch(&self, token: &str, id: &str) -> Result<J, String> {
+        let principal = self
+            .auth
+            .resolve(token)
+            .filter(|p| p.is_person() && !p.mfa_limited)
+            .ok_or("not signed in")?;
+        let instance = self.get(token, id)?;
+        if !instance.owner_login || instance.status != "running" || instance.owner != principal.id {
+            return Err("no such instance".into());
+        }
+        let target = url::Url::parse(&instance.url).map_err(|_| "invalid instance address")?;
+        if target.scheme() != "https"
+            && !(target.scheme() == "http" && google::on_this_machine(&instance.url))
+        {
+            return Err("invalid instance address".into());
+        }
+        let origin = self.public_url();
+        let key = self.launch_key(&instance.owner, id)?;
+        let ticket = key.ticket(
+            &instance.owner,
+            &origin,
+            self.clock(),
+            &obop_keys::hex(&obop_keys::random::<32>()),
+        );
+        Ok(
+            json!({"action":format!("{}/api/auth/oidc/hosted",target.origin().ascii_serialization()),"ticket":ticket}),
+        )
+    }
+
     /// The record of a new instance: every field it starts with, for a paid instance and for a
     /// free trial (which adds `trial_ends_at`).
     fn new_record(
@@ -800,6 +872,16 @@ impl Platform {
             ("ai_key_id", ""),
         ] {
             f.insert(k.into(), J::from(v));
+        }
+        let origin = self.public_url();
+        if self.owner_launch.load(std::sync::atomic::Ordering::Relaxed)
+            && (origin.starts_with("https://") || google::on_this_machine(&origin))
+            && matches!(
+                self.auth.external_provider(owner).ok().flatten().as_deref(),
+                Some("google" | "microsoft")
+            )
+        {
+            f.insert("owner_login".into(), J::Bool(true));
         }
         f.insert("autonomy".into(), J::from(autonomy));
         f.insert("paid_until".into(), J::from(0u64));
@@ -862,7 +944,13 @@ impl Platform {
             self.set_phase(id, "Creating the AI key");
             ai = Some(self.make_key(id, &f, plan, &*llm, &["provisioning"])?);
         }
+        let launch_key = if f.get("owner_login").and_then(J::as_bool) == Some(true) {
+            Some(self.launch_key(&owner, id)?.public())
+        } else {
+            None
+        };
         let spec = InstanceSpec {
+            launch_key,
             id: id.to_string(),
             slug,
             owner_email: owner,
@@ -1561,47 +1649,57 @@ impl obop_http::PlatformApi for Api {
     fn has_password(&self, token: &str) -> Result<bool, String> {
         self.0.account_has_password(token)
     }
-    fn google_enabled(&self) -> bool {
-        self.0.google().is_some()
+    fn launch(&self, token: &str, id: &str) -> Result<J, String> {
+        self.0.launch(token, id)
     }
-    fn google_secure(&self) -> bool {
-        self.0.google().is_some_and(|g| g.secure())
+    fn external_provider(&self, email: &str) -> Result<Option<String>, String> {
+        self.0.auth.external_provider(email)
     }
-    fn google_home(&self) -> String {
+    fn external_enabled(&self, provider: Provider) -> bool {
+        self.0.provider(provider).is_some()
+    }
+    fn external_secure(&self, provider: Provider) -> bool {
+        self.0.provider(provider).is_some_and(|g| g.secure())
+    }
+    fn external_home(&self, provider: Provider) -> String {
         self.0
-            .google()
+            .provider(provider)
             .map(|g| g.home().to_string())
             .unwrap_or_default()
     }
-    fn google_start(
+    fn external_start(
         &self,
+        provider: Provider,
         client: &str,
     ) -> Result<obop_http::platform_google::GoogleStart, obop_http::platform_google::GoogleStartError>
     {
-        self.0.google_start(client)
+        self.0.external_begin(provider, client, false)
     }
-    fn google_back(
+    fn external_back(
         &self,
+        provider: Provider,
         client: &str,
         q: &obop_http::platform_google::GoogleReturn,
         binder: &str,
     ) -> obop_http::platform_google::GoogleBack {
-        self.0.google_back(client, q, binder)
+        self.0.external_back(provider, client, q, binder)
     }
-    fn google_exchange(
+    fn external_exchange(
         &self,
+        provider: Provider,
         client: &str,
         code: &str,
         binder: &str,
     ) -> Result<obop_commands::LoginOutcome, obop_commands::MfaError> {
-        self.0.google_exchange(client, code, binder)
+        self.0.external_exchange(provider, client, code, binder)
     }
-    fn google_confirm_start(
+    fn external_confirm_start(
         &self,
+        provider: Provider,
         client: &str,
     ) -> Result<obop_http::platform_google::GoogleStart, obop_http::platform_google::GoogleStartError>
     {
-        self.0.google_confirm_start(client)
+        self.0.external_begin(provider, client, true)
     }
     fn delete_account(
         &self,
@@ -1612,17 +1710,16 @@ impl obop_http::PlatformApi for Api {
     ) -> Result<usize, obop_commands::MfaError> {
         self.0.delete_account(token, password, code, recovery)
     }
-    fn delete_account_with_google(
+    fn delete_account_external(
         &self,
         token: &str,
         client: &str,
-        proof: &str,
-        binder: &str,
+        proof: Proof<'_>,
         code: Option<&str>,
         recovery: Option<&str>,
     ) -> Result<usize, obop_commands::MfaError> {
         self.0
-            .delete_account_with_google(token, client, proof, binder, code, recovery)
+            .delete_account_external(token, client, proof, code, recovery)
     }
     fn list(&self, token: &str) -> Result<Vec<J>, String> {
         let path = self.0.provisioner.admin_path();
@@ -1660,8 +1757,9 @@ impl obop_http::PlatformApi for Api {
         );
         // With no Stripe a plan cannot be bought: the cards are for the day it can.
         j["plans_open"] = J::Bool(billing || self.0.trial_policy().is_none());
-        // Whether the sign-up app shows "Continue with Google".
-        j["google"] = J::Bool(self.0.google().is_some());
+        // Advertise each configured sign-in provider independently.
+        j["google"] = J::Bool(self.0.provider(Provider::Google).is_some());
+        j["microsoft"] = J::Bool(self.0.provider(Provider::Microsoft).is_some());
         Ok(j)
     }
     fn create_with(&self, token: &str, name: &str, body: &J) -> Result<J, String> {

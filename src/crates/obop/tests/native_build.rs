@@ -237,12 +237,10 @@ fn a_group_in_the_namespace_of_another_module_is_refused_unless_that_module_uses
 }
 
 #[test]
-fn a_customer_module_never_claims_spacecorps_or_apache() {
+fn a_customer_module_never_claims_spacecorps() {
     for (author, licence, said) in [
         ("SpaceCorps", "LicenseRef-X", "SpaceCorps as its author"),
         ("  spacecorps ", "LicenseRef-X", "SpaceCorps as its author"),
-        ("Example AB", "Apache-2.0", "Apache-2.0 as its licence"),
-        ("Example AB", "apache-2.0", "Apache-2.0 as its licence"),
         ("", "LicenseRef-X", "names its author"),
         ("Example AB", "", "names its licence"),
     ] {
@@ -305,7 +303,7 @@ fn a_proprietary_licence_is_flagged() {
     }
     assert!(flagged("LicenseRef-Example-Customer").is_empty());
     assert!(flagged("MIT").is_empty());
-    // A proprietary module is allowed: it is a warning, not a refusal.
+    // Validation warns about proprietary terms without deciding legal compatibility.
     make(&Build::stock().module(Probe {
         meta: ModuleMeta::customer("Example AB", "proprietary", "A probe"),
         ..Probe::new()
@@ -510,7 +508,7 @@ async fn a_native_module_shows_in_api_meta() {
 }
 
 /// D98 Decision 5: the installer's record of a customer module names the customer as its author
-/// and its own licence, never SpaceCorps and Apache-2.0, and it cannot be uninstalled (it is
+/// and its own licence, never SpaceCorps and AGPL-3.0-only, and it cannot be uninstalled (it is
 /// compiled in). The record keeps `source` `builtin`, which says "linked into this binary" and
 /// is what the back office and the installer key on; an explicit `origin` key is not in the
 /// record (D98 Built today).
@@ -540,7 +538,7 @@ fn the_installers_record_of_a_customer_module_names_its_author_and_licence() {
     // A first-party module of the same build says what it always said.
     let base = row_of("base");
     assert_eq!(text(&base, "author"), "SpaceCorps");
-    assert_eq!(text(&base, "license"), "Apache-2.0");
+    assert_eq!(text(&base, "license"), "AGPL-3.0-only");
 }
 
 // ---- a customer's binary, as a process -------------------------------------------------------
@@ -747,7 +745,7 @@ write_group = "probe.user"
     );
     let base_row = r.out.lines().find(|l| l.starts_with("base ")).unwrap();
     assert!(
-        base_row.contains("builtin") && base_row.contains("Apache-2.0"),
+        base_row.contains("builtin") && base_row.contains("AGPL-3.0-only"),
         "{base_row}"
     );
 

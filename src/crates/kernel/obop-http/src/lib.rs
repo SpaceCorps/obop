@@ -61,6 +61,7 @@ mod passthrough_tests;
 mod platform_account;
 pub mod platform_billing;
 pub mod platform_google;
+use platform_google::{Proof, Provider};
 #[cfg(test)]
 mod platform_health_tests;
 #[cfg(test)]
@@ -488,6 +489,7 @@ pub(crate) fn api_routes(state: Arc<HttpState>, not_found: brand::NotFound) -> R
                 .layer(axum::extract::DefaultBodyLimit::max(setup::MAX_BODY)),
         )
         .route("/api/auth/oidc/start", get(sso::start))
+        .route("/api/auth/oidc/hosted",post(sso::hosted).layer(axum::extract::DefaultBodyLimit::max(sso::MAX_BODY)))
         .route("/api/auth/oidc/callback", get(sso::callback))
         .route(
             "/api/auth/oidc/exchange",
@@ -1287,8 +1289,15 @@ pub trait PlatformApi: Send + Sync {
         None
     }
     fn me(&self, token: &str) -> Result<String, String>;
+    /// One-use credential for a dashboard launch into the signed-in person's own instance.
+    fn launch(&self, _token: &str, _id: &str) -> Result<J, String> {
+        Err("no such instance".into())
+    }
+    fn external_provider(&self, _email: &str) -> Result<Option<String>, String> {
+        Ok(None)
+    }
     /// Whether the signed-in account has a password of its own. An account that signs in with
-    /// Google has none, and the sign-up app then asks for one for each instance it makes. A read
+    /// an outside provider has none, and the sign-up app then asks for one for each instance it makes. A read
     /// the store refused is the error: "it has one" would leave such a person with a form that
     /// lacks the one thing the server asks them for.
     fn has_password(&self, _token: &str) -> Result<bool, String> {
@@ -1297,32 +1306,34 @@ pub trait PlatformApi: Send + Sync {
     fn list(&self, token: &str) -> Result<Vec<J>, String>;
     fn create(&self, token: &str, name: &str) -> Result<J, String>;
     fn delete(&self, token: &str, id: &str) -> Result<J, String>;
-    // ---- Sign in with Google (`platform_google`) ----------------------------------------------
+    // ---- Hosted sign-in (`platform_google`) ----------------------------------------------
     /// Whether "Sign in with Google" is set up on this control plane. When it is not, a browser
     /// that comes to one of its addresses is sent to the sign-up app, and the exchange is a 404.
-    fn google_enabled(&self) -> bool {
+    fn external_enabled(&self, _provider: Provider) -> bool {
         false
     }
     /// Whether the cookies of a Google sign-in are marked `Secure` (the public address is https).
-    fn google_secure(&self) -> bool {
+    fn external_secure(&self, _provider: Provider) -> bool {
         false
     }
     /// The address of this site that Google sends people back to, with no path
     /// (`https://obop.dev`): a sign-in that is started at another name of the site goes on there.
-    fn google_home(&self) -> String {
+    fn external_home(&self, _provider: Provider) -> String {
         String::new()
     }
     /// Begin a sign-in for the client at `client` (its address, empty when unknown).
-    fn google_start(
+    fn external_start(
         &self,
+        _provider: Provider,
         _client: &str,
     ) -> Result<platform_google::GoogleStart, platform_google::GoogleStartError> {
         Err(platform_google::GoogleStartError::NotOffered)
     }
     /// The browser came back from Google with `q` and the cookie `binder` of the browser that began
     /// the sign-in (empty when it sent none).
-    fn google_back(
+    fn external_back(
         &self,
+        _provider: Provider,
         _client: &str,
         _q: &platform_google::GoogleReturn,
         _binder: &str,
@@ -1331,8 +1342,9 @@ pub trait PlatformApi: Send + Sync {
     }
     /// Spend the one-time code the app was sent, with the cookie of the browser that signed in.
     /// `client` is the address of the browser, as in the other two.
-    fn google_exchange(
+    fn external_exchange(
         &self,
+        _provider: Provider,
         _client: &str,
         _code: &str,
         _binder: &str,
@@ -1341,8 +1353,9 @@ pub trait PlatformApi: Send + Sync {
     }
     /// Begin the round trip to Google that proves once more who a signed-in person is
     /// (`platform_google::p_confirm`).
-    fn google_confirm_start(
+    fn external_confirm_start(
         &self,
+        _provider: Provider,
         _client: &str,
     ) -> Result<platform_google::GoogleStart, platform_google::GoogleStartError> {
         Err(platform_google::GoogleStartError::NotOffered)
@@ -1362,12 +1375,11 @@ pub trait PlatformApi: Send + Sync {
     }
     /// The same for an account with no password: `proof` is the code that a round trip begun with
     /// `google_confirm_start` ended in, `binder` the cookie of the browser that made it.
-    fn delete_account_with_google(
+    fn delete_account_external(
         &self,
         _token: &str,
         _client: &str,
-        _proof: &str,
-        _binder: &str,
+        _proof: Proof<'_>,
         _code: Option<&str>,
         _recovery: Option<&str>,
     ) -> Result<usize, obop_commands::MfaError> {
@@ -1519,24 +1531,10 @@ pub fn platform_router_with_metrics(
         .route("/api/platform/me", get(p_me))
         .route("/api/platform/instances", get(p_list).post(p_create))
         .route("/api/platform/instances/{id}/delete", post(p_delete))
+        .route("/api/platform/instances/{id}/launch", post(p_launch))
         .route("/api/platform/plans", get(platform_billing::p_plans))
-        .route("/api/platform/google/start", get(platform_google::p_start))
-        .route(
-            "/api/platform/google/callback",
-            get(platform_google::p_callback),
-        )
-        .route(
-            "/api/platform/google/exchange",
-            post(platform_google::p_exchange),
-        )
-        .route(
-            "/api/platform/google/confirm",
-            get(platform_google::p_confirm),
-        )
-        .route(
-            "/api/platform/google/delete-account",
-            post(platform_account::p_delete_with_google),
-        )
+        .merge(platform_google::routes(Provider::Google))
+        .merge(platform_google::routes(Provider::Microsoft))
         .route(
             "/api/platform/account/delete",
             post(platform_account::p_delete),
@@ -1743,8 +1741,17 @@ async fn p_me(State(api): Api, h: HeaderMap) -> Response {
 
 fn p_me_blocking(api: Arc<dyn PlatformApi>, h: HeaderMap) -> Response {
     match api.me(bearer(&h)) {
-        Ok(email) => match api.has_password(bearer(&h)) {
-            Ok(password) => Json(json!({"email": email, "password": password})).into_response(),
+        Ok(email) => match api
+            .has_password(bearer(&h))
+            .and_then(|password| Ok((password, api.external_provider(&email)?)))
+        {
+            Ok((password, provider)) => {
+                let mut out = json!({"email": email, "password": password});
+                if let Some(provider) = provider {
+                    out["provider"] = J::from(provider);
+                }
+                Json(out).into_response()
+            }
             Err(_) => err(
                 StatusCode::SERVICE_UNAVAILABLE,
                 "the account could not be read, try again".into(),
@@ -1775,6 +1782,19 @@ fn p_create_blocking(api: Arc<dyn PlatformApi>, h: HeaderMap, b: J) -> Response 
         Err(e) if e == "not signed in" => err(StatusCode::UNAUTHORIZED, e),
         Err(e) => err(StatusCode::BAD_REQUEST, e),
     }
+}
+
+async fn p_launch(State(api): Api, h: HeaderMap, Path(id): Path<String>) -> Response {
+    blocking(move || {
+        let mut r = match api.launch(bearer(&h), &id) {
+            Ok(result) => Json(result).into_response(),
+            Err(e) if e == "not signed in" => err(StatusCode::UNAUTHORIZED, e),
+            Err(_) => err(StatusCode::NOT_FOUND, "no such instance".into()),
+        };
+        oauth::harden(&mut r);
+        r
+    })
+    .await
 }
 
 async fn p_delete(State(api): Api, h: HeaderMap, Path(id): Path<String>) -> Response {

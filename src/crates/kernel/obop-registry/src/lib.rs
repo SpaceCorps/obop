@@ -922,7 +922,7 @@ pub enum Origin {
     /// Not said: a package, or a `ModuleMeta` built by hand.
     #[default]
     Undeclared,
-    /// A module of obop's own crates: author SpaceCorps, licence Apache-2.0 (`first_party`).
+    /// A module of obop's own crates: author SpaceCorps, licence AGPL-3.0-only (`first_party`).
     FirstParty,
     /// A module of a customer's own crate, compiled into the customer's build
     /// (`ModuleMeta::customer`, `obop-native`). It names its own author and licence.
@@ -958,7 +958,7 @@ impl ModuleMeta {
             summary: summary.to_string(),
             author: "SpaceCorps".into(),
             authors: Vec::new(),
-            license: "Apache-2.0".into(),
+            license: "AGPL-3.0-only".into(),
             homepage: "https://github.com/SpaceCorps/obop".into(),
             repository: "https://github.com/SpaceCorps/obop".into(),
             documentation: String::new(),

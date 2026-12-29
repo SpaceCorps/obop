@@ -18,7 +18,17 @@ import { DEFAULT_LOCALE, LOCALES, messages, type Locale, type Messages } from ".
 import { appMirror, developerBody } from "./lib/app-page.ts";
 import { appView } from "./lib/app-view.ts";
 import { appName, loadApps, type App } from "./lib/apps.ts";
-import { blogMarkdown, isPost, localPosts, postDate, postEyebrow, type Post } from "./lib/blog.ts";
+import {
+  archivePath,
+  postsPerPage,
+  newestFirst,
+  blogMarkdown,
+  isPost,
+  localPosts,
+  postDate,
+  postEyebrow,
+  type Post,
+} from "./lib/blog.ts";
 import { changelogMarkdown, loadChangelog } from "./lib/changelog.ts";
 import { isMain } from "./lib/main.ts";
 import { appsIndexMirror, homeMirror, pricingMirror } from "./lib/mirror.ts";
@@ -221,7 +231,12 @@ export function assemble(): PageRecord[] {
       author: raw.fm["author"],
     }));
 
+  const archivePages = Array.from(
+    { length: Math.max(1, Math.ceil(posts.length / postsPerPage)) },
+    (_, i) => archivePath(i + 1),
+  );
   const generatedPaths = [
+    ...archivePages,
     "/",
     "/apps/",
     "/pricing/",
@@ -331,7 +346,8 @@ export function assemble(): PageRecord[] {
       layout: "pricing",
       section: "pricing",
       body: "",
-      mirror: pricingMirror(m, locale),
+      extra: { lead: m.pricing.lead },
+      mirror: pricingMirror(m),
       editPath: `web/apps/site/i18n/${locale}.ts`,
     });
     add(locale, "/search/", {
@@ -394,6 +410,42 @@ export function assemble(): PageRecord[] {
       const own = authored.get(locale)!.get(path);
       const raw = own ?? en0;
       const fallback = !own;
+      if (path === "/blog/") {
+        const sorted = [...listed].sort(newestFirst);
+        const intro = raw.body.replace("%%blog%%", "").trim();
+        const all = sorted.map((p) => ({ ...p, english: !authored.get(locale)!.has(p.path) }));
+        write(
+          join(SRC, "public", "site", `posts-${locale}.json`),
+          JSON.stringify(all.map((p) => ({ ...p, path: p.english ? p.path : prefix + p.path }))),
+        );
+        archivePages.forEach((url, i) => {
+          const slice = all.slice(i * postsPerPage, (i + 1) * postsPerPage);
+          const title = raw.fm["title"]!;
+          const nav = archivePages
+            .map((link, n) => (n === i ? String(n + 1) : `[${n + 1}](${link})`))
+            .join(" · ");
+          add(locale, url, {
+            title,
+            seoTitle: i ? `${title} · ${i + 1}` : title,
+            description: raw.fm["description"]!,
+            layout: "blog",
+            section: "page",
+            body: intro,
+            mirror: [intro, blogMarkdown(slice), nav].join("\n\n"),
+            editPath: raw.file,
+            fallback,
+            extra: {
+              lead: raw.fm["lead"],
+              eyebrow: raw.fm["eyebrow"],
+              archive: slice,
+              archivePage: i + 1,
+              archivePages,
+              postCount: all.length,
+            },
+          });
+        });
+        continue;
+      }
       const body = expandTokens(raw.body, apps, listed);
       const post = posts.find((p) => p.path === path);
       const isDoc = path.startsWith("/docs/");

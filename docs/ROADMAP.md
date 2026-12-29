@@ -1,5 +1,7 @@
 # Roadmap: waves, calendar, milestones, team, gates
 
+> **Licence update, 2026-12-28.** This version uses [AGPL-3.0-only](../LICENSE). The [owner update](DECISIONS.md) supersedes earlier Apache guidance about obop below. Third-party licences are unchanged.
+
 Status: Draft 0.1  
 Date: 2026-10-01  
 Scope: Delivery plan from M0 (2026-10-01) to 2030-04 for a free, Apache-2.0 project built by the owner plus AI agents: waves, a quarter plan for the first 36 months, team and capacity, dependencies, cut lines and the slip order, release train and support window, metrics, kill and pivot criteria, schedule risks. Command-first sequencing (CLI, API and MCP before the UI) runs through every section.

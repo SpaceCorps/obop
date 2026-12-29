@@ -8,7 +8,7 @@
 //! browser was there.
 
 use super::oauth::{cookie_value, harden, with_cookies};
-use super::platform_google::{clear_cookie, cookie_name};
+use super::platform_google::{Proof, Provider, clear_cookie, cookie_name};
 use super::{Api, addr, bearer, blocking, mfa};
 use axum::Json;
 use axum::extract::State;
@@ -44,24 +44,28 @@ pub(crate) async fn p_delete(State(api): Api, h: HeaderMap, Json(b): Json<J>) ->
 
 /// `POST /api/platform/google/delete-account` with `proof` (the code the browser came back from
 /// Google with), and `code` or `recovery_code` when the account has two-factor on.
-pub(crate) async fn p_delete_with_google(
+pub(crate) async fn p_delete_external(
     State(api): Api,
+    axum::Extension(provider): axum::Extension<Provider>,
     parts: Parts,
     Json(b): Json<J>,
 ) -> Response {
     let client = addr::client_address(api.trust_proxy(), &parts.headers, &parts.extensions);
     blocking(move || {
         let proof = b["proof"].as_str().unwrap_or("");
-        let name = cookie_name(proof);
+        let name = cookie_name(provider, proof);
         let binder = name
             .as_deref()
             .and_then(|n| cookie_value(&parts.headers, n))
             .unwrap_or_default();
-        let done = api.delete_account_with_google(
+        let done = api.delete_account_external(
             bearer(&parts.headers),
             &client,
-            proof,
-            &binder,
+            Proof {
+                provider,
+                code: proof,
+                binder: &binder,
+            },
             mfa::text(&b, "code"),
             mfa::text(&b, "recovery_code"),
         );
@@ -71,7 +75,7 @@ pub(crate) async fn p_delete_with_google(
         let cookies: Vec<String> = name
             .iter()
             .filter(|_| over)
-            .map(|n| clear_cookie(n, api.google_secure()))
+            .map(|n| clear_cookie(provider, n, api.external_secure(provider)))
             .collect();
         with_cookies(answer(done), &cookies)
     })

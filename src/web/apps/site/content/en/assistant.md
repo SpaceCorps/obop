@@ -5,7 +5,7 @@ lead: "Ask about your own records in plain words, or say what should change. You
 eyebrow: "In the back office"
 ---
 
-The back office of obop has an AI assistant. It is part of the free Apache-2.0 release, like everything else in obop. It answers once the person who runs the instance has connected an AI model to it: see [Run it with your own key](#run-it-with-your-own-key).
+The back office of obop has an AI assistant. It is part of the free AGPL-3.0-only release, like everything else in obop. It answers once the person who runs the instance has connected an AI model to it: see [Run it with your own key](#run-it-with-your-own-key).
 
 ## Where it stands today
 

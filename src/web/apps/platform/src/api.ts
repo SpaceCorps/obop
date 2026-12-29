@@ -1,6 +1,7 @@
 import type { Factor } from "@obop/ui";
 
 export type Instance = {
+  owner_login?: boolean;
   id: string;
   name: string;
   slug: string;
@@ -126,13 +127,13 @@ export const list = (token: string) =>
  * session, or the demand for a second factor, as a sign-in with a password gives. The browser
  * sends the cookie that came with the code along with it.
  */
-export const googleExchange = (code: string) =>
-  request<LoginStep>("", "POST", "/api/platform/google/exchange", { code });
+export const providerExchange = (provider: import("./google.tsx").Provider, code: string) =>
+  request<LoginStep>("", "POST", `/api/platform/${provider}/exchange`, { code });
 /**
  * Who is signed in. `password` is false for an account that signs in with Google and has no
  * password of its own: an instance is then made with a password chosen for it.
  */
-export type Me = { email: string; password?: boolean };
+export type Me = { provider?: import("./google.tsx").Provider; email: string; password?: boolean };
 export const me = (token: string) => request<Me>(token, "GET", "/api/platform/me");
 /**
  * The reply carries the instance's fields, and `checkout_url` when payment comes first.
@@ -165,11 +166,19 @@ export const plans = () =>
     trial?: TrialOffer | null;
     plans_open?: boolean;
     google?: boolean;
+    microsoft?: boolean;
   }>("", "GET", "/api/platform/plans");
 /**
  * Where the person pays what the instance waits for: Stripe's open page, or a new one when that is
  * over. `pay_url` is null when nothing is left to pay (the payment came in the meantime).
  */
+export const launch = (token: string, id: string) =>
+  request<{ action: string; ticket: string }>(
+    token,
+    "POST",
+    `/api/platform/instances/${encodeURIComponent(id)}/launch`,
+    {},
+  );
 export const pay = (token: string, id: string) =>
   request<Instance & { pay_url: string | null }>(
     token,
@@ -199,8 +208,11 @@ export const deleteAccount = (token: string, password: string, factor: Factor) =
  * The same for an account that signs in with Google and has no password: `proof` is what the
  * address came back with (`#google_confirm=`), and the browser sends the cookie that came with it.
  */
-export const deleteAccountWithGoogle = (token: string, proof: string) =>
-  request<AccountEnded>(token, "POST", "/api/platform/google/delete-account", { proof });
+export const deleteAccountWithProvider = (
+  token: string,
+  proof: string,
+  provider: import("./google.tsx").Provider,
+) => request<AccountEnded>(token, "POST", `/api/platform/${provider}/delete-account`, { proof });
 export const aiUsage = (token: string, id: string) =>
   request<AiUsage>(token, "GET", `/api/platform/instances/${id}/ai-usage`);
 export const remove = (token: string, id: string) =>

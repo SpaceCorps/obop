@@ -212,7 +212,7 @@ export const fi: Messages = {
       },
       {
         title: "Lähdekoodi GitHubissa",
-        body: "Lue koodia, päätöksiä ja tiekarttaa. Lisenssi on Apache-2.0: obopia saa vapaasti käyttää ja ylläpitää itse. Tarkemmat tiedot ovat repositoriossa.",
+        body: "Lue koodia, päätöksiä ja tiekarttaa. Lisenssi on AGPL-3.0-only: obopia saa vapaasti käyttää ja ylläpitää itse. Tarkemmat tiedot ovat repositoriossa.",
       },
     ],
     pricingTitle: "Käyttö on ilmaista. Ylläpitopalvelu on suunnitteilla.",
@@ -252,7 +252,7 @@ export const fi: Messages = {
       },
       {
         q: "Onko obop avointa lähdekoodia?",
-        a: "Lähdekoodi on julkaistu GitHubissa Apache-2.0-lisenssillä: obopia saa vapaasti käyttää, muokata ja ylläpitää itse. Lisenssin koko teksti on repositorion LICENSE-tiedostossa.",
+        a: "Lähdekoodi on julkaistu GitHubissa AGPL-3.0-only-lisenssillä: obopia saa vapaasti käyttää, muokata ja ylläpitää itse. Lisenssin koko teksti on repositorion LICENSE-tiedostossa.",
       },
     ],
     ctaTitle: "Yksi yritys, yksi alusta.",
@@ -260,10 +260,41 @@ export const fi: Messages = {
       "Avointa lähdekoodia, palvelin kirjoitettu Rustilla, tietokantana SQLite tai PostgreSQL.",
     ctaButton: "Aloita",
   },
+  blog: {
+    searchPosts: "Hae kirjoituksia",
+    latest: "Uusin",
+    allPosts: "Kaikki kirjoitukset",
+  },
   pricing: {
     title: "Hinnoittelu",
-    description: `obop on ilmainen ja avointa lähdekoodia (Apache-2.0). Suunniteltu ylläpitopalvelu: oma palvelin alkaen ${eur(HOSTING.servers[0].eur)} kuukaudessa, lisätila ${eur(HOSTING.extraStorage.eur)} / ${HOSTING.extraStorage.blockGb} GB. Palvelua ei vielä tarjota eikä veloiteta.`,
-    lead: "obopin käyttö on ilmaista, myös omalla palvelimella. Jos et halua ylläpitää palvelinta itse, aiomme tehdä sen puolestasi: jokainen yritys saa oman palvelimen, jonka hinta määräytyy palvelimen koon ja lisätyn tallennustilan mukaan, ei käyttäjien määrän mukaan. Hinnat ovat suunnitelmia; ylläpitopalvelua ei vielä tarjota eikä veloiteta.",
+    description:
+      "Käytä obopia maksutta omalla palvelimellasi tai vertaile suunnittelemiamme hosting-vaihtoehtoja.",
+    lead: "Käytä obopia maksutta omalla palvelimellasi tai vertaile suunnittelemiamme hosting-vaihtoehtoja.",
+    ownAI: "Käytä omaa tekoälyä",
+    ownBody:
+      "Käytä omaa API-avaintasi Anthropic Messages -rajapintaa tukevan päätepisteen tai välityspalvelimen kanssa. OpenAI-yhteensopivaa päätepistettä varten tarvitset pyynnöt muuntavan välityspalvelimen. Et tarvitse obopin tokenitilausta.",
+    ownGuide: "Määritä tekoäly-yhteys",
+    hosted: "Ylläpidetty palvelin",
+    hostedLead:
+      "Aloita yhdellä tiimisi palvelimella. Jokaiseen palvelimeen sisältyy kuukausittain tekoälytokeneita. Lisää niitä tarpeen mukaan.",
+    serverTitle: "Valitse palvelin",
+    guidance:
+      "Suosittelemme Teamia päivittäiseen käyttöön. Starter sopii kevyeen käyttöön ja suuremmat palvelimet raskaampaan työhön.",
+    server: "Palvelin",
+    recommended: "Suositus",
+    tokens: "AI-tokenit",
+    monthly: "Kuukaudessa",
+    aiTitle: "Lisää AI-tokeneita",
+    optional: "Valinnainen",
+    aiLead: "Saat lisää tokeneita kuukausitilauksella vaihtamatta palvelinta.",
+    estimate: "Kuukausiarvio",
+    extra: "Lisätokenit",
+    total: "AI-tokenit yhteensä",
+    enterprise: "Yrityksille",
+    custom:
+      "Yksilöllinen hinta tiimeille, jotka tarvitsevat enemmän kapasiteettia tai räätälöidyn tokenimäärän.",
+    selfHostTitle: "Maksuton oma ylläpito",
+    unit: "GB",
     plans: hostedPlans({
       eur,
       unit: "GB",
@@ -272,7 +303,7 @@ export const fi: Messages = {
         name: "Omalla palvelimella",
         price: eur(0),
         period: "",
-        blurb: "Koko obop omalla palvelimellasi. Apache-2.0-lisenssi, käyttö on ilmaista.",
+        blurb: "Koko obop omalla palvelimellasi. AGPL-3.0-only-lisenssi, käyttö on ilmaista.",
         features: [
           "Kaikki mukana tulevat sovellukset",
           "REST-rajapinta, MCP ja komentorivi",
@@ -290,28 +321,18 @@ export const fi: Messages = {
       ],
     }),
     plannedBadge: "Suunnitteilla: ei vielä tarjota eikä veloiteta",
-    proposedTitle: "Ylläpitopalvelun ehdotetut paketit (ei päätetty, ei tarjolla)",
-    proposedBadge: "Pelkkä ehdotus. Ei päätetty, ei tarjolla, mitään ei veloiteta",
     note: `Suunnitellut hinnat euroina palvelinta ja kuukautta kohti, ilman arvonlisäveroa. NVMe-lisätila: ${eur(HOSTING.extraStorage.eur)} / ${HOSTING.extraStorage.blockGb} GB kuukaudessa. Nämä ovat suunnitelmia, eivät tarjous eivätkä sopimus.`,
-    selfHostTitle: "Ilmainen, ja ylläpidät sitä itse",
     selfHostBody:
-      "obopista ei ole maksullista versiota, eikä ilmaisesta versiosta ole jätetty mitään pois: kaikki sovellukset, REST-rajapinta, MCP ja komentorivi sisältyvät ilmaiseen Apache-2.0-julkaisuun. Ylläpidät sitä itse, ja tietokanta on SQLite tai PostgreSQL.",
-    hostingTitle: "Ylläpitopalvelu, suunnitteilla",
-    hostingBody:
-      "Suunniteltu palvelu: SpaceCorps ylläpitää yrityksellesi omaa palvelinta Sliplanen infrastruktuurissa, ja palvelimella ovat obop ja PostgreSQL. Hinta määräytyy palvelimen koon mukaan; käyttäjäkohtaisia maksuja ei ole.",
+      "obopista ei ole maksullista versiota, eikä ilmaisesta versiosta ole jätetty mitään pois: kaikki sovellukset, REST-rajapinta, MCP ja komentorivi sisältyvät ilmaiseen AGPL-3.0-only-julkaisuun. Ylläpidät sitä itse, ja tietokanta on SQLite tai PostgreSQL.",
     faqTitle: "Kysymyksiä hinnoittelusta",
     faq: [
       {
-        q: "Veloitetaanko minulta nyt jotakin?",
-        a: "Ei. obop on ilmainen, samoin kokeilu osoitteessa obop.dev, eikä siihen tarvita maksukorttia. Maksullista ylläpitopalvelua ei vielä tarjota muille. Kun se alkaa, ilmoitamme siitä täällä, eikä mitään veloiteta ilman suostumustasi.",
+        q: "Mitä palvelimeen kuuluu?",
+        a: `Tiimisi omalla palvelimella toimivat obop ja PostgreSQL. Kaikkiin kokoihin sisältyy ${HOSTING.servers[0].storageGb} GB NVMe-tallennustilaa, kaikki sovellukset ja kuukausittaiset tokenit. Käyttäjäkohtaisia maksuja ei ole.`,
       },
       {
-        q: "Miksi hinta määräytyy palvelimen eikä käyttäjien mukaan?",
-        a: "Jokainen ylläpitopalvelua käyttävä yritys saisi oman palvelimen, joten hinta määräytyisi palvelimen koon ja lisätyn tallennustilan mukaan. Käyttäjien lisääminen ei maksaisi mitään.",
-      },
-      {
-        q: "Voinko lähteä ja ottaa tietoni mukaan?",
-        a: "Voit. obopin lisenssi on Apache-2.0, joten voit käyttää samaa ohjelmistoa omalla palvelimellasi. Varmuuskopiointi (obop backup) ja palautus (obop restore) ovat mukana.",
+        q: "Miten AI-tokenit toimivat?",
+        a: "Tiimisi jakaa palvelimen tokenit. Valinnainen tilaus lisää niitä joka kuukausi. Määrät ovat arvioita ja voivat muuttua ennen julkaisua.",
       },
     ],
     cta: "Asenna itse",

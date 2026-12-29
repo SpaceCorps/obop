@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "description": "obop Mileage: React Native (Expo SDK 58) app that records a trip.",
-  "license": "Apache-2.0",
+  "license": "AGPL-3.0-only",
   "main": "index.ts",
   "scripts": {
     "start": "expo start --dev-client",

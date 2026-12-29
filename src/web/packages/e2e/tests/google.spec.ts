@@ -346,7 +346,7 @@ test.describe("the one-time code", () => {
         headers: { authorization: `Bearer ${body.token}` },
       });
       expect(who.status()).toBe(200);
-      expect(await who.json()).toEqual({ email, password: false });
+      expect(await who.json()).toEqual({ email, password: false, provider: "google" });
     } finally {
       await mine.dispose();
       await other.dispose();

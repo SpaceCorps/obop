@@ -112,6 +112,15 @@ impl Auth {
             .is_some())
     }
 
+    /// The provider name for the signed-in account's confirmation step. Never expose the subject.
+    pub fn external_provider(&self, name: &str) -> Result<Option<String>, String> {
+        let user = self.backend.get("auth_user", name)?;
+        Ok(user
+            .as_ref()
+            .and_then(|u| u.get("external")?.as_str()?.split_once(':'))
+            .map(|(provider, _)| provider.to_owned()))
+    }
+
     /// Whether the account has a password of its own (it does unless an outside sign-in made it).
     pub fn has_password(&self, name: &str) -> Result<bool, String> {
         Ok(!self.account_flag(&name.trim().to_lowercase(), "passwordless")?)
