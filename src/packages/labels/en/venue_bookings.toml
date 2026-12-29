@@ -32,3 +32,18 @@ label = "Cancel"
 
 [labels.en.model.venue_bookings_booking.action.cancel_confirmed]
 label = "Cancel"
+
+[labels.en.model.venue_bookings_booking.field.state.options]
+no_show = "No-show"
+
+[labels.en.model.venue_bookings_booking.action.no_show]
+label = "Mark as no-show"
+
+[labels.en.model.venue_bookings_booking.action.undo_no_show]
+label = "Undo no-show"
+
+[labels.en.model.venue_bookings_booking.action.undo_played]
+label = "Undo played"
+
+[labels.en.model.venue_bookings_booking.action.undo_cancel]
+label = "Undo cancellation"

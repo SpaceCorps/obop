@@ -24,7 +24,7 @@ plural = "Varaukset"
 description = "Esiintyjän varaus lavalle tiettynä päivänä ja kellonaikana."
 
 [labels.fi.model.venue_bookings_booking.guard]
-message = "Toteutunutta tai peruutettua varausta ei voi muuttaa. Tee sen sijaan uusi varaus."
+message = "Toteutunutta, peruutettua tai saapumatta jäänyttä varausta ei voi muuttaa. Käytä kumoa-toimintoa palauttaaksesi sen."
 
 [labels.fi.model.venue_bookings_booking.rule.ends_after_start]
 message = "Varaus päättyy ennen alkamistaan: aseta päättymisaika alkamisajan jälkeen"
@@ -88,6 +88,7 @@ requested = "Pyydetty"
 confirmed = "Vahvistettu"
 played = "Toteutunut"
 cancelled = "Peruutettu"
+no_show = "Ei saapunut"
 
 [labels.fi.model.venue_bookings_booking.action.confirm]
 label = "Vahvista"
@@ -100,17 +101,41 @@ message = "Varaus päättyy ennen alkamistaan: aseta päättymisaika alkamisajan
 [labels.fi.model.venue_bookings_booking.action.mark_played]
 label = "Merkitse toteutuneeksi"
 description = "Merkitse vahvistettu varaus toteutuneeksi"
-confirm = "Merkitäänkö tämä varaus toteutuneeksi? Sitä ei voi sen jälkeen muuttaa."
+confirm = "Merkitäänkö tämä varaus toteutuneeksi? Jos haluat muokata varausta, kumoa ensin tämä toiminto."
 done = "Merkitty toteutuneeksi"
 
 [labels.fi.model.venue_bookings_booking.action.cancel_requested]
 label = "Peruuta"
 description = "Peruuta varaus, jota ei ole vielä vahvistettu"
-confirm = "Peruutetaanko tämä varaus? Sitä ei voi sen jälkeen muuttaa."
+confirm = "Peruutetaanko tämä varaus? Jos haluat muokata varausta, kumoa ensin tämä toiminto."
 done = "Peruutettu"
 
 [labels.fi.model.venue_bookings_booking.action.cancel_confirmed]
 label = "Peruuta"
 description = "Peruuta jo vahvistettu varaus"
-confirm = "Peruutetaanko tämä varaus? Sitä ei voi sen jälkeen muuttaa."
+confirm = "Peruutetaanko tämä varaus? Jos haluat muokata varausta, kumoa ensin tämä toiminto."
 done = "Peruutettu"
+
+[labels.fi.model.venue_bookings_booking.action.no_show]
+label = "Merkitse saapumattomaksi"
+description = "Merkitse vahvistettu varaus saapumattomaksi: esiintyjä ei saapunut"
+confirm = "Merkitäänkö tämä varaus saapumattomaksi?"
+done = "Merkitty saapumattomaksi"
+
+[labels.fi.model.venue_bookings_booking.action.undo_no_show]
+label = "Kumoa saapumatta"
+description = "Kumoa saapumatta: varaus palautuu vahvistetuksi"
+confirm = "Kumotaanko saapumatta? Varaus palautuu vahvistetuksi."
+done = "Saapumatta kumottu"
+
+[labels.fi.model.venue_bookings_booking.action.undo_played]
+label = "Kumoa toteutunut"
+description = "Kumoa toteutunut: varaus palautuu vahvistetuksi"
+confirm = "Kumotaanko toteutunut? Varaus palautuu vahvistetuksi."
+done = "Toteutunut kumottu"
+
+[labels.fi.model.venue_bookings_booking.action.undo_cancel]
+label = "Kumoa peruutus"
+description = "Kumoa peruutus: varaus palautuu pyydetyksi"
+confirm = "Kumotaanko peruutus? Varaus palautuu pyydetyksi."
+done = "Peruutus kumottu"

@@ -24,7 +24,7 @@ plural = "Reservas"
 description = "Una reserva de un artista en un escenario en una fecha y hora."
 
 [labels.es.model.venue_bookings_booking.guard]
-message = "Una reserva realizada o cancelada no se puede modificar. Haz una reserva nueva."
+message = "Una reserva realizada, cancelada o no presentada no se puede modificar. Usa una acción de deshacer para revertirla."
 
 [labels.es.model.venue_bookings_booking.rule.ends_after_start]
 message = "La reserva termina antes de empezar: indica una hora de fin posterior a la de inicio"
@@ -88,6 +88,7 @@ requested = "Solicitada"
 confirmed = "Confirmada"
 played = "Realizada"
 cancelled = "Cancelada"
+no_show = "No presentado"
 
 [labels.es.model.venue_bookings_booking.action.confirm]
 label = "Confirmar"
@@ -100,17 +101,41 @@ message = "La reserva termina antes de empezar: indica una hora de fin posterior
 [labels.es.model.venue_bookings_booking.action.mark_played]
 label = "Marcar como realizada"
 description = "Marcar una reserva confirmada como realizada"
-confirm = "¿Marcar esta reserva como realizada? Después ya no se podrá modificar."
+confirm = "¿Marcar esta reserva como realizada? Para editar la reserva tendrás que deshacer esta acción."
 done = "Marcada como realizada"
 
 [labels.es.model.venue_bookings_booking.action.cancel_requested]
 label = "Cancelar"
 description = "Cancelar una reserva solicitada (aún sin confirmar)"
-confirm = "¿Cancelar esta reserva? Después ya no se podrá modificar."
+confirm = "¿Cancelar esta reserva? Para editar la reserva tendrás que deshacer esta acción."
 done = "Reserva cancelada"
 
 [labels.es.model.venue_bookings_booking.action.cancel_confirmed]
 label = "Cancelar"
 description = "Cancelar una reserva confirmada"
-confirm = "¿Cancelar esta reserva? Después ya no se podrá modificar."
+confirm = "¿Cancelar esta reserva? Para editar la reserva tendrás que deshacer esta acción."
 done = "Reserva cancelada"
+
+[labels.es.model.venue_bookings_booking.action.no_show]
+label = "Marcar como no presentado"
+description = "Marcar una reserva confirmada como no presentado: el artista no se presentó"
+confirm = "¿Marcar esta reserva como no presentado?"
+done = "Marcada como no presentado"
+
+[labels.es.model.venue_bookings_booking.action.undo_no_show]
+label = "Deshacer no presentado"
+description = "Deshacer no presentado: la reserva vuelve a confirmada"
+confirm = "¿Deshacer no presentado? La reserva volverá a confirmada."
+done = "No presentado deshecho"
+
+[labels.es.model.venue_bookings_booking.action.undo_played]
+label = "Deshacer realizada"
+description = "Deshacer realizada: la reserva vuelve a confirmada"
+confirm = "¿Deshacer realizada? La reserva volverá a confirmada."
+done = "Realizada deshecha"
+
+[labels.es.model.venue_bookings_booking.action.undo_cancel]
+label = "Deshacer cancelación"
+description = "Deshacer cancelación: la reserva vuelve a solicitada"
+confirm = "¿Deshacer cancelación? La reserva volverá a solicitada."
+done = "Cancelación deshecha"

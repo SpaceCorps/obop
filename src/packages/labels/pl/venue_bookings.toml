@@ -24,7 +24,7 @@ plural = "Rezerwacje"
 description = "Rezerwacja sceny dla artysty na wybrany dzień i godzinę."
 
 [labels.pl.model.venue_bookings_booking.guard]
-message = "Odbytej lub anulowanej rezerwacji nie można zmienić. Zamiast tego utwórz nową."
+message = "Odbytej, anulowanej lub nieobecnej rezerwacji nie można zmienić. Użyj akcji cofnięcia, aby ją przywrócić."
 
 [labels.pl.model.venue_bookings_booking.rule.ends_after_start]
 message = "Rezerwacja kończy się, zanim się zacznie: ustaw godzinę zakończenia późniejszą niż godzina rozpoczęcia"
@@ -88,6 +88,7 @@ requested = "Zgłoszona"
 confirmed = "Potwierdzona"
 played = "Odbyta"
 cancelled = "Anulowana"
+no_show = "Nieobecny"
 
 [labels.pl.model.venue_bookings_booking.action.confirm]
 label = "Potwierdź"
@@ -100,17 +101,41 @@ message = "Rezerwacja kończy się, zanim się zacznie: ustaw godzinę zakończe
 [labels.pl.model.venue_bookings_booking.action.mark_played]
 label = "Oznacz jako odbytą"
 description = "Oznacza potwierdzoną rezerwację jako odbytą"
-confirm = "Oznaczyć tę rezerwację jako odbytą? Potem nie będzie można jej zmienić."
+confirm = "Oznaczyć tę rezerwację jako odbytą? Przed edycją rezerwacji trzeba będzie cofnąć tę czynność."
 done = "Oznaczono jako odbytą"
 
 [labels.pl.model.venue_bookings_booking.action.cancel_requested]
 label = "Anuluj"
 description = "Anuluje rezerwację, której jeszcze nie potwierdzono"
-confirm = "Anulować tę rezerwację? Potem nie będzie można jej zmienić."
+confirm = "Anulować tę rezerwację? Przed edycją rezerwacji trzeba będzie cofnąć tę czynność."
 done = "Anulowano"
 
 [labels.pl.model.venue_bookings_booking.action.cancel_confirmed]
 label = "Anuluj"
 description = "Anuluje rezerwację, którą już potwierdzono"
-confirm = "Anulować tę rezerwację? Potem nie będzie można jej zmienić."
+confirm = "Anulować tę rezerwację? Przed edycją rezerwacji trzeba będzie cofnąć tę czynność."
 done = "Anulowano"
+
+[labels.pl.model.venue_bookings_booking.action.no_show]
+label = "Oznacz jako nieobecny"
+description = "Oznacz potwierdzoną rezerwację jako nieobecny: artysta nie pojawił się"
+confirm = "Oznaczyć tę rezerwację jako nieobecny?"
+done = "Oznaczono jako nieobecny"
+
+[labels.pl.model.venue_bookings_booking.action.undo_no_show]
+label = "Cofnij nieobecność"
+description = "Cofnij nieobecność: rezerwacja wraca do potwierdzonej"
+confirm = "Cofnąć nieobecność? Rezerwacja wróci do potwierdzonej."
+done = "Nieobecność cofnięta"
+
+[labels.pl.model.venue_bookings_booking.action.undo_played]
+label = "Cofnij odbycie"
+description = "Cofnij odbycie: rezerwacja wraca do potwierdzonej"
+confirm = "Cofnąć odbycie? Rezerwacja wróci do potwierdzonej."
+done = "Odbycie cofnięte"
+
+[labels.pl.model.venue_bookings_booking.action.undo_cancel]
+label = "Cofnij anulowanie"
+description = "Cofnij anulowanie: rezerwacja wraca do zgłoszonej"
+confirm = "Cofnąć anulowanie? Rezerwacja wróci do zgłoszonej."
+done = "Anulowanie cofnięte"

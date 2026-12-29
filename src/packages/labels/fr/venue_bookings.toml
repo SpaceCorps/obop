@@ -24,7 +24,7 @@ plural = "Réservations"
 description = "La réservation d’un artiste sur une scène à une date et une heure."
 
 [labels.fr.model.venue_bookings_booking.guard]
-message = "Une réservation jouée ou annulée ne peut pas être modifiée. Effectuez plutôt une nouvelle réservation."
+message = "Une réservation jouée, annulée ou non présentée ne peut pas être modifiée. Utilisez une action d'annulation pour la rétablir."
 
 [labels.fr.model.venue_bookings_booking.rule.ends_after_start]
 message = "La réservation se termine avant de commencer : choisissez une heure de fin postérieure à l’heure de début"
@@ -88,6 +88,7 @@ requested = "Demandée"
 confirmed = "Confirmée"
 played = "Jouée"
 cancelled = "Annulée"
+no_show = "Non présenté"
 
 [labels.fr.model.venue_bookings_booking.action.confirm]
 label = "Confirmer"
@@ -100,17 +101,41 @@ message = "La réservation se termine avant de commencer : choisissez une heure
 [labels.fr.model.venue_bookings_booking.action.mark_played]
 label = "Marquer comme jouée"
 description = "Marque une réservation confirmée comme jouée"
-confirm = "Marquer cette réservation comme jouée ? Elle ne pourra plus être modifiée ensuite."
+confirm = "Marquer cette réservation comme jouée ? Pour modifier la réservation, vous devrez d'abord annuler cette action."
 done = "Marquée comme jouée"
 
 [labels.fr.model.venue_bookings_booking.action.cancel_requested]
 label = "Annuler"
 description = "Annule une réservation encore demandée, pas encore confirmée"
-confirm = "Annuler cette réservation ? Elle ne pourra plus être modifiée ensuite."
+confirm = "Annuler cette réservation ? Pour modifier la réservation, vous devrez d'abord annuler cette action."
 done = "Annulée"
 
 [labels.fr.model.venue_bookings_booking.action.cancel_confirmed]
 label = "Annuler"
 description = "Annule une réservation déjà confirmée"
-confirm = "Annuler cette réservation ? Elle ne pourra plus être modifiée ensuite."
+confirm = "Annuler cette réservation ? Pour modifier la réservation, vous devrez d'abord annuler cette action."
 done = "Annulée"
+
+[labels.fr.model.venue_bookings_booking.action.no_show]
+label = "Marquer comme non présenté"
+description = "Marquer une réservation confirmée comme non présenté : l'artiste ne s'est pas présenté"
+confirm = "Marquer cette réservation comme non présenté ?"
+done = "Marquée comme non présenté"
+
+[labels.fr.model.venue_bookings_booking.action.undo_no_show]
+label = "Annuler non présenté"
+description = "Annuler non présenté : la réservation redevient confirmée"
+confirm = "Annuler non présenté ? La réservation redeviendra confirmée."
+done = "Non présenté annulé"
+
+[labels.fr.model.venue_bookings_booking.action.undo_played]
+label = "Annuler jouée"
+description = "Annuler jouée : la réservation redevient confirmée"
+confirm = "Annuler jouée ? La réservation redeviendra confirmée."
+done = "Jouée annulée"
+
+[labels.fr.model.venue_bookings_booking.action.undo_cancel]
+label = "Annuler l'annulation"
+description = "Annuler l'annulation : la réservation redevient demandée"
+confirm = "Annuler l'annulation ? La réservation redeviendra demandée."
+done = "Annulation annulée"
