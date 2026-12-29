@@ -171,6 +171,15 @@ pub fn module() -> Module {
         )
         .home("overview"),
     }
+    .translated(&[
+        include_str!("../../../../packages/labels/en/observability.toml"),
+        include_str!("../../../../packages/labels/de/observability.toml"),
+        include_str!("../../../../packages/labels/fr/observability.toml"),
+        include_str!("../../../../packages/labels/pl/observability.toml"),
+        include_str!("../../../../packages/labels/fi/observability.toml"),
+        include_str!("../../../../packages/labels/sv/observability.toml"),
+        include_str!("../../../../packages/labels/es/observability.toml"),
+    ])
 }
 
 fn now() -> u64 {

@@ -1,0 +1,89 @@
+# Machine-drafted labels for Observability.
+
+[labels.pl.module]
+name = "Obserwowalność"
+description = "Monitoruj projekty za pomocą własnych metryk, zdarzeń, dzienników strukturalnych i wspólnych pulpitów."
+summary = "Metryki, zdarzenia, dzienniki i pulpity projektów."
+
+[labels.pl.model.observation_source]
+name = "Źródło danych"
+plural = "Źródła danych"
+description = "Projekt przesyłający pomiary"
+
+[labels.pl.model.observation_source.field.title]
+label = "Tytuł"
+description = "Nazwa projektu"
+
+[labels.pl.model.observation_source.field.origin]
+label = "Adres witryny"
+description = "Dane przeglądarki tylko z tego adresu z protokołem i portem. Pozostaw puste dla samego serwera."
+
+[labels.pl.model.observation_source.field.paused]
+label = "Wstrzymano"
+description = "Wstrzymaj zbieranie danych"
+
+[labels.pl.model.observation_board]
+name = "Pulpit"
+plural = "Pulpity"
+description = "Zapisany pulpit monitorowania"
+
+[labels.pl.model.observation_board.field.title]
+label = "Tytuł"
+description = "Tytuł pulpitu"
+
+[labels.pl.model.observation_board.field.owner]
+label = "Właściciel"
+description = "Login właściciela pulpitu"
+
+[labels.pl.model.observation_board.field.members]
+label = "Członkowie"
+description = "Loginy osób z dostępem do pulpitu, oddzielone przecinkami"
+
+[labels.pl.model.observation_board.field.widgets]
+label = "Kafelki"
+description = "Uporządkowane kafelki ze źródłem, zapytaniem, widokiem i rozmiarem"
+
+[labels.pl.model.observation]
+name = "Pomiar"
+plural = "Pomiary"
+description = "Przychodzące sygnały i raporty szeregów czasowych"
+
+[labels.pl.model.observation.field.source]
+label = "Źródło"
+description = "Identyfikator rekordu źródła"
+
+[labels.pl.model.observation.field.sample]
+label = "Próbka"
+description = "Sygnał z typem, nazwą, opcjonalną wartością, tagami, poziomem i komunikatem"
+
+[labels.pl.model.observation.field.request]
+label = "Żądanie"
+description = "Opcje raportu ze źródłem, godzinami lub from_ms i to_ms, zapytaniami, wyszukiwaniem i poziomem"
+
+[labels.pl.model.observation.field.result]
+label = "Wynik"
+description = "Raport, potwierdzenie źródła lub czas zapisu"
+
+[labels.pl.model.observation.field.write_key]
+label = "Klucz zapisu"
+description = "Klucz serwera zwracany tylko przy wymianie"
+
+[labels.pl.model.observation.action.ingest]
+label = "Zapisz"
+description = "Zapisz próbkę dla źródła"
+
+[labels.pl.model.observation.action.query]
+label = "Odpytaj"
+description = "Znajdź sygnały i agreguj zapytania pulpitu"
+
+[labels.pl.model.observation.action.logs]
+label = "Dzienniki"
+description = "Przeszukaj ostatnie wpisy według źródła, poziomu, tekstu i czasu"
+
+[labels.pl.model.observation.action.rotate]
+label = "Wymień"
+description = "Wydaj klucz zapisu dla źródła i unieważnij poprzedni"
+
+[labels.pl.model.observation.action.revoke]
+label = "Unieważnij"
+description = "Unieważnij klucz zapisu źródła"

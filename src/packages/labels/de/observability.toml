@@ -1,0 +1,89 @@
+# Machine-drafted labels for Observability.
+
+[labels.de.module]
+name = "Überwachung"
+description = "Projekte mit eigenen Messwerten, Ereignissen, strukturierten Protokollen und geteilten Übersichten überwachen."
+summary = "Messwerte, Ereignisse, Protokolle und Übersichten für Ihre Projekte."
+
+[labels.de.model.observation_source]
+name = "Datenquelle"
+plural = "Datenquellen"
+description = "Ein Projekt, das Messdaten sendet"
+
+[labels.de.model.observation_source.field.title]
+label = "Titel"
+description = "Projektname"
+
+[labels.de.model.observation_source.field.origin]
+label = "Web-Ursprung"
+description = "Browserdaten nur von genau diesem Ursprung mit Protokoll und Port. Für reine Serverdaten leer lassen."
+
+[labels.de.model.observation_source.field.paused]
+label = "Pausiert"
+description = "Jede Datenerfassung anhalten"
+
+[labels.de.model.observation_board]
+name = "Übersicht"
+plural = "Übersichten"
+description = "Gespeicherte Überwachungsansicht"
+
+[labels.de.model.observation_board.field.title]
+label = "Titel"
+description = "Titel der Übersicht"
+
+[labels.de.model.observation_board.field.owner]
+label = "Besitzer"
+description = "Anmeldename des Besitzers der Übersicht"
+
+[labels.de.model.observation_board.field.members]
+label = "Mitglieder"
+description = "Anmeldenamen für die Freigabe mit Kommas trennen"
+
+[labels.de.model.observation_board.field.widgets]
+label = "Kacheln"
+description = "Sortierte Kacheln mit Quelle, Abfrage, Anzeige und Größe"
+
+[labels.de.model.observation]
+name = "Messung"
+plural = "Messungen"
+description = "Eingehende Signale und Zeitreihenberichte"
+
+[labels.de.model.observation.field.source]
+label = "Quelle"
+description = "ID des Quelldatensatzes"
+
+[labels.de.model.observation.field.sample]
+label = "Messpunkt"
+description = "Signal mit Art, Name, optionalem Wert, Tags, Stufe und Nachricht"
+
+[labels.de.model.observation.field.request]
+label = "Anfrage"
+description = "Berichtsoptionen mit Quelle, Stunden oder from_ms und to_ms, Abfragen, Suche und Stufe"
+
+[labels.de.model.observation.field.result]
+label = "Ergebnis"
+description = "Bericht, Bestätigung der Quelle oder Zeitpunkt der Erfassung"
+
+[labels.de.model.observation.field.write_key]
+label = "Schreibschlüssel"
+description = "Serverzugang nur bei Erneuerung sichtbar"
+
+[labels.de.model.observation.action.ingest]
+label = "Erfassen"
+description = "Einen Messpunkt einer Quelle erfassen"
+
+[labels.de.model.observation.action.query]
+label = "Abfragen"
+description = "Signale finden und mehrere Abfragen der Übersicht zusammenfassen"
+
+[labels.de.model.observation.action.logs]
+label = "Protokolle"
+description = "Aktuelle Protokolle nach Quelle, Stufe, Text und Zeit durchsuchen"
+
+[labels.de.model.observation.action.rotate]
+label = "Erneuern"
+description = "Schreibschlüssel einer Quelle erneuern und den alten entwerten"
+
+[labels.de.model.observation.action.revoke]
+label = "Widerrufen"
+description = "Schreibschlüssel einer Quelle widerrufen"
