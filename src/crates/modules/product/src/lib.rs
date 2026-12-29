@@ -1,7 +1,8 @@
 //! `product`: what the business sells.
 
 use obop_commands::{Dispatcher, Store, Value};
-use obop_registry::{FieldDef as F, FieldKind, ModelDef, ModelUi, Module, ModuleMeta};
+use obop_registry::ui::UiFilter;
+use obop_registry::{FieldDef as F, FieldKind, Filter, ModelDef, ModelUi, Module, ModuleMeta};
 use obop_types::DataClass::None as NoClass;
 
 pub fn module() -> Module {
@@ -63,6 +64,17 @@ pub fn module() -> Module {
                 quick_create: vec!["name".into(), "sku".into(), "list_price_minor".into()],
                 order: Some("name asc".into()),
                 default_view: Some("gallery".into()),
+                filters: [
+                    ("No picture", "image = null"),
+                    ("No price", "list_price_minor = null"),
+                    ("No SKU", "sku = null"),
+                ]
+                .into_iter()
+                .map(|(label, clause)| UiFilter {
+                    label: label.into(),
+                    filter: Filter::parse(clause).expect("a valid filter"),
+                })
+                .collect(),
                 ..Default::default()
             }),
         ],
@@ -117,6 +129,26 @@ mod tests {
     #[test]
     fn passes_gate() {
         assert!(obop_registry::check_module(&module()).is_empty());
+    }
+
+    #[test]
+    fn offers_the_products_that_miss_something() {
+        let m = module();
+        let filters: Vec<(&str, &str)> = m.models[0]
+            .ui()
+            .expect("list hints")
+            .filters
+            .iter()
+            .map(|f| (f.label.as_str(), f.filter.source.as_str()))
+            .collect();
+        assert_eq!(
+            filters,
+            [
+                ("No picture", "image = null"),
+                ("No price", "list_price_minor = null"),
+                ("No SKU", "sku = null"),
+            ]
+        );
     }
 
     #[test]

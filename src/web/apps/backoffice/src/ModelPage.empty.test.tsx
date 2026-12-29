@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { ModelMeta, ModuleMeta } from "./api.ts";
+import { TripsPage } from "./apps/mileage/TripsPage.tsx";
 import type { App } from "./Chrome.tsx";
 import { DataProvider } from "./data.tsx";
 import { registerRecordExtension } from "./extensions.ts";
@@ -63,7 +64,11 @@ afterEach(() => {
 
 const settle = () => act(async () => new Promise((r) => setTimeout(r, 0)));
 
-async function emptyPage(extra: Partial<ModelMeta>, at: Partial<Route> = {}): Promise<string> {
+async function emptyPage(
+  extra: Partial<ModelMeta>,
+  at: Partial<Route> = {},
+  Page: typeof ModelPage = ModelPage,
+): Promise<string> {
   const m = model(extra);
   const module = { id: "x", name: "X", models: [m] } as unknown as ModuleMeta;
   const app: App = { id: "x", name: "X", color: "#000000", module };
@@ -77,7 +82,7 @@ async function emptyPage(extra: Partial<ModelMeta>, at: Partial<Route> = {}): Pr
         confirm={async () => true}
         linkFor={() => null}
       >
-        <ModelPage app={app} model={m} route={{ ...route, ...at }} go={() => {}} />
+        <Page app={app} model={m} route={{ ...route, ...at }} go={() => {}} />
       </DataProvider>,
     );
   });
@@ -108,6 +113,13 @@ describe("the empty list", () => {
     const text = await emptyPage({ can_create: false });
     expect(text).toContain(NOBODY);
     expect(text).not.toContain("Records you create show up here");
+  });
+
+  it("says where trips come from, not that adding one needs a permission", async () => {
+    const text = await emptyPage({ name: "mileage_trip", can_create: true }, {}, TripsPage);
+    expect(text).toContain("Trips are recorded by the Mileage app on a phone");
+    expect(text).not.toContain(NOBODY);
+    expect(text).not.toContain("Create the first");
   });
 
   it("offers the first record by the noun an app gives it, not by its name (U201)", async () => {

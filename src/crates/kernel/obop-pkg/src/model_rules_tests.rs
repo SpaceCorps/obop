@@ -244,7 +244,11 @@ fn the_changelogs_name_the_refusals_the_versions_bring() {
     for (id, since) in [
         ("projects", "Refused since 0.6.3"),
         ("planning", "Refused since 0.4.0"),
-        ("appointments", "Refused since 0.4.0"),
+        ("appointments", "Refused since 0.5.0"),
+        ("events", "Refused since 0.3.0"),
+        ("timesheets", "Refused since 0.6.0"),
+        ("hr", "Refused since 0.7.0"),
+        ("expenses", "Refused since 0.7.0"),
     ] {
         let text = Bundled.fetch(id).unwrap();
         let m = Manifest::parse(&text).unwrap();

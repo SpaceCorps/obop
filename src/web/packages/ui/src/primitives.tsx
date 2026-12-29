@@ -631,8 +631,9 @@ export function Tabs<T extends string>({
   idPrefix: string;
 }) {
   const strip = useRef<HTMLDivElement>(null);
-  // A strip that does not fit scrolls the selected tab to its middle. It moves by the distance between
-  // the rectangles, which works in both reading directions, and it scrolls only the strip:
+  // A strip that does not fit scrolls a selected tab that is not in full view to its middle; one in
+  // full view stays, so the first tabs are not pushed off a wide screen. It moves by the distance
+  // between the rectangles, which works in both reading directions, and it scrolls only the strip:
   // scrollIntoView would also scroll the page sideways.
   useLayoutEffect(() => {
     const s = strip.current;
@@ -640,8 +641,26 @@ export function Tabs<T extends string>({
     if (!s || !on || s.scrollWidth <= s.clientWidth) return;
     const sr = s.getBoundingClientRect();
     const br = on.getBoundingClientRect();
+    // Under the faded end (2rem, components.css) is not in full view.
+    if (br.left >= sr.left + 32 && br.right <= sr.right - 32) return;
     s.scrollLeft += br.left - sr.left - (sr.width - br.width) / 2;
   }, [value]);
+  // A mouse wheel scrolls up and down only: over a strip that hides tabs it moves the strip.
+  useEffect(() => {
+    const s = strip.current;
+    if (!s) return;
+    const wheel = (e: WheelEvent) => {
+      if (e.ctrlKey || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+      if (s.scrollWidth <= s.clientWidth) return;
+      const before = s.scrollLeft;
+      const by = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      s.scrollLeft += getComputedStyle(s).direction === "rtl" ? -by : by;
+      // At either end the wheel goes on to scroll the page.
+      if (s.scrollLeft !== before) e.preventDefault();
+    };
+    s.addEventListener("wheel", wheel, { passive: false });
+    return () => s.removeEventListener("wheel", wheel);
+  }, []);
   // Each end that hides tabs is marked (data-more), and components.css fades it, so a tab off the
   // screen is not a secret. scrollLeft is negative in right-to-left, hence Math.abs.
   const ids = tabs.map((tab) => tab.id).join(" ");

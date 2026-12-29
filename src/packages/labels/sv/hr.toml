@@ -163,6 +163,13 @@ description = "Antal arbetsdagar som ansökan gäller"
 label = "Orsak"
 description = "Varför den anställda ansöker om ledighet"
 
+[labels.sv.model.hr_leave_request.field.refusal_reason]
+label = "Orsak till avslaget"
+description = "Varför ansökan avslogs"
+
+[labels.sv.model.hr_leave_request.section.why_it_was_refused]
+label = "Varför den avslogs"
+
 [labels.sv.model.hr_leave_request.field.is_sick_leave]
 label = "Sjukfrånvaro"
 description = "Om frånvaron beror på sjukdom"
@@ -194,7 +201,7 @@ done = "Ledigheten godkänd"
 
 [labels.sv.model.hr_leave_request.action.refuse]
 label = "Avslå"
-description = "Avslå en ledighetsansökan (endast HR-ansvarig)"
+description = "Avslå en ledighetsansökan och ange orsaken (endast HR-ansvarig)"
 confirm = "Avslå den här ledighetsansökan?"
 done = "Ledigheten avslagen"
 

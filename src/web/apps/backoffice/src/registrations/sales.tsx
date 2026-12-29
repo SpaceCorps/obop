@@ -7,6 +7,10 @@ import { OrderInvoice, PrintQuote, QuoteDocument } from "../apps/sales/SaleOrder
 registerRecordExtension("sale_order", {
   actions: [PrintQuote],
   panels: [OrderInvoice, QuoteDocument],
-  // The model's name, "Quotation / Order", is a menu entry and not a word for one record.
-  noun: (row) => (!row || (row.state ?? "draft") === "draft" ? t("Quotation") : t("Sales order")),
+  // The model's name, "Quotation / Order", is a menu entry and not a word for one record. A
+  // quotation that was cancelled before it was confirmed stays a quotation (D12).
+  noun: (row) =>
+    row?.state === "confirmed" || (row?.state === "cancelled" && row.confirmed_on)
+      ? t("Sales order")
+      : t("Quotation"),
 });

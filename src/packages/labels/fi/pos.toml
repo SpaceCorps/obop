@@ -1,6 +1,6 @@
 [labels.fi.module]
 name = "Kassa"
-description = "Myymälän kassapisteet, kassavuorot, myynnit riveineen ja maksut maksutavoittain. Hyvitys ja vuoron sulkeminen vaativat pääkäyttäjän hyväksynnän. Loppusumma lasketaan riveistä, kuitit saavat aukottoman vuosisarjan numeron, ja maksu luo varastotapahtumien luonnokset. Täsmäytys- ja hyvitysasetukset vain tallennetaan. Korttinumeroita ei saa tallentaa. Vaatii Tuotteet-paketin."
+description = "Kassapisteet, kassavuorot, myynnit ja maksut. Hyvitys ja vuoron sulkeminen vaativat pääkäyttäjän hyväksynnän. Summat lasketaan, kuitit numeroidaan aukottomasti ja maksu luo varastotapahtumien luonnokset. Myyntien ulkopuolinen käteinen kassaan tai sieltä pois kirjataan syineen. Täsmäytys- ja hyvitysasetukset vain tallennetaan. Korttinumeroita ei saa tallentaa. Vaatii Tuotteet-paketin."
 summary = "Myymälän kassat: kassavuorot, myynnit riveineen ja maksut. Hyvitys ja vuoron sulkeminen vaativat hyväksynnän."
 
 [labels.fi.model.pos_config]
@@ -70,7 +70,7 @@ description = "Avattaessa kassalaatikosta laskettu käteinen (valuutan pienimmä
 
 [labels.fi.model.pos_session.field.expected_cash]
 label = "Odotettu kassa"
-description = "Käteinen, joka kassalaatikossa pitäisi olla suljettaessa: pohjakassa plus vuoron maksettujen myyntien käteismaksut miinus vuorossa hyvitettyjen, jo suljetuissa vuoroissa tehtyjen myyntien käteinen; suljetussa vuorossa summa, jolla se suljettiin, joten myöhempi hyvitys ei muuta sitä"
+description = "Käteinen, joka kassalaatikossa pitäisi olla suljettaessa: pohjakassa plus vuoron käteislisäykset miinus käteisotot plus vuoron maksettujen myyntien käteismaksut miinus vuorossa hyvitettyjen, jo suljetuissa vuoroissa tehtyjen myyntien käteinen; suljetussa vuorossa summa, jolla se suljettiin, joten myöhempi hyvitys ei muuta sitä"
 
 [labels.fi.model.pos_session.field.closing_cash]
 label = "Laskettu kassa"
@@ -124,6 +124,10 @@ description = "Kuitin numero, esimerkiksi R-2026-000042: aukoton sarja, joka alk
 [labels.fi.model.pos_order.field.ordered_on]
 label = "Myyntipäivä"
 description = "Päivä, jona myynti tehtiin (VVVV-KK-PP)"
+
+[labels.fi.model.pos_order.field.paid_at]
+label = "Maksettu"
+description = "Milloin myynti maksettiin (UTC), asetetaan Maksa-toiminnolla; tyhjä, jos myyntiä ei ole maksettu tai se maksettiin ennen pos 0.9.0:aa"
 
 [labels.fi.model.pos_order.field.customer_id]
 label = "Asiakas"
@@ -308,3 +312,47 @@ description = "Hintoihin sisältyvä verokanta peruspisteinä, otettu kassalta v
 [labels.fi.model.pos_order.field.tax_rate_bp]
 label = "Verokanta"
 description = "Vuoron verokanta peruspisteinä; rivi saa sen, ellei sillä ole omaa"
+
+[labels.fi.model.pos_session.field.cash_moved]
+label = "Käteisen lisäykset ja otot"
+description = "Vuoron aikana muuten kuin myynneissä kassalaatikkoon pantu käteinen vähennettynä sieltä otetulla (valuutan pienimmässä yksikössä); negatiivinen, kun otettiin enemmän kuin pantiin"
+
+[labels.fi.model.pos_cash_movement]
+name = "Kassatapahtuma"
+plural = "Kassatapahtumat"
+description = "Vuoron aikana kassalaatikkoon pantu tai sieltä otettu käteinen, joka ei liity myyntiin: lisätty vaihtoraha, pankkiin viety raha tai käteisellä maksettu kulu"
+
+[labels.fi.model.pos_cash_movement.guard]
+message = "Kassatapahtumaa ei voi muuttaa eikä poistaa: korjaa se kirjaamalla vastakkainen tapahtuma."
+
+[labels.fi.model.pos_cash_movement.field.session_id]
+label = "Kassavuoro"
+description = "Vuoro, jonka kassalaatikkoon käteinen pannaan tai josta se otetaan; ellei anneta, ainoa avoin vuoro"
+
+[labels.fi.model.pos_cash_movement.field.currency]
+label = "Valuutta"
+description = "Summan ISO 4217 -valuuttakoodi, kassapisteeltä"
+
+[labels.fi.model.pos_cash_movement.field.kind]
+label = "Suunta"
+description = "Pannaanko käteinen kassalaatikkoon vai otetaanko sieltä: lisäys, otto"
+
+[labels.fi.model.pos_cash_movement.field.kind.options]
+in = "Lisäys"
+out = "Otto"
+
+[labels.fi.model.pos_cash_movement.field.amount]
+label = "Summa"
+description = "Siirretty käteinen (valuutan pienimmässä yksikössä)"
+
+[labels.fi.model.pos_cash_movement.field.reason]
+label = "Syy"
+description = "Miksi käteistä pantiin tai otettiin, esimerkiksi lisätty vaihtoraha tai talletus pankkiin"
+
+[labels.fi.model.pos_cash_movement.field.moved_on]
+label = "Päivä"
+description = "Kassatapahtuman päivä (VVVV-KK-PP)"
+
+[labels.fi.model.pos_cash_movement.field.recorded_by]
+label = "Kirjaaja"
+description = "Kuka kirjasi kassatapahtuman"

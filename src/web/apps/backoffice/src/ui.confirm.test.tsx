@@ -59,3 +59,17 @@ it("offers to save before discarding, as the primary button (U106)", async () =>
   await act(async () => buttons[2]!.click());
   expect(ran).toBe(1);
 });
+
+it("keeps Discard and Save together, so Save is never alone on a line", async () => {
+  const req: ConfirmRequest = {
+    message: "Your changes are not saved yet.",
+    save: { label: "Save and continue", run: () => {} },
+    resolve: () => {},
+  };
+  await act(async () => root.render(<ConfirmDialog req={req} />));
+  const [keep, discard, save] = [
+    ...document.querySelectorAll<HTMLButtonElement>('[role="alertdialog"] button'),
+  ];
+  expect(discard!.parentElement).toBe(save!.parentElement);
+  expect(keep!.parentElement).not.toBe(save!.parentElement);
+});

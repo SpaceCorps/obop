@@ -100,7 +100,7 @@ message = "Bokningen slutar innan den börjar: ange en sluttid efter starttiden"
 [labels.sv.model.venue_bookings_booking.action.mark_played]
 label = "Markera som spelad"
 description = "Markera en bekräftad bokning som spelad"
-confirm = "Markera den här bokningen som spelad?"
+confirm = "Markera den här bokningen som spelad? Den kan inte ändras efteråt."
 done = "Markerad som spelad"
 
 [labels.sv.model.venue_bookings_booking.action.cancel_requested]

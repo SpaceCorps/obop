@@ -76,5 +76,14 @@ export function TripsPage(p: ModelPageProps) {
       ) : null,
     [go, route.app, model.name],
   );
-  return <ModelPage {...p} model={shown} noMatch={noMatch} />;
+  return (
+    <ModelPage
+      {...p}
+      model={shown}
+      noMatch={noMatch}
+      emptyHint={t(
+        "Trips are recorded by the Mileage app on a phone and show here once it has sent them.",
+      )}
+    />
+  );
 }

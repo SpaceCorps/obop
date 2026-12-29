@@ -140,6 +140,30 @@ export function minWidth(f: FieldMeta): number {
   }
 }
 
+/**
+ * Text columns that only repeat a ref column's name on every saved line (a description filled with
+ * the product's name): short of room they are left out first, so that the names are read whole. A
+ * line without the ref, or with its own words, keeps the column.
+ */
+export function echoColumns(
+  cols: FieldMeta[],
+  rows: readonly Record<string, unknown>[],
+  nameOf: (to: string, id: string) => string,
+): ReadonlySet<FieldMeta> {
+  return new Set(
+    cols.filter((f) => {
+      const [head, attr, ...more] = f.fill_from?.split(".") ?? [];
+      const ref = cols.find((c) => c.name === head && c.kind === "ref");
+      if (f.kind !== "text" || attr !== "name" || more.length || !ref?.to) return false;
+      return rows.every((r) => {
+        const id = r[ref.name];
+        const text = r[f.name];
+        return !isEmpty(id) && (isEmpty(text) || text === nameOf(ref.to!, String(id)));
+      });
+    }),
+  );
+}
+
 /** How much a column is worth keeping when the table is narrow; higher stays longer. */
 function keepScore(f: FieldMeta, i: number, firstComputedMoney: FieldMeta | undefined): number {
   if (i === 0) return 100;
@@ -156,6 +180,10 @@ function keepScore(f: FieldMeta, i: number, firstComputedMoney: FieldMeta | unde
 
 /** The width of the column of row buttons (more, delete). */
 export const ACTIONS_WIDTH = 68;
+/** The same where a touch screen draws them 44 px wide, and there may be two. */
+export const TOUCH_ACTIONS_WIDTH = 90;
+/** What a name needs, on a touch screen, to be read whole where an echo column can go. */
+const TOUCH_NAME_WIDTH = 200;
 
 /**
  * Which columns fit `width` pixels: the lowest-worth columns go first (switches, dates, optional
@@ -165,18 +193,32 @@ export const ACTIONS_WIDTH = 68;
 export function fitColumns(
   cols: FieldMeta[],
   width: number,
+  {
+    actions = ACTIONS_WIDTH,
+    echo,
+    touch = false,
+  }: { actions?: number; echo?: ReadonlySet<FieldMeta>; touch?: boolean } = {},
 ): { shown: FieldMeta[]; hidden: FieldMeta[]; fits: boolean } {
   const firstMoney = cols.find((f) => f.computed && (f.kind === "money" || f.kind === "decimal"));
-  const scored = cols.map((f, i) => ({ f, i, s: keepScore(f, i, firstMoney) }));
-  const budget = width - ACTIONS_WIDTH;
+  const scored = cols.map((f, i) => ({
+    f,
+    i,
+    s: echo?.has(f) ? 35 : keepScore(f, i, firstMoney),
+  }));
+  const names = touch && !!echo?.size;
+  const room = (f: FieldMeta) =>
+    names && (f.kind === "ref" || f.kind === "text")
+      ? Math.max(TOUCH_NAME_WIDTH, minWidth(f))
+      : minWidth(f);
+  const budget = width - actions;
   const keep = new Set(cols);
-  let used = cols.reduce((s, f) => s + minWidth(f), 0);
+  let used = cols.reduce((s, f) => s + room(f), 0);
   const drop = [...scored].sort((a, b) => a.s - b.s || b.i - a.i);
   for (const x of drop) {
     if (used <= budget) break;
     if (x.s >= 80) break;
     keep.delete(x.f);
-    used -= minWidth(x.f);
+    used -= room(x.f);
   }
   return {
     shown: cols.filter((f) => keep.has(f)),

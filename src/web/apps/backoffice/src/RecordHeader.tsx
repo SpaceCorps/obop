@@ -5,7 +5,7 @@
 // the commands; this file only draws them.
 import type { ReactNode } from "react";
 import { describeFor, fmt, inSentence, t } from "@obop/ui";
-import type { Command, FieldMeta, ModelMeta, Row } from "./api.ts";
+import { getPublicSite, type Command, type FieldMeta, type ModelMeta, type Row } from "./api.ts";
 import { ApprovalMark } from "./ApprovalMark.tsx";
 import { BlobThumb } from "./BlobFields.tsx";
 import type { Edit } from "./edit.ts";
@@ -14,7 +14,7 @@ import { optionLabel } from "./format.ts";
 import { fieldTitle } from "./labels.ts";
 import type { Crumb } from "./lastRecord.ts";
 import type { NextActions } from "./presentation.ts";
-import { actionLabelFor, stepsOf, type Lock } from "./recordLayout.ts";
+import { actionLabelFor, headlineFigure, stepsOf, type Lock } from "./recordLayout.ts";
 import { Avatar, Badge, Button, Icon, IconButton, Menu, Tooltip } from "./ui.tsx";
 import { initialOption, notForRecord } from "./workflow.ts";
 
@@ -60,6 +60,8 @@ export type RecordHeaderProps = {
   chips: string[];
   /** The record's picture field, when the model has one. */
   avatar?: FieldMeta;
+  /** The shield of personal data stands in the header (a form of one unnamed group). */
+  personal?: boolean;
   /** The records opened before this one, from where the person came. */
   crumbs: Crumb[];
   /** "3 / 27" in the list's order, with the neighbours; absent outside a list. */
@@ -71,14 +73,18 @@ export type RecordHeaderProps = {
 };
 
 /**
- * Where the public site shows a record: `ui.public_url` filled from the row ("/blog/{slug}"), once
- * the record is published (its status reads "published", or it has no status); null otherwise.
+ * Where the public site shows a record: `ui.public_url` filled from the row ("/blog/{slug}",
+ * "/shop/{id}-{slug}"), once the record is published: its status reads "published", or its
+ * yes/no field `published` is on, or it has neither. Null otherwise, and while this server serves
+ * no public site.
  */
-function publicUrlOf(model: ModelMeta, row: Row): string | null {
+export function publicUrlOf(model: ModelMeta, row: Row): string | null {
   const tpl = model.ui?.public_url;
-  if (!tpl) return null;
+  if (!tpl || getPublicSite() === false) return null;
   const state = model.fields.find((f) => f.name === "state" && f.kind === "select");
   if (state && row.state !== "published") return null;
+  const published = model.fields.find((f) => f.name === "published" && f.kind === "bool");
+  if (published && row.published !== true) return null;
   let ok = true;
   const path = tpl.replace(/\{(\w+)\}/g, (_, n: string) => {
     const v = row[n];
@@ -163,6 +169,21 @@ export function RecordHeader(p: RecordHeaderProps) {
   ];
 
   const shown = [...(p.actions.primary ? [p.actions.primary] : []), ...p.actions.secondary];
+  const name = (
+    <h2 title={creating ? undefined : p.label}>
+      {creating ? t("New {model}", { model: noun }) : p.label}
+    </h2>
+  );
+  // The shield stands by the model's name, which is one line; a new record has none and takes it
+  // beside its title.
+  const marked = (el: ReactNode) => (
+    <div className="rec-name">
+      {el}
+      <span className="shield" title={t("Contains personal data")}>
+        <Icon name="shield" size={13} label={t("Contains personal data")} />
+      </span>
+    </div>
+  );
   const button = (a: Command, at: number) => {
     const no = why(a);
     const btn = (
@@ -194,6 +215,14 @@ export function RecordHeader(p: RecordHeaderProps) {
     );
   };
   const actionRow = !creating && (shown.length > 0 || p.extensions.actions.length > 0);
+  // Waiting for someone else: nothing this person may do moves it on, though they may take it back
+  // (a claimant's Withdraw), and the record may be locked meanwhile.
+  const waits =
+    !creating &&
+    statusField &&
+    gov &&
+    WAITING.test(current) &&
+    shown.every((a) => a.field === statusField.name && a.to === initialOption(statusField));
   // The rest (danger actions, Duplicate, Delete) waits in one menu at the top, beside Close.
   const more =
     !creating && menu.length > 0 ? (
@@ -205,7 +234,19 @@ export function RecordHeader(p: RecordHeaderProps) {
         items={menu}
       />
     ) : null;
-  const lastFigure = p.figures[p.figures.length - 1];
+  const headline = headlineFigure(model, p.figures);
+  // A phone has room for one unnamed amount beside the state; with several, each is named.
+  const named = !phone || p.figures.length > 1;
+  const figures = row && named && p.figures.length > 0 && (
+    <dl className="rec-figures">
+      {p.figures.map((f) => (
+        <div key={f.name} className={`rec-figure${f === headline ? " headline" : ""}`}>
+          <dt>{fieldTitle(f)}</dt>
+          <dd className="amount">{fmt.money(row[f.name], p.currency)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
 
   return (
     <>
@@ -221,10 +262,8 @@ export function RecordHeader(p: RecordHeaderProps) {
         )}
         {pic}
         <div className="rec-title">
-          {kicker}
-          <h2 title={creating ? undefined : p.label}>
-            {creating ? t("New {model}", { model: noun }) : p.label}
-          </h2>
+          {p.personal && kicker ? marked(kicker) : kicker}
+          {p.personal && !kicker ? marked(name) : name}
           {siteUrl && (
             <a className="rec-site" href={siteUrl} target="_blank" rel="noopener">
               {t("View on site")}
@@ -271,11 +310,11 @@ export function RecordHeader(p: RecordHeaderProps) {
           </div>
         )}
       </header>
-      {phone && row && (statusField || p.chips.length > 0 || lastFigure) && (
+      {phone && row && (statusField || p.chips.length > 0 || headline) && (
         <div className="rec-strip">
           {statusField && current && gov && <Badge field={statusField} value={current} />}
-          {lastFigure && (
-            <span className="amount">{fmt.money(row[lastFigure.name], p.currency)}</span>
+          {!named && headline && (
+            <span className="amount">{fmt.money(row[headline.name], p.currency)}</span>
           )}
           {p.chips.map((c) => (
             <span key={c} className="rec-chip">
@@ -284,6 +323,7 @@ export function RecordHeader(p: RecordHeaderProps) {
           ))}
         </div>
       )}
+      {phone && figures && <div className="rec-summary">{figures}</div>}
       {!phone && row && (p.chips.length > 0 || p.figures.length > 0) && (
         <div className="rec-summary">
           {p.chips.length > 0 && (
@@ -295,16 +335,7 @@ export function RecordHeader(p: RecordHeaderProps) {
               ))}
             </ul>
           )}
-          {p.figures.length > 0 && (
-            <dl className="rec-figures">
-              {p.figures.map((f) => (
-                <div key={f.name} className="rec-figure">
-                  <dt>{fieldTitle(f)}</dt>
-                  <dd className="amount">{fmt.money(row[f.name], p.currency)}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
+          {figures}
         </div>
       )}
       {statusField && !(phone && row && gov) && (
@@ -375,8 +406,8 @@ export function RecordHeader(p: RecordHeaderProps) {
             ))}
         </p>
       )}
-      {!creating && gov && !actionRow && !p.lock && WAITING.test(current) && (
-        <p className="hint">
+      {waits && (
+        <p className="hint rec-note">
           {t("The next step is not yours; someone with more rights takes it.")}
         </p>
       )}

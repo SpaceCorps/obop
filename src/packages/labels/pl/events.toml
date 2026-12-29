@@ -104,8 +104,11 @@ done = "Ogłoszono"
 [labels.pl.model.events_event.action.mark_done]
 label = "Oznacz jako zakończone"
 description = "Oznacza ogłoszone wydarzenie jako zakończone"
-confirm = "Oznaczyć to wydarzenie jako zakończone?"
+confirm = "Oznaczyć to wydarzenie jako zakończone? Potem nie będzie można zmienić wydarzenia, jego programu ani listy uczestników."
 done = "Oznaczono jako zakończone"
+
+[labels.pl.model.events_event.action.mark_done.assert.event_started]
+message = "Wydarzenie jeszcze się nie rozpoczęło"
 
 [labels.pl.model.events_event.action.cancel_draft]
 label = "Anuluj wersję roboczą"

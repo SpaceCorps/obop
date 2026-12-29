@@ -8,7 +8,7 @@ plural = "Ausgangsrechnungen"
 description = "Eine Rechnung an einen Kunden; keine Aktion setzt eine gebuchte Rechnung auf Entwurf zurück oder verwirft sie"
 
 [labels.de.model.invoice.guard]
-message = "Eine gebuchte Rechnung kann nicht geändert werden."
+message = "Eine gebuchte oder verworfene Rechnung kann nicht geändert werden."
 
 [labels.de.model.invoice.field.sale_order_id]
 label = "Verkaufsauftrag"

@@ -1,13 +1,13 @@
 // A saved sale printed again: the receipt the register hands out, put together from the sale's
 // lines and payments (U011). The cash handed over and the change are not stored, so a reprint
-// shows what was paid.
+// shows what was paid. The cashier is the session's, the VAT the server's per line.
 import { useEffect, useState } from "react";
 import { Button, t } from "@obop/ui";
 import { call, type Row } from "../../api.ts";
 import { useData } from "../../data.tsx";
 import type { RecordExtProps } from "../../extensions.ts";
 import { PrintSheet } from "../sales/PrintSheet.tsx";
-import type { Method } from "./cart.ts";
+import { vatByRate, type Method } from "./cart.ts";
 import { ReceiptBody } from "./PosTerminal.tsx";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
@@ -22,9 +22,12 @@ export function ReceiptReprint({ row, busy }: RecordExtProps) {
 
 function Reprint({ row, busy }: { row: Row; busy: boolean }) {
   const d = useData();
-  const [loaded, setLoaded] = useState<{ lines: Row[]; payments: Row[]; config?: Row } | null>(
-    null,
-  );
+  const [loaded, setLoaded] = useState<{
+    lines: Row[];
+    payments: Row[];
+    config?: Row;
+    cashier: string;
+  } | null>(null);
   useEffect(() => {
     let live = true;
     const of = async (model: string) => {
@@ -46,7 +49,8 @@ function Reprint({ row, busy }: { row: Row; busy: boolean }) {
         get("pos_session", str(row.session_id)),
       ]);
       const config = await get("pos_config", str(session?.config_id));
-      if (live && lines && payments) setLoaded({ lines, payments, config });
+      if (live && lines && payments)
+        setLoaded({ lines, payments, config, cashier: str(session?.cashier) });
     })();
     return () => {
       live = false;
@@ -75,9 +79,11 @@ function Reprint({ row, busy }: { row: Row; busy: boolean }) {
                   amount: num(x.amount),
                 })),
                 change: 0,
+                vat: vatByRate(loaded.lines),
               }}
               config={loaded.config}
               currency={str(row.currency) || undefined}
+              cashier={loaded.cashier}
             />
           </article>
         </PrintSheet>

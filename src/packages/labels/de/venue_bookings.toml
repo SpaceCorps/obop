@@ -79,7 +79,7 @@ message = "Die Buchung endet, bevor sie beginnt: Wählen Sie eine Endzeit nach d
 [labels.de.model.venue_bookings_booking.action.mark_played]
 label = "Als gespielt markieren"
 description = "Eine bestätigte Buchung als gespielt markieren"
-confirm = "Diese Buchung als gespielt markieren?"
+confirm = "Diese Buchung als gespielt markieren? Sie kann danach nicht mehr geändert werden."
 done = "Als gespielt markiert"
 
 [labels.de.model.venue_bookings_booking.action.cancel_requested]

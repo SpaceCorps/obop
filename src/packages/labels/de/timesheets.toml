@@ -35,6 +35,13 @@ description = "Ob die Zeit dem Kunden in Rechnung gestellt werden kann"
 label = "Beschreibung"
 description = "Was getan wurde"
 
+[labels.de.model.timesheets_entry.field.reject_reason]
+label = "Begründung"
+description = "Warum ein Manager den Eintrag an den Mitarbeiter zurückgeschickt hat"
+
+[labels.de.model.timesheets_entry.section.sent_back]
+label = "Zurückgeschickt"
+
 [labels.de.model.timesheets_entry.field.cost_rate]
 label = "Kostensatz"
 description = "Interne Stundenkosten des Mitarbeiters zum Zeitpunkt der Erfassung (kleinste Währungseinheit, z. B. Cent)"
@@ -60,9 +67,9 @@ confirm = "Diesen Zeiteintrag genehmigen? Er kann danach erst wieder geändert w
 done = "Genehmigt"
 
 [labels.de.model.timesheets_entry.action.reject]
-label = "Ablehnen"
-description = "Einen eingereichten Eintrag zurück auf Entwurf setzen (nur Manager)"
-done = "Zurück auf Entwurf gesetzt"
+label = "Zurückschicken"
+description = "Einen eingereichten Eintrag zurück auf Entwurf setzen und den Grund angeben (nur Manager)"
+done = "An den Mitarbeiter zurückgeschickt"
 
 [labels.de.model.timesheets_entry.action.withdraw]
 label = "Zurückziehen"

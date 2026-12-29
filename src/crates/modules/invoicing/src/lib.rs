@@ -225,7 +225,7 @@ pub fn module() -> Module {
             // A posted invoice is final (no action takes it back), and so is a cancelled one.
             .with_guard(
                 Guard::frozen_in("state", &["posted", "cancelled"])
-                    .message("A posted invoice cannot be changed."),
+                    .message("A posted or cancelled invoice cannot be changed."),
             ),
             ModelDef {
                 name: "invoice_line",

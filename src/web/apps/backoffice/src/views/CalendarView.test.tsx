@@ -367,3 +367,75 @@ describe("a drag in the week (U187)", () => {
     expect(updates[1]).toEqual({ day: "2026-12-23", start_minute: 540, end_minute: 600 });
   });
 });
+
+describe("the week list on a phone", () => {
+  const scrolled: (string | null)[] = [];
+  beforeEach(() => {
+    scrolled.length = 0;
+    vi.stubGlobal("matchMedia", (q: string) => ({
+      matches: q.includes("max-width"),
+      addEventListener() {},
+      removeEventListener() {},
+    }));
+    // jsdom has no layout and so no scrolling of its own.
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.getAttribute("data-day"));
+    };
+  });
+  afterEach(() => {
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  it("is brought to today, once", async () => {
+    vi.setSystemTime(new Date("2026-12-24T12:00:00Z"));
+    await mount(show, []);
+    await mount(show, [{ id: "n", name: "Club night", starts: "2026-12-22T23:00:00Z" }]);
+    expect(scrolled).toEqual(["2026-12-24"]);
+  });
+
+  it("stays at the top on the first day of the week", async () => {
+    vi.setSystemTime(new Date("2026-12-20T12:00:00Z"));
+    await mount(show, []);
+    expect(container.querySelector(".weeklist li.today")).not.toBeNull();
+    expect(scrolled).toEqual([]);
+  });
+});
+
+describe("the week's heading, colours and hidden records", () => {
+  it("names both years over New Year (D10)", async () => {
+    vi.setSystemTime(new Date("2026-12-29T12:00:00Z"));
+    await mount(show, []);
+    expect(container.querySelector(".calhead")!.textContent).toBe("Dec 27, 2026 – Jan 2, 2027");
+  });
+
+  it("keeps a resource's colour from one week to the next (D11)", async () => {
+    vi.setSystemTime(new Date("2026-12-23T12:00:00Z"));
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ value: { rows: bays, total: 2 } }))),
+    );
+    const later = { ...booked("d", 540, "b3", "scheduled"), day: "2026-12-30" };
+    await mount(appointment, [booked("b", 660, "b2", "done"), later], [resource]);
+    await vi.waitFor(() => expect(block("b").classList.contains("t-1")).toBe(true));
+    await click(container.querySelector('[aria-label="Next"]')!);
+    expect(block("d").classList.contains("t-2")).toBe(true);
+  });
+
+  it("says that the box brings back the no-show too (D19)", async () => {
+    const withCancel: ModelMeta = {
+      ...appointment,
+      fields: appointment.fields.map((f) =>
+        f.name === "state" ? { ...f, options: ["scheduled", "done", "no_show", "cancelled"] } : f,
+      ),
+    };
+    vi.setSystemTime(new Date("2026-12-23T12:00:00Z"));
+    await mount(
+      withCancel,
+      [booked("c", 780, "b2", "no_show"), booked("x", 900, "b2", "cancelled")],
+      [resource],
+    );
+    expect(container.querySelector(".cal-gone")!.textContent).toBe(
+      "Show no show and cancelled (2)",
+    );
+  });
+});

@@ -163,6 +163,13 @@ description = "Nombre de jours ouvrés demandés"
 label = "Motif"
 description = "Pourquoi le congé est demandé"
 
+[labels.fr.model.hr_leave_request.field.refusal_reason]
+label = "Motif du refus"
+description = "Pourquoi la demande a été refusée"
+
+[labels.fr.model.hr_leave_request.section.why_it_was_refused]
+label = "Pourquoi elle a été refusée"
+
 [labels.fr.model.hr_leave_request.field.is_sick_leave]
 label = "Arrêt maladie"
 description = "Indique si l’absence est due à une maladie"
@@ -194,7 +201,7 @@ done = "Congé approuvé"
 
 [labels.fr.model.hr_leave_request.action.refuse]
 label = "Refuser"
-description = "Refuse un congé demandé (responsable uniquement)"
+description = "Refuse un congé demandé en indiquant le motif (responsable uniquement)"
 confirm = "Refuser cette demande de congé ?"
 done = "Congé refusé"
 

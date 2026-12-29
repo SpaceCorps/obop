@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { t } from "@obop/ui";
 import type { App } from "../Chrome.tsx";
 import { useData, useRows } from "../data.tsx";
+import { MissedPage } from "../MissedPage.tsx";
 import { modelTitle } from "../labels.ts";
 import { ModelPage } from "../ModelPage.tsx";
 import { OutboundNotice } from "../outbound.tsx";
@@ -42,6 +43,23 @@ const title = (s: Own) =>
             : s === "google_drive"
               ? t("Google Drive")
               : t("Compliance");
+
+/** Which of the app's pages an address shows; one that names none shows the overview. */
+function sectionOf(app: App, page: string, isAdmin: boolean): string {
+  const adminOnly = ["register", "compliance", "file_storage", "google_drive"];
+  const known =
+    (OWN as readonly string[]).includes(page) || app.module.models.some((m) => m.name === page);
+  return known && !(adminOnly.includes(page) && !isAdmin) ? page : "overview";
+}
+
+/** The page's name for the tab; "" on the overview, the app's home, which the app alone names. */
+export function connectorsTitle(app: App, page: string): string {
+  const admin = app.module.models.some((m) => m.name === "processing_register");
+  const section = sectionOf(app, page, admin);
+  if (section === "overview") return "";
+  const model = app.module.models.find((m) => m.name === section);
+  return model ? pluralTitle(model, modelTitle(model, app.module.id)) : title(section as Own);
+}
 
 /** The app's menu: its own pages first, then the generated lists of its records. */
 export function ConnectorsNav({ app, route }: { app: App; route: Route }) {
@@ -121,13 +139,9 @@ export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: 
   const [detail, setDetail] = useState<string | null>(null);
   const isAdmin = d.models.has("processing_register");
   const model = app.module.models.find((m) => m.name === route.model);
-  // An address that names neither a page nor a model of the app opens the overview.
-  const adminOnly = ["register", "compliance", "file_storage", "google_drive"];
-  const section =
-    ((OWN as readonly string[]).includes(route.model) || model) &&
-    !(adminOnly.includes(route.model) && !isAdmin)
-      ? route.model
-      : "overview";
+  const section = sectionOf(app, route.model, isAdmin);
+  // Said on the overview that stands in for such an address.
+  const missed = !!route.model && route.model !== section;
 
   // Going to another page of the app (the back button, the search) closes the dialogs.
   useEffect(() => {
@@ -161,6 +175,7 @@ export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: 
     return (
       <>
         <Frame app={app} label={title(s)}>
+          {missed && <MissedPage />}
           {s === "overview" && (
             <Overview
               isAdmin={isAdmin}

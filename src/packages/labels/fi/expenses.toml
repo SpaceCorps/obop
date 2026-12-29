@@ -59,6 +59,13 @@ description = "Päivä, jona kulu maksettiin työntekijälle (VVVV-KK-PP)"
 label = "Maksuviite"
 description = "Työntekijälle tehdyn tilisiirron viite"
 
+[labels.fi.model.expenses_expense.field.refusal_reason]
+label = "Hylkäämisen syy"
+description = "Miksi kululasku hylättiin"
+
+[labels.fi.model.expenses_expense.section.why_it_was_refused]
+label = "Miksi se hylättiin"
+
 [labels.fi.model.expenses_expense.field.state]
 label = "Tila"
 description = "Kululaskun tila: luonnos, hyväksyttävänä, hyväksytty, maksettu, hylätty"
@@ -93,7 +100,7 @@ done = "Kululasku merkitty maksetuksi"
 
 [labels.fi.model.expenses_expense.action.refuse]
 label = "Hylkää"
-description = "Hylkää hyväksyttäväksi lähetetty kululasku (vain pääkäyttäjä)"
+description = "Hylkää hyväksyttäväksi lähetetty kululasku ja kerro syy (vain pääkäyttäjä)"
 confirm = "Hylätäänkö tämä kululasku? Hylättyä kululaskua ei voi enää muuttaa."
 done = "Kululasku hylätty"
 

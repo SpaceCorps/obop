@@ -26,3 +26,12 @@ description = "Yksikkökustannus valuutan pienimmässä yksikössä"
 [labels.fi.model.product.field.image]
 label = "Kuva"
 description = "Tuotteen kuva (PNG, JPEG, WebP tai GIF, enintään 5 MiB)"
+
+[labels.fi.model.product.filter.no_picture]
+label = "Ei kuvaa"
+
+[labels.fi.model.product.filter.no_price]
+label = "Ei hintaa"
+
+[labels.fi.model.product.filter.no_sku]
+label = "Ei SKU-koodia"

@@ -59,6 +59,13 @@ description = "Fecha en que se reembolsó al empleado (AAAA-MM-DD)"
 label = "Referencia de pago"
 description = "Referencia de la transferencia bancaria del reembolso"
 
+[labels.es.model.expenses_expense.field.refusal_reason]
+label = "Motivo del rechazo"
+description = "Por qué se rechazó el gasto"
+
+[labels.es.model.expenses_expense.section.why_it_was_refused]
+label = "Por qué se rechazó"
+
 [labels.es.model.expenses_expense.field.state]
 label = "Estado"
 description = "Estado del gasto: borrador, presentado, aprobado, pagado, rechazado"
@@ -93,7 +100,7 @@ done = "Gasto marcado como pagado"
 
 [labels.es.model.expenses_expense.action.refuse]
 label = "Rechazar"
-description = "Rechazar un gasto presentado (solo responsables)"
+description = "Rechazar un gasto presentado e indicar el motivo (solo responsables)"
 confirm = "¿Rechazar este gasto? Un gasto rechazado ya no se puede modificar."
 done = "Gasto rechazado"
 

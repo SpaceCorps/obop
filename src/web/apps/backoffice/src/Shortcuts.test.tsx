@@ -77,6 +77,15 @@ describe("the ? key", () => {
     expect(dialog()?.textContent).toContain("Move between cards and columns.");
   });
 
+  it("is stacked on a phone, each sentence on a line of its own", async () => {
+    await ask(document.body);
+    const table = dialog()!.querySelector("table")!;
+    expect(table.classList).toContain("stack-sm");
+    const does = [...table.querySelectorAll("tbody td:last-child")];
+    expect(does.length).toBe(SHORTCUTS.length);
+    expect(does.every((td) => td.classList.contains("cell-wide"))).toBe(true);
+  });
+
   it("can be turned off", async () => {
     await ask(document.body);
     const off = dialog()!.querySelector<HTMLInputElement>('input[type="checkbox"]')!;

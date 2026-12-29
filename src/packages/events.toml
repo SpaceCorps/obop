@@ -1,6 +1,6 @@
 [module]
 id = "events"
-version = "0.2.2"
+version = "0.3.0"
 name = "Events"
 description = "Events of any kind with a programme and an attendee list: create an event, build its programme of items with presenters and spaces, keep the attendee list, and check people in at the door. Categories and spaces are data the manager adds."
 author = "SpaceCorps"
@@ -11,8 +11,8 @@ repository = "https://github.com/SpaceCorps/obop"
 keywords = ["events", "scheduling", "attendees"]
 categories = ["services"]
 maturity = "experimental"
-requires_core = "^0.2.2"
-changelog = "0.2.2: the names of several records and the card text are translated into German, French, Polish, Finnish, Swedish and Spanish where they were missing (machine-drafted). 0.2.1: the spaces of a cancelled event are free again: its programme items know that their event is cancelled and no longer hold a space (events cancelled before are freed at the update). 0.2.0: initial draft. Categories, spaces, events with a programme and an attendee list, check-in at the door (machine-drafted labels)."
+requires_core = "^0.2.5"
+changelog = "Refused since 0.3.0: marking an event done before it has started. 0.3.0: an event shows its programme and its attendee list on its record; the name comes first in the attendee list and the title first in the programme list; the attendee list of the app opens on the expected guests; the question before Mark done names what can no longer be changed (machine-drafted translations). 0.2.2: the names of several records and the card text are translated into German, French, Polish, Finnish, Swedish and Spanish where they were missing (machine-drafted). 0.2.1: the spaces of a cancelled event are free again: its programme items know that their event is cancelled and no longer hold a space (events cancelled before are freed at the update). 0.2.0: initial draft. Categories, spaces, events with a programme and an attendee list, check-in at the door (machine-drafted labels)."
 home = "events_event"
 
 # ── events_category ──────────────────────────────────────────────────────────
@@ -115,6 +115,15 @@ write_group = "events.manager"
   label = "Announced"
   where = "state = announced"
 
+  [[model.child]]
+  model = "events_programme_item"
+  via = "event_id"
+  shape = "list"
+
+  [[model.child]]
+  model = "events_attendee"
+  via = "event_id"
+  shape = "list"
 
   [model.guard]
   immutable_when = ["done", "cancelled"]
@@ -206,9 +215,10 @@ write_group = "events.manager"
   field = "state"
   from = "announced"
   to = "done"
+  assert = [{ expr = "is_set(starts_at) && starts_at <= now()", message = "The event has not started yet", key = "event_started" }]
     [model.action.ui]
     primary = true
-    confirm = "Mark this event as done?"
+    confirm = "Mark this event as done? The event, its programme and its attendee list can no longer be changed afterwards."
     done = "Done"
 
     [[model.action.effect]]
@@ -261,7 +271,7 @@ write_group = "events.manager"
 
   [model.ui]
   title = "{title}"
-  list = ["event_id", "title", "presenter_name", "space_id", "starts_at", "ends_at"]
+  list = ["title", "event_id", "presenter_name", "space_id", "starts_at", "ends_at"]
   card = ["presenter_name", "space_id", "starts_at", "ends_at"]
   quick_create = ["event_id", "title", "presenter_name", "space_id", "starts_at", "ends_at"]
   order = "starts_at asc"
@@ -358,13 +368,15 @@ write_group = "events.manager"
 
   [model.ui]
   title = "{name}"
-  list = ["event_id", "name", "party_size", "state"]
+  list = ["name", "event_id", "party_size", "state"]
   card = ["name", "party_size"]
   quick_create = ["event_id", "name", "party_size"]
   order = "name asc"
   default_view = "list"
+  default_filter = "Expected"
   menu = "main"
   menu_order = 3
+  report = { rows = "event_id" }
 
   [[model.ui.section]]
   label = "Attendee"

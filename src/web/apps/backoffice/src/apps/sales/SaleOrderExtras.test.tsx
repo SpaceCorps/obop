@@ -30,6 +30,8 @@ vi.mock("../../data.tsx", async (original) => ({
   useData: () => data,
 }));
 const { OrderInvoice, QuoteDocument } = await import("./SaleOrderExtras.tsx");
+const { recordExtensionOf } = await import("../../extensions.ts");
+await import("../../registrations/sales.tsx");
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -88,4 +90,18 @@ it("says how much of a partly invoiced order is left", async () => {
   text = await shown(OrderInvoice, { ...order, state: "confirmed" });
   expect(text).not.toContain("Partly invoiced");
   expect(text).toContain("CreditedCredit note INV-3");
+});
+
+it("calls a quotation cancelled before it was confirmed a quotation (D12)", async () => {
+  const noun = recordExtensionOf("sale_order").noun!;
+  const offer = { ...order, state: "cancelled", confirmed_on: null };
+  const sold = { ...order, state: "cancelled" };
+  expect([noun(offer), noun(sold), noun({ ...order, state: "confirmed" }), noun(null)]).toEqual([
+    "Quotation",
+    "Sales order",
+    "Sales order",
+    "Quotation",
+  ]);
+  expect(await shown(QuoteDocument, offer)).toContain("Cancelled quotation");
+  expect(await shown(QuoteDocument, sold)).toContain("Cancelled order");
 });

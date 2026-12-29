@@ -44,6 +44,7 @@ import {
   type App as AppT,
 } from "./Chrome.tsx";
 import { DataProvider, useData, type Tone } from "./data.tsx";
+import { appTagline } from "./appTaglines.ts";
 import { ShortcutsHost } from "./Shortcuts.tsx";
 import { ErrorBoundary, OfflineBanner, OfflineNotice } from "./ErrorBoundary.tsx";
 import { modelPageOf, useAppPages, type NavLink } from "./extensions.ts";
@@ -441,6 +442,13 @@ export function App() {
     app?.module.models.find((m) => m.name === route.model) ??
     (app && app.id !== "customize" ? homeModel(app.module) : undefined);
   const Page = (model && modelPageOf(model.name)) ?? ModelPage;
+  // The address names a model this person has not got in the app: its home model shows, and says so.
+  const missedModel =
+    !!app &&
+    app.id !== "customize" &&
+    !!route.model &&
+    !isOverview(route) &&
+    !app.module.models.some((m) => m.name === route.model);
 
   // The tab of the browser says where the person is (U052): page, app and workspace, never the
   // text of a record. The sign-in page, the gates and the loading screen name the workspace only.
@@ -464,7 +472,7 @@ export function App() {
       const links = [ext.navBefore, ext.navMain, ext.navConfig, ext.navAfter].flatMap(
         (l) => l ?? [],
       );
-      return [links.find((l) => l.current)?.label ?? "", app.name];
+      return [ext.title ?? links.find((l) => l.current)?.label ?? "", app.name];
     }
     // An app's home (its overview or its main list) is named by the app alone.
     if (isOverview(route) || atHome || !route.model || !model) return [app.name];
@@ -623,6 +631,7 @@ export function App() {
                     user={email}
                     extra={ext.navMain}
                     tree={ext.navTree}
+                    treeCurrent={ext.treeCurrent}
                     config={ext.navConfig}
                   />
                   {ext.navAfter?.map((l) => (
@@ -686,6 +695,7 @@ export function App() {
                   model={model}
                   route={{ ...route, model: model.name }}
                   go={go}
+                  missed={missedModel}
                 />
               ) : (
                 <Home
@@ -800,6 +810,7 @@ export function AppNav({
   user,
   extra,
   tree,
+  treeCurrent,
   config,
 }: {
   app: AppT;
@@ -813,6 +824,8 @@ export function AppNav({
   extra?: NavLink[];
   /** An app's own part of the sidebar after those (extensions.ts `navTree`). */
   tree?: ReactNode;
+  /** An entry of `tree` is the current page (extensions.ts `treeCurrent`). */
+  treeCurrent?: boolean;
   /** An app's settings pages, inside Configuration (extensions.ts `navConfig`). */
   config?: NavLink[];
 }) {
@@ -834,7 +847,9 @@ export function AppNav({
     <a
       key={m.name}
       href={href({ app: app.id, model: m.name })}
-      aria-current={current === m.name && !(single === m && onQuick) ? "page" : undefined}
+      aria-current={
+        current === m.name && !(single === m && onQuick) && !treeCurrent ? "page" : undefined
+      }
       title={describeFor(m)}
     >
       {pluralTitle(m, app.module.id)}
@@ -997,15 +1012,16 @@ function Home({
     .filter((a): a is AppT => !!a)
     .slice(0, 4);
   const needle = q.trim().toLowerCase();
-  const shown = listed.filter(
-    (a) => a.name.toLowerCase().includes(needle) || appBlurb(a).toLowerCase().includes(needle),
+  // The filter finds an app by the words of its summary too, which the tile does not show.
+  const shown = listed.filter((a) =>
+    [a.name, appTagline(a.id) ?? "", appBlurb(a)].some((s) => s.toLowerCase().includes(needle)),
   );
   const tile = (a: AppT) => (
     <a key={a.id} className="app-tile card" href={appHref(a)}>
       <AppIcon app={a} size={48} />
       <span className="app-tile-text">
         <strong>{a.name}</strong>
-        <small>{appBlurb(a)}</small>
+        <small>{appTagline(a.id) ?? appBlurb(a)}</small>
       </span>
     </a>
   );

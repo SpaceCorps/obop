@@ -67,8 +67,8 @@ test.describe("apps open on their home", () => {
     await signIn("root");
     const sales = page.getByRole("region", { name: "Sales", exact: true });
     await expect(sales.getByRole("link", { name: /^CRM/ })).toBeVisible();
-    // The blurb is the module's summary, not the names of its models.
-    await expect(sales.getByRole("link", { name: /^CRM/ })).toContainText("pipeline");
+    // The blurb is the app's short line (U053), not the names of its models.
+    await expect(sales.getByRole("link", { name: /^CRM/ })).toContainText("sales leads");
     await expect(
       page.getByRole("region", { name: "Finance" }).getByRole("link", { name: /^Invoicing/ }),
     ).toBeVisible();

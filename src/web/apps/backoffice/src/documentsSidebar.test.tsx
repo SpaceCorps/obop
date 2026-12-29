@@ -5,7 +5,9 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
+import { AppNav } from "./App.tsx";
 import type { App } from "./Chrome.tsx";
+import { folderState } from "./apps/documents/folders.ts";
 import { appPages, type AppCtx, type AppPagesResult } from "./extensions.ts";
 import "./registrations/documents.tsx";
 
@@ -42,12 +44,12 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-function Probe({ token }: { token: string }) {
+function Probe({ token, of = app, st }: { token: string; of?: App; st?: string }) {
   result = appPages.documents!.use({
-    app,
+    app: of,
     ready: true,
     token,
-    route: { app: "documents", model: "documents_document" },
+    route: { app: "documents", model: "documents_document", st: st ?? "" },
     go: () => {},
   } as unknown as AppCtx);
   return null;
@@ -71,5 +73,38 @@ describe("the Documents sidebar", () => {
     const connected = { may_configure: true, connected: true, may_browse: true };
     expect(await sidebar(connected, "reader")).toEqual([["Google Drive", "#/documents/drive"]]);
     expect(await sidebar({ connected: false }, "guest")).toEqual([]);
+  });
+
+  it("says when a folder is shown, so 'Documents' is not marked beside the folder", async () => {
+    status = { connected: false };
+    const models = [...app.module.models, { name: "documents_folder", fields: [] }];
+    const filed = { ...app, module: { ...app.module, models } } as App;
+    const st = folderState(["f1", "f2"]);
+    const shown = async (at: string) => {
+      await act(async () => root.render(<Probe token="t" of={filed} st={at} />));
+      return result.treeCurrent;
+    };
+    expect(await shown(st)).toBe(true);
+    expect(await shown("")).toBe(false);
+
+    const link = () =>
+      [...container.querySelectorAll("a")].find((a) => a.textContent === "Documents");
+    const nav = (treeCurrent: boolean) =>
+      act(async () =>
+        root.render(
+          <AppNav
+            app={app}
+            route={{ app: "documents", model: "documents_document", st } as never}
+            current="documents_document"
+            overview={false}
+            user="u"
+            treeCurrent={treeCurrent}
+          />,
+        ),
+      );
+    await nav(true);
+    expect(link()!.getAttribute("aria-current")).toBeNull();
+    await nav(false);
+    expect(link()!.getAttribute("aria-current")).toBe("page");
   });
 });

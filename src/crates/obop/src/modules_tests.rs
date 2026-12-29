@@ -99,7 +99,7 @@ fn every_existing_model_has_the_default_extensions() {
 #[test]
 fn the_core_version_is_the_workspace_version() {
     assert_eq!(obop_types::CORE_VERSION, env!("CARGO_PKG_VERSION"));
-    assert_eq!(obop_types::CORE_VERSION, "0.2.4");
+    assert_eq!(obop_types::CORE_VERSION, "0.2.5");
     let v = Version::parse(obop_types::CORE_VERSION).unwrap();
     // The compatibility policy: while below 1.0 a minor bump is breaking, so ^0.2 is 0.2.x.
     assert!(Req::parse("^0.2").unwrap().matches(&v));
@@ -119,8 +119,12 @@ fn every_bundled_package_declares_its_metadata() {
         assert!(obop_pkg::spdx::check(&x.license).is_ok(), "{id}");
         // The bundled packages keep `^0.2` (OR-35 h, OR-37 b), except a package that uses keys a
         // patch release added: the UI hints and guards (D95, D77) need `^0.2.2`, the field limits
-        // (D90) `^0.2.1`.
-        let expected = if uses_hints_or_guards(m) {
+        // (D90) `^0.2.1`, and an action assertion on `now()` (D88, 2026-12-23) `^0.2.5`.
+        // eCommerce fills a listing's picture from the product and names the record's `id` in its
+        // `public_url`, which the core of 0.2.5 added as well.
+        let expected = if id == "events" || id == "appointments" || id == "ecommerce" {
+            "^0.2.5"
+        } else if uses_hints_or_guards(m) {
             "^0.2.2"
         } else if id == "accounting_se" {
             "^0.2.1"
@@ -210,6 +214,23 @@ fn no_action_is_labelled_like_the_state_it_moves_to() {
         }
     }
     assert!(same.is_empty(), "{same:#?}");
+}
+
+/// A narrow list still says whose time entry or which shift a row is (U230): both lists open with
+/// what the row is about, not with its day.
+#[test]
+fn the_time_and_shift_lists_open_with_the_task_and_the_shift() {
+    let all = bundled();
+    for (model, first) in [("timesheets_entry", "task_id"), ("planning_shift", "name")] {
+        let list = all
+            .iter()
+            .flat_map(|m| m.model.iter())
+            .find(|m| m.name == model)
+            .and_then(|m| m.ui.as_ref())
+            .map(|ui| &ui.list)
+            .unwrap_or_else(|| panic!("{model} has no list"));
+        assert_eq!(list.first().map(String::as_str), Some(first), "{model}");
+    }
 }
 
 #[test]
@@ -324,7 +345,7 @@ fn all_23_packages_install_with_their_dependencies_and_the_module_list_shows_eve
         by("projects")["dependents"],
         Value::List(vec![Value::text("timesheets")])
     );
-    assert_eq!(by("base")["version"], Value::text("0.2.4"));
+    assert_eq!(by("base")["version"], Value::text("0.2.5"));
     assert_eq!(by("base")["license"], Value::text("AGPL-3.0-only"));
     let Value::List(base_dependents) = &by("base")["dependents"] else {
         panic!()
@@ -486,15 +507,15 @@ fn the_tree_list_and_plan_commands_run() {
     assert!(modules_plan(&o, "nope").is_err());
     let app = App::new();
     let t = app.installer.tree(Some("timesheets")).unwrap();
-    assert!(t.contains("timesheets 0.5.0"), "{t}");
+    assert!(t.contains("timesheets 0.6.0"), "{t}");
     assert!(
         t.contains("projects >=0.3, <1  [not installed, marketplace offers 0.6.3]"),
         "{t}"
     );
     let t = app.installer.tree(Some("field_service")).unwrap();
-    assert!(t.contains("base ^0.2  [built in, core 0.2.4]"), "{t}");
+    assert!(t.contains("base ^0.2  [built in, core 0.2.5]"), "{t}");
     assert!(
-        t.contains("hr >=0.2, <1  [not installed, marketplace offers 0.6.0]"),
+        t.contains("hr >=0.2, <1  [not installed, marketplace offers 0.7.0]"),
         "{t}"
     );
 }
@@ -550,9 +571,9 @@ async fn the_core_version_is_served_and_an_agent_proposes_a_plan_that_one_approv
     let human = login.1["token"].as_str().unwrap().to_string();
     // The one core version, everywhere it is reported.
     let meta = get(&r, &human, "/api/meta").await;
-    assert_eq!(meta["core_version"], "0.2.4");
+    assert_eq!(meta["core_version"], "0.2.5");
     let api = get(&r, &human, "/api/openapi.json").await;
-    assert_eq!(api["info"]["version"], "0.2.4");
+    assert_eq!(api["info"]["version"], "0.2.5");
     // The plan over HTTP, read-only.
     let (s, plan) = post(
         &r,
@@ -564,7 +585,7 @@ async fn the_core_version_is_served_and_an_agent_proposes_a_plan_that_one_approv
     assert_eq!(s, 200, "{plan}");
     let v = &plan["value"];
     assert_eq!(v["ok"], true);
-    assert_eq!(v["core_version"], "0.2.4");
+    assert_eq!(v["core_version"], "0.2.5");
     assert_eq!(v["steps"][0]["id"], "projects");
     assert_eq!(v["steps"][0]["license"], "AGPL-3.0-only");
     assert_eq!(v["steps"][1]["id"], "timesheets");

@@ -1,11 +1,11 @@
 [module]
 id = "timesheets"
-version = "0.5.0"
+version = "0.6.0"
 name = "Timesheets"
 description = "Time spent on project tasks, entered in minutes, with a billable flag and an approval step. A submitted entry is fixed until it is withdrawn or rejected, and an approved one until a manager reopens it. Approving, rejecting and reopening an entry need a human approval; agents may only propose them. Needs the Projects package. A worker sees and edits only their own entries; timesheets.manager sees all."
 author = "SpaceCorps"
 summary = "Time spent on project tasks in minutes, with a billable flag and an approval step."
-changelog = "0.5.0: a submitted time entry can no longer be changed or deleted, so what is approved is what was read; its worker takes it back with Withdraw, and a manager reopens an approved entry to correct it (an invoice that already bills it is not changed). 0.4.4: a new time entry is billable unless that is switched off, also when the hours are typed into the week grid, and the quick form asks. Entries made before are not changed. 0.4.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.4.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). Time entries open on a week grid: one line per task, a column per day, hours typed straight into the cells, and Submit week sends the drafts of the week for approval."
+changelog = "Refused since 0.6.0: sending a time entry back (the action reject) without a reason in reject_reason. 0.6.0: a manager writes why an entry is sent back, the worker reads it on the draft until the entry is submitted again, and the button is called Send back; the list of time entries starts with the task, and the line under an entry's title says who did the work. 0.5.0: a submitted time entry can no longer be changed or deleted, so what is approved is what was read; its worker takes it back with Withdraw, and a manager reopens an approved entry to correct it (an invoice that already bills it is not changed). 0.4.4: a new time entry is billable unless that is switched off, also when the hours are typed into the week grid, and the quick form asks. Entries made before are not changed. 0.4.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.4.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). Time entries open on a week grid: one line per task, a column per day, hours typed straight into the cells, and Submit week sends the drafts of the week for approval."
 license = "AGPL-3.0-only"
 homepage = "https://github.com/SpaceCorps/obop"
 repository = "https://github.com/SpaceCorps/obop"
@@ -26,8 +26,8 @@ write_group = "timesheets.user"
 
   [model.ui]
   title = "{task_id} · {worked_on}"
-  subtitle = "{description}"
-  list = ["worked_on", "task_id", "worker", "description", "minutes", "billable", "state"]
+  subtitle = "{worker} · {description}|{worker}"
+  list = ["task_id", "worked_on", "worker", "minutes", "description", "billable", "state"]
   card = ["task_id", "worker", "worked_on", "minutes", "billable"]
   card_sum = "minutes"
   quick_create = ["task_id", "minutes", "billable", "description"]
@@ -46,9 +46,14 @@ write_group = "timesheets.user"
   label = "To approve"
   where = "state = submitted"
 
+  [[model.ui.section]]
+  label = "Sent back"
+  fields = ["reject_reason"]
+  show_in = ["draft"]
+
   [model.guard]
   immutable_when = ["submitted", "approved"]
-  exit_to = ["approved", { to = "draft", action = "reject" }, { to = "draft", action = "withdraw" }, { to = "draft", action = "reopen" }]
+  exit_to = ["approved", { to = "draft", action = "reject", may_change = ["reject_reason"] }, { to = "draft", action = "withdraw" }, { to = "draft", action = "reopen" }]
   message = "A submitted or approved time entry cannot be changed. Withdraw a submitted entry, or ask a manager to reopen an approved one."
 
   [model.access]
@@ -114,6 +119,14 @@ write_group = "timesheets.user"
   aggregate = "none"
 
   [[model.field]]
+  name = "reject_reason"
+  description = "Why a manager sent the entry back to its worker"
+  class = "internal"
+  personal_data = true
+  kind = "longtext"
+  readonly = true
+
+  [[model.field]]
   name = "state"
   description = "Entry status: draft, submitted, approved"
   class = "none"
@@ -129,6 +142,9 @@ write_group = "timesheets.user"
   field = "state"
   from = "draft"
   to = "submitted"
+  [[model.action.effect]]
+  kind = "set"
+  set = { reject_reason = "$null" }
   [model.action.ui]
   primary = true
   done = "Submitted for approval"
@@ -148,15 +164,15 @@ write_group = "timesheets.user"
 
   [[model.action]]
   name = "reject"
-  description = "Send a submitted entry back to draft (manager only)"
+  description = "Send a submitted entry back to draft and say why (manager only)"
   field = "state"
   from = "submitted"
   to = "draft"
   group = "timesheets.manager"
   approval = true
   [model.action.ui]
-  danger = true
-  done = "Sent back to draft"
+  needs = ["reject_reason"]
+  done = "Sent back to the worker"
 
   [[model.action]]
   name = "withdraw"

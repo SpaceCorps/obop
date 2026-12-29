@@ -358,62 +358,64 @@ export function ControlPanel(p: Props) {
             onClick={() => input.current?.focus()}
           >
             <Icon name="search" size={15} />
-            <ul className="facets" aria-label={t("Active filters")}>
-              {state.facets.map((c, i) => (
-                <li key={`${i}-${JSON.stringify(c)}`} className="facet">
-                  <span>{chipText(c)}</span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      removeAt(i);
-                      keepFocus(e);
-                    }}
-                    aria-label={t("Remove filter {filter}", { filter: chipText(c) })}
-                  >
-                    <Icon name="close" size={11} />
-                  </button>
-                </li>
-              ))}
-              {state.group.map((g) => (
-                <li key={`g-${g}`} className="facet group">
-                  <span>{t("Group: {field}", { field: fieldTitleByName(g, fields) })}</span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      setState({ ...state, group: state.group.filter((x) => x !== g) });
-                      keepFocus(e);
-                    }}
-                    aria-label={t("Remove grouping by {field}", {
-                      field: fieldTitleByName(g, fields),
-                    })}
-                  >
-                    <Icon name="close" size={11} />
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <input
-              ref={input}
-              role="combobox"
-              aria-expanded={showList}
-              aria-controls={listId}
-              aria-autocomplete="list"
-              aria-label={t("Search {model}", { model: inSentence(p.title) })}
-              aria-activedescendant={showList ? `${listId}-${active}` : undefined}
-              placeholder={filtersOn ? "" : t("Search {model}…", { model: inSentence(heading) })}
-              value={text}
-              enterKeyHint="search"
-              onChange={(e) => {
-                setText(e.target.value);
-                setOpen(false);
-                setSuggest(true);
-                setActive(0);
-              }}
-              onKeyDown={onKey}
-              onBlur={() => setSuggest(false)}
-            />
+            <div className="searchbox-body">
+              <ul className="facets" aria-label={t("Active filters")}>
+                {state.facets.map((c, i) => (
+                  <li key={`${i}-${JSON.stringify(c)}`} className="facet">
+                    <span title={chipText(c)}>{chipText(c)}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        removeAt(i);
+                        keepFocus(e);
+                      }}
+                      aria-label={t("Remove filter {filter}", { filter: chipText(c) })}
+                    >
+                      <Icon name="close" size={11} />
+                    </button>
+                  </li>
+                ))}
+                {state.group.map((g) => (
+                  <li key={`g-${g}`} className="facet group">
+                    <span>{t("Group: {field}", { field: fieldTitleByName(g, fields) })}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setState({ ...state, group: state.group.filter((x) => x !== g) });
+                        keepFocus(e);
+                      }}
+                      aria-label={t("Remove grouping by {field}", {
+                        field: fieldTitleByName(g, fields),
+                      })}
+                    >
+                      <Icon name="close" size={11} />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <input
+                ref={input}
+                role="combobox"
+                aria-expanded={showList}
+                aria-controls={listId}
+                aria-autocomplete="list"
+                aria-label={t("Search {model}", { model: inSentence(p.title) })}
+                aria-activedescendant={showList ? `${listId}-${active}` : undefined}
+                placeholder={filtersOn ? "" : t("Search {model}…", { model: inSentence(heading) })}
+                value={text}
+                enterKeyHint="search"
+                onChange={(e) => {
+                  setText(e.target.value);
+                  setOpen(false);
+                  setSuggest(true);
+                  setActive(0);
+                }}
+                onKeyDown={onKey}
+                onBlur={() => setSuggest(false)}
+              />
+            </div>
             {text && (
               <button
                 type="button"

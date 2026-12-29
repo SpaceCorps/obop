@@ -24,6 +24,12 @@ label = "IBAN"
 name = "Purchase order"
 plural = "Purchase orders"
 
+[labels.en.model.purchase_order.action.cancel_sent]
+label = "Cancel purchase order"
+
+[labels.en.model.purchase_order.action.cancel_confirmed]
+label = "Cancel purchase order"
+
 [labels.en.model.purchase_order.field.reference]
 label = "Vendor quote / reference"
 

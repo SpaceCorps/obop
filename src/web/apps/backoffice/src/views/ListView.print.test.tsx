@@ -123,4 +123,64 @@ describe("Print on a list", () => {
     await act(async () => void window.dispatchEvent(new Event("afterprint")));
     expect(document.body.querySelector(".list-print")).toBeNull();
   });
+
+  it("is headed by the page's heading, with the search in the words of its chips", async () => {
+    const heads: string[] = [];
+    vi.stubGlobal("print", () => {
+      const sheet = document.body.querySelector(":scope > .print-sheet.list-print")!;
+      heads.push(
+        `${sheet.querySelector("h1")!.textContent} / ${sheet.querySelector("p")!.textContent}`,
+      );
+    });
+    const listed: ModelMeta = {
+      ...guest,
+      ui: { filter: [{ label: "Not erased", where: 'name != "[erased]"' }] },
+    };
+    const props: ViewProps = {
+      model: listed,
+      title: "Attendee",
+      heading: "Attendees",
+      fields: listed.fields,
+      rows: all,
+      state: { ...emptyState(), facets: [{ op: "isnot", f: "name", v: ["[erased]"] }] },
+      setState: () => {},
+      selectedId: "",
+      onOpen: () => {},
+      canCreate: true,
+      canUpdate: false,
+      update: async () => null,
+      create: async () => null,
+      moveState: async () => null,
+      total: all.length,
+      fetchAll: async () => ({ rows: all, total: all.length, truncated: false, cancelled: false }),
+      canDelete: false,
+      setDialog: () => {},
+      newWith: () => {},
+      drill: () => {},
+    };
+    await act(async () => {
+      root.render(
+        <DataProvider
+          token="t"
+          modules={[{ id: "events", name: "Events", models: [listed] }]}
+          apps={[]}
+          notify={() => {}}
+          confirm={async () => true}
+          linkFor={() => null}
+        >
+          <ListView {...props} />
+        </DataProvider>,
+      );
+    });
+    const button = [...container.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Print",
+    )!;
+    await act(async () => button.click());
+    for (let i = 0; i < 5; i++)
+      await act(async () => {
+        await new Promise((done) => setTimeout(done, 0));
+      });
+    expect(heads).toEqual(["Attendees / Not erased"]);
+    await act(async () => void window.dispatchEvent(new Event("afterprint")));
+  });
 });

@@ -91,14 +91,15 @@
 
 .searchwrap {
   position: relative;
-  flex: 1 1 14rem;
+  /* The search takes the spare room of its row (up to its maximum) before the spacer does, so a
+     long placeholder ("Angebote und Aufträge durchsuchen") is whole. */
+  flex: 100 1 14rem;
   min-inline-size: 0;
   max-inline-size: 34rem;
 }
 .searchbox {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
   gap: 0.35rem;
   min-block-size: var(--control-h);
   padding: 0.2rem 0.3rem 0.2rem 0.65rem;
@@ -118,6 +119,22 @@
 .searchbox.open {
   border-color: var(--accent-fill);
   box-shadow: var(--ring);
+}
+/* Only the chips and the input wrap, between the search icon and the buttons. One chip gives way
+   with an ellipsis before the input drops to a line of its own. */
+.searchbox-body {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.35rem;
+  min-inline-size: 0;
+}
+.searchbox-body > .facets > .facet {
+  max-inline-size: calc(100% - 3.4rem);
+}
+.searchbox-body:has(.facet) > input {
+  min-inline-size: 3rem;
 }
 .searchbox input {
   flex: 1;
@@ -183,14 +200,10 @@
 .caretbtn {
   inline-size: 1.75rem;
   block-size: 1.75rem;
-  margin-inline-start: auto;
 }
 .cp-clear {
   inline-size: 1.5rem;
   block-size: 1.5rem;
-}
-.searchbox .cp-clear + .caretbtn {
-  margin-inline-start: 0;
 }
 
 /* The suggestions and the filter panel sit in the top layer (popover="manual"), placed under the
@@ -391,6 +404,16 @@
   margin-block-start: 0.5rem;
   padding-block-start: 0.6rem;
   border-block-start: 1px dashed var(--border-strong);
+}
+/* With no quick filter, status or date above it, "Add custom filter" sits under the heading
+   without a line, and a lone "Sort by" without a gap (U140). */
+.fpanel h4 + .fp-custom {
+  margin-block-start: 0;
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+.fp-sort:first-child {
+  margin-block-start: 0;
 }
 .fp-custom form,
 .fp-save {
@@ -600,10 +623,14 @@
   .crumbs > svg {
     display: none;
   }
+  /* A long title ("Quotations & orders") takes a second line rather than losing its end beside the
+     view and ⋯. */
   .crumbs strong {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    line-height: 1.2;
   }
   .cp-actions {
     flex: none;

@@ -904,9 +904,11 @@ pub(crate) fn bulk_upsert(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
         let kept = crate::remask::kept(m, &answer);
         store_answer(&mut unit, eng, idem.as_deref(), &fp, put_back, &kept);
         let touched = unit.touched();
+        let filled = crate::blobs::filled_of(&unit, &look);
         let _scope = write_scope(&actor, &format!("{}.{cmd}", def.name), &batch);
         unit.commit_checked()
             .map_err(|e| seq::explain_db_error(e, &touched, &look))?;
+        crate::blobs::hold_filled(&eng.store, &look, &filled, &actor.caller);
         purge_expired(eng);
     }
     Ok(answer)

@@ -100,7 +100,7 @@ message = "Varaus päättyy ennen alkamistaan: aseta päättymisaika alkamisajan
 [labels.fi.model.venue_bookings_booking.action.mark_played]
 label = "Merkitse toteutuneeksi"
 description = "Merkitse vahvistettu varaus toteutuneeksi"
-confirm = "Merkitäänkö tämä varaus toteutuneeksi?"
+confirm = "Merkitäänkö tämä varaus toteutuneeksi? Sitä ei voi sen jälkeen muuttaa."
 done = "Merkitty toteutuneeksi"
 
 [labels.fi.model.venue_bookings_booking.action.cancel_requested]

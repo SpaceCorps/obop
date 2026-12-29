@@ -83,13 +83,14 @@ describe("the week grid", () => {
       ev("early", "2026-12-21", 420, 480),
       ...[19, 20, 21].map((h) => ev(`show${h}`, "2026-12-22", h * 60, h * 60 + 60)),
     ]);
-    expect(scroller().scrollTop).toBe(13 * 48);
+    // Half a label above the hour, so that its label is whole (D30).
+    expect(scroller().scrollTop).toBe(13 * 48 - 9);
     expect(off()).toEqual(["1 more above"]);
     await act(async () => {
       container.querySelector<HTMLButtonElement>(".tg-off")!.click();
       scroller().dispatchEvent(new Event("scroll"));
     });
-    expect(scroller().scrollTop).toBe(6 * 48);
+    expect(scroller().scrollTop).toBe(6 * 48 - 9);
     expect(off()).toEqual(["3 more below"]);
   });
 
@@ -103,5 +104,21 @@ describe("the week grid", () => {
     expect(seen).toEqual([]);
     await show(events, "late");
     expect(seen).toEqual(["22:00–23:00, late"]);
+  });
+
+  it("gives a block the lines it has room for, so none is cut through (D5, P5)", async () => {
+    await show([
+      ev("quarter", "2026-12-21", 420, 465),
+      ev("hour", "2026-12-22", 600, 660),
+      ev("morning", "2026-12-23", 540, 720),
+    ]);
+    const block = (day: number) =>
+      container.querySelectorAll(".tg-day")[day]!.querySelector("button")!;
+    const lines = (day: number) => block(day).style.getPropertyValue("--tg-lines");
+    expect(block(0).classList.contains("short")).toBe(true);
+    expect(block(1).classList.contains("one")).toBe(true);
+    expect(lines(1)).toBe("1");
+    expect(block(2).className).not.toMatch(/\b(short|one)\b/);
+    expect(lines(2)).toBe("6");
   });
 });

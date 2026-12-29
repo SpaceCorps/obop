@@ -161,6 +161,32 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
+describe("a record under another in the list", () => {
+  const page: ModelMeta = {
+    ...model,
+    name: "page",
+    fields: [field("title", { required: true }), field("parent_id", { kind: "ref", to: "page" })],
+  };
+  const mods: ModuleMeta[] = [{ id: "wiki", name: "Wiki", models: [page] }];
+  const pages: Row[] = [
+    { id: "a", title: "Workshop guide" },
+    { id: "b", title: "Assembly checklist", parent_id: "a" },
+  ];
+
+  it("has its own name apart from the parents, so a long path keeps it", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response(JSON.stringify({ value: { rows: pages, total: 2 } }))),
+    );
+    await mount({ rows: pages, total: 2 }, page, mods);
+    const [top, under] = [...container.querySelectorAll("tbody td.titlecol .rowtitle")];
+    expect(top!.classList.contains("path")).toBe(false);
+    expect(under!.textContent).toBe("Workshop guide / Assembly checklist");
+    expect(under!.querySelector(".leaf")!.textContent).toBe("Assembly checklist");
+    expect(under!.getAttribute("title")).toBe("Workshop guide / Assembly checklist");
+  });
+});
+
 describe("a click in the list", () => {
   it("on a ref's words opens the row's record, and the link is not followed", async () => {
     await mount({ canUpdate: false });
@@ -236,6 +262,36 @@ describe("the footer", () => {
     await mount({ rows: sales, total: 3 }, sale, [{ id: "till", name: "Till", models: [sale] }]);
     const foot = container.querySelector('tfoot td[data-f="total"]')!;
     expect(foot.textContent).toBe("€5,436.00of which refunded €99.80");
+  });
+
+  it("writes a German participle state in lower case inside the sentence", async () => {
+    provideCatalogue("de", { "of which {state}": "davon {state}" });
+    await setLanguage("de", false);
+    const sale: ModelMeta = {
+      name: "sale",
+      description: "",
+      can_create: true,
+      can_update: true,
+      can_delete: true,
+      fields: [
+        field("title", { required: true }),
+        field("state", {
+          kind: "select",
+          governed: true,
+          options: ["paid", "cancelled"],
+          option_labels: { cancelled: { de: "Storniert" } },
+        }),
+        field("total", { kind: "money" }),
+      ],
+      actions: [],
+    };
+    const sales: Row[] = [
+      { id: "s1", title: "A", state: "paid", total: 533620 },
+      { id: "s2", title: "B", state: "cancelled", total: 9980 },
+    ];
+    await mount({ rows: sales, total: 2 }, sale, [{ id: "till", name: "Till", models: [sale] }]);
+    const foot = container.querySelector('tfoot td[data-f="total"]')!;
+    expect(foot.textContent).toContain("davon storniert");
   });
 });
 
@@ -348,6 +404,41 @@ describe("the ticked records", () => {
     await tick();
     await mount({ state: { ...emptyState(), sort: { f: "title", dir: "desc" } } });
     expect(bar()).toContain("1 selected");
+  });
+});
+
+describe("the actions of the ticked records", () => {
+  const orders: ModelMeta = {
+    ...model,
+    fields: [
+      field("title"),
+      field("level", { kind: "number" }),
+      field("state", { kind: "select", options: ["draft", "done", "cancelled"] }),
+      field("done", { kind: "bool" }),
+    ],
+    actions: (["finish", "cancel"] as const).map((name) => ({
+      id: `deal.${name}`,
+      description: "",
+      needs_approval: false,
+      field: "state",
+      from: "draft",
+      to: name === "finish" ? "done" : "cancelled",
+    })),
+  };
+
+  it("offers the others in a menu of its own rows, behind a button of the bar's size", async () => {
+    await mount({ rows: rows.map((r) => ({ ...r, state: "draft" })) }, orders);
+    await click(rowOf("First deal").querySelector("td[data-c='0'] input")!);
+    const bar = container.querySelector(".bulkbar")!;
+    const buttons = [...bar.querySelectorAll<HTMLButtonElement>("button")];
+    const more = buttons.find((b) => b.textContent === "Actions")!;
+    expect(more.className).toBe("btn small");
+    expect(buttons.find((b) => b.textContent === "Set…")!.className).toBe("btn small");
+    await click(more);
+    const items = [...bar.querySelectorAll<HTMLButtonElement>(".menu-list > button")];
+    expect(items.map((b) => [b.textContent, b.className])).toEqual([
+      ["Cancel 1", "menu-item danger"],
+    ]);
   });
 });
 
@@ -525,6 +616,168 @@ describe("a card on a phone", () => {
     );
     // The quantity stands in the amount's place, so the line names the two records only.
     await vi.waitFor(() => expect(cards()).toEqual(["Bike · Frame"]));
+  });
+});
+
+/** A list `px` wide: jsdom measures nothing, so the box of the table says it. */
+function listWidth(px: number) {
+  Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+    configurable: true,
+    get: () => px,
+  });
+}
+
+describe("columns there is no room for", () => {
+  afterEach(() => {
+    delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+  });
+  const lead: ModelMeta = {
+    ...model,
+    name: "lead",
+    fields: [
+      field("title", { required: true }),
+      field("customer_id", { kind: "ref", to: "party" }),
+      field("contact_name"),
+      field("revenue_minor", { kind: "money" }),
+      field("closes_on", { kind: "date", ui: { warn_before_days: 7 } }),
+      field("stage", { kind: "select", governed: true, options: ["new", "won"] }),
+    ],
+    ui: {
+      title: "{title}",
+      list: ["title", "customer_id", "contact_name", "revenue_minor", "closes_on", "stage"],
+    },
+  };
+  const leads: Row[] = [
+    {
+      id: "l1",
+      title: "Twenty bikes",
+      customer_id: "p1",
+      contact_name: "Ann Carter",
+      revenue_minor: 500,
+      closes_on: "2099-01-15",
+      stage: "new",
+    },
+  ];
+  const mods: ModuleMeta[] = [{ id: "crm", name: "CRM", models: [lead] }, modules[1]!];
+  const columns = () =>
+    [...container.querySelectorAll("button")].find((b) =>
+      b.textContent!.trim().startsWith("Columns"),
+    )!;
+  const counted = () => columns().textContent!.trim();
+
+  it("are counted on the Columns button, marked in its menu, and shown when ticked (U207)", async () => {
+    listWidth(1008);
+    await mount({ rows: leads, total: 1 }, lead, mods);
+    expect(counted()).toBe("Columns+1");
+    expect(columns().getAttribute("aria-label")).toBe("Choose columns. No room for: Contact name");
+    expect(columns().querySelector("[title]")!.getAttribute("title")).toBe(
+      "No room for: Contact name",
+    );
+    await click(columns());
+    const item = [...container.querySelectorAll<HTMLLabelElement>(".colmenu label")].find((l) =>
+      l.textContent!.startsWith("Contact name"),
+    )!;
+    expect(item.textContent).toBe("Contact nameno room");
+    const box = item.querySelector("input")!;
+    expect(box.checked).toBe(false);
+    await act(async () => box.click());
+    const heads = [...container.querySelectorAll("thead th .thlabel")].map((e) => e.textContent);
+    expect(heads).toContain("Contact name");
+    // A column the person chose is never one there is no room for.
+    expect(counted()).toBe("Columns");
+    expect(columns().getAttribute("aria-label")).toBe("Choose columns");
+  });
+
+  it("are not counted when every column fits", async () => {
+    listWidth(1600);
+    await mount({ rows: leads, total: 1 }, lead, mods);
+    expect(counted()).toBe("Columns");
+    expect(columns().getAttribute("aria-label")).toBe("Choose columns");
+  });
+});
+
+describe("the second line of a row", () => {
+  afterEach(() => {
+    delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+  });
+  const entry: ModelMeta = {
+    ...model,
+    name: "time_entry",
+    fields: [
+      field("task", { required: true }),
+      field("worked_on", { kind: "date", required: true }),
+      field("worker", { default: "$user" }),
+      field("minutes", { kind: "number" }),
+      field("description"),
+      field("state", { kind: "select", governed: true, options: ["draft", "submitted"] }),
+    ],
+    ui: {
+      title: "{task} · {worked_on}",
+      subtitle: "{worker} · {description}|{worker}",
+      list: ["task", "worked_on", "worker", "minutes", "description", "state"],
+      card_sum: "minutes",
+    },
+  };
+  const entries: Row[] = [
+    {
+      id: "e1",
+      task: "Paint the hall",
+      worked_on: "2099-12-14",
+      worker: "ann.carter",
+      minutes: 90,
+      description: "First coat",
+      state: "draft",
+    },
+  ];
+  const mods: ModuleMeta[] = [{ id: "timesheets", name: "Timesheets", models: [entry] }];
+
+  it("names the person and what the row has no room for (U230)", async () => {
+    listWidth(560);
+    await mount({ rows: entries, total: 1 }, entry, mods);
+    const cell = container.querySelector("tbody td.titlecol")!;
+    expect(cell.querySelector(".rowtitle")!.textContent).toContain("Paint the hall · ");
+    const under = cell.querySelector(".rowsub")!;
+    expect(under.textContent).toBe("ann.carter · First coat");
+    // Outside the link, so the link keeps the record's name.
+    expect(under.closest("a.rowlink")).toBeNull();
+  });
+
+  it("adds none where every column fits", async () => {
+    listWidth(1600);
+    await mount({ rows: entries, total: 1 }, entry, mods);
+    expect(container.querySelector(".rowsub")).toBeNull();
+  });
+
+  it("says the name under the number where its column would push the status off", async () => {
+    const order: ModelMeta = {
+      ...model,
+      name: "order",
+      ui: { title: "{number}" },
+      fields: [
+        field("number", { sequence: true }),
+        field("customer_id", { kind: "ref", to: "party" }),
+        field("total_minor", { kind: "money" }),
+        field("state", { kind: "select", options: ["quotation", "confirmed"] }),
+      ],
+    };
+    const orderRows: Row[] = [
+      { id: "o1", number: "SO-1", customer_id: "p1", total_minor: 10, state: "quotation" },
+    ];
+    listWidth(544);
+    await mount({ rows: orderRows, total: 1 }, order, [
+      { id: "sales", name: "Sales", models: [order] },
+      modules[1]!,
+    ]);
+    const heads = [...container.querySelectorAll("thead th")];
+    expect(heads.map((th) => th.textContent!.replace(/[▲▼]/g, ""))).toEqual([
+      "",
+      "Number",
+      "Total",
+      "State",
+    ]);
+    const cell = container.querySelector("tbody td.titlecol")!;
+    expect(cell.querySelector(".rowtitle")!.textContent).toBe("SO-1");
+    expect(cell.querySelector(".rowsub")!.textContent).toBe("Baumann Bau");
   });
 });
 

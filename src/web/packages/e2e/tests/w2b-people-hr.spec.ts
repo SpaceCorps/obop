@@ -61,8 +61,9 @@ test.describe("employees", () => {
         });
       const kept = await leave("2026-12-02");
       const refused = await leave("2026-12-03");
-      for (const a of ["request", "refuse"])
-        await api.post(`/api/hr_leave_request/${a}`, { id: refused.id }, root);
+      await api.post("/api/hr_leave_request/request", { id: refused.id }, root);
+      const why = { id: refused.id, refusal_reason: "Too many are away" };
+      await api.post("/api/hr_leave_request/refuse", why, root);
       await signIn("root", "/hr/hr_leave_request?view=list");
       // R5: the package's default filter is on, and hides the refused request.
       const chip = page.getByRole("button", { name: /^Remove filter/ });

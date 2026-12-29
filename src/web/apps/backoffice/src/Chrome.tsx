@@ -80,9 +80,10 @@ function useNarrowBar(): boolean {
 }
 
 /**
- * Keep a phone's app name whole: when two lines at the bar's size still cut it ("E-post-" /
- * "marknads-" left "föring" out at 320 px, Q18), the name gets the class `tight`, a smaller size on
- * up to three lines. Measured, so it holds for any language and any name a package gives.
+ * Keep the app's name whole: when the bar's size still cuts it ("E-post-" / "marknads-" left
+ * "föring" out on two lines at 320 px, Q18; a tablet cut "Appointments"), the name gets the class
+ * `tight`, a smaller size (on a phone up to three lines). Measured, so it holds for any language
+ * and any name a package gives.
  */
 function useWholeName(name: string | undefined, narrow: boolean) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -91,7 +92,9 @@ function useWholeName(name: string | undefined, narrow: boolean) {
     if (!el) return;
     const fit = () => {
       el.classList.remove("tight");
-      if (narrow && el.scrollHeight > el.clientHeight + 1) el.classList.add("tight");
+      // A single long word is cut at the side, several words or a compound below.
+      const cut = el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
+      if (cut) el.classList.add("tight");
     };
     fit();
     // The web font arrives after the first paint and is wider than the fallback.

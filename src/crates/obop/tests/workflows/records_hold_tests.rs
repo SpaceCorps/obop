@@ -561,7 +561,8 @@ fn days_that_are_asked_for_or_approved_are_not_asked_for_again() {
     act(&app, &ann, "hr_leave_request.withdraw", &same);
     let again = draft("2026-12-21", "2026-12-24");
     act(&app, &ann, "hr_leave_request.request", &again);
-    act(&app, &hanna, "hr_leave_request.refuse", &again);
+    let why = json!({"id": again, "refusal_reason": "Too many are away"});
+    ok(&app, &hanna, "hr_leave_request.refuse", why);
     act(&app, &ann, "hr_leave_request.request", &same);
     let _s = obop_commands::locale::scope(Some("de"));
     let day = json!({ "id": draft("2026-12-21", "2026-12-21") });
@@ -621,7 +622,8 @@ fn approving_leave_compares_with_every_request_of_the_employee() {
         .approve(&hanna, &mut Vault::new(), &plan_id)
         .unwrap_err();
     assert!(format!("{no:?}").contains("overlap"), "{no:?}");
-    act(&app, &hanna, "hr_leave_request.refuse", &first);
+    let why = json!({"id": first, "refusal_reason": "Too many are away"});
+    ok(&app, &hanna, "hr_leave_request.refuse", why);
     app.dispatcher
         .approve(&hanna, &mut Vault::new(), &plan_id)
         .unwrap();

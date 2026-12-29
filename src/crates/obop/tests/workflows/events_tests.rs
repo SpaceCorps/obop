@@ -78,6 +78,7 @@ fn space(app: &App) -> String {
         .to_string()
 }
 
+/// An event that has taken place, so that it can also be marked done.
 fn event(app: &App, cat: &str) -> String {
     ok(
         app,
@@ -87,8 +88,8 @@ fn event(app: &App, cat: &str) -> String {
         json!({
             "name": "Rust for beginners",
             "category_id": cat,
-            "starts_at": "2027-01-14T18:00:00Z",
-            "ends_at": "2027-01-14T20:00:00Z",
+            "starts_at": "2025-01-14T18:00:00Z",
+            "ends_at": "2025-01-14T20:00:00Z",
         }),
     )["id"]
         .as_str()
@@ -386,6 +387,46 @@ fn e4_mark_announced_event_as_done() {
 }
 
 #[test]
+fn e4_an_event_is_not_marked_done_before_it_starts() {
+    let app = app();
+    let cat = category(&app);
+    let ev = ok(
+        &app,
+        Surface::Rest,
+        &manager(),
+        "events_event.create",
+        json!({
+            "name": "Still to come",
+            "category_id": cat,
+            "starts_at": "2999-01-14T18:00:00Z",
+            "ends_at": "2999-01-14T20:00:00Z",
+        }),
+    )["id"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    ok(
+        &app,
+        Surface::Rest,
+        &manager(),
+        "events_event.announce",
+        json!({"id": ev}),
+    );
+    for surface in [Surface::Rest, Surface::Mcp] {
+        let e = run(
+            &app,
+            surface,
+            &manager(),
+            "events_event.mark_done",
+            json!({"id": ev}),
+        )
+        .unwrap_err();
+        assert!(e.contains("The event has not started yet"), "{e}");
+    }
+    assert_eq!(get_event(&app, &ev)["state"], "announced");
+}
+
+#[test]
 fn e4_cancel_a_draft_event() {
     let app = app();
     let cat = category(&app);
@@ -553,6 +594,49 @@ fn e4_done_event_freezes_attendees() {
         json!({"id": att, "name": "Changed"}),
     );
     assert!(e.is_err(), "attendee on a done event should be frozen");
+}
+
+// ── The record of an event ──────────────────────────────────────────────────
+
+#[test]
+fn an_event_holds_its_programme_and_its_attendee_list() {
+    let app = app();
+    let meta = app.dispatcher.meta(Surface::Rest, &manager());
+    let event = meta
+        .iter()
+        .flat_map(|m| &m.models)
+        .find(|m| m.name == "events_event")
+        .expect("events_event in meta");
+    let children: Vec<(&str, &str, Option<&str>)> = event
+        .children
+        .iter()
+        .map(|c| (c.model.as_str(), c.via.as_str(), c.shape.as_deref()))
+        .collect();
+    assert_eq!(
+        children,
+        [
+            ("events_programme_item", "event_id", Some("list")),
+            ("events_attendee", "event_id", Some("list")),
+        ]
+    );
+}
+
+#[test]
+fn the_attendee_list_opens_on_the_expected_guests() {
+    let app = app();
+    let meta = app.dispatcher.meta(Surface::Rest, &door());
+    let ui = meta
+        .iter()
+        .flat_map(|m| &m.models)
+        .find(|m| m.name == "events_attendee")
+        .and_then(|m| m.ui.clone())
+        .expect("events_attendee has ui");
+    assert_eq!(ui.default_filter.as_deref(), Some("Expected"));
+    let filter = ui.filters.iter().find(|f| f.label == "Expected");
+    assert_eq!(
+        filter.map(|f| f.filter.source.as_str()),
+        Some("state = expected")
+    );
 }
 
 // ── E5. Build the programme ─────────────────────────────────────────────────

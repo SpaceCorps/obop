@@ -5,6 +5,7 @@
 use super::*;
 use obop_commands::Vault;
 use obop_commands::{ADMIN_GROUP, CallError, FieldInfo, ModelInfo};
+use obop_pkg::manifest::{ActionM, ModelM};
 use obop_pkg::{Bundled, Manifest, Marketplace};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
@@ -64,6 +65,18 @@ fn call(
 
 fn by_id(id: &str) -> Value {
     Value::map([("id", Value::text(id))])
+}
+
+/// The input that runs an action on a sample record: its id, and a value for each field the action
+/// needs that only an input writes (a sample record carries no readonly field).
+fn action_input(model: &ModelM, action: &ActionM, rec: &str) -> Value {
+    let mut input = BTreeMap::from([("id".to_string(), Value::text(rec))]);
+    for need in action.ui.iter().flat_map(|u| &u.needs) {
+        if model.field.iter().any(|f| &f.name == need && f.readonly) {
+            input.insert(need.clone(), Value::text("a sample reason"));
+        }
+    }
+    Value::Map(input)
 }
 
 fn id_of(r: &obop_commands::Response) -> String {
@@ -390,6 +403,17 @@ impl Maker<'_> {
             let item = self.app.store.insert("accounting_move_line", line).unwrap();
             fields.insert("move_line_id".to_string(), Value::text(&item));
         }
+        // The store takes canonical text only (D72): a rule that reads a time (the last step of an
+        // event waits for its start) counts any other spelling as empty.
+        for f in self.meta[model]
+            .fields
+            .iter()
+            .filter(|f| f.kind == "datetime")
+        {
+            if let Some(Value::Text(t)) = fields.get_mut(f.name) {
+                *t = obop_values::datetime::canonical(t).unwrap();
+            }
+        }
         let id = self.app.store.insert(model, fields).unwrap();
         // An entry is posted only with an amount (accounting 0.3.1): one balanced line.
         if model == "accounting_move" {
@@ -598,14 +622,15 @@ fn every_bundled_package_installs_and_every_model_and_action_works() {
                     continue;
                 }
                 let rec = mk.fresh(name, from);
-                call(&app, &user, &cmd, by_id(&rec)).unwrap();
+                call(&app, &user, &cmd, action_input(model, a, &rec)).unwrap();
                 assert_eq!(state_of(&app, name, &rec), a.to, "{cmd}");
-                assert!(call(&app, &user, &cmd, by_id(&rec)).is_err(), "{cmd} twice");
+                let twice = call(&app, &user, &cmd, action_input(model, a, &rec));
+                assert!(twice.is_err(), "{cmd} twice");
                 // Agents may only propose an action that needs approval, or one that compares a
                 // value they are not shown (D40 amendment).
                 let bot = Principal::agent("bot", &group_refs, &group_refs);
                 let again = mk.fresh(name, from);
-                let r = call(&app, &bot, &cmd, by_id(&again));
+                let r = call(&app, &bot, &cmd, action_input(model, a, &again));
                 let hidden = ["hr_leave_request.request", "pos_order.pay"];
                 if a.approval || hidden.contains(&cmd.as_str()) {
                     assert!(
@@ -1441,4 +1466,84 @@ fn label_checks_report_missing_wrong_and_english_entries() {
     // Whole-file check through the CLI entry point reports a bad file as failure.
     std::fs::write(&file, typo).unwrap();
     assert!(modules_check_files(&[&path], false).is_err());
+}
+
+/// The list of stock moves adds no quantities up (goods in, goods out, scrap and drafts are not
+/// one number); the report still sums them (U137).
+#[test]
+fn stock_moves_do_not_add_their_quantities_up() {
+    let inventory = Manifest::parse(&Bundled.fetch("inventory").unwrap()).unwrap();
+    let moves = inventory
+        .model
+        .iter()
+        .find(|m| m.name == "inventory_move")
+        .unwrap();
+    let quantity = moves.field.iter().find(|f| f.name == "quantity").unwrap();
+    let aggregate = quantity.ui.as_ref().and_then(|u| u.aggregate.as_deref());
+    assert_eq!(aggregate, Some("none"));
+    let report = moves.ui.as_ref().and_then(|u| u.report.as_ref());
+    assert_eq!(report.and_then(|r| r.measure.as_deref()), Some("quantity"));
+}
+
+/// A draft journal entry is called by its reference, and a narrow list keeps the reference before
+/// the contact (U065).
+#[test]
+fn draft_journal_entries_are_told_apart_by_their_reference() {
+    let accounting = Manifest::parse(&Bundled.fetch("accounting").unwrap()).unwrap();
+    let entry = accounting
+        .model
+        .iter()
+        .find(|m| m.name == "accounting_move")
+        .unwrap();
+    let ui = entry.ui.as_ref().unwrap();
+    assert_eq!(ui.title.as_deref(), Some("{number} | {reference}"));
+    let at = |name: &str| ui.list.iter().position(|f| f == name).unwrap();
+    assert!(at("reference") < at("partner_id"), "{:?}", ui.list);
+}
+
+/// A cancelled invoice is final too, and the guard's sentence says so in every language (U064).
+#[test]
+fn the_invoice_guard_says_that_a_cancelled_invoice_is_final_too() {
+    let app = App::new();
+    let (module, invoice) = app
+        .modules
+        .iter()
+        .find_map(|m| {
+            m.models
+                .iter()
+                .find(|d| d.name == "invoice")
+                .map(|d| (m, d))
+        })
+        .unwrap();
+    let guard = invoice.ext.guard.as_ref().unwrap();
+    assert_eq!(
+        guard.message,
+        Some("A posted or cancelled invoice cannot be changed.")
+    );
+    for (lang, text) in [
+        (
+            "de",
+            "Eine gebuchte oder verworfene Rechnung kann nicht geändert werden.",
+        ),
+        (
+            "fr",
+            "Une facture validée ou annulée ne peut pas être modifiée.",
+        ),
+        (
+            "pl",
+            "Wystawionej lub anulowanej faktury nie można zmienić.",
+        ),
+        ("fi", "Kirjattua tai peruutettua laskua ei voi muuttaa."),
+        ("sv", "En utfärdad eller makulerad faktura kan inte ändras."),
+        (
+            "es",
+            "Una factura contabilizada o anulada no se puede modificar.",
+        ),
+    ] {
+        assert_eq!(
+            module.translations.guard_message("invoice", lang),
+            Some(text),
+            "{lang}"
+        );
+    }
 }

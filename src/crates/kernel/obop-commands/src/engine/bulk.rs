@@ -506,7 +506,9 @@ pub(super) fn create_row(
     kinds::canonicalise(def, &mut f, Path::Import)?;
     default_governed(def, &mut f);
     own_default(def, &mut f, actor);
-    crate::blobs::check_write_groups(def, &mut f.keys(), actor)?;
+    // What the row sent, as `create` checks it: a picture the server filled is not the caller's
+    // to be refused.
+    crate::blobs::check_write_groups(def, &mut given.keys(), actor)?;
     check_fields(unit, look, actor, def, &f, true)?;
     {
         let today = super::hints::today(eng);
@@ -827,8 +829,10 @@ pub(crate) fn bulk_create(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R
             });
         }
         let touched = unit.touched();
+        let filled = crate::blobs::filled_of(&unit, &look);
         unit.commit_checked()
             .map_err(|e| seq::explain_db_error(e, &touched, &look))?;
+        crate::blobs::hold_filled(&eng.store, &look, &filled, &actor.caller);
         purge_expired(eng);
     }
     Ok(answer)

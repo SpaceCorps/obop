@@ -230,7 +230,10 @@ describe("uploading into Documents", () => {
     await open();
     const page = container.querySelector("section")!;
     expect(drop(page, "dragover").defaultPrevented).toBe(true);
-    expect(container.textContent).toContain("Drop files to add documents");
+    // On a card of its own, so the rows behind the veil do not run through the words.
+    expect(container.querySelector(".drop-zone > .panel")?.textContent).toBe(
+      "Drop files to add documents",
+    );
     expect(drop(page, "drop", [file("a.pdf"), file("b.pdf")]).defaultPrevented).toBe(true);
     await opened("b.pdf");
     // With a dialog open nothing is taken, and the browser still does not open the file.

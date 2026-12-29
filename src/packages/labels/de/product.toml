@@ -26,3 +26,12 @@ description = "Stückkosten in der kleinsten Währungseinheit"
 [labels.de.model.product.field.image]
 label = "Bild"
 description = "Bild des Produkts (PNG, JPEG, WebP oder GIF, bis 5 MiB)"
+
+[labels.de.model.product.filter.no_picture]
+label = "Ohne Bild"
+
+[labels.de.model.product.filter.no_price]
+label = "Ohne Preis"
+
+[labels.de.model.product.filter.no_sku]
+label = "Ohne Artikelnummer"

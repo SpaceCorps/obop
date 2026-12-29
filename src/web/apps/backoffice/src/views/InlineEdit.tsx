@@ -16,7 +16,8 @@ export function InlineEdit(props: {
   row: Row;
   /** The currency of the field's amount (`currencyOf`): the record's, or its journal's or company's. */
   currency: string | undefined;
-  update: (id: string, patch: Record<string, unknown>) => Promise<Wording | null>;
+  /** The words of what went wrong, null when saved, "unsaved" when nothing was written. */
+  update: (id: string, patch: Record<string, unknown>) => Promise<Wording | null | "unsaved">;
   done: () => void;
   /** Saved: go on to the next (1) or previous (-1) editable cell of the row. */
   advance?: (dir: 1 | -1) => void;
@@ -43,7 +44,9 @@ export function InlineEdit(props: {
     setBusy(true);
     const err = await props.update(row.id, { [f.name]: r.value });
     setBusy(false);
-    if (err) setError(err);
+    // Nothing was written: the cell closes without saying "Saved".
+    if (err === "unsaved") finish();
+    else if (err) setError(err);
     else {
       // A changed cell answers, as the record panel does (U112).
       d.notify(t("Saved"));

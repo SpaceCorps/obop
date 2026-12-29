@@ -1,11 +1,11 @@
 [module]
 id = "expenses"
-version = "0.6.0"
+version = "0.7.0"
 name = "Expenses"
 description = "Employee expense claims with a draft, submitted, approved and paid flow. Paying is a separate permission. Approving, refusing and paying need a human approval; agents may only propose them. A claim can carry a photo or scan of its receipt. A submitted, approved, paid or refused claim can no longer be changed, except its receipt and the payment details; a submitted one can be withdrawn to a draft and corrected. A claim has a number from a yearly series, and an employee sees and edits only their own claims; managers and finance see all."
 author = "SpaceCorps"
 summary = "Employee expense claims with a draft, submitted, approved and paid flow."
-changelog = "0.6.0: the claims open without the refused ones (filter Not refused), so their totals and report leave out money that is not owed. a submitted claim can no longer be changed, except its receipt and the payment details, so what is approved is what the approver saw; Withdraw takes a submitted claim back to a draft, to correct it and submit it again. 0.5.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.5.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.5.0: submitting a claim records who submitted it (Submitted by), and that person may not approve it either, unless self-approval is allowed: a claim written and submitted for a colleague needs a third person. 0.4.2: The receipt comes right after the date on the form, and the receipt notes have their own group under it. The form puts what you fill in first: what you spent, the amount, the category and the date, then the receipt in the same group (it stays open once the claim is saved), then who claims it. A claim can carry its receipt as a file (a photo or a scan). Approved, paid and refused claims are frozen: only the receipt, the receipt note and the payment details can still change. A new claim starts with you as the employee, today as the date and the instance currency; paying records today as the paid date when none was given. English names, list, card and form hints, and the filters My claims, To approve and To pay."
+changelog = "Refused since 0.7.0: refusing a claim without a reason in refusal_reason. 0.7.0: a manager writes why a claim is refused, and whoever claimed it reads it on the refused claim. 0.6.0: the claims open without the refused ones (filter Not refused), so their totals and report leave out money that is not owed. a submitted claim can no longer be changed, except its receipt and the payment details, so what is approved is what the approver saw; Withdraw takes a submitted claim back to a draft, to correct it and submit it again. 0.5.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.5.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.5.0: submitting a claim records who submitted it (Submitted by), and that person may not approve it either, unless self-approval is allowed: a claim written and submitted for a colleague needs a third person. 0.4.2: The receipt comes right after the date on the form, and the receipt notes have their own group under it. The form puts what you fill in first: what you spent, the amount, the category and the date, then the receipt in the same group (it stays open once the claim is saved), then who claims it. A claim can carry its receipt as a file (a photo or a scan). Approved, paid and refused claims are frozen: only the receipt, the receipt note and the payment details can still change. A new claim starts with you as the employee, today as the date and the instance currency; paying records today as the paid date when none was given. English names, list, card and form hints, and the filters My claims, To approve and To pay."
 license = "AGPL-3.0-only"
 homepage = "https://github.com/SpaceCorps/obop"
 repository = "https://github.com/SpaceCorps/obop"
@@ -38,6 +38,11 @@ write_group = "expenses.user"
   calendar = { start = "spent_on", color = "category" }
   report = { rows = "employee", cols = "category", measure = "amount" }
   default_filter = "Not refused"
+
+  [[model.ui.section]]
+  label = "Why it was refused"
+  fields = ["refusal_reason"]
+  show_in = ["refused"]
 
   [[model.ui.section]]
   label = "Expense"
@@ -75,7 +80,7 @@ write_group = "expenses.user"
   [model.guard]
   immutable_when = ["submitted", "approved", "paid", "refused"]
   mutable_fields = ["receipt", "receipt_note", "paid_on", "payment_reference"]
-  exit_to = ["approved", "refused", "paid", "draft"]
+  exit_to = ["approved", { to = "refused", action = "refuse", may_change = ["refusal_reason"] }, "paid", "draft"]
   message = "A submitted, approved, paid or refused claim cannot be changed, except its receipt and the payment details. Withdraw a submitted claim to correct it."
 
   [[model.field]]
@@ -169,6 +174,14 @@ write_group = "expenses.user"
   group = "expenses.finance"
 
   [[model.field]]
+  name = "refusal_reason"
+  description = "Why the claim was refused"
+  class = "internal"
+  personal_data = true
+  kind = "longtext"
+  readonly = true
+
+  [[model.field]]
   name = "state"
   description = "Claim status: draft, submitted, approved, paid, refused"
   class = "none"
@@ -228,7 +241,7 @@ write_group = "expenses.user"
 
   [[model.action]]
   name = "refuse"
-  description = "Refuse a submitted claim (manager only)"
+  description = "Refuse a submitted claim and say why (manager only)"
   field = "state"
   from = "submitted"
   to = "refused"
@@ -237,6 +250,7 @@ write_group = "expenses.user"
 
     [model.action.ui]
     danger = true
+    needs = ["refusal_reason"]
     confirm = "Refuse this claim? A refused claim can no longer be changed."
     done = "Claim refused"
 

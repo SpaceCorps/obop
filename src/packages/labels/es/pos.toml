@@ -1,6 +1,6 @@
 [labels.es.module]
 name = "Punto de venta"
-description = "Cajas de tienda: sesiones, ventas con líneas y pagos. Los reembolsos y el cierre requieren la aprobación de un responsable. Los totales se calculan, los tiques llevan un número anual y no se puede cobrar hasta que los pagos cubren el total; al cobrar se crean movimientos de stock en borrador. Los ajustes de efectivo y reembolsos solo se registran. No guardes números de tarjeta. Requiere Productos."
+description = "Cajas de tienda: sesiones, ventas y pagos. Reembolsos y cierres requieren la aprobación de un responsable. Totales calculados y tiques numerados; cobrar crea movimientos de stock en borrador. El efectivo metido o sacado del cajón aparte de las ventas se registra con su motivo. Los ajustes de efectivo y reembolsos solo se registran. No guardes números de tarjeta. Requiere Productos."
 summary = "Cajas de tienda: sesiones, ventas con líneas y pagos. Los reembolsos y el cierre requieren aprobación."
 
 [labels.es.model.pos_config]
@@ -70,7 +70,7 @@ description = "Efectivo contado en el cajón al abrir (en la unidad mínima de l
 
 [labels.es.model.pos_session.field.expected_cash]
 label = "Efectivo previsto"
-description = "Efectivo que debe haber en el cajón al cerrar: el fondo de caja más los pagos en efectivo de las ventas pagadas de la sesión, menos el efectivo de ventas de sesiones cerradas reembolsadas en ella; una vez cerrada, el importe con el que se cerró, así que un reembolso posterior no lo cambia"
+description = "Efectivo que debe haber en el cajón al cerrar: el fondo de caja, más las entradas y menos las salidas de efectivo de la sesión, más los pagos en efectivo de las ventas pagadas de la sesión, menos el efectivo de ventas de sesiones cerradas reembolsadas en ella; una vez cerrada, el importe con el que se cerró, así que un reembolso posterior no lo cambia"
 
 [labels.es.model.pos_session.field.closing_cash]
 label = "Efectivo de cierre"
@@ -124,6 +124,10 @@ description = "Número impreso en el tique, como R-2026-000042: una serie correl
 [labels.es.model.pos_order.field.ordered_on]
 label = "Fecha de la venta"
 description = "Día de la venta (AAAA-MM-DD)"
+
+[labels.es.model.pos_order.field.paid_at]
+label = "Pagada el"
+description = "Cuándo se cobró la venta (UTC), lo anota la acción «Cobrar»; vacío si la venta no está pagada o se pagó antes de pos 0.9.0"
 
 [labels.es.model.pos_order.field.customer_id]
 label = "Cliente"
@@ -308,3 +312,47 @@ description = "Tipo impositivo incluido en los precios, en puntos básicos, toma
 [labels.es.model.pos_order.field.tax_rate_bp]
 label = "Tipo impositivo"
 description = "Tipo impositivo de la sesión, en puntos básicos; una línea lo toma si no indica otro"
+
+[labels.es.model.pos_session.field.cash_moved]
+label = "Entradas y salidas de efectivo"
+description = "Efectivo metido en el cajón menos el sacado durante la sesión, aparte de las ventas (en la unidad mínima de la moneda); negativo cuando ha salido más de lo que ha entrado"
+
+[labels.es.model.pos_cash_movement]
+name = "Movimiento de caja"
+plural = "Movimientos de caja"
+description = "Efectivo que se mete o se saca del cajón durante una sesión, aparte de las ventas: cambio añadido, dinero llevado al banco o un gasto pagado en efectivo"
+
+[labels.es.model.pos_cash_movement.guard]
+message = "Un movimiento de caja no se puede modificar ni eliminar: registra el movimiento contrario para corregirlo."
+
+[labels.es.model.pos_cash_movement.field.session_id]
+label = "Sesión"
+description = "La sesión en cuyo cajón entra o del que sale el efectivo; si no se indica, la única sesión abierta"
+
+[labels.es.model.pos_cash_movement.field.currency]
+label = "Moneda"
+description = "Código de moneda ISO 4217 del importe, tomado de la caja"
+
+[labels.es.model.pos_cash_movement.field.kind]
+label = "Sentido"
+description = "Si el efectivo entra en el cajón o sale de él: entrada, salida"
+
+[labels.es.model.pos_cash_movement.field.kind.options]
+in = "Entrada"
+out = "Salida"
+
+[labels.es.model.pos_cash_movement.field.amount]
+label = "Importe"
+description = "Efectivo movido (en la unidad mínima de la moneda)"
+
+[labels.es.model.pos_cash_movement.field.reason]
+label = "Motivo"
+description = "Por qué se metió o se sacó el efectivo, por ejemplo más cambio o un ingreso en el banco"
+
+[labels.es.model.pos_cash_movement.field.moved_on]
+label = "Fecha"
+description = "Día del movimiento (AAAA-MM-DD)"
+
+[labels.es.model.pos_cash_movement.field.recorded_by]
+label = "Registrado por"
+description = "Quién registró el movimiento"

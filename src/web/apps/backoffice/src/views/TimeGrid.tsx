@@ -1,4 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+} from "react";
 import { fmt, t } from "@obop/ui";
 import { companyMinute, minuteOfDay } from "../format.ts";
 import { byDay, clockOf, openHour, placeDay, snap, type CalEvent } from "./calendarModel.ts";
@@ -8,6 +15,11 @@ import { CardMenu } from "./CardMenu.tsx";
 const HOUR = 48;
 /** A pointer that moved less than this is a click, not a drag. */
 const SLOP = 4;
+/** One line of a block's text and its padding above and below, in CSS pixels (calendar.css). */
+const LINE = 18;
+const PAD = 6.4;
+/** Half an hour label, which is centred on its line: the grid opens that much above the hour. */
+const HALF_LABEL = 9;
 
 /** A time of day in the region's way of writing it. */
 const hhmm = (min: number) => clockOf(min);
@@ -81,7 +93,8 @@ export function TimeGrid(p: TimeGridProps) {
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el || placedFor.current === `${weekKey}:events`) return;
-    el.scrollTop = openHour(inWeek, (el.clientHeight || 11 * HOUR) / HOUR) * HOUR;
+    const hour = openHour(inWeek, (el.clientHeight || 11 * HOUR) / HOUR);
+    el.scrollTop = Math.max(0, hour * HOUR - HALF_LABEL);
     placedFor.current = ready;
     measure();
     // only when the week changes or its events first arrive
@@ -102,11 +115,12 @@ export function TimeGrid(p: TimeGridProps) {
     view.height
       ? inWeek.filter((e) => hidden((e.startMin! / 60) * HOUR, (e.endMin! / 60) * HOUR))
       : [];
-  const above = outOfSight((_, bottom) => bottom <= view.top);
+  const above = outOfSight((_, bottom) => bottom <= view.top + HALF_LABEL);
   const below = outOfSight((top) => top >= view.top + view.height);
   /** Scroll to the first of the events that are out of sight. */
   const reveal = (events: CalEvent[]) => {
-    scroller.current!.scrollTop = (Math.min(...events.map((e) => e.startMin!)) / 60 - 1) * HOUR;
+    const first = Math.min(...events.map((e) => e.startMin!));
+    scroller.current!.scrollTop = Math.max(0, (first / 60 - 1) * HOUR - HALF_LABEL);
     measure();
   };
 
@@ -203,8 +217,11 @@ export function TimeGrid(p: TimeGridProps) {
     const title = p.label(ev);
     const second = p.second?.(ev) ?? "";
     const time = `${hhmm(s)}–${hhmm(e)}`;
-    // Under 45 minutes the time and the title share one line.
-    const short = e - s < 45;
+    const blockPx = Math.max(20, ((e - s) / 60) * HOUR - 2);
+    // Only whole lines: without room for two, the time and the title share one; else the title
+    // takes the lines below the time, and who and where only what is left (calendar.css).
+    const lines = Math.floor((blockPx - PAD + 1) / (LINE + 1));
+    const short = lines < 2;
     // In a narrow share of the day only the start time fits.
     const narrow = cols > 1;
     const moves = !!p.onMove && !p.locked?.(ev);
@@ -212,12 +229,13 @@ export function TimeGrid(p: TimeGridProps) {
       <button
         key={ev.row.id}
         type="button"
-        className={`tg-ev ${p.tone(ev)}${ev.row.id === p.selectedId ? " sel" : ""}${g ? " dragging" : ""}${moves ? " movable" : ""}${short ? " short" : ""}${p.over?.(ev) ? " done" : ""}`}
+        className={`tg-ev ${p.tone(ev)}${ev.row.id === p.selectedId ? " sel" : ""}${g ? " dragging" : ""}${moves ? " movable" : ""}${short ? " short" : lines === 2 ? " one" : ""}${p.over?.(ev) ? " done" : ""}`}
         style={{
           insetBlockStart: (s / 60) * HOUR,
-          blockSize: Math.max(20, ((e - s) / 60) * HOUR - 2),
+          blockSize: blockPx,
           insetInlineStart: `calc(${(col / cols) * 100}% + 2px)`,
           inlineSize: `calc(${100 / cols}% - 4px)`,
+          ...({ "--tg-lines": Math.max(1, lines - 1) } as CSSProperties),
         }}
         title={[`${time} ${title}`, second].filter(Boolean).join(" · ")}
         aria-label={[time, title, second].filter(Boolean).join(", ")}

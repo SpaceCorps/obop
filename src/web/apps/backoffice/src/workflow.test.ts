@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import type { Command, FieldMeta, ModelMeta } from "./api.ts";
+import { nextActions } from "./presentation.ts";
 import {
   canMove,
   governedNames,
@@ -9,6 +10,7 @@ import {
   notForRecord,
   pickAction,
   moveRecord,
+  registerParentLock,
 } from "./workflow.ts";
 
 const field = (name: string, kind: FieldMeta["kind"], options?: string[]): FieldMeta => ({
@@ -327,5 +329,102 @@ describe("pausing and resuming in the Jobs app (U030)", () => {
       "campaign.pause",
       "campaign.resume",
     ]);
+  });
+});
+
+describe("a child of a locked parent (a guest of a finished event)", () => {
+  const why = "A done or cancelled event cannot be changed.";
+  const attendee: ModelMeta = {
+    ...model([]),
+    name: "events_attendee",
+    fields: [field("event_id", "ref"), field("state", "select", ["expected", "checked_in"])],
+    guard: { children_of: "event_id" },
+    actions: [
+      {
+        id: "events_attendee.check_in",
+        description: "",
+        needs_approval: false,
+        field: "state",
+        from: "expected",
+        to: "checked_in",
+        ui: { primary: true },
+      },
+    ],
+  };
+  const checkIn = attendee.actions[0]!;
+  const row = { id: "a1", event_id: "e1", state: "expected" };
+  afterEach(() => registerParentLock(() => ""));
+
+  it("has no next step, and says why", () => {
+    expect(notForRecord(attendee, checkIn, row)).toBe("");
+    expect(nextActions(attendee, row).primary?.id).toBe(checkIn.id);
+    registerParentLock(() => why);
+    expect(notForRecord(attendee, checkIn, row)).toBe(why);
+    expect(nextActions(attendee, row).primary).toBeUndefined();
+    expect(nextActions(attendee, row).secondary).toEqual([checkIn]);
+  });
+
+  it("keeps an exit of its own guard and a move of a field that may still change", () => {
+    registerParentLock(() => why);
+    const exits = {
+      ...attendee,
+      guard: { children_of: "event_id", exit_to: [{ to: "checked_in", action: "check_in" }] },
+    };
+    expect(notForRecord(exits, checkIn, row)).toBe("");
+    const open = { ...attendee, guard: { children_of: "event_id", mutable_fields: ["state"] } };
+    expect(notForRecord(open, checkIn, row)).toBe("");
+    // A model that is no child is never asked about a parent.
+    expect(notForRecord({ ...attendee, guard: {} }, checkIn, row)).toBe("");
+  });
+});
+
+describe("a step whose day has not come (Mark done, Mark as held)", () => {
+  const step = (id: string, to: string, ui: Command["ui"]): Command => ({
+    id,
+    description: "",
+    needs_approval: false,
+    field: "state",
+    from: "announced",
+    to,
+    ui,
+  });
+  const event: ModelMeta = {
+    ...model([]),
+    name: "events_event",
+    fields: [field("starts_at", "datetime"), field("state", "select", ["announced", "done"])],
+    actions: [step("events_event.mark_done", "done", { primary: true })],
+  };
+  const appointment: ModelMeta = {
+    ...model([]),
+    name: "appointments_appointment",
+    fields: [field("day", "date"), field("state", "select", ["announced", "done", "no_show"])],
+    actions: [
+      step("appointments_appointment.complete", "done", { primary: true }),
+      step("appointments_appointment.mark_no_show", "no_show", { danger: true }),
+    ],
+  };
+  beforeEach(() => vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-24T12:00:00Z") }));
+  afterEach(() => vi.useRealTimers());
+
+  it("waits for the start of the event, and says from when", () => {
+    const later = { id: "e1", starts_at: "2027-01-19T18:00:00Z", state: "announced" };
+    const done = event.actions[0]!;
+    expect(notForRecord(event, done, later)).toMatch(/^Possible from .*2027.*\.$/);
+    expect(nextActions(event, later).primary).toBeUndefined();
+    const past = { ...later, starts_at: "2026-12-24T09:00:00Z" };
+    expect(notForRecord(event, done, past)).toBe("");
+    expect(nextActions(event, past).primary).toBe(done);
+  });
+
+  it("waits for the day of the appointment, the day itself included", () => {
+    const [held, missed] = appointment.actions;
+    const on = (day: string) => ({ id: "a1", day, state: "announced" });
+    for (const a of [held!, missed!]) {
+      expect(notForRecord(appointment, a, on("2026-12-25"))).toMatch(/^Possible from /);
+      expect(notForRecord(appointment, a, on("2026-12-24"))).toBe("");
+      expect(notForRecord(appointment, a, on("2026-12-20"))).toBe("");
+    }
+    // Without a day there is nothing to wait for.
+    expect(notForRecord(appointment, held!, on(""))).toBe("");
   });
 });

@@ -26,3 +26,12 @@ description = "Kostnad per enhet i valutans minsta enhet"
 [labels.sv.model.product.field.image]
 label = "Bild"
 description = "Bild på produkten (PNG, JPEG, WebP eller GIF, upp till 5 MiB)"
+
+[labels.sv.model.product.filter.no_picture]
+label = "Utan bild"
+
+[labels.sv.model.product.filter.no_price]
+label = "Utan pris"
+
+[labels.sv.model.product.filter.no_sku]
+label = "Utan artikelnummer"

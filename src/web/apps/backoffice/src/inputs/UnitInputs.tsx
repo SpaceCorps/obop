@@ -244,7 +244,7 @@ export function EpochInput({ value, onChange, readOnly, common }: BaseInputProps
       {...common}
       type="text"
       className="num"
-      placeholder={readOnly ? "" : "2026-03-29 14:30"}
+      placeholder={readOnly ? "" : `YYYY-MM-DD ${t("hh:mm")}`}
       value={box.text}
       readOnly={readOnly}
       onFocus={box.onFocus}

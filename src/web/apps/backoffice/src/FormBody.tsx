@@ -20,7 +20,7 @@ import {
   PREFIXED_KINDS,
   RefLabel,
 } from "./fields.tsx";
-import { optionLabel, shownLabel } from "./format.ts";
+import { companyDay, optionLabel, shownLabel } from "./format.ts";
 import { shortcut } from "./keys.ts";
 import { fieldTitle, fieldTitleByName } from "./labels.ts";
 import type { CopySource } from "./linesCopy.ts";
@@ -28,6 +28,8 @@ import { LinesSection } from "./LinesSection.tsx";
 import type { FormSection } from "./recordLayout.ts";
 import { serverMessage } from "./serverMessage.ts";
 import { Badge, Button, Icon, Kbd, Menu } from "./ui.tsx";
+import { Due } from "./views/Due.tsx";
+import { dueLevel } from "./views/listLayout.ts";
 import { canMove, initialOption } from "./workflow.ts";
 
 /** The sentence of a failed check, or nothing when the value is fine. */
@@ -214,6 +216,7 @@ export function FormBody(p: FormBodyProps) {
       ? s.fields.filter((f) => f.kind === "file" && !p.fixed(f) && !p.masked(f) && value(f))
       : [];
   const below = new Set(p.sections.flatMap(previewed).map((f) => f.name));
+  const today = companyDay();
 
   const field = (f: FieldMeta) => {
     const isMasked_ = p.masked(f);
@@ -222,6 +225,9 @@ export function FormBody(p: FormBodyProps) {
       f.kind === "longtext" || f.kind === "image" || f.kind === "file" || p.governed(f)
         ? " wide"
         : "";
+    // A deadline that is past or near says so on the form, as the list and the board colour it
+    // (U210). Of the saved value only: a date being changed says nothing until it is saved.
+    const due = row && !isMasked_ && !p.changed(f) ? dueLevel(model, f, row, today) : null;
     if (p.fixed(f) && !isMasked_ && !p.governed(f)) {
       const v = row ? row[f.name] : undefined;
       const Label = asList ? "dt" : "span";
@@ -236,7 +242,9 @@ export function FormBody(p: FormBodyProps) {
             className={`fvalue${f.kind === "longtext" ? " long" : ""}`}
             aria-labelledby={asList ? undefined : `${fid}-label`}
           >
-            <Cell field={f} value={v} currency={currency} row={row ?? undefined} />
+            <Due level={due}>
+              <Cell field={f} value={v} currency={currency} row={row ?? undefined} />
+            </Due>
           </Value>
         </div>
       );
@@ -302,7 +310,7 @@ export function FormBody(p: FormBodyProps) {
             })()}
             currency={currency}
             invalid={!!err}
-            describedBy={err ? `${fid}-err` : undefined}
+            describedBy={err ? `${fid}-err` : due ? `${fid}-due` : undefined}
             noPreview={below.has(f.name)}
             unchanged={!creating && !p.changed(f)}
             onChange={(v) => {
@@ -310,6 +318,11 @@ export function FormBody(p: FormBodyProps) {
               if (err) p.clearField(f.name);
             }}
           />
+        )}
+        {due && (
+          <p id={`${fid}-due`} className={`hint due ${due}`}>
+            {due === "past" ? t("overdue") : t("due soon")}
+          </p>
         )}
         {f.kind === "ref" &&
           !isMasked_ &&
@@ -354,7 +367,8 @@ export function FormBody(p: FormBodyProps) {
   };
   const sections = p.sections.map((s, si) => {
     const shown = s.fields.some(wrong) || (open[s.key] ?? (!s.collapsed || s.fields.some(asked)));
-    // Personal data is marked once, by a shield at the head of the first section that holds some.
+    // Personal data is marked once, by a shield at the head of the first section that holds some;
+    // a form of one unnamed group has it beside the record's title (RecordPanel.tsx).
     const firstPersonal = p.sections.findIndex((x) => x.personal) === si;
     const shield = s.personal && firstPersonal && (
       <span className="shield" title={t("Contains personal data")}>
@@ -364,7 +378,6 @@ export function FormBody(p: FormBodyProps) {
     const Grid = asList ? "dl" : "div";
     const body = (
       <>
-        {!s.label && shield && <p className="fsec-note">{shield}</p>}
         <Grid className="fgrid">{formOrder(s.fields, s.declared).map(field)}</Grid>
         {previewed(s).map((f) => (
           <FilePreview key={String(value(f))} id={String(value(f))} title={fieldTitle(f)} />

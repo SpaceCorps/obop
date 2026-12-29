@@ -4,7 +4,7 @@
 // The list also takes files from the computer (U153): "Upload" or a drop; one file opens the new
 // form with it, several are added together (apps/documents/UploadDocuments.tsx).
 import { Suspense, lazy, useEffect, useRef, useState, type MutableRefObject } from "react";
-import { Button, t, tx } from "@obop/ui";
+import { Button, Skeleton, t, tx } from "@obop/ui";
 import { FILE_ACCEPT, uploadBlob } from "../blobs.ts";
 import { useData, useRows } from "../data.tsx";
 import {
@@ -29,7 +29,13 @@ import type { App } from "../Chrome.tsx";
 import { draggedFiles } from "../apps/fileDrops.ts";
 import { ATTACHMENT, maxBytes, tooLarge, uploadProblem } from "../apps/documents/upload.ts";
 import { FolderContents, FolderTree } from "../apps/documents/FolderTree.tsx";
-import { childrenOf, chosenFolder, FOLDER, wholeFolder } from "../apps/documents/folders.ts";
+import {
+  childrenOf,
+  chosenFolder,
+  FOLDER,
+  isFolderSearch,
+  wholeFolder,
+} from "../apps/documents/folders.ts";
 import { EmptyState } from "../ui.tsx";
 import "../apps/documents/documents.css";
 
@@ -54,13 +60,26 @@ function driveFieldOf(app: App): string {
 registerAppPages("documents", {
   use: (ctx) => {
     const driveField = ctx ? driveFieldOf(ctx.app) : "";
-    const { may, canSetUp } = useDriveStatus(ctx?.token ?? "", !!driveField && !!ctx?.ready);
+    const { may, canSetUp, known } = useDriveStatus(ctx?.token ?? "", !!driveField && !!ctx?.ready);
     if (!ctx) return {};
     // The folders in the sidebar, while documents can be filed in them (U155).
     const tree: AppPagesResult = ctx.app.module.models.some((m) => m.name === FOLDER)
-      ? { navTree: <FolderTree app={ctx.app.id} route={ctx.route} /> }
+      ? {
+          navTree: <FolderTree app={ctx.app.id} route={ctx.route} />,
+          treeCurrent: ctx.route.model === DOCUMENT && isFolderSearch(ctx.route.st),
+        }
       : {};
     if (!driveField) return tree;
+    // Until the answer is in, the Drive's address is neither its page nor a page that is missing.
+    if (ctx.route.model === DRIVE && !known)
+      return {
+        ...tree,
+        page: (
+          <section className="main panel" aria-busy="true" aria-label={t("Loading")}>
+            <Skeleton rows={8} cols={4} />
+          </section>
+        ),
+      };
     // Connecting is done once: it stands where the Drive's page will, not in the daily toolbar.
     if (canSetUp) {
       const label = t("Connect Google Drive");
@@ -260,7 +279,11 @@ function DocumentsPage(p: ModelPageProps) {
           }}
         />
       )}
-      {dragging && <div className="drop-zone">{t("Drop files to add documents")}</div>}
+      {dragging && (
+        <div className="drop-zone">
+          <span className="panel">{t("Drop files to add documents")}</span>
+        </div>
+      )}
       {progress !== null && (
         <p className="upload-status" role="status">
           {t("Uploading… {percent}%", { percent: Math.round(progress * 100) })}

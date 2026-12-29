@@ -1,7 +1,7 @@
 import { inSentence, t } from "@obop/ui";
 import { sentText } from "./approvals/sent.ts";
 import type { Command, FieldMeta, ModelMeta, Reply } from "./api.ts";
-import { isEmpty, optionLabel } from "./format.ts";
+import { companyDay, formatDate, instantText, isEmpty, optionLabel } from "./format.ts";
 import { actionConfirm, actionTitle } from "./labels.ts";
 import { serverMessage } from "./serverMessage.ts";
 import { JOB, needsSignature } from "./apps/field_service/job.ts";
@@ -132,10 +132,57 @@ export function hiddenForRecord(
 }
 
 /**
+ * Why the parent of a child record (the field its guard names in `children_of`) keeps the child
+ * from changing, or an empty string. The data layer registers the lookup (data.tsx), since the
+ * parent is another record that has to be loaded.
+ */
+type ParentLock = (model: ModelMeta, row: Record<string, unknown>) => string;
+let parentLock: ParentLock = () => "";
+export function registerParentLock(fn: ParentLock): void {
+  parentLock = fn;
+}
+
+/**
+ * The reason a locked parent gives for this action, or an empty string. The server freezes a
+ * child with its parent; only the child's own exit edges and a move of a field that may still
+ * change go through.
+ */
+function lockedByParent(model: ModelMeta, action: Command, row: Record<string, unknown>): string {
+  const guard = model.guard;
+  if (!guard?.children_of) return "";
+  if (guard.exit_to?.some((x) => `${model.name}.${x.action}` === action.id)) return "";
+  if (action.field && guard.mutable_fields?.includes(action.field)) return "";
+  return parentLock(model, row);
+}
+
+/**
+ * The field that holds the day from which a step is possible, by command. Its package refuses the
+ * step before (an assertion with `now()`), so the button waits for the day instead of failing.
+ */
+const NOT_BEFORE: Readonly<Record<string, string>> = {
+  "events_event.mark_done": "starts_at",
+  "appointments_appointment.complete": "day",
+  "appointments_appointment.mark_no_show": "day",
+};
+
+/** "Possible from 19 Jan 2027" while the day of a step has not come, else an empty string. */
+function notYet(model: ModelMeta, action: Command, row: Record<string, unknown>): string {
+  const field = model.fields.find((f) => f.name === NOT_BEFORE[action.id]);
+  const value = field ? row[field.name] : undefined;
+  if (!field || typeof value !== "string" || !value) return "";
+  const at = field.kind === "datetime" ? Date.parse(value) : undefined;
+  if (at === undefined ? value <= companyDay() : !(at > Date.now())) return "";
+  return t("Possible from {date}.", {
+    date: at === undefined ? formatDate(value) : instantText(value),
+  });
+}
+
+/**
  * Why an action that is listed must not be run on this record although its state fits, or an empty
- * string. `send` is for a request made from a template and `send_document` for a request about a
- * document; the other one is greyed out with the reason instead of failing when it is pressed. The
- * same for marking a request signed by hand when it is about a document.
+ * string. A child of a locked record (a guest of a finished event) has no action, and a step whose
+ * day has not come waits for it. `send` is for a request made from a template and `send_document`
+ * for a request about a document; the other one is greyed out with the reason instead of failing
+ * when it is pressed. The same for marking a request signed by hand when it is about a document.
  */
 export function notForRecord(
   model: ModelMeta,
@@ -146,6 +193,8 @@ export function notForRecord(
   // only "Customer signs" until then, and the kanban card offers no Complete job (S4).
   if (model.name === JOB && action.id === `${JOB}.complete` && needsSignature(row))
     return t("The customer has to sign off this job first.");
+  const wait = lockedByParent(model, action, row) || notYet(model, action, row);
+  if (wait) return wait;
   if (model.name !== "sign_request") return "";
   if (hiddenForRecord(model, action, row))
     return t(

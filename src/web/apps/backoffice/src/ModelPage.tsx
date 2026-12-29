@@ -10,7 +10,8 @@ import { loadFavorites, readPref, writePref, type Favorite } from "./favorites.t
 import { defaultFilter } from "./filters.ts";
 import { exportColumns, loadCurrencySources, recordsCsv } from "./exportCsv.ts";
 import { recordExtensionOf } from "./extensions.ts";
-import { download, visibleFields } from "./format.ts";
+import { download, isEmpty, visibleFields } from "./format.ts";
+import { MissedPage } from "./MissedPage.tsx";
 import { NeededFirst, neededFirst } from "./neededFirst.tsx";
 import type { CopySource } from "./linesCopy.ts";
 import { ImportDialog } from "./ImportDialog.tsx";
@@ -80,6 +81,10 @@ type Props = {
    * and its main button; creating by hand and importing stay beside it (Stock receives goods).
    */
   firstStep?: { hint: string; label: string; onClick: () => void };
+  /** The address names a model the app does not have; said above the list. */
+  missed?: boolean;
+  /** Said when there is no record at all, in place of how to add one: they come from elsewhere. */
+  emptyHint?: string;
 };
 
 const VIEWS: Record<string, ViewDef> = Object.fromEntries(
@@ -95,6 +100,9 @@ function storedView(model: string): string {
     return "";
   }
 }
+
+/** The views of a span of days: a filter on what is still to come would leave past days empty. */
+const showsPastDays = (view: string) => view === "calendar" || view === "grid";
 
 /** The signed-in user name (App keeps it in the session), for "Mine" and `$user` defaults. */
 function signedInUser(): string {
@@ -126,6 +134,8 @@ export function ModelPage({
   after,
   noMatch,
   firstStep,
+  emptyHint,
+  missed,
 }: Props) {
   const d = useData();
   const title = modelTitle(model, app.module.id);
@@ -286,10 +296,30 @@ export function ModelPage({
     [live, put, route.page],
   );
 
+  // The package's default filter (`ui.default_filter`) as the address writes it, or "".
+  const presetState = () => {
+    const preset = defaultFilter(model, fields, { user, today: today() });
+    return preset ? encodeState({ ...decodeState(""), facets: preset }) : "";
+  };
+  // Whether view `v` leaves that filter out: a view of past days (calendar, week grid) does when
+  // the filter is about days ("Coming up"), which would leave the past empty. A filter on anything
+  // else ("Not refused") applies there as on the list.
+  const leftOut = (v: string) =>
+    showsPastDays(v) &&
+    !!defaultFilter(model, fields, { user, today: today() })?.some(
+      (c) => "f" in c && /^date(time)?$/.test(model.fields.find((f) => f.name === c.f)?.kind ?? ""),
+    );
+  const applyPreset = () => {
+    const st = leftOut(view) ? "" : presetState();
+    // The field a link names (`&field=`, Q19) stays, so the record it opens still focuses it.
+    if (st) put({ st, field: route.field }, true);
+  };
+
   // A favorite marked default applies when the model opens without any search of its own; else the
   // package's default filter (`ui.default_filter`), which the person removes like any other. It
   // applies again whenever the address loses its search from outside (the sidebar entry of the
-  // model, a link), not when the person cleared the search on this page (`chose`).
+  // model, a link), not when the person cleared the search on this page (`chose`). A calendar or a
+  // week grid shows past days too, so a filter about days is left out there (`leftOut`).
   useEffect(() => {
     if (route.st) {
       chose.current = false;
@@ -301,12 +331,14 @@ export function ModelPage({
       put({ st: encodeState(fav.state), view: fav.view }, true);
       return;
     }
-    const preset = defaultFilter(model, fields, { user, today: today() });
-    // The field a link names (`&field=`, Q19) stays, so the record it opens still focuses it.
-    if (preset)
-      put({ st: encodeState({ ...decodeState(""), facets: preset }), field: route.field }, true);
+    applyPreset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [route.st]);
+  // Back from such a view, by the switcher or a link, the filter that was left out applies.
+  useEffect(() => {
+    if (!route.st && !chose.current) applyPreset();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view]);
 
   const setView = (v: string) => {
     try {
@@ -314,7 +346,15 @@ export function ModelPage({
     } catch {
       /* ignore */
     }
-    put({ view: v, page: "" });
+    // The package's filter, left as it was, does not follow into a view of past days.
+    const untouched =
+      leftOut(v) &&
+      !!route.st &&
+      route.st === presetState() &&
+      !loadFavorites(model.name).some((f) => f.isDefault);
+    put({ view: v, page: "", ...(untouched ? { st: "" } : {}) });
+    // So that it comes back with the list.
+    if (untouched) chose.current = false;
   };
 
   const rows = store.rows;
@@ -456,8 +496,14 @@ export function ModelPage({
     if (!f || !row) return () => t("Record not found");
     // A list cell asks what the action's button asks (#102, #104); a cancel leaves the value.
     const step = canMove(model, f, row[field] as string | undefined, to, title, row).action;
+    // A step that asks for something the row does not hold (why an entry is sent back) is taken
+    // on the record, whose button asks for it, as a card of the board is (D95 `needs`).
+    if (step?.ui?.needs?.some((n) => isEmpty(row[n]))) {
+      open(id);
+      return "unsaved";
+    }
     const question = step && questionOf(model, step);
-    if (question && !(await d.confirm(question, actionTitle(step), t("Cancel")))) return null;
+    if (question && !(await d.confirm(question, actionTitle(step), t("Cancel")))) return "unsaved";
     const out = await moveRecord(d.run, model, f, row, to, title);
     return out.kind === "ok" ? null : () => serverMessage(out.message);
   };
@@ -551,6 +597,8 @@ export function ModelPage({
   const vp: ViewProps = {
     model,
     title,
+    heading: plural,
+    user,
     fields,
     rows: shown,
     setDialog: setExtraDialog,
@@ -620,17 +668,19 @@ export function ModelPage({
           hint={
             firstStep
               ? firstStep.hint
-              : model.access && !model.access.sees_all
-                ? t("You see only the records that are yours or shared with you.")
-                : model.can_create
-                  ? canImport
-                    ? t("Create the first one, or bring them in from a spreadsheet.")
-                    : t("Create the first one to get started.")
-                  : model.read_only
-                    ? t("The app that owns these records has not published any yet.")
-                    : t(
-                        "Nobody has added one yet. You can see them here, but adding one needs another permission.",
-                      )
+              : emptyHint
+                ? emptyHint
+                : model.access && !model.access.sees_all
+                  ? t("You see only the records that are yours or shared with you.")
+                  : model.can_create
+                    ? canImport
+                      ? t("Create the first one, or bring them in from a spreadsheet.")
+                      : t("Create the first one to get started.")
+                    : model.read_only
+                      ? t("The app that owns these records has not published any yet.")
+                      : t(
+                          "Nobody has added one yet. You can see them here, but adding one needs another permission.",
+                        )
           }
           action={firstStep ? { label: firstStep.label, onClick: firstStep.onClick } : create}
           secondary={firstStep ? create : importing}
@@ -687,6 +737,7 @@ export function ModelPage({
   return (
     <>
       <section className="main panel" aria-label={title}>
+        {missed && <MissedPage />}
         <ControlPanel
           appName={app.name}
           title={title}

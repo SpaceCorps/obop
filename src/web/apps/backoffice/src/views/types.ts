@@ -7,6 +7,10 @@ import type { Cond, ViewState } from "../query.ts";
 export type ViewProps = {
   model: ModelMeta;
   title: string;
+  /** The page's heading where it is not `title` ("Contacts"), for what a view prints. */
+  heading?: string;
+  /** The person signed in, for the quick searches ("Mine") that name the chips of a search. */
+  user?: string;
   fields: FieldMeta[];
   /** The filtered, sorted rows (empty for a view that reads from the server, see `server`). */
   rows: Row[];
@@ -28,8 +32,12 @@ export type ViewProps = {
    */
   update: (id: string, patch: Record<string, unknown>) => Promise<Wording | null>;
   create: (body: Record<string, unknown>) => Promise<Wording | null>;
-  /** Move a record along a governed field through its action; returns the words, or null when it worked. */
-  moveState: (id: string, field: string, to: string) => Promise<Wording | null>;
+  /**
+   * Move a record along a governed field through its action; returns the words, or null when it
+   * worked, or "unsaved" when nothing was written: the question was not confirmed, or the record
+   * was opened to ask what the action needs.
+   */
+  moveState: (id: string, field: string, to: string) => Promise<Wording | null | "unsaved">;
   /** The server's total for the current search (the length of `rows` when the page is everything). */
   total: number;
   /** Paging of the list: present only where the list pages. */

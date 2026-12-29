@@ -366,7 +366,7 @@ description = "Total de la línea (en la unidad mínima de la moneda, introducid
 
 [labels.es.model.ecommerce_listing.field.image]
 label = "Imagen"
-description = "Imagen principal del producto (PNG, JPEG, WebP o GIF, hasta 5 MiB; se recodifica y se eliminan sus metadatos al subirla)"
+description = "Imagen principal del producto; si no se indica otra, la imagen del producto (PNG, JPEG, WebP o GIF, hasta 5 MiB; se recodifica y se eliminan sus metadatos al subirla)"
 
 [labels.es.model.ecommerce_listing.field.image_alt]
 label = "Descripción de la imagen"

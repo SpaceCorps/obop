@@ -415,3 +415,19 @@ describe("a product typed into a line and not picked", () => {
     expect(created).toEqual([]);
   });
 });
+
+describe("the row buttons on a touch screen", () => {
+  it("have the room of two 44 px buttons", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: query === "(pointer: coarse)",
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    }));
+    rows.purchase_order_line = [
+      { id: "l0", order_id: "po1", product_id: "p1", quantity: 2, unit_price_minor: 100 },
+    ];
+    await open();
+    const cols = [...container.querySelectorAll<HTMLElement>(".lines-table col")];
+    expect(cols.at(-1)?.style.inlineSize).toBe("90px");
+  });
+});

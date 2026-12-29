@@ -26,3 +26,12 @@ description = "Koszt jednostkowy w najmniejszych jednostkach waluty"
 [labels.pl.model.product.field.image]
 label = "Zdjęcie"
 description = "Zdjęcie produktu (PNG, JPEG, WebP lub GIF, do 5 MiB)"
+
+[labels.pl.model.product.filter.no_picture]
+label = "Bez zdjęcia"
+
+[labels.pl.model.product.filter.no_price]
+label = "Bez ceny"
+
+[labels.pl.model.product.filter.no_sku]
+label = "Bez SKU"

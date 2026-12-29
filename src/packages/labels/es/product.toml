@@ -26,3 +26,12 @@ description = "Coste unitario en la unidad mínima de la moneda"
 [labels.es.model.product.field.image]
 label = "Imagen"
 description = "Imagen del producto (PNG, JPEG, WebP o GIF, hasta 5 MiB)"
+
+[labels.es.model.product.filter.no_picture]
+label = "Sin imagen"
+
+[labels.es.model.product.filter.no_price]
+label = "Sin precio"
+
+[labels.es.model.product.filter.no_sku]
+label = "Sin SKU"

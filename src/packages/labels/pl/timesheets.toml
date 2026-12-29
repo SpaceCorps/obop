@@ -35,6 +35,13 @@ description = "Czy ten czas można doliczyć klientowi do faktury"
 label = "Opis"
 description = "Co zrobiono"
 
+[labels.pl.model.timesheets_entry.field.reject_reason]
+label = "Powód"
+description = "Dlaczego kierownik zwrócił wpis pracownikowi"
+
+[labels.pl.model.timesheets_entry.section.sent_back]
+label = "Zwrócono"
+
 [labels.pl.model.timesheets_entry.field.cost_rate]
 label = "Stawka kosztowa"
 description = "Wewnętrzny koszt godziny pracy tej osoby w chwili wpisu (w najmniejszych jednostkach waluty, np. groszach)"
@@ -61,8 +68,8 @@ done = "Zatwierdzono"
 
 [labels.pl.model.timesheets_entry.action.reject]
 label = "Zwróć do poprawy"
-description = "Zwraca przesłany wpis do wersji roboczej (tylko kierownik)"
-done = "Zwrócono do poprawy"
+description = "Zwraca przesłany wpis do wersji roboczej z podaniem powodu (tylko kierownik)"
+done = "Zwrócono pracownikowi"
 
 [labels.pl.model.timesheets_entry.action.withdraw]
 label = "Wycofaj"

@@ -94,6 +94,9 @@ label = "Als stattgefunden markieren"
 description = "Einen bestätigten Termin als stattgefunden markieren"
 done = "Als stattgefunden markiert"
 
+[labels.de.model.appointments_appointment.action.complete.assert.day_reached]
+message = "Der Tag des Termins ist noch nicht gekommen"
+
 [labels.de.model.appointments_appointment.action.cancel]
 label = "Absagen"
 description = "Einen geplanten Termin absagen"
@@ -102,7 +105,10 @@ confirm = "Diesen Termin absagen? Er kann danach nicht mehr geändert werden."
 [labels.de.model.appointments_appointment.action.mark_no_show]
 label = "Als nicht erschienen markieren"
 description = "Festhalten, dass der Teilnehmer nicht gekommen ist"
-confirm = "Festhalten, dass der Teilnehmer nicht gekommen ist?"
+confirm = "Festhalten, dass der Teilnehmer nicht gekommen ist? Der Termin kann danach nicht mehr geändert werden."
+
+[labels.de.model.appointments_appointment.action.mark_no_show.assert.day_reached]
+message = "Der Tag des Termins ist noch nicht gekommen"
 
 [labels.de.model.appointments_appointment.action.confirm.assert.ends_after_start]
 message = "Der Termin endet, bevor er beginnt: Wählen Sie eine Endzeit nach der Startzeit"

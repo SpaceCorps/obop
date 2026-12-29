@@ -86,6 +86,9 @@ pub struct Session {
     pub protocol: Option<&'static str>,
     pub initialized: bool,
     pub client: Option<String>,
+    /// Over HTTP, whether the server answers visitors (`public_site` of `/api/meta`); `None` where
+    /// no HTTP server is behind the session. Server configuration, so it is not kept with it.
+    pub public_site: Option<bool>,
 }
 
 impl Session {
@@ -95,6 +98,7 @@ impl Session {
             protocol: None,
             initialized: false,
             client: None,
+            public_site: None,
         }
     }
 }
@@ -118,6 +122,7 @@ impl Session {
             protocol: j["protocol"].as_str().and_then(supported),
             initialized: j["initialized"].as_bool().unwrap_or(false),
             client: j["client"].as_str().map(String::from),
+            public_site: None,
         }
     }
 }
@@ -346,6 +351,14 @@ fn tool_result(structured: J, is_error: bool) -> J {
 }
 
 fn call_tool(d: &Dispatcher, p: &Principal, s: &mut Session, params: &J) -> Result<J, RpcError> {
+    // `obop__meta` returns what `/api/meta` returns, `public_site` included where it is known.
+    if let Some(on) = s.public_site
+        && params.get("name").and_then(J::as_str) == Some(schema::META_TOOL)
+    {
+        let mut body = meta_json(d, Surface::Mcp, p);
+        body["public_site"] = json!(on);
+        return Ok(tool_result(body, false));
+    }
     call_tool_in(d, p, &mut s.vault, params, false)
 }
 

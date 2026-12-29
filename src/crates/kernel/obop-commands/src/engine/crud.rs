@@ -384,6 +384,16 @@ fn commit(eng: &Engine, unit: Unit<'_>) -> R<()> {
         .map_err(|e| seq::explain_db_error(e, &touched, &look))
 }
 
+/// `commit` for a unit that may hold records the server filled a picture into (an action's
+/// effect, a module's `create_all`): their files are held once the records are stored.
+fn commit_holding(eng: &Engine, unit: Unit<'_>, actor: &Actor) -> R<()> {
+    let look = lookup_fn(eng);
+    let filled = crate::blobs::filled_of(&unit, &look);
+    commit(eng, unit)?;
+    crate::blobs::hold_filled(&eng.store, &look, &filled, &actor.caller);
+    Ok(())
+}
+
 pub(crate) fn get(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Value> {
     let id = id_of(input)?;
     let actor = Actor::from_input(input);
@@ -664,7 +674,7 @@ pub(crate) fn create_all_checked(
     for op in extra {
         unit.push_op(op);
     }
-    commit(eng, unit)
+    commit_holding(eng, unit, actor)
 }
 
 /// The record as the caller gets it back after a change that has committed: read again, so that
@@ -813,7 +823,7 @@ pub(crate) fn update(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Valu
             let (left, answers) = implied::run(&steps, def.name, &id, unit.hold())?;
             // What no action committed (none took the unit up; this does not happen).
             if let Some(held) = left {
-                commit(eng, eng.unit().resume(held))?;
+                commit_holding(eng, eng.unit().resume(held), &actor)?;
             }
             answers
         } else {
@@ -937,7 +947,7 @@ pub(crate) fn transition(
     match joined {
         // Another action of the same update follows: it, or the update, commits for all.
         Some(true) => implied::give_back(def.name, &id, unit.hold()),
-        _ => commit(eng, unit)?,
+        _ => commit_holding(eng, unit, &actor)?,
     }
     let mut out: BTreeMap<String, Value> = patch
         .iter()

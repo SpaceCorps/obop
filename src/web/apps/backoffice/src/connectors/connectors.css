@@ -6,6 +6,11 @@
 .cx .content.pad > .notice:not(:last-child) {
   margin-block-end: var(--space-5);
 }
+/* The page and the cards have their own side padding; a row of controls in one starts with the
+   text above it. */
+.cx .actionrow {
+  padding-inline: 0;
+}
 .cx-page {
   display: flex;
   flex-direction: column;

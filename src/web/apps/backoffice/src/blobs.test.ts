@@ -1,5 +1,21 @@
-import { describe, expect, it } from "vite-plus/test";
-import { downloadPath } from "./blobs.ts";
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import { provideCatalogue, setLanguage } from "@obop/ui";
+import { downloadPath, formatBytes } from "./blobs.ts";
+
+describe("a size in bytes", () => {
+  afterEach(async () => {
+    provideCatalogue("en", {});
+    await setLanguage("en", false);
+  });
+  it("writes the decimal mark of the person's language", async () => {
+    expect(formatBytes(2 * 1024 * 1024)).toBe("2.0 MiB");
+    provideCatalogue("de", {});
+    await setLanguage("de", false);
+    expect(formatBytes(2 * 1024 * 1024)).toBe("2,0 MiB");
+    expect(formatBytes(25 * 1024 * 1024)).toBe("25 MiB");
+    expect(formatBytes(1536)).toBe("2 KiB");
+  });
+});
 
 describe("the URL of a download", () => {
   it("names the record it comes from, so the file is named as that record holds it (K55)", () => {

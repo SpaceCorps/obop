@@ -224,6 +224,22 @@ describe("measures", () => {
     expect(o.avgs.map((x) => x.name)).toEqual(["rating"]);
   });
 
+  it("offer the report's own measure also where the list adds it up no more (U137)", () => {
+    const moves = model(
+      "inventory_move",
+      [f("quantity", "number", { ui: { aggregate: "none" } }), f("note", "text")],
+      { ui: { report: { measure: "quantity" } } },
+    );
+    expect(measureOptions(moves, moves.fields).sums.map((x) => x.name)).toEqual(["quantity"]);
+    // An averaged report measure stays an average.
+    const rates = model("svc", [f("rating", "decimal", { ui: { aggregate: "avg" } })], {
+      ui: { report: { measure: "rating" } },
+    });
+    const o = measureOptions(rates, rates.fields);
+    expect(o.sums).toEqual([]);
+    expect(o.avgs.map((x) => x.name)).toEqual(["rating"]);
+  });
+
   it("round-trip through the address, reading an old sum of an averaged field as its average", () => {
     const o = measureOptions(order, order.fields);
     expect(parseMeasure("count", o)).toBeNull();

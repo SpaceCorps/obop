@@ -112,6 +112,57 @@ describe("sections", () => {
     expect(paid.map((x) => x.label)).toEqual(["Claim", "Payment", "Notes"]);
   });
 
+  it("shows a notice of the server's once it says something, above the main group (U231)", () => {
+    const m = model(
+      "timesheets_entry",
+      [
+        f("task_id", "ref", { to: "projects_task", required: true }),
+        f("minutes", "number", { required: true }),
+        f("reject_reason", "longtext", { readonly: true }),
+      ],
+      {
+        ui: {
+          section: [
+            { label: "Sent back", fields: ["reject_reason"], show_in: ["draft"] },
+            { label: "Work", fields: ["minutes"] },
+          ],
+        },
+      },
+    );
+    const of = (r: Row, state: string) =>
+      sectionsOf(m, m.fields, { creating: false, row: r, state, filled: filledIn(r) }).map((s) => [
+        s.label,
+        s.fields.map((x) => x.name),
+      ]);
+    const sentBack = row({ task_id: "t1", minutes: 60, reject_reason: "Wrong day" });
+    expect(of(sentBack, "draft")).toEqual([
+      ["Sent back", ["reject_reason"]],
+      ["Main", ["task_id"]],
+      ["Work", ["minutes"]],
+    ]);
+    // Without a reason, and in another state, there is no group of it.
+    const bare = row({ task_id: "t1", minutes: 60 });
+    expect(of(bare, "draft")).toEqual([
+      ["Main", ["task_id"]],
+      ["Work", ["minutes"]],
+    ]);
+    expect(of(sentBack, "submitted").map(([label]) => label)).toEqual(["Main", "Work"]);
+    // A short form stays one group under the notice.
+    const short = { ...m, ui: { section: m.ui!.section!.slice(0, 1) } };
+    const shortOf = (r: Row) =>
+      sectionsOf(short, short.fields, {
+        creating: false,
+        row: r,
+        state: "draft",
+        filled: filledIn(r),
+      }).map((s) => [s.label, s.fields.map((x) => x.name)]);
+    expect(shortOf(sentBack)).toEqual([
+      ["Sent back", ["reject_reason"]],
+      ["", ["task_id", "minutes"]],
+    ]);
+    expect(shortOf(bare)).toEqual([["", ["task_id", "minutes"]]]);
+  });
+
   it("translates a section the module names, falling back to its English label", async () => {
     provideCatalogue("de", { "section\u0004Review": "Prüfung" });
     await setLanguage("de");

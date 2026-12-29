@@ -187,6 +187,24 @@ async fn without_the_public_site_the_backoffice_is_at_the_root_exactly_as_before
     assert_eq!(get(&f.router, "/api/meta").await.0, 401);
 }
 
+/// The back office needs to know whether visitors can open any page at all (U019).
+#[tokio::test]
+async fn the_metadata_says_whether_the_public_site_is_served() {
+    for public in [true, false] {
+        let f = fixture(public).await;
+        let (s, body, _) = ask(
+            &f.router,
+            "GET",
+            "/api/meta",
+            &[("authorization", &format!("Bearer {}", f.token))],
+        )
+        .await;
+        assert_eq!(s, 200, "{body}");
+        let meta: J = serde_json::from_str(&body).unwrap();
+        assert_eq!(meta["public_site"], json!(public));
+    }
+}
+
 #[tokio::test]
 async fn an_order_placed_in_the_browser_shows_up_in_the_backoffice_api() {
     let f = fixture(true).await;

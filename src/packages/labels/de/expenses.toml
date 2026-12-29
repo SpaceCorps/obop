@@ -59,6 +59,13 @@ description = "Datum, an dem der Betrag dem Mitarbeiter erstattet wurde (JJJJ-MM
 label = "Zahlungsreferenz"
 description = "Referenz der Überweisung für die Erstattung"
 
+[labels.de.model.expenses_expense.field.refusal_reason]
+label = "Ablehnungsgrund"
+description = "Warum die Abrechnung abgelehnt wurde"
+
+[labels.de.model.expenses_expense.section.why_it_was_refused]
+label = "Warum abgelehnt wurde"
+
 [labels.de.model.expenses_expense.field.state]
 label = "Status"
 description = "Status der Abrechnung: Entwurf, eingereicht, genehmigt, bezahlt, abgelehnt"
@@ -93,7 +100,7 @@ done = "Spesenabrechnung als bezahlt markiert"
 
 [labels.de.model.expenses_expense.action.refuse]
 label = "Ablehnen"
-description = "Eine eingereichte Abrechnung ablehnen (nur Manager)"
+description = "Eine eingereichte Abrechnung ablehnen und den Grund angeben (nur Manager)"
 confirm = "Diese Spesenabrechnung ablehnen? Eine abgelehnte Abrechnung kann nicht mehr geändert werden."
 done = "Spesenabrechnung abgelehnt"
 

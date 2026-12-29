@@ -142,11 +142,19 @@ export function sectionsOf(model: ModelMeta, fields: FieldMeta[], c: SectionCtx)
   // A new record is being filled in: its groups stay open. A saved one folds what is empty.
   const closedWhenEmpty = (fs: FieldMeta[]) => !c.creating && !fs.some(c.filled);
 
+  let notices = 0;
   for (const [i, s] of (model.ui?.section ?? []).entries()) {
     const fs = s.fields.map((n) => byName.get(n)).filter((f): f is FieldMeta => !!f);
     fs.forEach((f) => used.add(f.name));
     if (s.show_in && c.state !== undefined && !s.show_in.includes(c.state)) continue;
     if (fs.length === 0) continue;
+    // A notice of the server's (why an entry came back, why a claim was refused) is a group only
+    // once it says something, and stays above the record's main group (U231).
+    const notice = !!s.show_in && fs.every(serverSet);
+    if (notice && !c.creating) {
+      if (!fs.some(c.filled)) continue;
+      if (out.length === notices) notices += 1;
+    }
     out.push({
       key: `hint-${i}`,
       // The package's own translation (R17), else the catalogue of the built-in modules.
@@ -165,7 +173,8 @@ export function sectionsOf(model: ModelMeta, fields: FieldMeta[], c: SectionCtx)
   const waiting = rest.filter((f) => later.has(f.name) && !f.required);
 
   const title = new Set(titleFieldsOf(model));
-  if (out.length === 0 && now.length < SHORT_FORM) {
+  // A notice says something about the record; it does not change how the rest is laid out.
+  if (out.length === notices && now.length < SHORT_FORM) {
     // Where lines follow, a long text still gets the group Notes, which comes after them.
     const notes = c.lines ? now.filter((f) => bucketOf(f, title) === "notes") : [];
     const all = now.filter((f) => !notes.includes(f));
@@ -221,7 +230,7 @@ export function sectionsOf(model: ModelMeta, fields: FieldMeta[], c: SectionCtx)
     const m = out[main]!;
     if (m.fields.some((f) => title.has(f.name) || (f.required && f.kind === "ref"))) {
       out.splice(main, 1);
-      out.unshift({ ...m, collapsed: false });
+      out.splice(notices, 0, { ...m, collapsed: false });
     }
   }
   if (waiting.length)
@@ -250,6 +259,15 @@ export function keyFigures(model: ModelMeta, fields: FieldMeta[], row: Row | nul
     .filter((f) => f.kind === "money" && (f.computed || TOTAL.test(f.name)))
     .filter((f) => !isEmpty(row[f.name]))
     .slice(-3);
+}
+
+/** The figure the header leads with: the model's card sum, else its total, else the last one. */
+export function headlineFigure(model: ModelMeta, figures: FieldMeta[]): FieldMeta | undefined {
+  return (
+    figures.find((f) => f.name === model.ui?.card_sum) ??
+    figures.findLast((f) => TOTAL.test(f.name)) ??
+    figures.at(-1)
+  );
 }
 
 /** The image a header shows as the record's picture, when the model has one. */

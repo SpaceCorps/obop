@@ -13,6 +13,10 @@
   font-weight: var(--weight-semibold);
   pointer-events: none;
 }
+/* The words stand on a card of their own, so the rows behind do not run through them. */
+.drop-zone > .panel {
+  padding: var(--space-3) var(--space-5);
+}
 .upload-status {
   position: fixed;
   inset-block-end: var(--space-4);
@@ -24,6 +28,12 @@
   border-radius: var(--radius-md);
   background: var(--surface);
   box-shadow: var(--shadow-3);
+}
+/* The fields and the files of the upload dialog, spaced like the fields of every form. */
+.upload-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
 }
 .upload-files {
   list-style: none;

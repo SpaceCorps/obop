@@ -35,6 +35,13 @@ description = "Indica si el tiempo se puede cobrar al cliente"
 label = "Descripción"
 description = "Lo que se hizo"
 
+[labels.es.model.timesheets_entry.field.reject_reason]
+label = "Motivo"
+description = "Por qué un responsable devolvió el registro al trabajador"
+
+[labels.es.model.timesheets_entry.section.sent_back]
+label = "Devuelto"
+
 [labels.es.model.timesheets_entry.field.cost_rate]
 label = "Coste por hora"
 description = "Coste interno por hora del trabajador en el momento del registro (en la unidad mínima de la moneda, por ejemplo céntimos)"
@@ -60,9 +67,9 @@ confirm = "¿Aprobar este registro de horas? Después solo se podrá modificar c
 done = "Aprobado"
 
 [labels.es.model.timesheets_entry.action.reject]
-label = "Rechazar"
-description = "Devolver a borrador un registro presentado (solo responsables)"
-done = "Devuelto a borrador"
+label = "Devolver"
+description = "Devolver a borrador un registro presentado e indicar el motivo (solo responsables)"
+done = "Devuelto al trabajador"
 
 [labels.es.model.timesheets_entry.action.withdraw]
 label = "Retirar"

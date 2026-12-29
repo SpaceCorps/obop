@@ -1,6 +1,6 @@
 [labels.pl.module]
 name = "Punkt sprzedaży"
-description = "Kasy sklepowe: punkty sprzedaży, sesje, sprzedaże z pozycjami i różne sposoby płatności. Zwrot środków i zamknięcie sesji zatwierdza kierownik. Sumy i różnica kasowa są wyliczane, paragony mają ciągłą numerację w roku, a opłacenie sprzedaży tworzy robocze ruchy magazynowe. Kontrola gotówki i zwrotów jest tylko zapisywana. Nie przechowuj numerów kart. Wymaga pakietu Produkty."
+description = "Kasy sklepowe: sesje, sprzedaże z pozycjami i płatności. Zwrot i zamknięcie sesji zatwierdza kierownik. Sumy są wyliczane, paragony numerowane bez przerw, a opłacenie sprzedaży tworzy robocze ruchy magazynowe. Gotówka włożona do szuflady lub wyjęta poza sprzedażą jest zapisywana z powodem. Ustawienia kontroli gotówki i zwrotów są tylko zapisywane. Nie przechowuj numerów kart. Wymaga Produktów."
 summary = "Kasy sklepowe: sesje, sprzedaże z pozycjami i płatnościami. Zwrot środków i zamknięcie sesji wymagają zatwierdzenia."
 
 [labels.pl.model.pos_config]
@@ -70,7 +70,7 @@ description = "Gotówka policzona w szufladzie przy otwarciu (w najmniejszych je
 
 [labels.pl.model.pos_session.field.expected_cash]
 label = "Oczekiwana gotówka"
-description = "Ile gotówki powinno być w szufladzie przy zamknięciu: gotówka początkowa plus wpłaty gotówką z opłaconych sprzedaży tej sesji, minus gotówka zwrócona w niej za sprzedaże z zamkniętych sesji; po zamknięciu sesji kwota z chwili zamknięcia, której późniejszy zwrot już nie zmienia"
+description = "Ile gotówki powinno być w szufladzie przy zamknięciu: gotówka początkowa, plus wpłaty i minus wypłaty gotówki w tej sesji, plus wpłaty gotówką z opłaconych sprzedaży tej sesji, minus gotówka zwrócona w niej za sprzedaże z zamkniętych sesji; po zamknięciu sesji kwota z chwili zamknięcia, której późniejszy zwrot już nie zmienia"
 
 [labels.pl.model.pos_session.field.closing_cash]
 label = "Gotówka przy zamknięciu"
@@ -124,6 +124,10 @@ description = "Numer na paragonie, np. R-2026-000042: ciągła numeracja, co rok
 [labels.pl.model.pos_order.field.ordered_on]
 label = "Data sprzedaży"
 description = "Dzień sprzedaży (RRRR-MM-DD)"
+
+[labels.pl.model.pos_order.field.paid_at]
+label = "Czas zapłaty"
+description = "Kiedy zapłacono za sprzedaż (UTC), ustawiane przez akcję „Zapłać”; puste, gdy sprzedaż nie jest opłacona lub opłacono ją przed pos 0.9.0"
 
 [labels.pl.model.pos_order.field.customer_id]
 label = "Klient"
@@ -308,3 +312,47 @@ description = "Stawka podatku zawarta w cenach, w punktach bazowych, przejęta z
 [labels.pl.model.pos_order.field.tax_rate_bp]
 label = "Stawka podatku"
 description = "Stawka podatku sesji, w punktach bazowych; pozycja ją przejmuje, o ile nie podaje własnej"
+
+[labels.pl.model.pos_session.field.cash_moved]
+label = "Wpłaty i wypłaty gotówki"
+description = "Gotówka włożona do szuflady minus wyjęta z niej w trakcie sesji, poza sprzedażą (w najmniejszych jednostkach waluty); ujemna, gdy wyjęto więcej, niż włożono"
+
+[labels.pl.model.pos_cash_movement]
+name = "Ruch gotówki"
+plural = "Ruchy gotówki"
+description = "Gotówka wkładana do szuflady kasy lub wyjmowana z niej w trakcie sesji poza sprzedażą: dołożone drobne, wpłata do banku, wydatek opłacony gotówką"
+
+[labels.pl.model.pos_cash_movement.guard]
+message = "Ruchu gotówki nie można zmienić ani usunąć: aby go poprawić, zapisz ruch odwrotny."
+
+[labels.pl.model.pos_cash_movement.field.session_id]
+label = "Sesja"
+description = "Sesja, do której szuflady gotówka trafia lub z której jest wyjmowana; gdy jej nie podasz, jedyna otwarta sesja"
+
+[labels.pl.model.pos_cash_movement.field.currency]
+label = "Waluta"
+description = "Kod waluty ISO 4217 kwoty, przejęty z kasy"
+
+[labels.pl.model.pos_cash_movement.field.kind]
+label = "Kierunek"
+description = "Czy gotówka trafia do szuflady, czy z niej wychodzi: wpłata, wypłata"
+
+[labels.pl.model.pos_cash_movement.field.kind.options]
+in = "Wpłata"
+out = "Wypłata"
+
+[labels.pl.model.pos_cash_movement.field.amount]
+label = "Kwota"
+description = "Przemieszczona gotówka (w najmniejszych jednostkach waluty)"
+
+[labels.pl.model.pos_cash_movement.field.reason]
+label = "Powód"
+description = "Dlaczego gotówkę włożono lub wyjęto, na przykład dołożone drobne albo wpłata do banku"
+
+[labels.pl.model.pos_cash_movement.field.moved_on]
+label = "Data"
+description = "Dzień ruchu gotówki (RRRR-MM-DD)"
+
+[labels.pl.model.pos_cash_movement.field.recorded_by]
+label = "Zapisane przez"
+description = "Kto zapisał ruch gotówki"

@@ -51,7 +51,9 @@ export function QuoteDocument({ row }: RecordExtProps) {
     row.state === "confirmed"
       ? t("Order confirmation")
       : row.state === "cancelled"
-        ? t("Cancelled order")
+        ? row.confirmed_on
+          ? t("Cancelled order")
+          : t("Cancelled quotation")
         : t("Quotation");
   const customer = str(row.party_id) ? d.refText("party", str(row.party_id)) : "";
   // The date of the document, kept on the order: the day of printing would move the end of an

@@ -212,7 +212,9 @@ export function WidgetForm(p: {
   const measures = fields.filter(
     (f) =>
       (f.kind === "money" || f.kind === "decimal" || f.kind === "number") &&
-      (summable(f, model) || f.name === draft.measure_field),
+      (summable(f, model) ||
+        f.name === model?.ui?.report?.measure ||
+        f.name === draft.measure_field),
   );
   const dims = dimensionsOf(fields);
   const chart = isChart(draft.kind);

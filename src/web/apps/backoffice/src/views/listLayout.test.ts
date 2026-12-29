@@ -9,6 +9,7 @@ import {
   cardMeta,
   cardRoles,
   chooseColumns,
+  keptColumns,
   measureColumn,
   nameColumn,
   droppable,
@@ -307,6 +308,22 @@ describe("the widths of the columns", () => {
     expect(names(t.cols)).toEqual(["driver", "distance_m", "state"]);
     expect(t.widths.reduce((a, b) => a + b, 52)).toBeLessThanOrEqual(560);
   });
+
+  it("let the warning date go before the status is cut beside a record (U210)", () => {
+    const leads = [
+      f("title", "text", { required: true }),
+      f("expected_revenue_minor", "money"),
+      f("expected_close", "date", { ui: { warn_before_days: 7 } }),
+      f("stage", "select", { options: ["new", "qualified", "won", "lost"], governed: true }),
+    ];
+    const narrow = fitColumns(leads, 560, head, "stage", [leads[1]!]);
+    expect(names(narrow.cols)).toEqual(["title", "expected_revenue_minor", "stage"]);
+    expect(narrow.widths.reduce((a, b) => a + b, 52)).toBeLessThanOrEqual(560);
+    // Where the title can give up enough, the date stays.
+    const wider = fitColumns(leads, 720, head, "stage", [leads[1]!]);
+    expect(names(wider.cols)).toContain("expected_close");
+    expect(wider.widths.reduce((a, b) => a + b, 52)).toBeLessThanOrEqual(720);
+  });
 });
 
 describe("the column that names a row behind a number", () => {
@@ -346,8 +363,35 @@ describe("the column that names a row behind a number", () => {
   });
 
   it("stays beside the number, the measure and the status, also in a narrow list", () => {
-    expect(names(fit(moves, 520).cols)).toEqual(["reference", "product_id", "quantity", "state"]);
-    expect(names(fit(orders, 520).cols)).toEqual(["number", "vendor_id", "total", "state"]);
+    expect(names(fit(moves, 640).cols)).toEqual(["reference", "product_id", "quantity", "state"]);
+    expect(names(fit(orders, 640).cols)).toEqual(["number", "vendor_id", "total", "state"]);
+  });
+
+  it("goes under the number where the status would be cut (a record beside the list)", () => {
+    // 544 px: what a record panel leaves of the list at a window 1280 wide.
+    for (const m of [moves, orders]) {
+      const { cols, widths } = fit(m, 544);
+      expect(names(cols)).toEqual([m.fields[0]!.name, m === moves ? "quantity" : "total", "state"]);
+      expect(widths.reduce((a, b) => a + b, 52)).toBeLessThanOrEqual(544);
+      // The number, which now carries the name under it, takes the spare room.
+      expect(widths[0]).toBeGreaterThan(160);
+    }
+  });
+
+  it("keeps the measured quantity, which the list itself does not add up (U137)", () => {
+    const quantity = f("quantity", "number", { ui: { aggregate: "none" } });
+    const unsummed = model(
+      "inventory_move",
+      moves.fields.map((x) => (x.name === "quantity" ? quantity : x)),
+      { ui: { title: "{reference}", report: { measure: "quantity" } } },
+    );
+    expect(names(fit(unsummed, 640).cols)).toEqual([
+      "reference",
+      "product_id",
+      "quantity",
+      "state",
+    ]);
+    expect(names(fit(unsummed, 520).cols)).toEqual(["reference", "quantity", "state"]);
   });
 
   it("gets the larger share of the spare room", () => {
@@ -355,6 +399,75 @@ describe("the column that names a row behind a number", () => {
     const width = (n: string) => widths[names(cols).indexOf(n)]!;
     expect(width("product_id")).toBeGreaterThan(width("from_id") + 50);
     expect(width("reference")).toBe(160);
+  });
+});
+
+describe("the title stays when the first column is something else (U175)", () => {
+  const head = (x: FieldMeta) => x.name;
+  const fit = (m: ModelMeta, cols: FieldMeta[], width: number) =>
+    fitColumns(cols, width, head, "state", keptColumns(m, cols), nameColumn(m, cols));
+  const status = f("state", "select", { options: ["expected", "in"], governed: true });
+
+  it("keeps the guest's name, not the event, beside an open record", () => {
+    const attendee = model(
+      "events_attendee",
+      [
+        f("event_id", "ref", { to: "events_event" }),
+        f("name", "text", { required: true }),
+        f("party_size", "number"),
+        status,
+      ],
+      { ui: { title: "{name}" } },
+    );
+    expect(nameColumn(attendee, attendee.fields)?.name).toBe("name");
+    const narrow = fit(attendee, attendee.fields, 420);
+    expect(names(narrow.cols)).toEqual(["name", "state"]);
+    expect(narrow.widths.reduce((a, b) => a + b, 52)).toBeLessThanOrEqual(420);
+    // In a wide list the name takes the larger share, not the event.
+    const wide = fit(attendee, attendee.fields, 1400);
+    expect(wide.widths[1]).toBeGreaterThan(wide.widths[0]!);
+  });
+
+  it("keeps every part of the title where there is no number to keep, not the day", () => {
+    const shift = model(
+      "planning_shift",
+      [
+        f("work_date", "date", { required: true }),
+        f("name", "text"),
+        f("employee_id", "ref", { to: "hr_employee" }),
+        f("role_id", "ref", { to: "planning_role" }),
+        status,
+      ],
+      { ui: { title: "{name} · {employee_id}" } },
+    );
+    expect(names(fit(shift, shift.fields, 560).cols)).toEqual(["name", "employee_id", "state"]);
+  });
+
+  it("keeps the account beside debit and credit in journal items", () => {
+    const item = model(
+      "accounting_move_line",
+      [
+        f("move_id", "ref", { to: "accounting_move" }),
+        f("account_id", "ref", { to: "accounting_account" }),
+        f("label", "text"),
+        f("debit", "money"),
+        f("credit", "money"),
+      ],
+      { ui: { title: "{account_id} · {label}" } },
+    );
+    expect(names(fit(item, item.fields, 560).cols)).toEqual(["account_id", "debit", "credit"]);
+  });
+
+  it("lets a first column go that is no part of the title", () => {
+    const contact = model(
+      "email_marketing_contact",
+      [f("email", "text"), f("name", "text", { required: true }), status],
+      { ui: { title: "{name}" } },
+    );
+    expect(names(fit(contact, contact.fields, 420).cols)).toEqual(["name", "state"]);
+    // A first column that is part of the title stays.
+    const party = model("party", [f("name", "text", { required: true }), f("email", "text")]);
+    expect(nameColumn(party, party.fields)).toBeUndefined();
   });
 });
 

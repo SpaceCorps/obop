@@ -46,7 +46,9 @@ import { lockOf } from "./recordLayout.ts";
 import {
   ACTIONS_WIDTH,
   POSITION,
+  TOUCH_ACTIONS_WIDTH,
   differenceOf,
+  echoColumns,
   editableField,
   fillsFor,
   fitColumns,
@@ -64,7 +66,7 @@ import {
   summedColumns,
   type LineShape,
 } from "./lines.ts";
-import { PHONE_QUERY, useMedia } from "./media.ts";
+import { PHONE_QUERY, TOUCH_QUERY, useMedia } from "./media.ts";
 import {
   childrenOf,
   currencyOf,
@@ -173,6 +175,7 @@ function ChildSection(props: SectionProps) {
   const parent = slot.model;
   const parentId = slot.row?.id ?? "";
   const phone = useMedia(PHONE_QUERY);
+  const touch = useMedia(TOUCH_QUERY);
   const headId = useId();
   const box = useRef<HTMLElement>(null);
   const [width, setWidth] = useState(0);
@@ -502,9 +505,12 @@ function ChildSection(props: SectionProps) {
   }
 
   const cols = lineColumns(model, via, fields);
-  const fit = fitColumns(cols, width || 640);
+  // A frozen document's lines have no delete button; else a touch screen needs room for two.
+  const actions = touch && !lock.frozen ? TOUCH_ACTIONS_WIDTH : ACTIONS_WIDTH;
+  const fitting = { actions, touch, echo: echoColumns(cols, saved, d.refText) };
+  const fit = fitColumns(cols, width || 640, fitting);
   const cardsAt = (w: number) =>
-    shape === "lines" && (phone || (w > 0 && !fitColumns(cols, w).fits));
+    shape === "lines" && (phone || (w > 0 && !fitColumns(cols, w, fitting).fits));
   const cards = cardsAt(width);
 
   /** Start a new line; on a parent that is not saved yet, save it first. */
@@ -922,7 +928,7 @@ function ChildSection(props: SectionProps) {
                     }
                   />
                 ))}
-                <col style={{ inlineSize: ACTIONS_WIDTH }} />
+                <col style={{ inlineSize: actions }} />
               </colgroup>
               <thead>
                 <tr>

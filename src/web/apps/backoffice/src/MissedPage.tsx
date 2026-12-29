@@ -6,9 +6,12 @@ import { Notice } from "./ui.tsx";
  * U105). One sentence for both cases, so it does not tell which pages exist.
  */
 export function MissedPage() {
+  // The wrapper keeps the notice off the headings under it (style.css).
   return (
-    <Notice tone="warning">
-      {t("This page does not exist, or you may not open it. Ask an administrator for access.")}
-    </Notice>
+    <div className="missed-page">
+      <Notice tone="warning">
+        {t("This page does not exist, or you may not open it. Ask an administrator for access.")}
+      </Notice>
+    </div>
   );
 }

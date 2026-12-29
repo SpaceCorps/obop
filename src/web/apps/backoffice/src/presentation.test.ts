@@ -505,6 +505,44 @@ describe("nextActions", () => {
     expect(n.danger.map((a) => a.id)).toEqual(["s.cancel_trial"]);
     expect(n.secondary.map((a) => a.id)).toEqual(["s.activate"]);
   });
+  it("takes a send-back to draft as an ordinary step, a refusal as danger (U231)", () => {
+    const entry = model(
+      "timesheets_entry",
+      [f("state", "select", { governed: true, options: ["draft", "submitted", "approved"] })],
+      {
+        actions: [
+          act("e.reject", "state", "submitted", "draft", { ui: { needs: ["reject_reason"] } }),
+          act("e.approve", "state", "submitted", "approved"),
+          act("e.reopen", "state", "approved", "draft", { ui: { danger: true } }),
+        ],
+      },
+    );
+    const n = nextActions(entry, row({ state: "submitted" }));
+    expect(n.primary?.id).toBe("e.approve");
+    expect(n.secondary.map((a) => a.id)).toEqual(["e.reject"]);
+    expect(n.danger).toEqual([]);
+    // A step back the package calls dangerous stays so.
+    const approved = nextActions(entry, row({ state: "approved" }));
+    expect(approved.danger.map((a) => a.id)).toEqual(["e.reopen"]);
+    const claim = model(
+      "expenses_expense",
+      [
+        f("state", "select", {
+          governed: true,
+          options: ["submitted", "approved", "refused"],
+          ui: { tones: { refused: "bad" } },
+        }),
+      ],
+      {
+        actions: [
+          act("x.approve", "state", "submitted", "approved"),
+          act("x.refuse", "state", "submitted", "refused", { ui: { needs: ["refusal_reason"] } }),
+        ],
+      },
+    );
+    const refused = nextActions(claim, row({ state: "submitted" }));
+    expect(refused.danger.map((a) => a.id)).toEqual(["x.refuse"]);
+  });
 });
 
 describe("newDefaults", () => {

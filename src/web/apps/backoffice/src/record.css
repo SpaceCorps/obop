@@ -560,6 +560,15 @@ html.sheet-open body {
   flex: 1;
   min-inline-size: 0;
 }
+.rec-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+.rec-name > :is(h2, .rec-crumbs) {
+  min-inline-size: 0;
+}
 .rec-tools {
   display: flex;
   flex: none;
@@ -667,8 +676,34 @@ html.sheet-open body {
   font-size: var(--text-lg);
   font-weight: var(--weight-semibold);
 }
-.rec-figure:last-child dd {
+.rec-figure.headline dd {
   font-size: var(--text-xl);
+}
+/* On a phone the named amounts stand under the state, from the start of the line. */
+.record.phone .rec-figures {
+  margin-inline-start: 0;
+}
+.record.phone .rec-figure {
+  align-items: flex-start;
+}
+/* On a phone a name beside its value leaves the value half the box, and an email or a project's
+   name read cut (P9): in a record the name takes a line of its own at the top of the box, the value
+   the box's whole width. */
+.record.phone .has-prefix.has-prefix {
+  flex-direction: column;
+}
+.record.phone .has-prefix > .field-prefix {
+  max-inline-size: 100%;
+  margin-block: 0.4rem 0;
+  padding-inline: 0.6rem;
+  border: 0;
+  font-size: var(--text-xs);
+}
+.record.phone .has-prefix > :not(.field-prefix, .select-caret) {
+  margin-block-start: -0.35rem;
+}
+.record.phone .has-prefix > .select-caret {
+  inset-block-start: calc(100% - var(--control-h) / 2);
 }
 /* On a phone: the state, the total and the facts on one line under the title. */
 .rec-strip {
@@ -725,6 +760,12 @@ html.sheet-open body {
 }
 .rec-starts {
   padding: var(--space-3) var(--space-5) 0;
+}
+/* A line of the record's own beside its blocks (who goes on, how an order is sent) sits in their
+   gutter (D15, D16); the full page pads it as it pads them. */
+.record > .rec-note {
+  margin-block: 0.85rem 0;
+  padding-inline: var(--space-5);
 }
 
 /* The lock of a frozen record, and what an action made. */
@@ -833,14 +874,11 @@ html.sheet-open body {
   margin-inline-start: auto;
   font-weight: var(--weight-regular);
 }
-/* The shield of personal data: beside a section's heading, else above its fields. */
+/* The shield of personal data: beside a section's heading, else beside the record's title. */
 .fsec-head:has(> .shield) {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-}
-.fsec-note {
-  margin: 0;
 }
 .fgrid {
   display: grid;
@@ -947,7 +985,8 @@ html.sheet-open body {
   .rec-made {
     margin-inline: var(--space-4);
   }
-  .rec-starts {
+  .rec-starts,
+  .record > .rec-note {
     padding-inline: var(--space-4);
   }
   /* The same two rules as above, for a phone's narrower inset. */

@@ -94,6 +94,9 @@ label = "Completar"
 description = "Marcar una cita confirmada como realizada"
 done = "Marcada como realizada"
 
+[labels.es.model.appointments_appointment.action.complete.assert.day_reached]
+message = "El día de la cita todavía no ha llegado"
+
 [labels.es.model.appointments_appointment.action.cancel]
 label = "Cancelar"
 description = "Cancelar una cita programada"
@@ -102,7 +105,10 @@ confirm = "¿Cancelar esta cita? Después ya no se podrá modificar."
 [labels.es.model.appointments_appointment.action.mark_no_show]
 label = "Marcar que no se presentó"
 description = "Registrar que el asistente no se presentó"
-confirm = "¿Registrar que el asistente no se presentó?"
+confirm = "¿Registrar que el asistente no se presentó? Después ya no se podrá modificar la cita."
+
+[labels.es.model.appointments_appointment.action.mark_no_show.assert.day_reached]
+message = "El día de la cita todavía no ha llegado"
 
 [labels.es.model.appointments_appointment.action.confirm.assert.ends_after_start]
 message = "La cita termina antes de empezar: indica una hora de fin posterior a la de inicio"

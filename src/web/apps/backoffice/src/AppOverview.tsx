@@ -2,8 +2,19 @@
 // Every number comes from `<model>.search` with `aggregate` (D4), the command an agent calls, under
 // the same access rules; each card opens the list that shows exactly the records it counts.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Button, EmptyState, Icon, fmt, getCurrency, inSentence, t, tx, useI18n } from "@obop/ui";
-import { aggregate, list, type ModelMeta, type ServerFilter } from "./api.ts";
+import {
+  Button,
+  EmptyState,
+  Icon,
+  Notice,
+  fmt,
+  getCurrency,
+  inSentence,
+  t,
+  tx,
+  useI18n,
+} from "@obop/ui";
+import { aggregate, getPublicSite, list, type ModelMeta, type ServerFilter } from "./api.ts";
 import { KpiStrip, KpiTile } from "./charts/KpiTile.tsx";
 import { AppIcon, appBlurb, type App } from "./Chrome.tsx";
 import { useData } from "./data.tsx";
@@ -74,17 +85,19 @@ function parentsOf(main: readonly ModelMeta[]): Set<string> {
 /**
  * The record the overview's button makes: the first main model with a status that is not a
  * container and holds money or a number (a journal entry, an order), else one with a status that
- * is not a container, else the first main model.
+ * is not a container, else the first main model. A part of another main model (a guest of an
+ * event, `guard.children_of`) gives way to that model: it is added from its record.
  */
 function primaryModel(main: readonly ModelMeta[]): ModelMeta | undefined {
   const parents = parentsOf(main);
   const able = main.filter((m) => m.can_create && !m.via_action);
   const working = able.filter((m) => statusOf(m) && !parents.has(m.name));
-  return (
+  const picked =
     working.find((m) => m.fields.some((f) => f.kind === "money" || f.sequence)) ??
     working[0] ??
-    able[0]
-  );
+    able[0];
+  const to = picked?.fields.find((f) => f.name === picked.guard?.children_of)?.to;
+  return able.find((m) => m.name === to) ?? picked;
 }
 
 /**
@@ -282,6 +295,9 @@ export function useListTotals(models: ModelMeta[]): Map<string, number> {
 
 const newHref = (app: App, m: ModelMeta) => href({ app: app.id, model: m.name, id: "new" });
 
+/** The apps whose records visitors read on the public site. */
+const publicApp = (id: string) => id === "website" || id === "ecommerce";
+
 export function AppOverview({ app, actions }: AppOverviewProps) {
   const d = useData();
   const { lang } = useI18n();
@@ -361,6 +377,17 @@ export function AppOverview({ app, actions }: AppOverviewProps) {
             )
           )}
         </header>
+
+        {publicApp(app.module.id) && getPublicSite() === false && (
+          <Notice
+            tone="warning"
+            title={t("The public site is off: nobody can see your pages or your shop yet")}
+          >
+            {d.apps.some((a) => a.id === "customize")
+              ? t("Start the server with --public-site or set OBOP_PUBLIC_SITE=1 to turn it on.")
+              : t("Ask your administrator to turn it on.")}
+          </Notice>
+        )}
 
         <section className="ov-section" aria-labelledby="ov-needs">
           <h2 id="ov-needs" className="overline">

@@ -1040,9 +1040,10 @@ button.avatar {
   color: var(--text-muted);
   font-weight: var(--weight-medium);
 }
-/* Inside a submenu the entries without an icon keep the room of one, so the tick of the current
-   choice does not push its entry out of line. */
-.menu-list:has(> .menu-back) > .menu-item:not(.menu-back):not(:has(> .ico))::before {
+/* Where a list has leading icons (a submenu's back arrow, a record's ⋯), the entries without one
+   keep the room of one, so every label starts at the same place and the tick of the current choice
+   does not push its entry out of line. */
+.menu-list:has(> .menu-item > .ico:first-child) > .menu-item:not(:has(> .ico:first-child))::before {
   content: "";
   flex: none;
   inline-size: 16px;

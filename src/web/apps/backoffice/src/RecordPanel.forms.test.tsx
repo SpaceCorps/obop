@@ -484,7 +484,7 @@ it("marks personal data with a shield at the head of its section, and no sentenc
     fields: [field("email", { personal_data: true })],
     actions: [],
   };
-  const shield = () => container.querySelector<HTMLElement>(".fsec .shield")!;
+  const shield = () => container.querySelector<HTMLElement>(".shield")!;
   const says = () => [
     shield().title,
     shield().querySelector("svg")!.getAttribute("aria-label"),
@@ -492,12 +492,16 @@ it("marks personal data with a shield at the head of its section, and no sentenc
   ];
   await open(person, { id: "p1", email: "kim@example.com" });
   expect(says()).toEqual(["Contains personal data", "Contains personal data", ""]);
+  // A form of one unnamed group has it by the model's name in the header, not on a row of its
+  // own (D13).
+  expect(shield().closest(".rec-name")?.textContent).toBe("Invoice");
   expect(container.querySelector(".fields")!.textContent).not.toContain("masked");
 
   await open(
     { ...person, ui: { section: [{ label: "Contact", fields: ["email"] }] } },
     { id: "p1", email: "kim@example.com" },
   );
+  expect(container.querySelectorAll(".shield")).toHaveLength(1);
   expect(shield().closest(".fsec-head")?.textContent).toBe("Contact");
 });
 
@@ -593,6 +597,26 @@ describe("who goes on, when it is not the person (U136)", () => {
   it("says so on a state that waits for a decision", async () => {
     const expense = stateful("expenses_expense", ["draft", "submitted", "approved"]);
     expect(await says(expense, "submitted")).toContain(NEXT);
+    // In the gutter of the blocks around it (D15, D16).
+    expect(container.querySelector(".rec-note")?.textContent).toBe(NEXT);
+  });
+
+  it("says so to a claimant who may only take it back, lock and all (D16)", async () => {
+    const move = (id: string, to: string): ModelMeta["actions"][number] => ({
+      id: `expenses_expense.${id}`,
+      description: "",
+      needs_approval: false,
+      field: "state",
+      from: "submitted",
+      to,
+    });
+    const claim = (actions: ModelMeta["actions"]) => ({
+      ...stateful("expenses_expense", ["draft", "submitted", "approved"], actions),
+      guard: { immutable_when: { field: "state", values: ["submitted", "approved"] } },
+    });
+    expect(await says(claim([move("withdraw", "draft")]), "submitted")).toContain(NEXT);
+    const both = [move("withdraw", "draft"), move("approve", "approved")];
+    expect(await says(claim(both), "submitted")).not.toContain(NEXT);
   });
 
   it("is silent on a state that just lasts", async () => {
@@ -615,6 +639,7 @@ describe("who goes on, when it is not the person (U136)", () => {
     ],
   ])("names who goes on with a %s", async (name, options, state, sentence) => {
     expect(await says(stateful(name, options), state)).toContain(sentence);
+    expect(container.querySelector(".rec-note")?.textContent).toBe(sentence);
   });
 });
 
@@ -711,4 +736,53 @@ it("calls an order by what it is, not by its menu name (U201)", async () => {
   expect(panel()).toBe("Quotation record");
   await open(order, { id: "o1", state: "confirmed" });
   expect(panel()).toBe("Sales order record");
+});
+
+it("says on the form that a date is past or near, of the saved value only (U210)", async () => {
+  const lead: ModelMeta = {
+    ...invoice,
+    name: "lead",
+    fields: [
+      field("title"),
+      field("expected_close", { kind: "date", ui: { warn_before_days: 7 } }),
+      field("state", { kind: "select", options: ["new", "lost"], ui: { tones: { lost: "bad" } } }),
+    ],
+    actions: [],
+  };
+  const hint = () => container.querySelector<HTMLElement>(".hint.due");
+  const input = () => container.querySelector<HTMLInputElement>("#f-lead-expected_close")!;
+  await open(lead, { id: "l1", title: "Bikes", expected_close: "2020-01-15", state: "new" });
+  expect(hint()?.textContent).toBe("overdue");
+  expect(hint()!.classList.contains("past")).toBe(true);
+  expect(input().getAttribute("aria-describedby")).toBe(hint()!.id);
+  // A date being changed says nothing until it is saved.
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      input(),
+      "2099-01-15",
+    );
+    input().dispatchEvent(new Event("input", { bubbles: true }));
+    input().dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  });
+  await settle();
+  expect(hint()).toBeNull();
+});
+
+it("does not say it of a record that is over, or of one the person only reads (U210)", async () => {
+  const lead: ModelMeta = {
+    ...invoice,
+    name: "lead",
+    can_update: false,
+    fields: [
+      field("title"),
+      field("expected_close", { kind: "date", ui: { warn_before_days: 7 } }),
+      field("state", { kind: "select", options: ["new", "lost"], ui: { tones: { lost: "bad" } } }),
+    ],
+    actions: [],
+  };
+  await open(lead, { id: "l1", title: "Bikes", expected_close: "2020-01-15", state: "new" });
+  const shown = container.querySelector(".field.ro .due.past");
+  expect(shown?.querySelector(".sr-only")?.textContent).toContain("overdue");
+  await open(lead, { id: "l2", title: "Bells", expected_close: "2020-01-15", state: "lost" });
+  expect(container.querySelector(".due")).toBeNull();
 });

@@ -28,6 +28,26 @@
 .dialog.confirm .dialog-body {
   padding-block-start: var(--space-5);
 }
+/* Keep editing stands at the start, Discard and Save together at the end; where the three do not fit
+   one line, the two go on the next one. */
+.confirm-go {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+.dialog-foot > .btn:has(+ .confirm-go) {
+  margin-inline-end: auto;
+}
+@media (max-width: 40rem) {
+  .confirm-go {
+    flex: 1 1 auto;
+  }
+  .confirm-go > .btn {
+    flex: 1 1 0;
+  }
+}
 
 /* ---------- List ---------- */
 /* One row per record. The whole row opens it (ListView); the first column is the record's title,
@@ -196,6 +216,37 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
+/* A path in the table: the parents give way first, then the record's own name. */
+.list td.titlecol .rowtitle.path {
+  display: flex;
+}
+.list td.titlecol .rowtitle.path > .parents {
+  flex: 0 1 auto;
+  min-inline-size: 1.25rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+.list td.titlecol .rowtitle.path > .sep {
+  flex: none;
+  white-space: pre;
+}
+/* Kept whole, and cut only when it alone is longer than the cell. */
+.list td.titlecol .rowtitle.path > .leaf {
+  flex: none;
+  max-inline-size: calc(100% - 2.25rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* What a row says of the columns it has no room for, on a line under its name (U230). */
+.rowsub {
+  display: block;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--text-xs);
+  font-weight: var(--weight-regular);
+  text-overflow: ellipsis;
+}
 .row-avatar {
   flex: none;
   border-radius: var(--radius-sm);
@@ -359,6 +410,11 @@ tr:hover .refgo,
 .colmenu .colreset {
   margin: 0.35rem 0.4rem 0.15rem;
 }
+/* A field that did not fit the list says so at the end of its row (U207). */
+.colmenu .noroom {
+  margin-inline-start: auto;
+  padding-inline-start: var(--space-3);
+}
 .sortmenu {
   display: flex;
   flex-direction: column;
@@ -392,6 +448,14 @@ tr:hover .refgo,
   gap: var(--space-2);
   min-block-size: 3rem;
   padding: var(--space-2) var(--space-4);
+}
+/* The actions of the ticked records take a line of their own below "All" and "Done", and "Select
+   all" and its sentence a line of their own in it. */
+.listview.phone .bulkbar {
+  flex-basis: 100%;
+}
+.listview.phone .bulkbar > :is(.linkbtn, .hint) {
+  flex-basis: 100%;
 }
 .phone-all {
   display: inline-flex;
@@ -559,8 +623,18 @@ tr:hover .refgo,
   .list-foot > .pager {
     flex: 1;
     min-inline-size: 0;
-    padding: 0 var(--space-2) 0 0;
+    gap: 0;
+    padding: 0 var(--space-1) 0 0;
     border: 0;
+  }
+  /* New takes room from the range: no gaps and a tighter page size keep "1–12 of 12" (also "1–12
+     von 12") on one line at 390 px. */
+  .list-foot .pager-btns {
+    gap: 0;
+  }
+  .list-foot .pager-size select {
+    padding-inline: var(--space-2) 1.75rem;
+    background-position: right 0.4rem center;
   }
   .list-foot > .list-new {
     flex: none;

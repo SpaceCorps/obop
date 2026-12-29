@@ -38,8 +38,9 @@ test.describe("Events", () => {
       const event = await api.create("root", "events_event", {
         name: eventName,
         category_id: cat.id,
-        starts_at: "2027-01-14T18:00:00Z",
-        ends_at: "2027-01-14T20:00:00Z",
+        // In the past: an event is marked done only after it has started.
+        starts_at: "2025-01-14T18:00:00Z",
+        ends_at: "2025-01-14T20:00:00Z",
       });
 
       // Sign in and open the event in the list view (the side panel).
@@ -48,6 +49,12 @@ test.describe("Events", () => {
       // The side panel is open with the event.
       await expect(page.getByRole("heading", { name: eventName })).toBeVisible();
       await expect(page.getByText("Draft").first()).toBeVisible();
+
+      // The record holds its programme and its attendee list, each with a way to add one (E5, E6).
+      for (const name of ["Programme items", "Attendees"]) {
+        const section = page.getByRole("region", { name, exact: true });
+        await expect(section.getByRole("button", { name: "Add", exact: true })).toBeVisible();
+      }
 
       // Announce the event (E4).
       await page.getByRole("button", { name: "Announce" }).click();

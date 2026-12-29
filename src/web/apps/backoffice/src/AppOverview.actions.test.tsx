@@ -6,6 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import { markActionOnly, type ModuleMeta } from "./api.ts";
+import { AppOverview } from "./AppOverview.tsx";
 import type { App } from "./Chrome.tsx";
 import { DataProvider } from "./data.tsx";
 import { useAppPages, type AppCtx } from "./extensions.ts";
@@ -58,9 +59,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+// As the shell draws it: an app's own page, else the generated overview.
 function Page({ ctx }: { ctx: AppCtx }) {
   const ext = useAppPages(ctx);
-  return <Suspense fallback="loading">{ext.page}</Suspense>;
+  return (
+    <Suspense fallback="loading">
+      {ext.page ?? <AppOverview app={ctx.app} route={ctx.route} go={ctx.go} />}
+    </Suspense>
+  );
 }
 
 async function overview(module: ModuleMeta): Promise<string[]> {
@@ -109,6 +115,31 @@ describe("the main button of an overview", () => {
     expect(await overview(shop)).toEqual(["New listing"]);
     const payment = shop.models.find((m) => m.name === "ecommerce_payment")!;
     expect(payment.can_create).toBe(false);
+  });
+
+  it("of Events makes an event, not a guest of one", async () => {
+    const move = (id: string) => ({
+      id,
+      description: "",
+      needs_approval: false,
+      field: "state",
+      from: "open",
+      to: "done",
+    });
+    const eventRef = { name: "event_id", kind: "ref", to: "events_event", class: "none" };
+    const events = {
+      id: "events",
+      name: "events",
+      models: [
+        model("events_event", { fields: [state], actions: [move("events_event.mark_done")] }),
+        model("events_attendee", {
+          fields: [state, eventRef],
+          actions: [move("events_attendee.check_in")],
+          guard: { children_of: "event_id" },
+        }),
+      ],
+    } as unknown as ModuleMeta;
+    expect(await overview(events)).toEqual(["New event"]);
   });
 
   it("of the till opens the register, and a sale has no blank form", async () => {

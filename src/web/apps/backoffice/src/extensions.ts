@@ -140,6 +140,8 @@ export type ModelPageProps = {
   model: ModelMeta;
   route: Route;
   go: Go;
+  /** The address names a model the app does not have; this is its home model instead. */
+  missed?: boolean;
 };
 
 export const modelPages: Record<string, ComponentType<ModelPageProps>> = {};
@@ -188,6 +190,8 @@ export type AppPagesResult = {
   navConfig?: NavLink[];
   /** Drawn in the sidebar after the main models and `navMain` (Documents: its folders). */
   navTree?: ReactNode;
+  /** An entry of `navTree` is the current page, so the link of the list it narrows is not. */
+  treeCurrent?: boolean;
   /** Replaces the whole sidebar body (the head with the app's icon and name stays). */
   nav?: ReactNode;
   /**
@@ -200,6 +204,11 @@ export type AppPagesResult = {
    * it does on the generic overview. Absent: an app page marks no entry.
    */
   overview?: boolean;
+  /**
+   * The name of the page shown, for the tab's title, for an app whose own sidebar (`nav`) marks
+   * no entry the shell can read. Absent: the current entry of the lists above; "": the app alone.
+   */
+  title?: string;
 };
 
 export type AppPages = {

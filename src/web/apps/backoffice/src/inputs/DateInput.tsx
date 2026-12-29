@@ -348,7 +348,8 @@ export function DatetimeInput({ value, onChange, readOnly, common, compact }: Ba
         aria-describedby={describedBy}
         type="text"
         autoComplete="off"
-        placeholder={readOnly ? "" : `${regionPattern()} 14:30`}
+        // The pattern, not an example time: an empty field must not look filled in (P10).
+        placeholder={readOnly ? "" : `${regionPattern()} ${t("hh:mm")}`}
         title={t("A date and a time in {zone}; end with Z or +02:00 to say another zone", { zone })}
         value={box.text}
         readOnly={readOnly}

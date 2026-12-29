@@ -78,7 +78,7 @@ export function OrderDocument({ row }: RecordExtProps) {
   return (
     <>
       {unsent && (
-        <p className="hint po-send-hint">
+        <p className="hint rec-note">
           {t(
             "Orders are not sent from here. Print the order or save it as PDF and send it to the vendor yourself.",
           )}
