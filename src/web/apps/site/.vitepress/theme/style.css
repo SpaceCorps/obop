@@ -351,6 +351,26 @@ details.menu {
   flex: 1 1 auto;
 }
 
+/* Phone-sized screens with the browser text size doubled. */
+@media (max-width: 15rem) {
+  .site-header .bar {
+    gap: 0;
+    padding-inline: 0.25rem;
+    justify-content: space-between;
+  }
+  .bar .logo-link {
+    min-inline-size: 0;
+    margin-inline-end: 0;
+  }
+  .bar .logo-link svg {
+    max-inline-size: 100%;
+  }
+  .menu-panel .menu-cta .btn {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+}
+
 /* ---------- Hero ---------- */
 .hero {
   position: relative;
@@ -951,18 +971,6 @@ fieldset.seg input:focus-visible + label {
 @media (max-width: 40rem) {
   .plans {
     grid-template-columns: 1fr;
-  }
-}
-/* The proposed plans: a section of their own below the planned servers, three cards in a row. */
-.ai-plans {
-  margin-block-start: var(--space-12);
-}
-.ai-plans p.center {
-  margin-block-end: var(--space-5);
-}
-@media (min-width: 72rem) {
-  .ai-plans .plans {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 .plans article {

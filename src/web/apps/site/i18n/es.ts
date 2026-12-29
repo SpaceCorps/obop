@@ -262,10 +262,41 @@ export const es: Messages = {
     ctaBody: "Código abierto, servidor escrito en Rust, funciona con SQLite o PostgreSQL.",
     ctaButton: "Empezar",
   },
+  blog: {
+    searchPosts: "Buscar artículos",
+    latest: "Lo último",
+    allPosts: "Todos los artículos",
+  },
   pricing: {
     title: "Precios",
-    description: `obop es gratuito y de código abierto (AGPL-3.0-only). Alojamiento dedicado previsto: un servidor propio desde ${eur(HOSTING.servers[0].eur)} al mes, almacenamiento adicional a ${eur(HOSTING.extraStorage.eur)} por ${HOSTING.extraStorage.blockGb} GB. Aún no se ofrece ni se cobra.`,
-    lead: "Usar obop y alojarlo por tu cuenta es gratis. Si prefieres no gestionar un servidor, prevemos gestionar uno por ti: un servidor dedicado por empresa, con precio según su tamaño y el almacenamiento que añadas, no según el número de usuarios. Son precios previstos; el alojamiento aún no se ofrece ni se cobra.",
+    description:
+      "Ejecuta obop gratis en tu servidor o compara nuestras opciones de alojamiento previstas.",
+    lead: "Ejecuta obop gratis en tu servidor o compara nuestras opciones de alojamiento previstas.",
+    ownAI: "Usa tu propia IA",
+    ownBody:
+      "Usa tu propia clave de API con un endpoint o proxy compatible con Anthropic Messages. Para un endpoint compatible con OpenAI, usa un proxy que traduzca esas solicitudes. No necesitas una suscripción de tokens de obop.",
+    ownGuide: "Configurar la conexión de IA",
+    hosted: "Alojamiento gestionado",
+    hostedLead:
+      "Empieza con un servidor para tu equipo. Todos incluyen tokens de IA cada mes. Añade más cuando los necesites.",
+    serverTitle: "Elige tu servidor",
+    guidance:
+      "Recomendamos Team para el día a día. Starter sirve para un uso ligero y los servidores más grandes para cargas intensivas.",
+    server: "Servidor",
+    recommended: "Recomendado",
+    tokens: "Tokens de IA",
+    monthly: "Al mes",
+    aiTitle: "Añade tokens de IA",
+    optional: "Opcional",
+    aiLead: "Elige una suscripción mensual para obtener más tokens sin cambiar de servidor.",
+    estimate: "Estimación mensual",
+    extra: "Tokens extra",
+    total: "Total de tokens de IA",
+    enterprise: "Empresas",
+    custom:
+      "Precio a medida para equipos que necesitan más capacidad o una cantidad personalizada de tokens.",
+    selfHostTitle: "Alojamiento propio gratuito",
+    unit: "GB",
     plans: hostedPlans({
       eur,
       unit: "GB",
@@ -293,28 +324,18 @@ export const es: Messages = {
       ],
     }),
     plannedBadge: "Previsto, aún no se ofrece ni se cobra",
-    proposedTitle: "Planes de alojamiento propuestos (no decididos ni ofrecidos)",
-    proposedBadge: "Solo una propuesta. No está decidida, no se ofrece y no se cobra",
     note: `Precios previstos en euros por servidor y mes, sin IVA. Almacenamiento NVMe adicional: ${eur(HOSTING.extraStorage.eur)} por ${HOSTING.extraStorage.blockGb} GB y mes. Son planes, no una oferta ni un contrato.`,
-    selfHostTitle: "Gratis, y lo ejecutas tú",
     selfHostBody:
       "obop no tiene edición de pago ni funciones reservadas: todas las aplicaciones, la API REST, MCP y la línea de comandos están en la versión gratuita con licencia AGPL-3.0-only. Lo ejecutas por tu cuenta con SQLite o PostgreSQL.",
-    hostingTitle: "Alojamiento, previsto",
-    hostingBody:
-      "Un servicio previsto: SpaceCorps gestiona un servidor dedicado para tu empresa en la infraestructura de Sliplane, con obop y PostgreSQL instalados. El precio depende del tamaño del servidor; no hay tarifas por usuario.",
     faqTitle: "Preguntas sobre precios",
     faq: [
       {
-        q: "¿Se me cobra algo hoy?",
-        a: "No. obop es gratuito, y también lo es la prueba en obop.dev, para la que no hace falta tarjeta. El alojamiento de pago para terceros aún no se ofrece. Cuando se ofrezca, lo anunciaremos aquí y no se cobrará nada sin tu consentimiento.",
+        q: "¿Qué incluye cada servidor?",
+        a: `Tu equipo tiene un servidor dedicado con obop y PostgreSQL. Todos los tamaños incluyen ${HOSTING.servers[0].storageGb} GB de almacenamiento NVMe, todas las aplicaciones y tokens mensuales. Sin cargos por usuario.`,
       },
       {
-        q: "¿Por qué el alojamiento se cobra por servidor y no por usuario?",
-        a: "Cada empresa alojada tendría un servidor dedicado, así que el precio dependería del tamaño del servidor y del almacenamiento que añadas. Añadir personas no costaría nada más.",
-      },
-      {
-        q: "¿Puedo irme y llevarme mis datos?",
-        a: "Sí. obop tiene licencia AGPL-3.0-only, así que puedes ejecutar el mismo software por tu cuenta; los comandos obop backup y obop restore vienen incluidos.",
+        q: "¿Cómo funcionan los tokens de IA?",
+        a: "Tu equipo comparte los tokens incluidos en el servidor. La suscripción opcional añade más cada mes. Las cantidades son estimaciones y pueden cambiar antes del lanzamiento.",
       },
     ],
     cta: "Ejecútalo por tu cuenta",

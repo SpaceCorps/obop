@@ -1681,53 +1681,33 @@ test.describe("website without JavaScript", () => {
     }
   });
 
-  test("the pricing page says obop is free and labels every hosting price as planned", async ({
+  test("pricing comparison shows the planned server fees separately from monthly tokens", async ({
     page,
   }) => {
-    await page.goto(`${base()}/pricing/`);
-    // Both price tables say so: the hosting servers and the planned hosted plans (D110).
-    await expect(
-      page.getByText("Planned, not yet offered or charged", { exact: true }).first(),
-    ).toBeVisible();
-    // Self-hosting is free; the six planned servers follow data/hosting.ts (the provider's price
-    // times three, rounded up to the next price that ends in 9).
-    expect(await page.locator(".page > .plans .price").allTextContents()).toEqual([
-      "€0",
-      "€29/month",
-      "€59/month",
-      "€89/month",
-      "€139/month",
-      "€269/month",
-      "€679/month",
-    ]);
-    await expect(page.locator(".page > .plans article")).toHaveCount(7);
-    // The hosted plans with an AI allowance (D110) are a second table, labelled as a proposal that
-    // is not decided, not offered and not charged (audit SGN6).
-    await expect(page.locator(".ai-plans .plans article")).toHaveCount(3);
-    await expect(page.locator(".ai-plans h2")).toHaveText(
-      "Proposed hosted plans (not decided, not offered)",
-    );
-    await expect(page.locator(".ai-plans")).toContainText(
-      "Proposal only. Not decided, not offered, not charged",
-    );
-    await expect(page.getByText("Extra NVMe storage: €15 per 50 GB and month.")).toBeVisible();
-    // The words of the proposal are in the reader's language too, not English marked as English.
-    for (const locale of Object.keys(messages).filter((l) => l !== "en")) {
-      await page.goto(`${base()}/${locale}/pricing/`);
-      const proposal = page.locator(".ai-plans");
-      await expect(proposal.locator(".plans article")).toHaveCount(3);
-      await expect(proposal).not.toContainText(/proposal|allowance|every module|billed/i);
-      await expect(proposal.locator("[lang]")).toHaveCount(0);
-      // Three cards of one height that hold their text.
-      const over = await proposal
-        .locator(".plans article")
-        .evaluateAll((all) => all.filter((a) => a.scrollWidth > a.clientWidth + 1).length);
-      expect(over, locale).toBe(0);
+    for (const [lang, m] of Object.entries(messages)) {
+      await page.goto(base() + (lang === "en" ? "" : "/" + lang) + "/pricing/");
+      await expect(page.locator(".pricing .pricing-status")).toContainText(m.pricing.plannedBadge);
+      await expect(page.locator(".servers .choice")).toHaveCount(6);
+      await expect(page.locator(".servers .selected")).toContainText("Team");
+      await expect(page.locator(".packs .choice")).toHaveCount(4);
+      await expect(page.locator(".estimate")).toContainText(m.pricing.plans[2]!.price);
+      await expect(page.locator(".pricing")).not.toContainText(/sliplane|haiku|sonnet|US\$/i);
+      await expect(page.locator(".custom")).toContainText(m.pricing.custom);
+      await expect(page.locator(".own")).toContainText(m.pricing.plans[0]!.price);
+      await expect(page.locator(".pricing section").first()).toContainText(m.pricing.ownAI);
+      await expect(page.locator(".own")).toContainText("Anthropic Messages");
+      await expect(page.locator(".own")).toContainText("OpenAI");
+      await expect(page.locator(".packs")).not.toContainText("$0");
     }
-    await page.goto(`${base()}/pricing/`);
-    // The old paid plans are gone.
-    for (const old of ["€49", "€249", "€899"])
-      await expect(page.locator(".page > .plans")).not.toContainText(old);
+  });
+
+  test("blog archive pages work without scripts", async ({ page }) => {
+    await page.goto(base() + "/blog/");
+    await expect(page.locator(".articles article")).toHaveCount(7);
+    const first = await page.locator(".articles h3").first().innerText();
+    await page.locator(".archive [rel=next]").click();
+    await expect(page.locator(".articles")).not.toContainText(first);
+    await expect(page.locator(".archive [rel=prev]")).toHaveAttribute("href", "/blog/");
   });
 
   test("the page about the AI assistant and the start page show the back office in the language of the page", async ({
@@ -1851,6 +1831,39 @@ test.describe("website without JavaScript", () => {
 });
 
 test.describe("website behaviour with JavaScript", () => {
+  test("pricing estimate changes server and extra tokens independently", async ({ page }) => {
+    await page.goto(base() + "/pricing/");
+    await expect(page.locator(".amount")).toHaveText("€59");
+    const active = page.locator('.pack[aria-pressed="true"]');
+    await expect(active).toHaveCount(0);
+    await expect(page.locator(".addon-cost")).toBeHidden();
+    await page.locator(".pack").first().click();
+    await expect(page.locator(".amount")).toHaveText("€59 + $20");
+    await page.locator(".pack").nth(1).click();
+    await expect(active).toHaveCount(1);
+    await expect(page.locator(".amount")).toHaveText("€59 + $50");
+    await expect(page.locator(".total strong").last()).toHaveText("60");
+    await page.locator(".servers .choice").nth(3).click();
+    await expect(page.locator(".amount")).toHaveText("€139 + $50");
+    await expect(page.locator(".total strong").last()).toHaveText("80");
+    await active.press("Space");
+    await expect(active).toHaveCount(0);
+    await expect(page.locator(".total strong").last()).toHaveText("30");
+    await expect(page.locator(".addon-cost")).toBeHidden();
+    await expect(page.locator(".amount")).toHaveText("€139");
+  });
+  test("blog archive search includes older posts and clears back to the page", async ({ page }) => {
+    await page.goto(base() + "/blog/");
+    const box = page.locator(".archive input");
+    await box.fill("e-invoicing");
+    await expect(
+      page.locator('.articles a[href="/blog/e-invoicing-for-germany-and-sweden/"]'),
+    ).toBeVisible();
+    await box.fill("zznomatches999");
+    await expect(page.locator(".archive [role=status]")).toBeVisible();
+    await box.clear();
+    await expect(page.locator(".articles article")).toHaveCount(7);
+  });
   test("search finds a docs page and opens it; the search page works", async ({ page }) => {
     await page.goto(`${base()}/docs/`);
     await page.getByRole("searchbox", { name: "Search" }).first().fill("agent token");

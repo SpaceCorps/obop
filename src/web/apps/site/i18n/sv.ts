@@ -259,10 +259,40 @@ export const sv: Messages = {
     ctaBody: "Öppen källkod, server byggd i Rust, körs med SQLite eller PostgreSQL.",
     ctaButton: "Kom igång",
   },
+  blog: {
+    searchPosts: "Sök inlägg",
+    latest: "Senaste inlägget",
+    allPosts: "Alla inlägg",
+  },
   pricing: {
     title: "Priser",
-    description: `obop är gratis och öppen källkod (AGPL-3.0-only). Planerad dedikerad hosting: en egen server från ${eur(HOSTING.servers[0].eur)} i månaden, extra lagring ${eur(HOSTING.extraStorage.eur)} per ${HOSTING.extraStorage.blockGb} GB. Den erbjuds eller debiteras inte ännu.`,
-    lead: "obop är gratis att använda och köra själv. Vill du hellre slippa sköta en server planerar vi att sköta en åt dig: en dedikerad server per företag, prissatt efter dess storlek och den lagring du lägger till, inte efter antalet användare. Det här är planerade priser; hosting varken erbjuds eller debiteras ännu.",
+    description:
+      "Kör obop gratis på din egen server eller jämför våra planerade alternativ för drift.",
+    lead: "Kör obop gratis på din egen server eller jämför våra planerade alternativ för drift.",
+    ownAI: "Använd din egen AI",
+    ownBody:
+      "Använd din egen API-nyckel med en ändpunkt eller proxy som stöder Anthropic Messages. För en OpenAI-kompatibel ändpunkt använder du en proxy som översätter anropen. Du behöver inget tokenabonnemang hos obop.",
+    ownGuide: "Konfigurera din AI-anslutning",
+    hosted: "Drift hos oss",
+    hostedLead:
+      "Börja med en server för teamet. Varje server har AI-token som fylls på varje månad. Lägg till fler vid behov.",
+    serverTitle: "Välj server",
+    guidance:
+      "Vi rekommenderar Team för dagligt bruk. Starter passar vid lättare användning och större servrar vid högre belastning.",
+    server: "Server",
+    recommended: "Rekommenderas",
+    tokens: "AI-token",
+    monthly: "Per månad",
+    aiTitle: "Lägg till AI-token",
+    optional: "Valfritt",
+    aiLead: "Välj ett månadsabonnemang för fler token utan att byta server.",
+    estimate: "Beräknad månadskostnad",
+    extra: "Extra token",
+    total: "AI-token totalt",
+    enterprise: "Enterprise",
+    custom: "Anpassat pris för team som behöver mer kapacitet eller en egen mängd token.",
+    selfHostTitle: "Kör själv gratis",
+    unit: "GB",
     plans: hostedPlans({
       eur,
       unit: "GB",
@@ -289,28 +319,18 @@ export const sv: Messages = {
       ],
     }),
     plannedBadge: "Planerat, varken erbjuds eller debiteras ännu",
-    proposedTitle: "Föreslagna hostingpaket (inte beslutade, erbjuds inte)",
-    proposedBadge: "Endast ett förslag. Inte beslutat, erbjuds inte, inget debiteras",
     note: `Planerade priser i euro per server och månad, exklusive moms. Extra NVMe-lagring: ${eur(HOSTING.extraStorage.eur)} per ${HOSTING.extraStorage.blockGb} GB och månad. Det här är planer, inte ett erbjudande eller ett avtal.`,
-    selfHostTitle: "Gratis, och du kör det själv",
     selfHostBody:
       "obop har ingen betald utgåva och håller inte tillbaka några funktioner: alla appar, REST-API:et, MCP och kommandoraden ingår i den kostnadsfria AGPL-3.0-only-utgåvan. Du kör det själv med SQLite eller PostgreSQL.",
-    hostingTitle: "Hosting, planerad",
-    hostingBody:
-      "En planerad tjänst: SpaceCorps driver en dedikerad server åt ditt företag på Sliplanes infrastruktur, med obop och PostgreSQL på den. Priset följer serverns storlek; det finns inga avgifter per användare.",
     faqTitle: "Frågor om priser",
     faq: [
       {
-        q: "Debiteras jag något i dag?",
-        a: "Nej. obop är gratis, och det är även provperioden på obop.dev, som inte kräver något kort. Betald hosting åt andra erbjuds inte ännu. När vi börjar erbjuda den meddelar vi det här, och inget debiteras utan ditt samtycke.",
+        q: "Vad ingår i varje server?",
+        a: `Teamet får en egen server med obop och PostgreSQL. Alla storlekar har ${HOSTING.servers[0].storageGb} GB NVMe-lagring, alla appar och AI-token varje månad. Inga avgifter per användare.`,
       },
       {
-        q: "Varför prissätts hosting per server och inte per användare?",
-        a: "Varje företag som använder tjänsten skulle få en dedikerad server, så priset skulle följa serverns storlek och den lagring du lägger till. Fler personer skulle inte kosta något extra.",
-      },
-      {
-        q: "Kan jag lämna och ta med mina data?",
-        a: "Ja. obop har licensen AGPL-3.0-only, så du kan köra samma programvara själv; obop backup och obop restore finns inbyggda.",
+        q: "Hur fungerar AI-token?",
+        a: "Teamet delar på de token som ingår i servern. Ett valfritt abonnemang ger fler varje månad. Antalen är preliminära och kan ändras före lanseringen.",
       },
     ],
     cta: "Kör det själv",

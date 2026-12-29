@@ -259,10 +259,41 @@ export const fr: Messages = {
     ctaBody: "Open source, serveur écrit en Rust, fonctionne avec SQLite ou PostgreSQL.",
     ctaButton: "Commencer",
   },
+  blog: {
+    searchPosts: "Rechercher un article",
+    latest: "À la une",
+    allPosts: "Tous les articles",
+  },
   pricing: {
     title: "Tarifs",
-    description: `obop est gratuit et open source (AGPL-3.0-only). Hébergement dédié prévu : un serveur pour vous seul à partir de ${eur(HOSTING.servers[0].eur)} par mois, stockage supplémentaire ${eur(HOSTING.extraStorage.eur)} par tranche de ${HOSTING.extraStorage.blockGb} Go. Pas encore proposé ni facturé.`,
-    lead: "obop est gratuit, y compris si vous l’hébergez vous-même. Si vous préférez ne pas exploiter de serveur, nous prévoyons d’en exploiter un pour vous : un serveur dédié par entreprise, tarifé selon sa taille et le stockage ajouté, pas selon le nombre d’utilisateurs. Ces prix sont prévus ; l’hébergement n’est pas encore proposé ni facturé.",
+    description:
+      "Hébergez obop gratuitement sur votre serveur ou comparez nos futures offres d’hébergement.",
+    lead: "Hébergez obop gratuitement sur votre serveur ou comparez nos futures offres d’hébergement.",
+    ownAI: "Utilisez votre propre IA",
+    ownBody:
+      "Utilisez votre clé API avec un point de terminaison ou un proxy compatible avec Anthropic Messages. Pour un point de terminaison compatible avec OpenAI, utilisez un proxy qui traduit ces requêtes. Aucun abonnement aux jetons obop n’est nécessaire.",
+    ownGuide: "Configurer votre connexion IA",
+    hosted: "Hébergement géré",
+    hostedLead:
+      "Commencez avec un serveur pour votre équipe. Chaque serveur inclut des jetons IA mensuels. Ajoutez-en selon vos besoins.",
+    serverTitle: "Choisissez votre serveur",
+    guidance:
+      "Nous recommandons Team pour le quotidien. Starter convient à un usage léger. Pour les charges plus lourdes, choisissez un serveur plus puissant.",
+    server: "Serveur",
+    recommended: "Recommandé",
+    tokens: "Jetons IA",
+    monthly: "Par mois",
+    aiTitle: "Ajoutez des jetons IA",
+    optional: "Facultatif",
+    aiLead: "Un abonnement mensuel vous permet d’ajouter des jetons sans changer de serveur.",
+    estimate: "Estimation mensuelle",
+    extra: "Jetons en plus",
+    total: "Total de jetons IA",
+    enterprise: "Entreprise",
+    custom:
+      "Tarif sur mesure pour les équipes ayant besoin de plus de capacité ou d’un volume de jetons personnalisé.",
+    selfHostTitle: "Auto-hébergement gratuit",
+    unit: "Go",
     plans: hostedPlans({
       eur,
       unit: "Go",
@@ -289,28 +320,18 @@ export const fr: Messages = {
       ],
     }),
     plannedBadge: "Prévu, pas encore proposé ni facturé",
-    proposedTitle: "Offres d’hébergement envisagées (non décidées, pas encore en vente)",
-    proposedBadge: "Simple proposition : rien n’est décidé, en vente ni facturé",
     note: `Prix prévus en euros par serveur et par mois, hors TVA. Stockage NVMe supplémentaire : ${eur(HOSTING.extraStorage.eur)} par tranche de ${HOSTING.extraStorage.blockGb} Go et par mois. Ce sont des prévisions, ni une offre ni un contrat.`,
-    selfHostTitle: "Gratuit, et à vous de l’exploiter",
     selfHostBody:
       "obop n’a pas d’édition payante ni de fonctions réservées : chaque application, l’API REST, MCP et la ligne de commande sont dans la version gratuite AGPL-3.0-only. Vous l’exploitez vous-même avec SQLite ou PostgreSQL.",
-    hostingTitle: "Hébergement prévu",
-    hostingBody:
-      "Un service prévu : SpaceCorps exploite un serveur dédié pour votre entreprise sur l’infrastructure de Sliplane, avec obop et PostgreSQL dessus. Le prix suit la taille du serveur ; il n’y a pas de frais par utilisateur.",
     faqTitle: "Questions sur les tarifs",
     faq: [
       {
-        q: "Dois-je payer quelque chose aujourd’hui ?",
-        a: "Non. obop est gratuit, tout comme l’essai sur obop.dev, qui ne demande pas de carte bancaire. L’hébergement payant pour des tiers n’est pas encore proposé. Quand il le sera, nous l’annoncerons ici et rien ne sera facturé sans votre accord.",
+        q: "Que comprend chaque serveur ?",
+        a: `Votre serveur dédié héberge obop et PostgreSQL. Chaque taille inclut ${HOSTING.servers[0].storageGb} Go de stockage NVMe, toutes les applications et des jetons mensuels. Aucun frais par utilisateur.`,
       },
       {
-        q: "Pourquoi l’hébergement est-il tarifé par serveur et non par utilisateur ?",
-        a: "Chaque entreprise hébergée recevrait un serveur dédié : le prix suivrait donc la taille du serveur et le stockage ajouté. Ajouter des personnes ne coûterait rien de plus.",
-      },
-      {
-        q: "Puis-je partir avec mes données ?",
-        a: "Oui. obop est sous licence AGPL-3.0-only : vous pouvez exploiter le même logiciel vous-même ; obop backup et obop restore sont intégrés.",
+        q: "Comment fonctionnent les jetons IA ?",
+        a: "Votre équipe partage les jetons du serveur. Un abonnement facultatif en ajoute chaque mois. Ces volumes sont indicatifs et peuvent changer avant le lancement.",
       },
     ],
     cta: "Héberger obop vous-même",
