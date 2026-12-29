@@ -514,7 +514,7 @@ impl Platform {
         let mut running = patch.clone();
         running.insert("status".into(), J::from("running"));
         // The password hash an account with no password of its own chose for the instance has done
-        // its work: the service holds it now (`Platform::instance_admin_hash`). It goes with the
+        // its work: the service holds it now (`Platform::record_access`). It goes with the
         // status and not before: a record that is still `provisioning` is set up again with it.
         running.insert("admin_hash".into(), J::from(""));
         if self.finish_record_if(id, &running, &[("status", J::from("provisioning"))]) {

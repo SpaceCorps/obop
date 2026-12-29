@@ -41,8 +41,8 @@
 //!   over an account because a provider vouches for an address would let a mistaken or malicious
 //!   provider claim the accounts that hold other people's instances.
 //! - A new account made this way has no password. It cannot sign in with one, and the password
-//!   steps (`Auth::password_ok`) refuse it. The instances it makes get a password of their own
-//!   (`Platform::instance_password`).
+//!   steps (`Auth::password_ok`) refuse it. New instances need a chosen password only without
+//!   hosted owner login (`Platform::instance_access`).
 //! - Making an account counts against the same sign-up limit of the client address as a sign-up
 //!   with a password does. Signing in to an account that exists does not.
 //!

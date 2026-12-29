@@ -1647,6 +1647,55 @@ fn microsoft_is_optional_and_uses_only_the_common_authority() {
 }
 
 #[test]
+fn google_owner_can_start_a_trial_without_a_password_and_enter_the_back_office() {
+    use obop_commands::SsoApi;
+    let r = rig();
+    let tok = google_session(&r, "sub-1", ADA);
+    r.p.set_public_url(PUBLIC);
+    r.p.set_trial(Some(trial::TrialPolicy {
+        days: 14,
+        max_instances: 1,
+        per_account_per_day: 1,
+    }));
+    let start = |password| {
+        r.p.create_instance_as(&tok, "acme", "trial", 2, false, password)
+    };
+    assert_eq!(start(None).unwrap_err(), NEEDS_INSTANCE_PASSWORD);
+    r.p.owner_launch
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(
+        start(Some("short")).unwrap_err(),
+        "password must be at least 12 characters"
+    );
+    let (trial, _) = start(None).unwrap();
+    let trial = wait_for(&r.p, &tok, &trial.id, "running");
+    assert!(trial.owner_login);
+    let spec = r.fake.created.lock().unwrap()[0].clone();
+    assert_ne!(
+        Some(spec.password_hash.clone()),
+        r.p.auth.password_hash(ADA)
+    );
+    let instance = Auth::with_test_params(obop_storage::open("memory:").unwrap());
+    instance.set_clock_for_test(T0);
+    instance
+        .create_hosted_user(
+            ADA,
+            &spec.password_hash,
+            &[obop_commands::ADMIN_GROUP.to_string()],
+            Some((&spec.control_url, spec.launch_key.as_deref().unwrap())),
+        )
+        .unwrap();
+    let launch = r.p.launch(&tok, &trial.id).unwrap();
+    let binder = "b".repeat(64);
+    let code = instance
+        .hosted_begin(launch["ticket"].as_str().unwrap(), PUBLIC, &binder)
+        .unwrap();
+    let (user, out) = instance.exchange(&code, &binder).unwrap();
+    assert_eq!(user, ADA);
+    assert!(matches!(out, LoginOutcome::Session { .. }));
+}
+
+#[test]
 fn the_hosted_owner_can_enter_only_their_own_new_instance_once() {
     use obop_commands::SsoApi;
     let r = microsoft_rig();

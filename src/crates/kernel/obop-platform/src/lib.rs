@@ -56,9 +56,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const TABLE: &str = "platform_instance";
 
-/// What the person is told when the account has no password (it signs in with Google) and a new
-/// instance came with none: the instance has its own administrator, who signs in with the email of
-/// the account and the password chosen here.
+/// An external account needs a direct password when hosted owner login is unavailable.
 pub(crate) const NEEDS_INSTANCE_PASSWORD: &str =
     "choose a password for the instance: your account has no password";
 
@@ -377,6 +375,17 @@ fn now() -> u64 {
         .map_or(0, |d| d.as_secs())
 }
 
+struct InstanceAccess<'a> {
+    owner_login: bool,
+    password: InstancePassword<'a>,
+}
+
+enum InstancePassword<'a> {
+    Account,
+    Chosen(&'a str),
+    Random,
+}
+
 impl Platform {
     pub fn new(
         auth: Arc<Auth>,
@@ -589,36 +598,57 @@ impl Platform {
             .ok_or_else(|| "not signed in".to_string())
     }
 
-    /// The password the administrator of a new instance is made with when the account of `owner`
-    /// has no password of its own (it signs in with Google): the one the person chose for this
-    /// instance, checked and not yet hashed (hashing is slow, so it waits until every cheap
-    /// refusal has been made: `instance_admin_hash`). `None` when the account has a password: the
-    /// instance takes that account's hash, and a password sent along is not even read. An account
-    /// with no password that gave none, or one that is too short, is refused before anything is
-    /// made.
-    pub(crate) fn instance_password<'a>(
+    fn owner_login_available(&self, provider: &str) -> bool {
+        let origin = self.public_url();
+        self.owner_launch.load(std::sync::atomic::Ordering::Relaxed)
+            && (origin.starts_with("https://") || google::on_this_machine(&origin))
+            && matches!(provider, "google" | "microsoft")
+    }
+
+    /// Decide once, before spending a trial or starting checkout. The same decision must
+    /// authorize skipping a password and cause the instance to receive its launch key.
+    fn instance_access<'a>(
         &self,
         owner: &str,
         chosen: Option<&'a str>,
-    ) -> Result<Option<&'a str>, String> {
-        if self.auth.has_password(owner)? {
-            return Ok(None);
-        }
-        let password = chosen
-            .filter(|p| !p.is_empty())
-            .ok_or(NEEDS_INSTANCE_PASSWORD)?;
-        if password.chars().count() < 12 {
-            return Err("password must be at least 12 characters".into());
-        }
-        Ok(Some(password))
+    ) -> Result<InstanceAccess<'a>, String> {
+        let owner_login = self
+            .auth
+            .external_provider(owner)?
+            .is_some_and(|provider| self.owner_login_available(&provider));
+        let password = if self.auth.has_password(owner)? {
+            InstancePassword::Account // Provision with the account's existing hash.
+        } else {
+            match chosen.filter(|p| !p.is_empty()) {
+                Some(p) if p.chars().count() < 12 => {
+                    return Err("password must be at least 12 characters".into());
+                }
+                Some(p) => InstancePassword::Chosen(p),
+                None if owner_login => InstancePassword::Random,
+                None => return Err(NEEDS_INSTANCE_PASSWORD.into()),
+            }
+        };
+        Ok(InstanceAccess {
+            owner_login,
+            password,
+        })
     }
 
-    /// The hash of the password `instance_password` accepted, for the record of the instance.
-    pub(crate) fn instance_admin_hash(
-        &self,
-        chosen: Option<&str>,
-    ) -> Result<Option<String>, String> {
-        chosen.map(|p| self.auth.hash_new_password(p)).transpose()
+    /// Hash only after the cheap checks. A hosted-only administrator needs an Argon2id
+    /// credential for provisioning. As for an external account, discard the random secret.
+    fn record_access(&self, f: &mut Fields, access: InstanceAccess<'_>) -> Result<(), String> {
+        if access.owner_login {
+            f.insert("owner_login".into(), J::Bool(true));
+        }
+        let hash = match access.password {
+            InstancePassword::Chosen(password) => self.auth.hash_new_password(password)?,
+            InstancePassword::Random => self
+                .auth
+                .hash_new_password(&obop_keys::hex(&obop_keys::random::<32>()))?,
+            InstancePassword::Account => return Ok(()),
+        };
+        f.insert("admin_hash".into(), J::from(hash));
+        Ok(())
     }
 
     /// Whether the account behind `token` has a password of its own (see `Auth::has_password`).
@@ -710,12 +740,9 @@ impl Platform {
         self.create_instance_as(token, name, plan_id, autonomy, pay, None)
     }
 
-    /// [`Platform::create_instance_with`] with the password the person chose for the instance's
-    /// administrator. It is needed, and only used, when the account has no password of its own
-    /// (it signs in with Google): the instance then has no hash of the account's to be made with,
-    /// and the person signs in to it with the email of the account and this password. For an
-    /// account with a password it is ignored, and the instance takes that account's hash as it
-    /// always did.
+    /// Optional direct login for an external account with hosted owner access.
+    /// Without owner access an external account must choose a password. Accounts
+    /// with a password always use their own.
     pub fn create_instance_as(
         self: &Arc<Self>,
         token: &str,
@@ -739,7 +766,7 @@ impl Platform {
         let owner = self.owner(token)?;
         let slug = names::check(name).map_err(|e| e.message().to_string())?;
         let plan = plans::plan(plan_id).ok_or("choose a plan: solo, team or business")?;
-        let admin_password = self.instance_password(&owner, admin_password)?;
+        let access = self.instance_access(&owner, admin_password)?;
         let billing = if pay { self.billing() } else { None };
         if billing.is_some() {
             self.may_sell(plan, pay::PAYMENT_NOT_STARTED)?;
@@ -766,9 +793,7 @@ impl Platform {
             "provisioning"
         };
         let mut f = self.new_record(&owner, name, &slug, plan.id, status, autonomy);
-        if let Some(h) = self.instance_admin_hash(admin_password)? {
-            f.insert("admin_hash".into(), J::from(h));
-        }
+        self.record_access(&mut f, access)?;
         self.backend.insert(TABLE, &id, &f)?;
         drop(names);
         let Some(b) = billing else {
@@ -873,16 +898,6 @@ impl Platform {
         ] {
             f.insert(k.into(), J::from(v));
         }
-        let origin = self.public_url();
-        if self.owner_launch.load(std::sync::atomic::Ordering::Relaxed)
-            && (origin.starts_with("https://") || google::on_this_machine(&origin))
-            && matches!(
-                self.auth.external_provider(owner).ok().flatten().as_deref(),
-                Some("google" | "microsoft")
-            )
-        {
-            f.insert("owner_login".into(), J::Bool(true));
-        }
         f.insert("autonomy".into(), J::from(autonomy));
         f.insert("paid_until".into(), J::from(0u64));
         f.insert(
@@ -924,8 +939,8 @@ impl Platform {
             p => Some(plans::plan(p).ok_or("the plan is unknown")?),
         };
         // The administrator of the instance is made with the account's password hash, or, for an
-        // account that has no password (it signs in with Google), with the one the person chose
-        // for this instance (`instance_admin_hash`), which the record holds until it is running.
+        // account that has no password (it signs in with Google), with a chosen or random hash
+        // held on the record until the instance is running.
         let hash = match g("admin_hash") {
             h if !h.is_empty() => h,
             // What the record of such an account holds is the hash of a secret nobody kept: an
@@ -1651,6 +1666,9 @@ impl obop_http::PlatformApi for Api {
     }
     fn launch(&self, token: &str, id: &str) -> Result<J, String> {
         self.0.launch(token, id)
+    }
+    fn owner_login_available(&self, provider: &str) -> bool {
+        self.0.owner_login_available(provider)
     }
     fn external_provider(&self, email: &str) -> Result<Option<String>, String> {
         self.0.auth.external_provider(email)
