@@ -50,8 +50,8 @@ function switchUrl(l: (typeof LOCALES)[number]): string {
         </ul>
       </details>
       <button class="icon-btn theme-toggle" type="button" :aria-label="m.ui.theme" hidden>
-        <span class="when-light"><Icon name="moon" :size="18" /></span>
-        <span class="when-dark"><Icon name="sun" :size="18" /></span>
+        <Icon class="when-light" name="moon" :size="18" />
+        <Icon class="when-dark" name="sun" :size="18" />
       </button>
       <div v-if="signUp" class="head-cta">
         <!-- The sign-up app is not a page of this site: `target` keeps the router of the site

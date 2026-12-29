@@ -1914,7 +1914,15 @@ test.describe("website behaviour with JavaScript", () => {
     await page.goto(`${base()}/`);
     const toggle = page.getByRole("button", { name: "Switch between light and dark" });
     await expect(toggle).toBeVisible();
+    const expectCenteredIcon = async () => {
+      const button = (await toggle.boundingBox())!;
+      const icon = (await toggle.locator("svg:visible").boundingBox())!;
+      const offset = icon.y + icon.height / 2 - (button.y + button.height / 2);
+      expect(Math.abs(offset)).toBeLessThan(1);
+    };
+    await expectCenteredIcon();
     await toggle.click();
+    await expectCenteredIcon();
     const first = await page.locator("html").getAttribute("data-theme");
     expect(["light", "dark"]).toContain(first);
     await page.reload();
