@@ -1,5 +1,5 @@
-// Stories of the AI assistant of the back office (D110): the autonomy slider, the session list, a
-// proposal card, a conversation and the whole panel. The pieces are the back office's own
+// Stories of the AI assistant of the back office (D110): the autonomy slider, the model picker, the
+// session list, a proposal card, a conversation, the questions card and the whole panel. The pieces are the back office's own
 // components (`web/apps/backoffice/src/ai`), drawn from plain props; the panel runs against a stub
 // of `fetch` that answers the AI commands, so nothing here needs a server.
 import "../../../../packages/ui/src/styles.css";
@@ -9,6 +9,9 @@ import { useEffect, useState } from "react";
 import type { AiMessage, AiSession, AiStatus, Autonomy } from "../../../backoffice/src/ai/aiApi.ts";
 import { AiPanel } from "../../../backoffice/src/ai/AiPanel.tsx";
 import { AutonomySlider } from "../../../backoffice/src/ai/AutonomySlider.tsx";
+import { ModelPicker } from "../../../backoffice/src/ai/ModelPicker.tsx";
+import { Questions } from "../../../backoffice/src/ai/Questions.tsx";
+import type { AiQuestion } from "../../../backoffice/src/ai/questions.ts";
 import {
   AllowanceMeter,
   Message,
@@ -147,13 +150,74 @@ export const TurnWithoutAnswer: Story = {
   ),
 };
 
-function List() {
+const MODELS = ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"];
+
+function Picker({ disabled }: { disabled?: boolean }) {
+  const [model, setModel] = useState(MODELS[0]!);
+  return (
+    <div style={{ minBlockSize: "16rem" }}>
+      <ModelPicker models={MODELS} value={model} onPick={setModel} disabled={disabled} />
+    </div>
+  );
+}
+
+/** The model of the chat: a menu of what the instance may use, with what tells each family apart. */
+export const Models: Story = { render: () => <Picker /> };
+export const Models_WhileATurnRuns: Story = { render: () => <Picker disabled /> };
+
+const ASKED: AiQuestion[] = [
+  {
+    header: "Colour",
+    question: "Which colour should the new sign be?",
+    options: [
+      { label: "Blue", description: "The colour the shop already uses" },
+      { label: "Green", description: "A calmer look" },
+    ],
+  },
+  {
+    header: "Extras",
+    question: "What should come with the sign?",
+    multiple: true,
+    options: [
+      { label: "A frame", description: "Aluminium, silver" },
+      { label: "A light", description: "For the evenings" },
+      { label: "A stand", description: "To put it on the pavement" },
+    ],
+  },
+];
+
+function Asked({ questions }: { questions: readonly AiQuestion[] }) {
+  const [said, setSaid] = useState("");
+  return (
+    <div style={{ display: "grid", gap: "1rem", maxInlineSize: "34rem" }}>
+      <Questions questions={questions} onAnswer={setSaid} />
+      {said && <pre>{said}</pre>}
+    </div>
+  );
+}
+
+/** One question with one choice: a click on an option answers it. */
+export const Questions_OneChoice: Story = { render: () => <Asked questions={ASKED.slice(0, 1)} /> };
+/** Several questions: a choice or words of one's own for each, then "Send answers". */
+export const Questions_Several: Story = { render: () => <Asked questions={ASKED} /> };
+/** Once answered, the questions are only read. */
+export const Questions_Answered: Story = {
+  render: () => (
+    <div style={{ maxInlineSize: "34rem" }}>
+      <Questions questions={ASKED} />
+    </div>
+  ),
+};
+
+function List({ busy }: { busy?: boolean }) {
   const [q, setQ] = useState("");
   const rows = SESSIONS.filter((s) => s.title.toLowerCase().includes(q.toLowerCase()));
   return (
     <div style={{ inlineSize: "22rem", blockSize: "30rem", display: "flex" }}>
       <SessionList
         rows={rows}
+        working={busy ? { s1: true } : undefined}
+        unread={busy ? { s3: true } : undefined}
         activeId="s2"
         query={q}
         onQuery={setQ}
@@ -168,6 +232,8 @@ function List() {
 
 /** The history, grouped by day, with search; each chat has a menu (rename, archive, delete). */
 export const History: Story = { render: () => <List /> };
+/** One chat has a turn running, another an answer that has not been opened. */
+export const History_BusyAndUnread: Story = { render: () => <List busy /> };
 
 export const Allowance: Story = {
   render: () => (
@@ -222,6 +288,10 @@ function Panel({ status }: { status: AiStatus }) {
 const STATUS: AiStatus = { enabled: true, configured: true, autonomy: 2 };
 
 export const PanelEmpty: Story = { render: () => <Panel status={STATUS} /> };
+/** With more than one model the header offers the choice. */
+export const PanelWithModels: Story = {
+  render: () => <Panel status={{ ...STATUS, model: MODELS[0], models: MODELS }} />,
+};
 export const PanelWithAllowance: Story = {
   render: () => (
     <Panel

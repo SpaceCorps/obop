@@ -147,7 +147,7 @@ description = "status : pourquoi l’agent n’est pas utilisable, le cas éch�
 
 [labels.fr.model.ai.field.model]
 label = "Modèle"
-description = "configure : le modèle à demander, l’un de models, ou un texte vide pour celui par défaut ; status : le modèle utilisé : celui que l’instance a choisi parmi les modèles autorisés, sinon celui par défaut"
+description = "send : le modèle que la conversation utilise désormais, un de models ; sans lui, la conversation garde le sien, ou celui de l’instance est utilisé. La réponse indique celui utilisé. configure : le modèle à demander, l’un de models, ou un texte vide pour celui par défaut ; status : le modèle utilisé : celui que l’instance a choisi parmi les modèles autorisés, sinon celui par défaut"
 
 [labels.fr.model.ai.field.plan]
 label = "Offre"
@@ -183,11 +183,11 @@ description = "autonomy_get : les quatre niveaux avec leurs libellés et descri
 
 [labels.fr.model.ai.action.send]
 label = "Envoyer"
-description = "Parle à l’agent et renvoie sa réponse : indiquez text et, pour poursuivre une conversation, session. L’agent lit et, selon le niveau d’autonomie, propose ou fait des modifications avec vos commandes ; chaque proposition attend une personne dans la boîte d’approbations. Renvoie session, status, notice, display, messages, plan_ids, tool_calls et usage. Réservé aux personnes"
+description = "Parle à l’agent et renvoie sa réponse : text et, au besoin, session et model (l’un de ceux d’ai.status). Il lit et modifie seulement dans la limite du niveau d’autonomie ; les propositions attendent dans la boîte d’approbations. Quand la personne doit choisir, il pose des questions avec des options (champ questions), auxquelles elle répond au message suivant. Réservé aux personnes"
 
 [labels.fr.model.ai.action.status]
 label = "Statut"
-description = "Indique si l’agent est activé et configuré, son modèle et le niveau d’autonomie actuel. Réservé aux personnes"
+description = "Indique si l’agent est activé et configuré, son modèle et les modèles utilisables, le niveau d’autonomie actuel et les conversations dont un tour est en cours. Réservé aux personnes"
 
 [labels.fr.model.ai.action.autonomy_get]
 label = "Voir le niveau d’autonomie"
@@ -264,3 +264,15 @@ description = "Ce que les agents pourraient faire dans chaque application, et ce
 [labels.fr.model.ai.field.settings_error]
 label = "Erreur de réglage"
 description = "status, pour un administrateur : un réglage enregistré sur qui peut utiliser l’IA ou sur ce que les agents peuvent faire est illisible ; aucun agent ne fait rien tant qu’il n’est pas défini de nouveau"
+
+[labels.fr.model.ai_session.field.model]
+label = "Modèle"
+description = "Le modèle qu’utilise cette conversation quand la personne en a choisi un avec ai.send (un des modèles d’ai.status) ; ai_session.update ne le change pas"
+
+[labels.fr.model.ai_message.field.questions]
+label = "Questions posées"
+description = "Ce qu’un message de l’assistant a demandé à la personne avec ask_user : une liste d’au plus 4 questions, chacune avec header, question, options (label et description) et multiple. La personne répond avec son message suivant. Les jetons de masquage des données personnelles sont remplacés par les valeurs pour le propriétaire qui le lit"
+
+[labels.fr.model.ai.field.running]
+label = "En cours"
+description = "status : les identifiants des conversations de la personne dont un tour est en cours"

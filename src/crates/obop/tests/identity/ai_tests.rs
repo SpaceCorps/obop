@@ -91,7 +91,7 @@ impl World {
             ..Default::default()
         });
         let llm = FakeLlm::replies(
-            (0..4)
+            (0..8)
                 .map(|i| LlmReply::text(&format!("answer {i}")))
                 .collect(),
         );
@@ -260,6 +260,7 @@ async fn a_read_only_agent_is_offered_no_write_and_runs_none() {
     let offered = tool_names(&reqs[0]);
     for name in &offered {
         let ok = name == "obop__meta"
+            || name == "ask_user"
             || ["__get", "__list", "__search"]
                 .iter()
                 .any(|x| name.ends_with(x))
@@ -565,7 +566,7 @@ async fn in_two_step_mode_a_status_moves_only_through_the_same_rule() {
         let (_, b) = w.say("root", "close the lead", None).await;
         assert_eq!(
             tool_names(&llm.requests()[0]),
-            ["obop__meta", "search_tools", "call_tool"]
+            ["obop__meta", "ask_user", "search_tools", "call_tool"]
         );
         assert_eq!(statuses(&b), [want], "level {level}: {b}");
         assert_eq!(w.field("lead", "l1", "stage"), "new", "level {level}");
@@ -1986,7 +1987,10 @@ async fn every_command_of_every_installed_module_is_a_tool() {
         .iter()
         .map(|t| t["name"].as_str().unwrap().to_string())
         .collect();
-    assert_eq!(names, ["obop__meta", "search_tools", "call_tool"]);
+    assert_eq!(
+        names,
+        ["obop__meta", "ask_user", "search_tools", "call_tool"]
+    );
     assert!(effect_is_read("lead__list", &cat));
 }
 
@@ -2280,7 +2284,7 @@ async fn in_two_step_mode_the_agent_searches_for_a_tool_and_calls_it() {
     let reqs = llm.requests();
     assert_eq!(
         tool_names(&reqs[0]),
-        ["obop__meta", "search_tools", "call_tool"]
+        ["obop__meta", "ask_user", "search_tools", "call_tool"]
     );
     assert!(read_by_model(&reqs[1]).contains("lead__create"));
     let calls = b["value"]["tool_calls"].as_array().unwrap();
@@ -3058,6 +3062,7 @@ fn the_lease_the_lock_and_the_index_of_a_chat_hold_on_postgresql() {
                 plan_ids: vec![],
                 usage: J::Null,
                 note: None,
+                questions: None,
             };
             let now = || "2026-12-24T18:00:00.000000Z".to_string();
             let shown = chat::Shown::default();
@@ -3899,7 +3904,7 @@ async fn in_two_step_mode_the_chat_names_the_tool_that_was_called() {
     let (_, b) = w.say("root", "add a party", None).await;
     assert_eq!(
         tool_names(&llm.requests()[0]),
-        ["obop__meta", "search_tools", "call_tool"]
+        ["obop__meta", "ask_user", "search_tools", "call_tool"]
     );
     let v = &b["value"];
     assert_eq!(v["status"], "unavailable", "{b}");
@@ -4071,6 +4076,7 @@ async fn the_documents_of_the_chat_commands_say_what_the_handlers_take() {
         "modified_at": "2001-01-01T00:00:00.000000Z",
         "deleted_messages": 5,
         "turn_stopped": true,
+        "model": "claude-forged",
     });
     for f in &fields {
         assert!(forged.get(f).is_some(), "the test has no value for {f}");
@@ -4093,7 +4099,7 @@ async fn the_documents_of_the_chat_commands_say_what_the_handlers_take() {
     for f in ["recorded_at", "modified_at"] {
         assert_ne!(row[f], json!("2001-01-01T00:00:00.000000Z"), "{f}");
     }
-    for f in ["preview", "deleted_messages", "turn_stopped"] {
+    for f in ["preview", "deleted_messages", "turn_stopped", "model"] {
         assert!(row.get(f).is_none_or(|v| v.is_null()), "{f}: {row:?}");
     }
 
@@ -4228,6 +4234,7 @@ async fn the_documents_of_the_chat_commands_say_what_the_handlers_take() {
             "recorded_at" | "modified_at" => json!("2001-01-01T00:00:00.000000Z"),
             "deleted_messages" => json!(5),
             "turn_stopped" => json!(true),
+            "model" => json!("claude-forged"),
             other => panic!("the test has no value for {other}"),
         }
     }
@@ -5286,4 +5293,375 @@ fn a_short_definition_names_every_field_that_the_full_one_does() {
         seen += 1;
     }
     assert!(seen > 10, "{seen}");
+}
+
+// ---- a model for a chat, questions to click, chats that are being answered -----------------------
+
+/// A person picks one of the instance's models for a chat with a send. The chat keeps it, a name
+/// that is not in the list is refused, and one that the instance may not use any more is not asked.
+#[tokio::test]
+async fn a_person_picks_the_model_of_a_chat_among_the_allowed_ones() {
+    let w = world();
+    w.level(0);
+    let llm = w.three_models();
+    let ada = token(&w.r, "ada").await;
+    let send = |body: J| post(&w.r, Some(&ada), "/api/ai/send", body);
+    let asked = || llm.requests().last().unwrap().model.clone();
+    let kept = |id: &str| {
+        let row = w
+            .app
+            .store
+            .backend()
+            .get("ai_session", id)
+            .unwrap()
+            .unwrap();
+        row.get("model").cloned()
+    };
+
+    // A new chat with a model: it is asked, the answer names it and the chat keeps it.
+    let (s, b) = send(json!({"text": "hello", "model": "claude-b"})).await;
+    assert_eq!(s, 200, "{b}");
+    assert_eq!(b["value"]["status"], "ok", "{b}");
+    assert_eq!(b["value"]["model"], "claude-b");
+    assert_eq!(asked(), "claude-b");
+    let session = b["value"]["session"].as_str().unwrap().to_string();
+    assert_eq!(kept(&session), Some(json!("claude-b")));
+    let get = json!({"id": session});
+    let (_, row) = post(&w.r, Some(&ada), "/api/ai_session/get", get).await;
+    assert_eq!(row["value"]["model"], "claude-b", "{row}");
+
+    // Without a model the chat's own is asked, and `null` is the same as leaving it out.
+    for body in [
+        json!({"text": "again", "session": session}),
+        json!({"text": "and again", "session": session, "model": null}),
+    ] {
+        let (_, b) = send(body).await;
+        assert_eq!(b["value"]["model"], "claude-b", "{b}");
+        assert_eq!(asked(), "claude-b");
+    }
+
+    // A chat that has none follows the instance's setting, and is not given one.
+    w.ai_settings(json!({"model": "claude-c"}));
+    let (_, b) = send(json!({"text": "hello"})).await;
+    assert_eq!(b["value"]["model"], "claude-c", "{b}");
+    assert_eq!(asked(), "claude-c");
+    assert_eq!(kept(b["value"]["session"].as_str().unwrap()), None);
+
+    // The parameter wins over what the chat had, and the chat keeps it from then on.
+    let (_, b) = send(json!({"text": "this one", "session": session, "model": "claude-a"})).await;
+    assert_eq!(b["value"]["model"], "claude-a", "{b}");
+    assert_eq!(asked(), "claude-a");
+    assert_eq!(kept(&session), Some(json!("claude-a")));
+
+    // A name that is not in the list is refused before anything is stored or asked.
+    let calls = llm.requests().len();
+    let chats = w.app.store.backend().list("ai_session").unwrap().len();
+    let rows = read_chat(&w, "ada", &session).await.len();
+    for bad in [
+        json!("claude-zzz"),
+        json!(""),
+        json!(4),
+        json!(["claude-a"]),
+    ] {
+        for body in [
+            json!({"text": "x", "model": bad}),
+            json!({"text": "x", "session": session, "model": bad}),
+        ] {
+            let (s, b) = send(body.clone()).await;
+            assert_eq!(s, 400, "{body}: {b}");
+            assert!(
+                b.to_string()
+                    .contains("That model is not available on this instance."),
+                "{b}"
+            );
+        }
+    }
+    assert_eq!(llm.requests().len(), calls);
+    assert_eq!(
+        w.app.store.backend().list("ai_session").unwrap().len(),
+        chats
+    );
+    assert_eq!(read_chat(&w, "ada", &session).await.len(), rows);
+    assert_eq!(kept(&session), Some(json!("claude-a")));
+
+    // The instance may not use the chat's model any more (the plan lost it): the instance's is asked.
+    let gone = obop_storage::Fields::from_iter([("model".to_string(), json!("claude-old"))]);
+    let be = w.app.store.backend();
+    assert!(be.update("ai_session", &session, &gone).unwrap());
+    let (_, b) = send(json!({"text": "and now", "session": session})).await;
+    assert_eq!(b["value"]["model"], "claude-c", "{b}");
+    assert_eq!(asked(), "claude-c");
+}
+
+/// The assistant asks with options instead of in text. The questions are kept with the mask tokens,
+/// their owner reads them with the values put back, the next turn reads what was asked, and an
+/// answer that names a value reaches the model as the token (D40, D110). This is level 0: every
+/// level has the tool.
+#[tokio::test]
+async fn questions_with_options_end_the_turn_and_the_next_message_answers_them() {
+    let w = world();
+    w.level(0);
+    w.lead("l1", "Acme renewal", "Erika Example");
+    let ask = json!({"questions": [{
+        "header": "Contact", "question": "Should CONTACT_NAME_1 be the contact?",
+        "options": [
+            {"label": "Yes, CONTACT_NAME_1", "description": "Keep CONTACT_NAME_1"},
+            {"label": "Somebody else"}
+        ]
+    }]});
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "lead__list", json!({}))]),
+        LlmReply::tools(&[("c2", "ask_user", ask)]),
+        LlmReply::text("Noted: CONTACT_NAME_1."),
+    ]);
+    w.model(&llm);
+    let (s, b) = w
+        .say("ada", "check the contact of the Acme renewal", None)
+        .await;
+    assert_eq!(s, 200, "{b}");
+    let v = &b["value"];
+    assert_eq!(v["status"], "ok", "{b}");
+    assert_eq!(v["display"], "", "questions are an answer: {b}");
+    assert_eq!(
+        llm.requests().len(),
+        2,
+        "not asked again after its questions"
+    );
+    assert_eq!(
+        tool_names(&llm.requests()[0])[..2],
+        ["obop__meta", "ask_user"]
+    );
+    assert_eq!(statuses(&b), ["ok", "ok"]);
+    let session = v["session"].as_str().unwrap().to_string();
+
+    // The reply carries the questions with the values put back, in the message that asked.
+    let want = json!([{
+        "header": "Contact", "question": "Should Erika Example be the contact?", "multiple": false,
+        "options": [
+            {"label": "Yes, Erika Example", "description": "Keep Erika Example"},
+            {"label": "Somebody else", "description": ""}
+        ]
+    }]);
+    let asked_row = |rows: &[J]| {
+        let found = rows.iter().find(|m| !m["questions"].is_null());
+        found.cloned().unwrap_or_else(|| panic!("{rows:?}"))
+    };
+    let row = asked_row(v["messages"].as_array().unwrap());
+    assert_eq!(
+        (row["role"].as_str(), row["content"].as_str()),
+        (Some("assistant"), Some(""))
+    );
+    assert_eq!(row["questions"], want, "{row}");
+    let input = &v["tool_calls"][1]["input"];
+    assert_eq!(input["questions"][0]["question"], want[0]["question"]);
+
+    // The chat stores the tokens.
+    let stored = w.app.store.backend().list("ai_message").unwrap();
+    let kept = stored
+        .iter()
+        .find_map(|(_, f)| f.get("questions"))
+        .unwrap()
+        .to_string();
+    assert!(
+        kept.contains("CONTACT_NAME_1") && !kept.contains("Erika"),
+        "{kept}"
+    );
+
+    // Its owner reads the values in a list, one message and a search, and the preview is the question.
+    let listed = asked_row(&read_chat(&w, "ada", &session).await);
+    assert_eq!(listed["questions"], want);
+    let ada = token(&w.r, "ada").await;
+    let get = json!({"id": listed["id"]});
+    let (_, one) = post(&w.r, Some(&ada), "/api/ai_message/get", get).await;
+    assert_eq!(one["value"]["questions"], want, "{one}");
+    let search = json!({"filter": [{"field": "role", "op": "eq", "value": "assistant"}]});
+    let (_, found) = post(&w.r, Some(&ada), "/api/ai_message/search", search).await;
+    let rows = found["value"]["rows"].as_array().unwrap();
+    assert_eq!(asked_row(rows)["questions"], want);
+    let (_, l) = post(&w.r, Some(&ada), "/api/ai_session/list", json!({})).await;
+    assert_eq!(
+        l["value"][0]["preview"],
+        "Should Erika Example be the contact?"
+    );
+
+    // The answer is the person's next message. The model reads what was asked, and the value that
+    // it was asked about as the token.
+    let (_, next) = w.say("ada", "Yes, Erika Example", Some(&session)).await;
+    assert_eq!(next["value"]["status"], "ok", "{next}");
+    assert_eq!(next["value"]["display"], "Noted: Erika Example.");
+    assert_eq!(
+        next["value"]["messages"][0]["content"],
+        "Yes, Erika Example"
+    );
+    let last = llm.requests()[2].clone();
+    let sent = all_the_model_got(&last);
+    assert!(
+        !sent.contains("Erika"),
+        "the name reached the model: {sent}"
+    );
+    assert!(
+        sent.contains("[Asked the person with ask_user: Contact: Should CONTACT_NAME_1 be the contact? (options: Yes, CONTACT_NAME_1 | Somebody else)]"),
+        "{sent}"
+    );
+    assert_eq!(
+        last.messages.last().unwrap()["content"],
+        "Yes, CONTACT_NAME_1"
+    );
+    assert!(stored_texts(&w).contains(&"Yes, CONTACT_NAME_1".to_string()));
+}
+
+/// An answer that did not get through is sent again by "Try again", or typed again, as the person
+/// sees it, with the name. The chat and the model get the token, as the first time (D40).
+#[tokio::test]
+async fn an_answer_sent_again_goes_with_its_tokens() {
+    let w = world();
+    w.level(0);
+    w.lead("l1", "Acme renewal", "Erika Example");
+    let ask = json!({"questions": [{"header": "Contact", "question": "Which contact?",
+        "options": [{"label": "CONTACT_NAME_1"}, {"label": "Somebody else"}]}]});
+    let down = || Err(LlmError::Unavailable(obop_agent::llm::unavailable_notice()));
+    let llm = FakeLlm::new(vec![
+        Ok(LlmReply::tools(&[("c1", "lead__list", json!({}))])),
+        Ok(LlmReply::tools(&[("c2", "ask_user", ask)])),
+        down(),
+        down(),
+        Ok(LlmReply::text("Noted.")),
+    ]);
+    w.model(&llm);
+    let (_, b) = w
+        .say("ada", "check the contact of the Acme renewal", None)
+        .await;
+    let session = b["value"]["session"].as_str().unwrap().to_string();
+    // The first answer fails; a second one names the value of an option, fails and is sent again.
+    for (text, status) in [
+        ("Somebody else", "unavailable"),
+        ("Erika Example", "unavailable"),
+        ("Erika Example", "ok"),
+    ] {
+        let (_, next) = w.say("ada", text, Some(&session)).await;
+        assert_eq!(next["value"]["status"], status, "{next}");
+    }
+    let requests = llm.requests();
+    assert_eq!(requests.len(), 5);
+    for request in &requests {
+        let sent = all_the_model_got(request);
+        assert!(
+            !sent.contains("Erika"),
+            "the name reached the model: {sent}"
+        );
+    }
+    assert_eq!(
+        requests[4].messages.last().unwrap()["content"],
+        "CONTACT_NAME_1"
+    );
+    assert!(!stored_texts(&w).iter().any(|t| t.contains("Erika")));
+}
+
+/// In two-step mode `ask_user` is a tool of its own and not one that is searched for.
+#[tokio::test]
+async fn in_two_step_mode_the_person_is_asked_with_the_tool_itself() {
+    let w = world();
+    w.level(2);
+    let ask = json!({"questions": [{"header": "Kind", "question": "Which kind of lead?",
+        "options": [{"label": "New business"}, {"label": "Renewal"}]}]});
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "ask_user", ask)]),
+        LlmReply::text("never asked"),
+    ]);
+    w.model(&llm);
+    let (_, b) = w.say("root", "add a lead", None).await;
+    assert_eq!(b["value"]["status"], "ok", "{b}");
+    assert_eq!(
+        tool_names(&llm.requests()[0]),
+        ["obop__meta", "ask_user", "search_tools", "call_tool"]
+    );
+    assert_eq!(statuses(&b), ["ok"], "{b}");
+    assert_eq!(llm.requests().len(), 1);
+}
+
+/// Lets the model of a test answer when the test ends, however it ends.
+struct Opens(Arc<Holds>);
+
+impl Drop for Opens {
+    fn drop(&mut self) {
+        self.0.open();
+    }
+}
+
+/// `ai.status` names the chats of the caller that are being answered, and only those.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn status_names_the_chats_that_are_being_answered() {
+    let w = world();
+    w.level(0);
+    let llm = Arc::new(Holds::default());
+    let _opens = Opens(llm.clone());
+    w.app.agent.set_llm(llm.clone());
+    let running = async |who: &str| {
+        let (_, s) = w.ask(who, "/api/ai/status", json!({})).await;
+        s["value"]["running"].clone()
+    };
+    assert_eq!(running("ada").await, json!([]));
+    let (r, t) = (w.r.clone(), token(&w.r, "ada").await);
+    let send =
+        tokio::spawn(
+            async move { post(&r, Some(&t), "/api/ai/send", json!({"text": "hello"})).await },
+        );
+    let asked = async {
+        while llm.asked() == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(20), asked)
+        .await
+        .expect("the model is asked");
+    let (chat, _) = obop_agent::chat::sessions_of(&*w.app.store.backend(), "ada")
+        .unwrap()
+        .pop()
+        .unwrap();
+    assert_eq!(running("ada").await, json!([chat]));
+    assert_eq!(running("bob").await, json!([]), "another person's chats");
+    llm.open();
+    let (_, b) = send.await.unwrap();
+    assert_eq!(b["value"]["status"], "ok", "{b}");
+    assert_eq!(running("ada").await, json!([]));
+    // Someone who may not use AI is told nothing of it.
+    w.ai_settings(json!({"allowed_groups": ["sales.user"]}));
+    let (_, s) = w.ask("ada", "/api/ai/status", json!({})).await;
+    assert!(s["value"].get("running").is_none(), "{s}");
+}
+
+/// A chat that is deleted while it is being answered is not named as running any more.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_chat_deleted_while_it_is_answered_is_not_running() {
+    let w = world();
+    w.level(0);
+    let llm = Arc::new(Holds::default());
+    let _opens = Opens(llm.clone());
+    w.app.agent.set_llm(llm.clone());
+    let (r, t) = (w.r.clone(), token(&w.r, "ada").await);
+    let send =
+        tokio::spawn(
+            async move { post(&r, Some(&t), "/api/ai/send", json!({"text": "hello"})).await },
+        );
+    let asked = async {
+        while llm.asked() == 0 {
+            tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(std::time::Duration::from_secs(20), asked)
+        .await
+        .expect("the model is asked");
+    let (chat, _) = obop_agent::chat::sessions_of(&*w.app.store.backend(), "ada")
+        .unwrap()
+        .pop()
+        .unwrap();
+    let (s, d) = w
+        .ask("ada", "/api/ai_session/delete", json!({"id": chat}))
+        .await;
+    assert_eq!(s, 200, "{d}");
+    let (_, status) = w.ask("ada", "/api/ai/status", json!({})).await;
+    assert_eq!(status["value"]["running"], json!([]), "{status}");
+    llm.open();
+    let (_, b) = send.await.unwrap();
+    assert_eq!(b["value"]["status"], "gone", "{b}");
 }

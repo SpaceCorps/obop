@@ -8,6 +8,7 @@
 //! Only a person (a signed-in user with no narrowing token) may use these commands; an agent or
 //! a phone's token is refused, and the agent's own tool list leaves the module out.
 
+use crate::ask;
 use crate::catalogue;
 use crate::chat;
 use crate::egress;
@@ -141,6 +142,7 @@ fn session_model() -> ModelDef {
                 "The start of the latest message (mask tokens put back for the owner)",
             )
             .readonly(),
+            t("model", "The model this chat uses, when the person chose one with ai.send (one of the models of ai.status); ai_session.update does not change it").readonly(),
             t("message_count", "How many messages the chat holds")
                 .kind(FieldKind::Number)
                 .readonly(),
@@ -182,6 +184,7 @@ fn message_model() -> ModelDef {
                 .kind(FieldKind::Json)
                 .readonly(),
             t("plan_ids", "The proposals this message made: ids of plans that wait in the approvals inbox").kind(FieldKind::Json).readonly(),
+            p("questions", "What an assistant message asked the person with ask_user: a list of up to 4 questions, each with header, question, options (label and description) and multiple. The person answers with their next message. Mask tokens of personal data are put back for the owner who reads it").kind(FieldKind::Json).readonly(),
             t("usage", "Tokens the model used for this message").kind(FieldKind::Json).readonly(),
             t("recorded_at", "When it was written").datetime().readonly(),
             t("note", "Set on a row the server wrote to say how a turn ended (the status: failed, capped, unavailable, rejected, allowance_used, disabled or stopped); the text says what was changed. Never written by the model").readonly(),
@@ -215,8 +218,9 @@ fn ai_model() -> ModelDef {
             t("switched_on", "status: the instance's own switch (ai.configure). enabled is also false when the server's environment turns the agent off, and then this switch cannot turn it on").kind(FieldKind::Bool).readonly(),
             t("configured", "status: an endpoint and a key are set").kind(FieldKind::Bool),
             t("reason", "status: why the agent is not usable, when it is not"),
-            t("model", "configure: the model to ask, one of models, or an empty text for the default; status: the model it asks: the one the instance chose among the models it may use, else the default"),
+            t("model", "send: the model this chat uses from now on, one of models; left out, the chat keeps its own, or the instance's model is used. The answer says which one was used. configure: the model to ask, one of models, or an empty text for the default; status: the model it asks: the one the instance chose among the models it may use, else the default"),
             t("models", "status: the models this instance may use (the first is the default)").kind(FieldKind::Json).readonly(),
+            t("running", "status: the ids of the person's chats that have a turn running now").kind(FieldKind::Json).readonly(),
             t("model_note", "status: why the model in use is not the one that was chosen, when that is so").readonly(),
             t("allowance", "status: what the AI service says of this instance's allowance: spent_usd, limit_usd and resets_at, each null when unknown; null when the service does not say").kind(FieldKind::Json).readonly(),
             t("plan", "status: the plan of the hosting, when there is one").readonly(),
@@ -237,7 +241,7 @@ fn ai_model() -> ModelDef {
         commands: vec![
             CommandDef::new(
                 "send",
-                "Say something to the agent and get its answer: give text and, to continue a chat, its session. The agent reads and, as far as the autonomy level allows, proposes or makes changes through the same commands you could use; every proposal waits for a person in the approvals inbox. Returns session, status, notice, display, messages, plan_ids, tool_calls and usage. A person only",
+                "Say something to the agent and get its answer: give text and, to continue a chat, its session; with model, one of the models of ai.status, the chat uses that model from then on. The agent reads and, as far as the autonomy level allows, proposes or makes changes through the same commands you could use; every proposal waits for a person in the approvals inbox. When it needs you to choose it asks questions with options, in the field questions of its message, and you answer in your next message. Returns session, status, notice, display, messages, plan_ids, tool_calls, usage and model. A person only",
                 ANY_GROUP,
             )
             .of_model(),
@@ -249,7 +253,7 @@ fn ai_model() -> ModelDef {
             .of_model(),
             CommandDef::new(
                 "status",
-                "Whether the agent is on and set up, its model and the autonomy level now. A person only",
+                "Whether the agent is on and set up, its model and the models it may use, the autonomy level now and the chats that have a turn running. A person only",
                 ANY_GROUP,
             )
             .of_model(),
@@ -356,7 +360,11 @@ fn restore_session_fields(r: &mut Restorer<'_>, id: &str, f: &mut Fields) {
     }
 }
 
-/// `content` and `tool_calls` of a message's row with their tokens put back.
+/// The fields of a message's row besides `content` that hold text of the model: their strings get
+/// their tokens put back like it.
+const JSON_WITH_TEXT: [&str; 2] = ["tool_calls", "questions"];
+
+/// `content`, `tool_calls` and `questions` of a message's row with their tokens put back.
 fn restore_message_fields(r: &mut Restorer<'_>, f: &mut Fields) {
     let session = f
         .get("session")
@@ -367,8 +375,10 @@ fn restore_message_fields(r: &mut Restorer<'_>, f: &mut Fields) {
         let restored = r.text(&session, c);
         f.insert("content".into(), J::from(restored));
     }
-    if let Some(calls) = f.get_mut("tool_calls") {
-        r.json(&session, calls);
+    for key in JSON_WITH_TEXT {
+        if let Some(value) = f.get_mut(key) {
+            r.json(&session, value);
+        }
     }
 }
 
@@ -388,10 +398,12 @@ fn restore_message_value(r: &mut Restorer<'_>, v: &mut Value) {
                 let restored = r.text(&session, c);
                 m.insert("content".into(), Value::Text(restored));
             }
-            if let Some(calls) = m.get("tool_calls") {
-                let mut j = calls.to_json();
-                r.json(&session, &mut j);
-                m.insert("tool_calls".into(), Value::from_json(&j));
+            for key in JSON_WITH_TEXT {
+                if let Some(value) = m.get(key) {
+                    let mut j = value.to_json();
+                    r.json(&session, &mut j);
+                    m.insert(key.into(), Value::from_json(&j));
+                }
             }
         }
         _ => {}
@@ -1219,6 +1231,7 @@ fn status(b: &dyn Backend, a: &Agent, who: &Actor) -> Result<Value, String> {
     v["model"] = J::from(choice.model.as_str());
     v["models"] = json!(a.cfg.models);
     v["model_note"] = choice.note.map_or(J::Null, J::from);
+    v["running"] = json!(chat::running_sessions(b, &who.id)?);
     v["plan"] = a.cfg.plan.clone().map_or(J::Null, J::from);
     v["disabled_modules"] = json!(s.disabled_modules);
     if who.admin {
@@ -1319,6 +1332,7 @@ fn note_row(outcome: &turn::Outcome) -> NewMessage {
         plan_ids: vec![],
         usage: J::Null,
         note: Some(outcome.status.name().to_string()),
+        questions: None,
     }
 }
 
@@ -1361,6 +1375,14 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
     if text.is_empty() || text.chars().count() > MAX_TEXT_CHARS {
         return Err(format!("text has 1 to {MAX_TEXT_CHARS} characters"));
     }
+    // The model the person picks for the chat, from the instance's list only.
+    let picked = match x.get("model") {
+        None | Some(Value::Null) => None,
+        Some(Value::Text(m)) if a.cfg.models.iter().any(|x| x == m.trim()) => {
+            Some(m.trim().to_string())
+        }
+        Some(_) => return Err(settings::MODEL_UNAVAILABLE.into()),
+    };
     if let Err(answer) = ready(b, a, &who)? {
         return Ok(answer);
     }
@@ -1370,11 +1392,13 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
     // The chat: the one named (it must be the caller's), or a new one titled from the text.
     let sid = txt(x, "session");
     let is_new = sid.is_empty();
-    let session = if is_new {
-        uuid::Uuid::now_v7().to_string()
+    // The chat's id, and the model the person gave it earlier.
+    let (session, chats_model) = if is_new {
+        (uuid::Uuid::now_v7().to_string(), None)
     } else {
-        owned(b, SESSION, sid, &who.id)?;
-        sid.to_string()
+        let row = owned(b, SESSION, sid, &who.id)?;
+        let model = row.get("model").and_then(J::as_str).map(String::from);
+        (sid.to_string(), model)
     };
     // One turn at a time in a chat, a few chats at once for a person and at most so many sends a
     // minute (audit AGT7, API5, ABU3). Refused sends run nothing and write nothing, and one that is
@@ -1402,11 +1426,15 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         Ok(x) => x,
         Err(answer) => return Ok(answer),
     };
-    // The model is the instance's choice among the models its plan allows, never the message's.
-    let model = a.cfg.model_in_use(s.model.as_deref()).model;
+    // The model of the turn: the one picked with this message, else the one the chat has and the
+    // instance may still use, else the instance's choice. Never one the text of a message names.
+    let model = picked
+        .clone()
+        .or_else(|| chats_model.filter(|m| a.cfg.models.contains(m)))
+        .unwrap_or_else(|| a.cfg.model_in_use(s.model.as_deref()).model);
     // Every call of the turn passes the policies and keeps the turn's one row in the data flow log.
     let mut flow = egress::Flow::new(b, &*llm, a.service_of(&*llm, true), &who.id);
-    let (history, earlier_plans, mut vault) = if is_new {
+    let (history, earlier_plans, mut vault, said) = if is_new {
         let mut f = Fields::new();
         f.insert("title".into(), J::from(title_of(text)));
         f.insert("owner".into(), J::from(who.id.as_str()));
@@ -1414,8 +1442,11 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         f.insert("message_count".into(), J::from(0));
         f.insert("recorded_at".into(), J::from(stamp()));
         f.insert("modified_at".into(), J::from(stamp()));
+        if let Some(m) = &picked {
+            f.insert("model".into(), J::from(m.as_str()));
+        }
         insert_session(b, &session, &mut f)?;
-        (Vec::new(), Vec::new(), Vault::new())
+        (Vec::new(), Vec::new(), Vault::new(), text.to_string())
     } else {
         // Before anything is written: a vault that cannot be opened ends the send, and the
         // person starts a new chat. It is never replaced by an empty one (the tokens would be
@@ -1429,8 +1460,19 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         if vault::is_full(&vault) {
             return Ok(notice_answer("read_only", words::CHAT_FULL.now()));
         }
-        (chat::history_of(&rows), chat::plans_of(&rows), vault)
+        if let Some(m) = &picked {
+            let patch = Fields::from_iter([("model".to_string(), J::from(m.as_str()))]);
+            b.update(SESSION, &session, &patch)?;
+        }
+        // A value behind a token stays a token: in a message sent again, which goes as it went
+        // before, and in an answer to questions of the assistant.
+        let said = chat::sent_before(&rows, &vault, text)
+            .or_else(|| chat::open_questions(&rows).map(|q| ask::masked_answer(&vault, q, text)))
+            .unwrap_or_else(|| text.to_string());
+        (chat::history_of(&rows), chat::plans_of(&rows), vault, said)
     };
+    // What the chat keeps and the model reads from here on.
+    let text = said.as_str();
     flow.history = !history.is_empty();
     // Asked before each call: the place of the turn is renewed, and the policies are read again.
     let gate = || {
@@ -1455,6 +1497,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         plan_ids: vec![],
         usage: J::Null,
         note: None,
+        questions: None,
     };
     match record(&[user], &mut vault) {
         Ok(()) => {}
@@ -1529,8 +1572,10 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         if let Some(J::String(c)) = row.get("content") {
             row["content"] = J::from(restore_text(&vault, c));
         }
-        if let Some(calls) = row.get_mut("tool_calls") {
-            restore_json(&vault, calls);
+        for key in JSON_WITH_TEXT {
+            if let Some(value) = row.get_mut(key) {
+                restore_json(&vault, value);
+            }
         }
     }
     let changed: Vec<J> = outcome
@@ -1558,8 +1603,10 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
             "output_tokens": outcome.output_tokens,
             "steps": outcome.steps,
         },
+        "model": model,
     });
-    if outcome.status == Status::Ok && outcome.display.is_empty() {
+    // Questions without a text are an answer: the person reads and answers them.
+    if outcome.status == Status::Ok && outcome.display.is_empty() && !outcome.asked {
         v["display"] = J::from("(no answer)");
     }
     Ok(Value::from_json(&v))

@@ -353,21 +353,24 @@ impl Catalogue {
         self.offered.contains_key(&search).then_some(search)
     }
 
-    /// The tools handed to the model: all of them, or the two-step pair, and always `obop__meta`.
+    /// The tools handed to the model: all of them, or the two-step pair, and always `obop__meta`
+    /// and `ask_user` (`crate::ask`).
     pub fn for_model(&self) -> Vec<J> {
         let meta = json!({
             "name": META,
             "description": "What this instance holds. Without arguments: the modules and the names of their models. With model: that model's fields, what they mean, and its tools. With module: its models described.",
             "input_schema": {"type": "object", "properties": {"model": {"type": "string"}, "module": {"type": "string"}}},
         });
+        let ask = crate::ask::definition();
         if !self.two_step {
-            let mut v = vec![meta];
+            let mut v = vec![meta, ask];
             v.extend(self.tools.iter().cloned());
             return v;
         }
         let apps: Vec<&str> = self.known().map(|m| m.id.as_str()).collect();
         vec![
             meta,
+            ask,
             json!({
                 "name": SEARCH,
                 "description": format!("Find the tools you need: this instance has {} of them, named <model>__<command> (lead__search, invoice__create), in the modules {}. Ask in English with the name of a record and what to do with it, such as 'invoice search' or 'party create'. Returns the best matches with their input schemas; call them with {CALL}.", self.tools.len(), apps.join(", ")),

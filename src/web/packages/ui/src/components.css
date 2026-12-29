@@ -1025,6 +1025,14 @@ button.avatar {
   flex: none;
   color: var(--text-subtle);
 }
+/* One choice of a set: the tick is there for the chosen one, and keeps its room for the others. */
+.menu-item .menu-tick {
+  flex: none;
+  color: var(--accent-ink);
+}
+.menu-item[aria-checked="false"] .menu-tick {
+  visibility: hidden;
+}
 .menu-back {
   margin-block-end: 0.25rem;
   border-block-end: 1px solid var(--border);

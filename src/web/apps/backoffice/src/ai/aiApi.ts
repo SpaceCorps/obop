@@ -31,7 +31,10 @@ export type AiStatus = {
   configured: boolean;
   /** The model in use. */
   model?: string | null;
-  /** The models this instance may use; an administrator chooses among them when there are several. */
+  /**
+   * The models this instance may use: a person chooses one of them for a chat, and an administrator
+   * the one that answers when nobody has.
+   */
   models?: string[] | null;
   autonomy: Autonomy;
   allowance?: Allowance | null;
@@ -50,6 +53,8 @@ export type AiStatus = {
   external_level?: "off" | number | null;
   /** A stored setting cannot be read, so no agent does anything until it is set again. */
   settings_error?: string | null;
+  /** The chats of this person that have a turn running now, started here or anywhere else. */
+  running?: string[] | null;
 };
 
 /** What `ai.configure` changes; what is left out stays as it is. */
@@ -73,6 +78,8 @@ export type AiSession = {
   title: string;
   updated_at: string;
   archived?: boolean;
+  /** The model this chat asks, once one has been chosen for it. */
+  model?: string | null;
 };
 
 /**
@@ -101,6 +108,8 @@ export type AiMessage = {
   seq?: number;
   /** Set on a row the server wrote to say how a turn ended: the status (`capped`, `stopped`, ...). */
   note?: string | null;
+  /** What the assistant asked with options to choose from (`ask_user`); read with `questionsOf`. */
+  questions?: unknown;
 };
 
 /** What a refused call said: the status and the stable code (`network` when nothing answered). */
@@ -146,12 +155,14 @@ type RawSession = {
   archived?: boolean;
   modified_at?: string;
   recorded_at?: string;
+  model?: string | null;
 };
 const toSession = (r: RawSession): AiSession => ({
   id: r.id,
   title: r.title,
   archived: r.archived,
   updated_at: r.modified_at ?? r.recorded_at ?? "",
+  model: r.model,
 });
 type RawMessage = Omit<AiMessage, "created_at"> & { recorded_at?: string };
 const toMessage = (r: RawMessage): AiMessage => ({ ...r, created_at: r.recorded_at });
@@ -282,19 +293,24 @@ export type SendOutcome = {
   notice: string;
   messages: AiMessage[];
   plan_ids: string[];
+  /** The model that answered, when the server says it. */
+  model?: string;
 };
 
 export async function send(
   token: string,
   session: string,
   text: string,
+  /** The model the person chose for this chat; without one the instance's setting applies. */
+  model?: string,
 ): Promise<AiReply<SendOutcome>> {
   const r = await post<{
     status?: string;
     notice?: string | null;
     messages?: RawMessage[];
     plan_ids?: string[];
-  }>(token, "ai.send", { session, text });
+    model?: string | null;
+  }>(token, "ai.send", { session, text, ...(model ? { model } : {}) });
   if (!r.ok) return r;
   const v = r.value ?? {};
   return {
@@ -304,6 +320,7 @@ export async function send(
       notice: typeof v.notice === "string" ? v.notice : "",
       messages: (Array.isArray(v.messages) ? v.messages : []).map(toMessage),
       plan_ids: Array.isArray(v.plan_ids) ? v.plan_ids : [],
+      model: typeof v.model === "string" && v.model ? v.model : undefined,
     },
   };
 }

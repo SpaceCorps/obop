@@ -361,6 +361,8 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
   extraEnv.OBOP_AI_BASE_URL = aiModelUrl();
   extraEnv.OBOP_AI_KEY = aiModel.key;
   extraEnv.OBOP_AI_MODEL = aiModel.name;
+  // Two more to choose from, so that the panel offers a choice; the stand-in answers to any name.
+  extraEnv.OBOP_AI_MODELS = "claude-haiku-5-5,claude-opus-5-5";
 } else if (kind === "shop") {
   // A web shop: public site at /, back office at /admin/, the two shop packages, demo content
   // with generated pictures, and the demo payment provider (no money moves, no card is asked).

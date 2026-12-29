@@ -147,7 +147,7 @@ description = "status: por qué el agente no se puede usar, cuando no se puede"
 
 [labels.es.model.ai.field.model]
 label = "Modelo"
-description = "configure: el modelo que se pide, uno de models, o un texto vacío para el predeterminado; status: el modelo que usa: el que la instancia eligió entre los permitidos o, si no eligió ninguno, el predeterminado"
+description = "send: el modelo que el chat usa desde ahora, uno de models; sin él, el chat mantiene el suyo o se usa el de la instancia. La respuesta indica el usado. configure: el modelo que se pide, uno de models, o un texto vacío para el predeterminado; status: el modelo que usa: el que la instancia eligió entre los permitidos o, si no eligió ninguno, el predeterminado"
 
 [labels.es.model.ai.field.plan]
 label = "Plan"
@@ -183,11 +183,11 @@ description = "autonomy_get: los cuatro niveles con sus etiquetas y descripcione
 
 [labels.es.model.ai.action.send]
 label = "Enviar"
-description = "Decir algo al agente y obtener su respuesta: indica un texto y, para continuar un chat, su sesión. El agente lee y, hasta donde permite el nivel de autonomía, propone o hace cambios con los mismos comandos que tú podrías usar; cada propuesta espera a una persona en la bandeja de aprobaciones. Devuelve session, status, notice, display, messages, plan_ids, tool_calls y usage. Solo para personas"
+description = "Decir algo al agente y obtener su respuesta: text y, si se quiere, session y model (uno de ai.status). Lee y cambia solo hasta donde permite el nivel de autonomía; las propuestas esperan en la bandeja de aprobaciones. Si la persona debe elegir, hace preguntas con opciones (campo questions), que ella responde con su siguiente mensaje. Solo para personas"
 
 [labels.es.model.ai.action.status]
 label = "Estado"
-description = "Indica si el agente está activado y configurado, qué modelo usa y el nivel de autonomía actual. Solo para personas"
+description = "Indica si el agente está activado y configurado, qué modelo usa y cuáles puede usar, el nivel de autonomía actual y los chats con un turno en curso. Solo para personas"
 
 [labels.es.model.ai.action.autonomy_get]
 label = "Consultar autonomía"
@@ -264,3 +264,15 @@ description = "Lo que los agentes podrían hacer en cada aplicación y lo que el
 [labels.es.model.ai.field.settings_error]
 label = "Error de configuración"
 description = "status, para un administrador: no se puede leer un ajuste guardado sobre quién puede usar la IA o qué pueden hacer los agentes; ningún agente hace nada hasta que se vuelva a establecer"
+
+[labels.es.model.ai_session.field.model]
+label = "Modelo"
+description = "El modelo que usa este chat cuando la persona eligió uno con ai.send (uno de los modelos de ai.status); ai_session.update no lo cambia"
+
+[labels.es.model.ai_message.field.questions]
+label = "Preguntas"
+description = "Lo que un mensaje del asistente preguntó a la persona con ask_user: una lista de hasta 4 preguntas, cada una con header, question, options (label y description) y multiple. La persona responde con su siguiente mensaje. Los tokens de enmascaramiento de datos personales se sustituyen por los valores para el propietario que lo lee"
+
+[labels.es.model.ai.field.running]
+label = "En curso"
+description = "status: los identificadores de los chats de la persona que tienen un turno en curso"
