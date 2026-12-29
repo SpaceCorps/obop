@@ -482,6 +482,7 @@ if (kind === "app" || kind === "passkeys" || kind === "language" || kind === "br
   const db = `sqlite://${join(dir, "google.sqlite")}`;
   extraEnv.OBOP_PLATFORM_SIGNUPS_PER_HOUR = "1000";
   extraEnv.OBOP_CONTROL_URL = googleUrl();
+  extraEnv.OBOP_HOSTED_OWNER_LOGIN = "1";
   extraEnv.OBOP_PUBLIC_URL = googleUrl();
   extraEnv.OBOP_TRIAL_DAYS = "14";
   extraEnv.OBOP_TRIAL_MAX_INSTANCES = "50";

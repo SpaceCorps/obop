@@ -7,6 +7,7 @@ import {
   SLUG_MIN,
   checkName,
   slugOf,
+  suggestedName,
   type NameProblem,
 } from "./names.ts";
 
@@ -69,5 +70,25 @@ describe("the instance name rule", () => {
     expect(checkName("status page")).toEqual({ ok: true, slug: "status-page" });
     // `slugOf` alone does not know the list: an instance that exists keeps its address.
     expect(slugOf("www")).toEqual({ ok: true, slug: "www" });
+  });
+});
+
+describe("suggested instance names", () => {
+  it.each([
+    ["pavel@mail.north-star.co.uk", "North Star"],
+    ["ada@ACME.se", "Acme"],
+    ["ada.lovelace+work@gmail.com", "Ada Studio"],
+    ["pavel42@outlook.com", "Pavel Studio"],
+    ["a@api.dev", "Api Studio"],
+    ["user@it.se", "It Studio"],
+    ["person@abcdefghijklmnopqrstuvwxyz123456789.com", "Abcdefghijklmnopqrstuvwxyz1234"],
+  ])("suggests a valid editable name for %s", (email, expected) => {
+    expect(suggestedName(email)).toBe(expected);
+    expect(checkName(expected).ok).toBe(true);
+  });
+
+  it("leaves the field empty without a usable name", () => {
+    for (const address of ["", "no-domain", "123@gmail.com", "ada@xn--r8jz45g.jp"])
+      expect(suggestedName(address)).toBe("");
   });
 });

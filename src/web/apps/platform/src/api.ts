@@ -130,10 +130,14 @@ export const list = (token: string) =>
 export const providerExchange = (provider: import("./google.tsx").Provider, code: string) =>
   request<LoginStep>("", "POST", `/api/platform/${provider}/exchange`, { code });
 /**
- * Who is signed in. `password` is false for an account that signs in with Google and has no
- * password of its own: an instance is then made with a password chosen for it.
+ * Only an explicit owner_login offer lets an external account skip the instance password.
  */
-export type Me = { provider?: import("./google.tsx").Provider; email: string; password?: boolean };
+export type Me = {
+  owner_login?: boolean;
+  provider?: import("./google.tsx").Provider;
+  email: string;
+  password?: boolean;
+};
 export const me = (token: string) => request<Me>(token, "GET", "/api/platform/me");
 /**
  * The reply carries the instance's fields, and `checkout_url` when payment comes first.

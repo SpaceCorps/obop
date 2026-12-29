@@ -654,7 +654,7 @@
               "schema": {
                 "properties": {
                   "admin_password": {
-                    "description": "The password of the instance's administrator (who signs in with the email of the account). Needed, and only read, when the account has no password of its own because it signs in with Google (GET /api/platform/me says password: false).",
+                    "description": "Direct sign-in password for external accounts. Required only when GET /api/platform/me returns password: false without owner_login: true. Ignored for accounts with a password.",
                     "minLength": 12,
                     "type": "string"
                   },
@@ -1683,6 +1683,10 @@
                   "properties": {
                     "email": {
                       "type": "string"
+                    },
+                    "owner_login": {
+                      "description": "When true, a new instance can be opened from the dashboard without choosing an administrator password.",
+                      "type": "boolean"
                     },
                     "password": {
                       "description": "False for an external account without a password.",

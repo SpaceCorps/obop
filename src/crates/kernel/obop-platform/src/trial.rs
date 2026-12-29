@@ -152,10 +152,7 @@ impl Platform {
         let owner = self.owner(token)?;
         let slug = names::check(name).map_err(|e| e.message().to_string())?;
         self.auth.password_hash(&owner).ok_or("account not found")?;
-        // An account that signs in with Google has no password to give the instance: the one the
-        // person chose for it is used, and kept on the record until the instance is running. It
-        // is only checked here and hashed when everything else has been allowed: hashing is slow.
-        let admin_password = self.instance_password(&owner, admin_password)?;
+        let access = self.instance_access(&owner, admin_password)?;
         // The name, the two caps and the insert are one step, or two processes could both take
         // the last place (B1).
         let held = self.backend.lock("platform.instances")?;
@@ -197,9 +194,7 @@ impl Platform {
             "trial_ends_at".into(),
             J::from(self.clock() + policy.lifetime_secs()),
         );
-        if let Some(h) = self.instance_admin_hash(admin_password)? {
-            f.insert("admin_hash".into(), J::from(h));
-        }
+        self.record_access(&mut f, access)?;
         self.backend.insert(TABLE, &id, &f)?;
         drop(held);
         self.spawn_provision(&id);

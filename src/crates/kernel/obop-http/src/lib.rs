@@ -1296,10 +1296,11 @@ pub trait PlatformApi: Send + Sync {
     fn external_provider(&self, _email: &str) -> Result<Option<String>, String> {
         Ok(None)
     }
-    /// Whether the signed-in account has a password of its own. An account that signs in with
-    /// an outside provider has none, and the sign-up app then asks for one for each instance it makes. A read
-    /// the store refused is the error: "it has one" would leave such a person with a form that
-    /// lacks the one thing the server asks them for.
+    /// Whether new instances can be opened through this external account.
+    fn owner_login_available(&self, _provider: &str) -> bool {
+        false
+    }
+    /// Whether the signed-in account has a password of its own.
     fn has_password(&self, _token: &str) -> Result<bool, String> {
         Ok(true)
     }
@@ -1748,6 +1749,9 @@ fn p_me_blocking(api: Arc<dyn PlatformApi>, h: HeaderMap) -> Response {
             Ok((password, provider)) => {
                 let mut out = json!({"email": email, "password": password});
                 if let Some(provider) = provider {
+                    if !password && api.owner_login_available(&provider) {
+                        out["owner_login"] = J::Bool(true);
+                    }
                     out["provider"] = J::from(provider);
                 }
                 Json(out).into_response()

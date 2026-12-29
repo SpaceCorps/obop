@@ -74,7 +74,7 @@ pub struct InstanceSpec {
     pub id: String,
     pub slug: String,
     pub owner_email: String,
-    /// Argon2id hash of the owner's password: the instance's first admin gets the same login.
+    /// First admin's Argon2id hash. For hosted-only sign-in the secret is discarded.
     pub password_hash: String,
     /// The instance's update token (D63): lets it ask this control plane to upgrade it, and
     /// nothing else. Handed over once, as a secret environment variable; the control plane
@@ -533,7 +533,7 @@ impl Provisioner for Local {
         progress("Preparing the database");
         std::fs::create_dir_all(&self.data_dir).map_err(|e| e.to_string())?;
         let db = format!("sqlite://{}", self.db_path(&spec.slug).display());
-        // Seed the first admin before the server starts, with the owner's own password hash.
+        // Seed the first admin before the server starts.
         let backend = obop_storage::open(&db)?;
         obop_auth::Auth::new(backend).create_hosted_user(
             &spec.owner_email,

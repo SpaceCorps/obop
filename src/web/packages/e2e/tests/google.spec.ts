@@ -97,6 +97,34 @@ test.describe("what the server offers", () => {
 });
 
 test.describe("a new person continues with Google", () => {
+  test("starts a trial with the suggested company and no instance password", async ({
+    page,
+    request,
+    uid,
+  }) => {
+    await whoSignsIn(request, {
+      email: emailFor(uid).replace("example.test", "mail.north-star.co.uk"),
+      sub: subFor(uid),
+    });
+    await continueWithGoogle(page);
+    await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue(
+      "North Star",
+    );
+    await expect(page.getByLabel("Password for the instance")).toHaveCount(0);
+    const created = page.waitForRequest(
+      (r) => r.method() === "POST" && r.url().endsWith("/api/platform/instances"),
+    );
+    await page.getByRole("button", { name: "Start free trial" }).click();
+    expect((await created).postDataJSON()).toEqual({
+      name: "North Star",
+      plan: "trial",
+      autonomy: 2,
+    });
+    const item = page.locator("ul.instances li", { hasText: "North Star" });
+    await expect(item.getByRole("button", { name: "Open back office" })).toBeVisible();
+    await deleteTheInstance(page, "North Star");
+  });
+
   test("gets an account without a password, chooses one for the instance, and comes back to the same account", async ({
     page,
     request,
@@ -113,7 +141,7 @@ test.describe("a new person continues with Google", () => {
     expect(new URL(page.url()).hash).toBe("");
     expect(page.url()).not.toContain("google=");
     await expect(
-      page.getByText("Sign in to an instance with your email and the password you chose for it."),
+      page.getByText("Use Google to sign in here, then select “Open back office”."),
     ).toBeVisible();
 
     // What the control plane asked Google for: the identity and the address, nothing more.
@@ -140,7 +168,8 @@ test.describe("a new person continues with Google", () => {
     // Whose session it is: a person can have more than one Google account.
     await expect(page.getByText(`Signed in as ${email}.`)).toBeVisible();
 
-    // The account has no password to give an instance, so the form asks for one, twice.
+    // A direct login remains available as an opt-in.
+    await page.getByRole("checkbox", { name: /Add a password/ }).check();
     const sent: string[] = [];
     page.on("request", (r) => {
       if (r.method() === "POST" && r.url().endsWith("/api/platform/instances")) sent.push(r.url());
@@ -160,13 +189,10 @@ test.describe("a new person continues with Google", () => {
     const item = page.locator("ul.instances li", { hasText: name });
     await expect(item.getByRole("link", { name: /^https:\/\/.*\.fake\.test$/ })).toBeVisible();
     expect(sent).toHaveLength(1);
-    await expect(item.getByRole("link", { name: "Open back office" })).toHaveAttribute(
-      "href",
-      /^https:\/\/.*\.fake\.test\/admin\/$/,
-    );
+    await expect(item.getByRole("button", { name: "Open back office" })).toBeVisible();
     await expect(item).toContainText("Free trial");
     // The password is not shown again, and the boxes are empty for the next instance.
-    await expect(page.getByLabel("Password for the instance")).toHaveValue("");
+    await expect(page.getByLabel("Password for the instance")).toHaveCount(0);
     await expect(page.getByText(INSTANCE_PASSWORD)).toHaveCount(0);
 
     // Signing out and continuing with Google again is the same account: the instance is there.
@@ -346,7 +372,12 @@ test.describe("the one-time code", () => {
         headers: { authorization: `Bearer ${body.token}` },
       });
       expect(who.status()).toBe(200);
-      expect(await who.json()).toEqual({ email, password: false, provider: "google" });
+      expect(await who.json()).toEqual({
+        email,
+        password: false,
+        provider: "google",
+        owner_login: true,
+      });
     } finally {
       await mine.dispose();
       await other.dispose();

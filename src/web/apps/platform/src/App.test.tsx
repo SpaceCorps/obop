@@ -52,6 +52,7 @@ let server: {
   /** Google sign-in is set up on this control plane (the plans reply says so). */
   google: boolean;
   microsoft?: boolean;
+  ownerLogin?: boolean;
   /** What the exchange of the code of the return from Google answers. */
   exchange: "session" | "second-factor" | "refused" | "busy" | "lost";
   /** The exchange answers when this is done, when it is set. */
@@ -101,6 +102,7 @@ function fakeServer() {
         const token = new Headers(init?.headers).get("authorization")?.replace("Bearer ", "") ?? "";
         return json({
           email: server.emails[token] ?? "ada@example.test",
+          owner_login: server.ownerLogin,
           ...(server.password === "unsaid" ? {} : { password: server.password }),
         });
       }
@@ -129,7 +131,11 @@ function fakeServer() {
         if (server.create === "lost") return lost();
         if (server.create === "refuse")
           return json({ error: "that name is reserved, choose another" }, 400);
-        if (server.password === false && !("admin_password" in (body as object)))
+        if (
+          server.password === false &&
+          !server.ownerLogin &&
+          !("admin_password" in (body as object))
+        )
           return json(
             {
               error: "choose a password for the instance: your account has no password",
@@ -505,6 +511,9 @@ describe("the name of a new instance", () => {
   });
 
   it("shows the address it becomes, as it is typed", async () => {
+    expect(field("name").value).toBe("Example");
+    await type(field("name"), "");
+    expect(field("name").value).toBe("");
     expect(text()).toContain("3 to 30 characters. It becomes part of the address.");
     await type(field("name"), "Müller GmbH");
     expect(text()).toContain("Name in its address: muller-gmbh");
@@ -938,6 +947,21 @@ describe("signing in with Google", () => {
       server.password = false;
     });
     const instances = () => posted("/api/platform/instances");
+
+    it("drops the optional password when direct sign-in is deselected", async () => {
+      server.ownerLogin = true;
+      await mount();
+      expect(field("admin_password")).toBeNull();
+      const toggle = container.querySelector<HTMLInputElement>('input[type="checkbox"]')!;
+      await click(toggle);
+      await type(field("admin_password"), "discard this password");
+      await click(toggle);
+      expect(field("admin_password")).toBeNull();
+      await click(button("Create"));
+      expect(instances().map((c) => c.body)).toEqual([
+        { name: "Example", plan: "solo", autonomy: 2 },
+      ]);
+    });
 
     it("is asked for the password to give its instance, twice, and says what it is for", async () => {
       await mount();
