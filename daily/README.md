@@ -70,7 +70,7 @@ node src/daily/check.mjs built
 5. `gh pr merge <n> --squash`. **Not `--auto`:** the repository has `allow_auto_merge` off (`gh api repos/SpaceCorps/obop --jq .allow_auto_merge`).
    Do not use `--admin`. Merge only after the checks are green.
 6. After the merge the posts go live by themselves, about an hour later: when `ci` and `image` have passed on `main`, the workflow
-   `deploy` tries the image out, deploys it and looks at the posts (docs/DEPLOY.md, "The daily posts go live by themselves").
+   `deploy` tries the image out, deploys it and looks at the posts (docs/DEPLOY.md, "Automatic deployment from main").
    Ask every few minutes, for at most two hours, with a cache-busting query:
    `curl -s "https://obop.dev/blog/<slug>/?v=$(date +%s)"` returns 200 with the title, and `/blog/`, `/blog/feed.xml` and
    `/sitemap-en.xml` list the slug. If a URL is not live then, find out why (`gh run list --workflow deploy.yml --limit 5`,
