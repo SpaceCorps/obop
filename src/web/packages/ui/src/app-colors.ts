@@ -26,6 +26,7 @@ const ALIASES: Record<string, AppIconName> = {
   appointment: "appointments",
   subscription: "subscriptions",
   dashboard: "dashboards",
+  observability: "dashboards",
   document: "documents",
   kb: "knowledge",
   wiki: "knowledge",

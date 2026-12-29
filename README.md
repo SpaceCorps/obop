@@ -115,4 +115,5 @@ Earlier Apache grants remain in force. The code licence grants no right to brand
 | [docs/research/](docs/research/README.md) | 28-file research corpus (predates the owner rulings; the rulings win) |
 | [docs/HANDOFF.md](docs/HANDOFF.md) | Handoff and operations guide for the next agent or a new machine |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | Operator guide: run, back up, upgrade and update obop |
+| [docs/OBSERVABILITY.md](docs/OBSERVABILITY.md) | Connect websites and services, collect metrics, events and logs, and build dashboards |
 | [docs/CUSTOMER-BUILDS.md](docs/CUSTOMER-BUILDS.md) | Guide for the author of a customer crate: a build of your own that compiles native modules in (D98), the test kit and the fixture |
