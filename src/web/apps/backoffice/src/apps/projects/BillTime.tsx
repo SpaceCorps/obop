@@ -4,7 +4,7 @@
 // on the command line, `POST /api/time_billing/create_invoice` over REST, the MCP tool
 // `time_billing__create_invoice`): "Preview" is its dry run, "Create draft invoice" the real one.
 // The customer and the rate are the project's unless changed here; the invoice stays a draft.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { fmt, getCurrency, t, useWorded } from "@obop/ui";
 import { search, type FieldMeta, type ModelMeta, type Reply } from "../../api.ts";
 import { companyDay, formatDate } from "../../format.ts";
@@ -39,6 +39,8 @@ type Planned = {
 type Period = { from: string; to: string };
 /** A refusal, the period it was about and, when entries of it are to be approved, the tasks. */
 type Refusal = Period & { raw: string; tasks: string[] };
+/** What a message can ask the person to put right. */
+type Asked = "customer" | "rate" | "period";
 
 /** The first and the last day of the month before `today` (YYYY-MM-DD). */
 export function lastMonth(today: Date): { from: string; to: string } {
@@ -108,6 +110,14 @@ function BillDialog({
   const [error, setError] = useWorded();
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [working, setWorking] = useState(false);
+  /** Counts the changes, to tell an answer about what was asked before one. */
+  const changes = useRef(0);
+  /** The field `error` is about; null when it is the server's. */
+  const about = useRef<Asked | null>(null);
+  const wrong = (field: Asked, say: () => string) => {
+    about.current = field;
+    setError(say);
+  };
 
   const minor = rate.trim() ? fmt.parseMoney(rate, cur)?.minor : undefined;
   const body = (dry: boolean, period: Period) => {
@@ -149,31 +159,38 @@ function BillDialog({
 
   async function go(dry: boolean, period: Period = { from, to }) {
     setRefusal(null);
+    about.current = null;
     // A project without a customer or a rate has them asked here; the server would answer with
     // its own field names (customer, hourly_rate_minor).
     if (!String(customer ?? "").trim()) {
-      setError(() => t("Choose the customer to bill"));
+      wrong("customer", () => t("Choose the customer to bill"));
       return;
     }
     if (!rate.trim() || minor === undefined) {
-      setError(() => rateHint(cur));
+      wrong("rate", () => rateHint(cur));
       return;
     }
     const day = /^\d{4}-\d{2}-\d{2}$/;
     if (!day.test(period.from) || !day.test(period.to)) {
-      setError(() => t("Enter the first and the last day of the period as dates"));
+      wrong("period", () => t("Enter the first and the last day of the period as dates"));
       return;
     }
     if (period.from > period.to) {
-      setError(() => t("The first day of the period is after the last day."));
+      wrong("period", () => t("The first day of the period is after the last day."));
       return;
     }
     setWorking(true);
     setError("");
+    const asked = changes.current;
     const r = await d.run("time_billing.create_invoice", body(dry, period));
     if (r.kind !== "ok") {
       const tasks = r.kind === "error" && openTime(r.message) ? await projectTasks() : [];
       setWorking(false);
+      if (changes.current !== asked) {
+        // Not beside the new values; but whoever pressed Create hears that it failed.
+        if (!dry) d.notify(failure(r), r.kind === "error" ? "error" : "info");
+        return;
+      }
       setPlan(null);
       setError(() => failure(r));
       if (r.kind === "error") setRefusal({ raw: r.message, ...period, tasks });
@@ -182,7 +199,7 @@ function BillDialog({
     setWorking(false);
     const p = r.value as Planned;
     if (dry) {
-      setPlan(p);
+      if (changes.current === asked) setPlan(p);
       return;
     }
     await d.changed(INVOICE);
@@ -192,11 +209,14 @@ function BillDialog({
     if (link) location.hash = link;
   }
 
-  // A change of what is asked makes the preview, and what a refusal offers, stale.
+  // A change of what is asked makes the preview, and what a refusal offers, stale, also when they
+  // are still on their way; a message about the field itself goes too.
   const edit =
-    <T,>(set: (v: T) => void) =>
+    <T,>(set: (v: T) => void, field?: Asked) =>
     (v: T) => {
       set(v);
+      changes.current += 1;
+      if (field && about.current === field) setError("");
       setPlan(null);
       setRefusal(null);
     };
@@ -256,7 +276,7 @@ function BillDialog({
               id="bill-customer"
               field={customerField}
               value={customer}
-              onChange={edit(setCustomer)}
+              onChange={edit(setCustomer, "customer")}
             />
           </div>
         )}
@@ -265,7 +285,7 @@ function BillDialog({
           label={t("Hourly rate ({currency})", { currency: cur })}
           inputMode="decimal"
           value={rate}
-          onChange={(e) => edit(setRate)(e.currentTarget.value)}
+          onChange={(e) => edit(setRate, "rate")(e.currentTarget.value)}
         />
         <div className="prj-bill-period">
           <div className="field">
@@ -274,7 +294,7 @@ function BillDialog({
               field={DAY}
               value={from}
               common={{ id: "bill-from" }}
-              onChange={(v) => edit(setFrom)(String(v))}
+              onChange={(v) => edit(setFrom, "period")(String(v))}
             />
           </div>
           <div className="field">
@@ -283,7 +303,7 @@ function BillDialog({
               field={DAY}
               value={to}
               common={{ id: "bill-to" }}
-              onChange={(v) => edit(setTo)(String(v))}
+              onChange={(v) => edit(setTo, "period")(String(v))}
             />
           </div>
         </div>
