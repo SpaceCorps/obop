@@ -21,6 +21,7 @@ const LINE = "manufacturing_order_line";
 const BOM = "manufacturing_bom";
 const BOM_LINE = "manufacturing_bom_line";
 
+/** `onHand` is null when it is not known: no location, or stock the person or the page cannot read. */
 type Need = { component: string; needed: number; onHand: number | null };
 /** A component the order uses another number of than the bill of materials gives for it. */
 type Differs = { component: string; used: number; planned: number };
@@ -56,8 +57,8 @@ async function billOf(token: string, row: Row): Promise<Bill | { error: string }
 
 /**
  * The components of order `row` summed per product, against the units on hand at its production
- * location (`onHand` is null without a location) and, while the order is open, against its bill of
- * materials; null when the lines cannot be read.
+ * location and, while the order is open, against its bill of materials; null when the lines cannot
+ * be read.
  */
 export async function needsOf(token: string, withStock: boolean, row: Row): Promise<Read | null> {
   const location = String(row.location_id ?? "");
@@ -69,7 +70,7 @@ export async function needsOf(token: string, withStock: boolean, row: Row): Prom
   const by = new Map<string, number>();
   for (const l of lines.rows)
     by.set(String(l.component_id), (by.get(String(l.component_id)) ?? 0) + Number(l.quantity ?? 0));
-  let stock = new Map<string, number>();
+  let stock: Map<string, number> | null = null;
   if (location && by.size && withStock) {
     const a = await aggregate(token, "inventory_item", {
       filter: [
@@ -87,7 +88,7 @@ export async function needsOf(token: string, withStock: boolean, row: Row): Prom
   const needs = [...by].map(([component, needed]) => ({
     component,
     needed,
-    onHand: location ? (stock.get(component) ?? 0) : null,
+    onHand: stock ? (stock.get(component) ?? 0) : null,
   }));
   const open = row.state !== "done" && row.state !== "cancelled";
   const bill = open && row.bom_id && by.size ? await billOf(token, row) : null;
@@ -104,16 +105,22 @@ export async function needsOf(token: string, withStock: boolean, row: Row): Prom
 const shortOf = (needs: readonly Need[]) =>
   needs.filter((n) => n.onHand !== null && n.onHand < n.needed);
 
-export function Components({ row }: RecordExtProps) {
+export function Components({ row, fields, value }: RecordExtProps) {
   const d = useData();
   const [read, setRead] = useState<Read | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useWorded();
+  /** The bill of materials that was found to have no components. */
+  const [emptyBill, setEmptyBill] = useState<unknown>(null);
   const location = String(row.location_id ?? "");
   const open = row.state !== "done" && row.state !== "cancelled";
   const lineMeta = d.models.get(LINE)?.model;
   const canFill = open && !!lineMeta?.can_create && !!row.bom_id;
   const withStock = d.models.has("inventory_item");
+  // The bill of materials as the form holds it, so the message goes before the order is saved.
+  const bomField = fields.find((f) => f.name === "bom_id");
+  const chosen = bomField && value ? value(bomField) : row.bom_id;
+  useEffect(() => setEmptyBill(null), [row.id, chosen]);
 
   useEffect(() => {
     let live = true;
@@ -141,6 +148,7 @@ export function Components({ row }: RecordExtProps) {
   async function fill() {
     setBusy(true);
     setError("");
+    setEmptyBill(null);
     const bill = await billOf(d.token, row);
     if ("error" in bill) return fail(bill.error);
     const qty = Number(row.quantity ?? 0);
@@ -151,7 +159,7 @@ export function Components({ row }: RecordExtProps) {
     }));
     if (!rows.length) {
       setBusy(false);
-      setError(() => t("The bill of materials has no components yet."));
+      setEmptyBill(row.bom_id);
       return;
     }
     // One key per line of the bill: a second click, a second tab or a colleague adds nothing.
@@ -170,6 +178,7 @@ export function Components({ row }: RecordExtProps) {
   async function useBill() {
     setBusy(true);
     setError("");
+    setEmptyBill(null);
     const bill = await billOf(d.token, row);
     if ("error" in bill) return fail(bill.error);
     const lines = read?.lines ?? [];
@@ -199,6 +208,12 @@ export function Components({ row }: RecordExtProps) {
   if (read === null) return null;
   const { needs, differs } = read;
   const short = shortOf(needs);
+  const unknown = !!location && needs.some((n) => n.onHand === null);
+  const message =
+    emptyBill && emptyBill === row.bom_id
+      ? t("The bill of materials has no components yet.")
+      : error;
+  if (unknown && !differs.length && !message) return null;
   return (
     <section className="sup-avail" aria-label={t("Components")}>
       {needs.length === 0 ? (
@@ -223,7 +238,7 @@ export function Components({ row }: RecordExtProps) {
             "Choose a production location: finishing the order then takes the components from there and puts the product there.",
           )}
         </p>
-      ) : short.length === 0 ? (
+      ) : unknown ? null : short.length === 0 ? (
         <p className="sup-note sup-ok">
           <Icon name="check-circle" size={16} />
           {t("All {count} components are in stock at {location}.", {
@@ -284,9 +299,9 @@ export function Components({ row }: RecordExtProps) {
           )}
         </>
       )}
-      {error && (
+      {message && (
         <p role="alert" className="error">
-          {error}
+          {message}
         </p>
       )}
     </section>
