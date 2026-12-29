@@ -324,7 +324,7 @@ export function assemble(): PageRecord[] {
     // 2. Generated pages (always translated: strings come from i18n/<locale>.ts).
     add(locale, "/", {
       title: m.tagline,
-      seoTitle: `obop: ${m.tagline}`,
+      seoTitle: m.discovery.homeTitle,
       description: m.description,
       layout: "home",
       section: "home",
@@ -365,7 +365,7 @@ export function assemble(): PageRecord[] {
     for (const app of apps) {
       const tagline = m.apps.taglines[app.id] ?? app.tagline;
       const name = appName(app, locale);
-      const mirror = appMirror(app, locale, m, prefix, apps);
+      const mirror = appMirror(app, locale, m, prefix, apps, SIGN_UP);
       // Search keeps the start of the plain layer and the start of the technical part, so a word
       // that only the technical tables use (a field, a group) still finds the app.
       const cut = mirror.indexOf(`
@@ -375,11 +375,13 @@ export function assemble(): PageRecord[] {
         throw new Error(`${locale} /apps/${app.slug}/: the copy has no "For developers" part`);
       add(locale, `/apps/${app.slug}/`, {
         title: name,
-        seoTitle: `${name}: ${tagline}`,
+        seoTitle: app.id === "crm" ? m.discovery.crmTitle : `${name}: ${tagline}`,
         description:
-          locale === "en"
-            ? `${tagline}. ${app.purpose.split(". ")[0]!.replace(/\.$/, "")}.`
-            : `${tagline}. ${m.apps.store.appMeta}`,
+          app.id === "crm"
+            ? m.discovery.description
+            : locale === "en"
+              ? `${tagline}. ${app.purpose.split(". ")[0]!.replace(/\.$/, "")}.`
+              : `${tagline}. ${m.apps.store.appMeta}`,
         layout: "app",
         section: "apps",
         body: developerBody(app, locale, m, false, prefix, apps),

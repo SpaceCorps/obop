@@ -26,6 +26,26 @@ export interface Messages {
   langName: string;
   ogLocale: string;
   tagline: string;
+  discovery: {
+    description: string;
+    screenshots: string;
+    homeTitle: string;
+    crmTitle: string;
+    headline: string;
+    question: string;
+    won: string;
+    quote: string;
+    confirm: string;
+    post: string;
+    order: string;
+    draft: string;
+    desks: string;
+    chairs: string;
+    setup: string;
+    total: string;
+    trial: string;
+    mcp: string;
+  };
   description: string;
   ui: {
     skip: string;

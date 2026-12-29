@@ -25,7 +25,12 @@ export function homeMirror(m: Messages, prefix: string, apps: App[], signUp: boo
   h.flow.forEach((f, i) => out.push(`${i + 1}. **${f.title}.** ${f.body}`));
   out.push("", `## ${h.assistantTitle}`, "", h.assistantBody, "");
   for (const t of h.assistantTicks) out.push(`- ${t}`);
-  out.push("", `[${h.assistantCta}](${prefix}/assistant/)`);
+  out.push(
+    "",
+    `[${h.assistantCta}](${prefix}/assistant/)`,
+    "",
+    `[${m.discovery.mcp}](${prefix}/docs/agents/mcp/)`,
+  );
   out.push("", `## ${h.marketTitle}`, "", h.marketBody, "");
   for (const t of h.marketTicks) out.push(`- ${t}`);
   out.push("", `## ${h.stepsTitle}`, "");

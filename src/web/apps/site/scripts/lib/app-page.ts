@@ -1,6 +1,7 @@
 import type { Messages } from "../../i18n/types.ts";
 import { agentView, appName, type App } from "./apps.ts";
 import { appView, limitsOf, lowerFirst } from "./app-view.ts";
+import { crmExample } from "./crm-example.ts";
 import { CORE_VERSION } from "./paths.ts";
 
 const esc = (s: string) => s.replace(/\|/g, "\\|");
@@ -221,6 +222,7 @@ export function appMirror(
   m: Messages,
   prefix: string,
   all: App[],
+  signUp = false,
 ): string {
   const a = m.apps;
   const s = a.store;
@@ -235,6 +237,23 @@ export function appMirror(
   out.push(`## ${a.h.purpose}`, "");
   if (locale !== "en") out.push(`*${s.purposeEnglish}*`, "");
   out.push([v.purposeLead, v.purposeRest, v.purposeMore].filter(Boolean).join(" "), "");
+
+  if (app.id === "crm") {
+    const d = m.discovery;
+    const example = crmExample(d);
+    out.push(`## ${d.question}`, "", ...example.steps.map((step, i) => `${i + 1}. ${step}`), "");
+    for (const doc of example.documents) {
+      out.push(
+        `### [${doc.title}](${prefix}${doc.path}) · ${example.customer}`,
+        "",
+        ...example.lines.map((line) => `- ${line.label} = ${line.value}`),
+        `- **${d.total} ${example.total}**`,
+        "",
+      );
+    }
+    if (signUp) out.push(`[${d.trial}](/app/)`, "");
+    out.push(`[${d.mcp}](${prefix}/docs/agents/mcp/)`, "");
+  }
 
   out.push(`## ${s.canDo}`, "");
   if (v.actions.length === 0) out.push(s.directEdit, "");
