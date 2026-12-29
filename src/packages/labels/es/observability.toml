@@ -1,0 +1,89 @@
+# Machine-drafted labels for Observability.
+
+[labels.es.module]
+name = "Observabilidad"
+description = "Supervisa proyectos con métricas propias, eventos, registros estructurados y paneles compartidos."
+summary = "Métricas, eventos, registros y paneles de tus proyectos."
+
+[labels.es.model.observation_source]
+name = "Fuente de datos"
+plural = "Fuentes de datos"
+description = "Proyecto que envía mediciones"
+
+[labels.es.model.observation_source.field.title]
+label = "Título"
+description = "Nombre del proyecto"
+
+[labels.es.model.observation_source.field.origin]
+label = "Origen web"
+description = "Datos del navegador solo de este origen exacto con protocolo y puerto. Dejar vacío para usar solo el servidor."
+
+[labels.es.model.observation_source.field.paused]
+label = "En pausa"
+description = "Pausar toda recopilación"
+
+[labels.es.model.observation_board]
+name = "Panel"
+plural = "Paneles"
+description = "Panel de seguimiento guardado"
+
+[labels.es.model.observation_board.field.title]
+label = "Título"
+description = "Título del panel"
+
+[labels.es.model.observation_board.field.owner]
+label = "Propietario"
+description = "Usuario del propietario del panel"
+
+[labels.es.model.observation_board.field.members]
+label = "Miembros"
+description = "Usuarios con quienes compartir el panel, separados por comas"
+
+[labels.es.model.observation_board.field.widgets]
+label = "Elementos"
+description = "Elementos ordenados con fuente, consulta, vista y tamaño"
+
+[labels.es.model.observation]
+name = "Medición"
+plural = "Mediciones"
+description = "Señales entrantes e informes de series temporales"
+
+[labels.es.model.observation.field.source]
+label = "Fuente"
+description = "Identificador del registro de origen"
+
+[labels.es.model.observation.field.sample]
+label = "Muestra"
+description = "Señal con tipo, nombre, valor opcional, etiquetas, nivel y mensaje"
+
+[labels.es.model.observation.field.request]
+label = "Solicitud"
+description = "Opciones del informe con fuente, horas o from_ms y to_ms, consultas, búsqueda y nivel"
+
+[labels.es.model.observation.field.result]
+label = "Resultado"
+description = "Informe, confirmación de la fuente o fecha de recepción"
+
+[labels.es.model.observation.field.write_key]
+label = "Clave de escritura"
+description = "Credencial del servidor que solo se muestra al renovar"
+
+[labels.es.model.observation.action.ingest]
+label = "Registrar"
+description = "Registrar una muestra para una fuente"
+
+[labels.es.model.observation.action.query]
+label = "Consultar"
+description = "Detectar señales y agrupar consultas del panel"
+
+[labels.es.model.observation.action.logs]
+label = "Registros"
+description = "Buscar mensajes recientes por fuente, nivel, texto y hora"
+
+[labels.es.model.observation.action.rotate]
+label = "Renovar"
+description = "Emitir una clave de escritura para la fuente e invalidar la anterior"
+
+[labels.es.model.observation.action.revoke]
+label = "Revocar"
+description = "Revocar una clave de escritura de la fuente"

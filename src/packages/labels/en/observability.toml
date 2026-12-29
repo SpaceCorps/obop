@@ -1,0 +1,87 @@
+[labels.en.module]
+name = "Observability"
+description = "Monitor projects with custom metrics, events, structured logs and shared dashboards."
+summary = "Metrics, events, logs and dashboards for your projects."
+
+[labels.en.model.observation_source]
+name = "Observation source"
+plural = "Observation sources"
+description = "A project sending observations"
+
+[labels.en.model.observation_source.field.title]
+label = "Title"
+description = "Project name"
+
+[labels.en.model.observation_source.field.origin]
+label = "Origin"
+description = "Browser collection only from this exact origin, including scheme and port. Leave blank for server only"
+
+[labels.en.model.observation_source.field.paused]
+label = "Paused"
+description = "Suspend all ingestion"
+
+[labels.en.model.observation_board]
+name = "Observation board"
+plural = "Observation boards"
+description = "A saved observability dashboard"
+
+[labels.en.model.observation_board.field.title]
+label = "Title"
+description = "Dashboard title"
+
+[labels.en.model.observation_board.field.owner]
+label = "Owner"
+description = "Login of the dashboard owner"
+
+[labels.en.model.observation_board.field.members]
+label = "Members"
+description = "Logins to share the board with, separated by commas"
+
+[labels.en.model.observation_board.field.widgets]
+label = "Widgets"
+description = "Ordered tiles with source, query, display and size"
+
+[labels.en.model.observation]
+name = "Observation"
+plural = "Observations"
+description = "Incoming signals and time series reports"
+
+[labels.en.model.observation.field.source]
+label = "Source"
+description = "Source record id"
+
+[labels.en.model.observation.field.sample]
+label = "Sample"
+description = "One signal: kind, name, optional value, tags, level and message"
+
+[labels.en.model.observation.field.request]
+label = "Request"
+description = "Report options: source, hours or from_ms and to_ms, queries, search and level"
+
+[labels.en.model.observation.field.result]
+label = "Result"
+description = "Report, source receipt or ingestion timestamp"
+
+[labels.en.model.observation.field.write_key]
+label = "Write key"
+description = "Server credential returned only at rotation"
+
+[labels.en.model.observation.action.ingest]
+label = "Ingest"
+description = "Record one sample for a source"
+
+[labels.en.model.observation.action.query]
+label = "Query"
+description = "Discover signals and aggregate a batch of dashboard queries"
+
+[labels.en.model.observation.action.logs]
+label = "Logs"
+description = "Search recent log messages by source, level, text and time"
+
+[labels.en.model.observation.action.rotate]
+label = "Rotate"
+description = "Issue a write key for one source and invalidate its previous key"
+
+[labels.en.model.observation.action.revoke]
+label = "Revoke"
+description = "Revoke a source write key"

@@ -1,0 +1,89 @@
+# Machine-drafted labels for Observability.
+
+[labels.fr.module]
+name = "Observabilité"
+description = "Suivez vos projets avec des métriques personnalisées, des événements, des journaux structurés et des tableaux partagés."
+summary = "Métriques, événements, journaux et tableaux de bord de vos projets."
+
+[labels.fr.model.observation_source]
+name = "Source de données"
+plural = "Sources de données"
+description = "Projet qui transmet des mesures"
+
+[labels.fr.model.observation_source.field.title]
+label = "Titre"
+description = "Nom du projet"
+
+[labels.fr.model.observation_source.field.origin]
+label = "Origine web"
+description = "Données du navigateur uniquement depuis cette origine exacte, protocole et port compris. Laisser vide pour le serveur seul."
+
+[labels.fr.model.observation_source.field.paused]
+label = "En pause"
+description = "Suspendre toute collecte"
+
+[labels.fr.model.observation_board]
+name = "Tableau de bord"
+plural = "Tableaux de bord"
+description = "Tableau de suivi enregistré"
+
+[labels.fr.model.observation_board.field.title]
+label = "Titre"
+description = "Titre du tableau"
+
+[labels.fr.model.observation_board.field.owner]
+label = "Propriétaire"
+description = "Identifiant du propriétaire du tableau"
+
+[labels.fr.model.observation_board.field.members]
+label = "Membres"
+description = "Identifiants des destinataires du partage, séparés par des virgules"
+
+[labels.fr.model.observation_board.field.widgets]
+label = "Vignettes"
+description = "Vignettes ordonnées avec source, requête, affichage et taille"
+
+[labels.fr.model.observation]
+name = "Mesure"
+plural = "Mesures"
+description = "Signaux entrants et rapports de séries temporelles"
+
+[labels.fr.model.observation.field.source]
+label = "Source de données"
+description = "Identifiant de la source"
+
+[labels.fr.model.observation.field.sample]
+label = "Échantillon"
+description = "Signal avec type, nom, valeur facultative, balises, niveau et message"
+
+[labels.fr.model.observation.field.request]
+label = "Demande"
+description = "Options du rapport avec source, heures ou from_ms et to_ms, requêtes, recherche et niveau"
+
+[labels.fr.model.observation.field.result]
+label = "Résultat"
+description = "Rapport, confirmation de la source ou date de collecte"
+
+[labels.fr.model.observation.field.write_key]
+label = "Clé d’écriture"
+description = "Identifiant du serveur affiché uniquement au renouvellement"
+
+[labels.fr.model.observation.action.ingest]
+label = "Enregistrer"
+description = "Enregistrer un échantillon pour une source"
+
+[labels.fr.model.observation.action.query]
+label = "Interroger"
+description = "Découvrir les signaux et agréger les requêtes du tableau"
+
+[labels.fr.model.observation.action.logs]
+label = "Journaux"
+description = "Rechercher les messages récents par source, niveau, texte et date"
+
+[labels.fr.model.observation.action.rotate]
+label = "Renouveler"
+description = "Émettre une clé pour une source et invalider la précédente"
+
+[labels.fr.model.observation.action.revoke]
+label = "Révoquer"
+description = "Révoquer la clé d’écriture d’une source"

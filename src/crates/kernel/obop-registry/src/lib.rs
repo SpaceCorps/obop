@@ -498,6 +498,9 @@ impl ModelDef {
     /// `history` for a model whose history is on, see [`ModelDef::history_on`]), followed by the
     /// custom commands. The REST, MCP and CLI surfaces are derived from this list (D29, D41, D49).
     pub fn all_commands(&self) -> Vec<CommandDef> {
+        if self.ext.commands_only {
+            return self.commands.clone();
+        }
         let crud = CommandDef::new;
         let create = crud("create", "Create a record", self.write_group);
         // Creating many at once needs exactly the approval that creating one needs (D70).
@@ -570,7 +573,8 @@ impl ModelDef {
     /// `history` (a package installed before the name was taken keeps its action, and so has no
     /// generated command of that name).
     pub fn history_on(&self) -> bool {
-        self.ext.history.enabled
+        !self.ext.commands_only
+            && self.ext.history.enabled
             && self.ext.history.off_reason.is_none()
             && !self.commands.iter().any(|c| c.name == "history")
     }
@@ -579,7 +583,8 @@ impl ModelDef {
     /// [`GENERATED_COMMANDS`], except `history` on a model that declares an action of that name
     /// itself (see [`ModelDef::history_on`]), which is that action.
     pub fn is_generated_command(&self, name: &str) -> bool {
-        GENERATED_COMMANDS.contains(&name)
+        !self.ext.commands_only
+            && GENERATED_COMMANDS.contains(&name)
             && !(LATER_GENERATED.contains(&name) && self.commands.iter().any(|c| c.name == name))
     }
 

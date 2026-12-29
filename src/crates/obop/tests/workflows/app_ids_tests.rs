@@ -91,6 +91,7 @@ fn a_package_cannot_take_the_id_of_any_module_the_real_app_has() {
         "crm",
         "invoicing",
         "mileage",
+        "observability",
         "platform",
         "product",
         "sales",

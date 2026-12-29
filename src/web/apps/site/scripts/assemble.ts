@@ -45,6 +45,7 @@ import {
   WORKSPACE,
 } from "./lib/paths.ts";
 import { slugify } from "./lib/slug.ts";
+import { collector, collectionNotice } from "./lib/observation.ts";
 
 export interface PageRecord {
   locale: Locale;
@@ -446,7 +447,11 @@ export function assemble(): PageRecord[] {
         });
         continue;
       }
-      const body = expandTokens(raw.body, apps, listed);
+      const body = expandTokens(
+        path === "/privacy/" && locale === "en" ? collectionNotice(raw.body) : raw.body,
+        apps,
+        listed,
+      );
       const post = posts.find((p) => p.path === path);
       const isDoc = path.startsWith("/docs/");
       const guide = path === "/docs/reference/module-manifest/";
@@ -528,6 +533,11 @@ export function assemble(): PageRecord[] {
   cpSync(join(SITE_ROOT, "public"), join(SRC, "public"), { recursive: true });
   mkdirSync(join(SRC, "public/site"), { recursive: true });
   cpSync(join(WORKSPACE, "design/ascii-field.js"), join(SRC, "public/site/ascii-field.js"));
+  if (collector)
+    cpSync(
+      join(WORKSPACE, "crates/kernel/obop-http/src/observe.js"),
+      join(SRC, "public/site/observe.js"),
+    );
   cpSync(join(SITE_ROOT, "client"), join(SRC, "public/site"), { recursive: true });
 
   // 8. Data for the theme and the post-build step.

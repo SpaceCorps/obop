@@ -1,4 +1,5 @@
 import { resolve } from "node:path";
+import { collector } from "../scripts/lib/observation.ts";
 import { defineConfig, type HeadConfig } from "vitepress";
 import { LOCALES, messages, type Locale } from "../i18n/index.ts";
 import { GITHUB, SIGN_UP, SITE_URL } from "../scripts/lib/paths.ts";
@@ -66,6 +67,16 @@ export default defineConfig<{ signUp: boolean }>({
         { rel: "preload", href: font, as: "font", type: "font/woff2", crossorigin: "" },
       ]);
     head.push(["script", {}, THEME_SCRIPT]);
+    if (collector)
+      head.push([
+        "script",
+        {
+          src: "/site/observe.js",
+          defer: "",
+          "data-source": collector.id,
+          "data-endpoint": collector.origin,
+        },
+      ]);
 
     if (pageData.isNotFound || fm["noindex"] === true) {
       head.push(["meta", { name: "robots", content: "noindex" }]);

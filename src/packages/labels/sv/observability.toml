@@ -1,0 +1,89 @@
+# Machine-drafted labels for Observability.
+
+[labels.sv.module]
+name = "Övervakning"
+description = "Följ projekt med egna mätvärden, händelser, strukturerade loggar och delade översikter."
+summary = "Mätvärden, händelser, loggar och översikter för dina projekt."
+
+[labels.sv.model.observation_source]
+name = "Datakälla"
+plural = "Datakällor"
+description = "Ett projekt som skickar mätdata"
+
+[labels.sv.model.observation_source.field.title]
+label = "Rubrik"
+description = "Projektnamn"
+
+[labels.sv.model.observation_source.field.origin]
+label = "Webbursprung"
+description = "Webbläsardata bara från exakt detta ursprung med protokoll och port. Lämna tomt för enbart serverdata."
+
+[labels.sv.model.observation_source.field.paused]
+label = "Pausad"
+description = "Pausa all insamling"
+
+[labels.sv.model.observation_board]
+name = "Översikt"
+plural = "Översikter"
+description = "Sparad övervakningsvy"
+
+[labels.sv.model.observation_board.field.title]
+label = "Rubrik"
+description = "Översiktens rubrik"
+
+[labels.sv.model.observation_board.field.owner]
+label = "Ägare"
+description = "Ägarens inloggningsnamn"
+
+[labels.sv.model.observation_board.field.members]
+label = "Medlemmar"
+description = "Inloggningsnamn för delning, avgränsade med kommatecken"
+
+[labels.sv.model.observation_board.field.widgets]
+label = "Paneler"
+description = "Ordnade paneler med källa, fråga, visning och storlek"
+
+[labels.sv.model.observation]
+name = "Mätning"
+plural = "Mätningar"
+description = "Inkommande signaler och tidsserierapporter"
+
+[labels.sv.model.observation.field.source]
+label = "Källa"
+description = "Källpostens id"
+
+[labels.sv.model.observation.field.sample]
+label = "Mätpunkt"
+description = "Signal med typ, namn, valfritt värde, taggar, nivå och meddelande"
+
+[labels.sv.model.observation.field.request]
+label = "Begäran"
+description = "Rapportens källa, timmar eller from_ms och to_ms, frågor, sökning och nivå"
+
+[labels.sv.model.observation.field.result]
+label = "Resultat"
+description = "Rapport, källkvitto eller tid för insamling"
+
+[labels.sv.model.observation.field.write_key]
+label = "Skrivnyckel"
+description = "Servernyckeln visas bara vid byte"
+
+[labels.sv.model.observation.action.ingest]
+label = "Registrera"
+description = "Registrera en mätpunkt för en källa"
+
+[labels.sv.model.observation.action.query]
+label = "Hämta"
+description = "Hitta signaler och sammanställ frågor för översikten"
+
+[labels.sv.model.observation.action.logs]
+label = "Loggar"
+description = "Sök i nya loggar efter källa, nivå, text och tid"
+
+[labels.sv.model.observation.action.rotate]
+label = "Byt nyckel"
+description = "Skapa en skrivnyckel för en källa och spärra den gamla"
+
+[labels.sv.model.observation.action.revoke]
+label = "Återkalla"
+description = "Återkalla en källas skrivnyckel"

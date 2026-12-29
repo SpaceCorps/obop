@@ -11,6 +11,7 @@ license = "AGPL-3.0-only"
 repository = "https://github.com/SpaceCorps/obop"
 
 [workspace.dependencies]
+obop-observability = { path = "crates/modules/obop-observability" }
 obop-account-types = { path = "crates/kernel/obop-account-types" }
 obop-agent = { path = "crates/kernel/obop-agent" }
 obop-agent-policy = { path = "crates/kernel/obop-agent-policy" }

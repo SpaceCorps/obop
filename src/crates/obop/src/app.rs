@@ -54,6 +54,7 @@ pub(crate) fn own_modules() -> Vec<Module> {
         sales::module(),
         invoicing::module(),
         mileage::module(),
+        obop_observability::module(),
         ::connectors::module(),
         obop_mail::module(),
         obop_jobs_module::module(),
@@ -169,6 +170,8 @@ impl App {
         sales::register(&d, &store);
         invoicing::register(&d, &store);
         mileage::register(&d, &store);
+        obop_observability::register(&d, &store);
+        d.set_observation_collector(obop_observability::collect);
         let secrets =
             SecretBox::open_for(&store.backend()).map_err(|e| BuildError::new(e.to_string()))?;
         // The providers a build adds join the catalogue here, before any module is bound to the

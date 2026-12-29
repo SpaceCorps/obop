@@ -34,13 +34,14 @@ fn refused(build: &Build) -> String {
     }
 }
 
-const STOCK_IDS: [&str; 12] = [
+const STOCK_IDS: [&str; 13] = [
     "base",
     "product",
     "crm",
     "sales",
     "invoicing",
     "mileage",
+    "observability",
     "connectors",
     "mail",
     "jobs",

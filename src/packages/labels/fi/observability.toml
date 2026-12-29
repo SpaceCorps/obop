@@ -1,0 +1,89 @@
+# Machine-drafted labels for Observability.
+
+[labels.fi.module]
+name = "Havainnoitavuus"
+description = "Seuraa projekteja omilla mittareilla, tapahtumilla, rakenteisilla lokeilla ja jaetuilla näkymillä."
+summary = "Projektien mittarit, tapahtumat, lokit ja koontinäytöt."
+
+[labels.fi.model.observation_source]
+name = "Tietolähde"
+plural = "Tietolähteet"
+description = "Mittaustietoja lähettävä projekti"
+
+[labels.fi.model.observation_source.field.title]
+label = "Otsikko"
+description = "Projektin nimi"
+
+[labels.fi.model.observation_source.field.origin]
+label = "Verkkolähde"
+description = "Selaintiedot vain tästä osoitteesta protokolla ja portti mukaan lukien. Jätä tyhjäksi vain palvelintiedoille."
+
+[labels.fi.model.observation_source.field.paused]
+label = "Keskeytetty"
+description = "Keskeytä kaikki keruu"
+
+[labels.fi.model.observation_board]
+name = "Koontinäyttö"
+plural = "Koontinäytöt"
+description = "Tallennettu seurantanäkymä"
+
+[labels.fi.model.observation_board.field.title]
+label = "Otsikko"
+description = "Koontinäytön otsikko"
+
+[labels.fi.model.observation_board.field.owner]
+label = "Omistaja"
+description = "Koontinäytön omistajan tunnus"
+
+[labels.fi.model.observation_board.field.members]
+label = "Jäsenet"
+description = "Käyttäjätunnukset jakamista varten pilkuilla eroteltuina"
+
+[labels.fi.model.observation_board.field.widgets]
+label = "Ruudut"
+description = "Ruudut järjestyksessä sekä lähde, kysely, näkymä ja koko"
+
+[labels.fi.model.observation]
+name = "Mittaus"
+plural = "Mittaukset"
+description = "Saapuvat signaalit ja aikasarjaraportit"
+
+[labels.fi.model.observation.field.source]
+label = "Lähde"
+description = "Lähdetietueen tunniste"
+
+[labels.fi.model.observation.field.sample]
+label = "Näyte"
+description = "Signaalin tyyppi, nimi, valinnainen arvo, tunnisteet, taso ja viesti"
+
+[labels.fi.model.observation.field.request]
+label = "Pyyntö"
+description = "Raportin lähde, tunnit tai from_ms ja to_ms, kyselyt, haku ja taso"
+
+[labels.fi.model.observation.field.result]
+label = "Tulos"
+description = "Raportti, lähteen kuittaus tai keruuaika"
+
+[labels.fi.model.observation.field.write_key]
+label = "Kirjoitusavain"
+description = "Palvelimen tunniste näytetään vain vaihdon yhteydessä"
+
+[labels.fi.model.observation.action.ingest]
+label = "Kirjaa"
+description = "Kirjaa lähteen näyte"
+
+[labels.fi.model.observation.action.query]
+label = "Hae"
+description = "Etsi signaalit ja kokoa koontinäytön kyselyt"
+
+[labels.fi.model.observation.action.logs]
+label = "Lokit"
+description = "Hae tuoreita lokiviestejä lähteen, tason, tekstin ja ajan mukaan"
+
+[labels.fi.model.observation.action.rotate]
+label = "Vaihda"
+description = "Luo lähteelle kirjoitusavain ja mitätöi edellinen"
+
+[labels.fi.model.observation.action.revoke]
+label = "Kumoa"
+description = "Kumoa lähteen kirjoitusavain"

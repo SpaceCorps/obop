@@ -10,6 +10,8 @@ use crate::Lit;
 /// What a model declares for the features that arrive after the first storage step.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ModelExt {
+    /// A native command namespace without records. Only explicit commands are available.
+    pub commands_only: bool,
     /// Record history (D75).
     pub history: History,
     /// Indexes the package declares for this model (D78); the automatic ones are not listed here.

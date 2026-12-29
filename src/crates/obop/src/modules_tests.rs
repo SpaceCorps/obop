@@ -70,7 +70,10 @@ fn every_existing_model_has_the_default_extensions() {
         for def in &m.models {
             assert_eq!(
                 bare(&def.ext),
-                ModelExt::default(),
+                ModelExt {
+                    commands_only: m.id == "observability" && def.name == "observation",
+                    ..ModelExt::default()
+                },
                 "built-in model {}",
                 def.name
             );

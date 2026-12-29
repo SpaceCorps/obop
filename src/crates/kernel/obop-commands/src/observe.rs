@@ -21,6 +21,7 @@ pub const SHOWN_ONCE: &[(&str, &[&str])] = &[
     ("sign_link.create", &["link"]),
     ("sign_copy_link.create", &["link"]),
     ("service_key.issue", &["key"]),
+    ("observation.rotate", &["write_key"]),
 ];
 
 fn is_secret(f: &FieldDef) -> bool {
