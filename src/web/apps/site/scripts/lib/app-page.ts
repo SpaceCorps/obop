@@ -236,6 +236,9 @@ export function appMirror(
   if (locale !== "en") out.push(`*${s.purposeEnglish}*`, "");
   out.push([v.purposeLead, v.purposeRest, v.purposeMore].filter(Boolean).join(" "), "");
 
+  if (app.id === "observability")
+    out.push("[Connect a project and build your first dashboard](/docs/observability/)", "");
+
   out.push(`## ${s.canDo}`, "");
   if (v.actions.length === 0) out.push(s.directEdit, "");
   else {

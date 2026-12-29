@@ -1,7 +1,7 @@
 {
   "/": {
-    "hash": "49ae408c77ada482",
-    "date": "2026-12-25"
+    "hash": "336c12980ce4c4b0",
+    "date": "2026-12-29"
   },
   "/about/": {
     "hash": "4a92cacf06efac5c",
@@ -16,8 +16,8 @@
     "date": "2026-12-22"
   },
   "/apps/": {
-    "hash": "affe5b9133994875",
-    "date": "2026-12-04"
+    "hash": "1ad663f64f26ebb0",
+    "date": "2026-12-29"
   },
   "/apps/accounting/": {
     "hash": "61eacb3227efd619",
@@ -89,6 +89,10 @@
   },
   "/apps/manufacturing/": {
     "hash": "e0adfdcc30dad655",
+    "date": "2026-12-29"
+  },
+  "/apps/observability/": {
+    "hash": "9ee4d74e0f0637b4",
     "date": "2026-12-29"
   },
   "/apps/planning/": {
@@ -380,7 +384,7 @@
     "date": "2026-12-04"
   },
   "/changelog/": {
-    "hash": "3a9e0cfbc3b89e86",
+    "hash": "d4d8792f6c31f051",
     "date": "2026-12-29"
   },
   "/contact/": {
@@ -388,16 +392,16 @@
     "date": "2026-12-04"
   },
   "/de/": {
-    "hash": "1fe1190bd921341c",
-    "date": "2026-12-25"
+    "hash": "9ec2820a1c9bdc27",
+    "date": "2026-12-29"
   },
   "/de/about/": {
     "hash": "504be7344f5a3e91",
     "date": "2026-12-25"
   },
   "/de/apps/": {
-    "hash": "63cfc793c8d0c642",
-    "date": "2026-12-25"
+    "hash": "f42aa247bd9d5bc1",
+    "date": "2026-12-29"
   },
   "/de/apps/accounting/": {
     "hash": "4c7edea9465b4bb2",
@@ -469,6 +473,10 @@
   },
   "/de/apps/manufacturing/": {
     "hash": "9776a0e0604d1d69",
+    "date": "2026-12-29"
+  },
+  "/de/apps/observability/": {
+    "hash": "412060dc39d46745",
     "date": "2026-12-29"
   },
   "/de/apps/planning/": {
@@ -584,8 +592,8 @@
     "date": "2026-12-04"
   },
   "/docs/": {
-    "hash": "202bc00d0ba25d92",
-    "date": "2026-12-25"
+    "hash": "63b12eeceea32355",
+    "date": "2026-12-29"
   },
   "/docs/agents/": {
     "hash": "4724b199067253b6",
@@ -667,6 +675,10 @@
     "hash": "99dbb645602ff830",
     "date": "2026-12-25"
   },
+  "/docs/observability/": {
+    "hash": "ea57396bb93b670b",
+    "date": "2026-12-29"
+  },
   "/docs/reference/cli/": {
     "hash": "9a3a3fed93108dcc",
     "date": "2026-12-04"
@@ -700,16 +712,16 @@
     "date": "2026-12-22"
   },
   "/es/": {
-    "hash": "d645e80c61859b17",
-    "date": "2026-12-25"
+    "hash": "3989c924115a8192",
+    "date": "2026-12-29"
   },
   "/es/about/": {
     "hash": "b4ce6bdcb14b7e02",
     "date": "2026-12-25"
   },
   "/es/apps/": {
-    "hash": "42952fe151618e52",
-    "date": "2026-12-25"
+    "hash": "373c4f711b665e25",
+    "date": "2026-12-29"
   },
   "/es/apps/accounting/": {
     "hash": "37d6e848984c9d3f",
@@ -781,6 +793,10 @@
   },
   "/es/apps/manufacturing/": {
     "hash": "6e9d4d8eb3d328dd",
+    "date": "2026-12-29"
+  },
+  "/es/apps/observability/": {
+    "hash": "2dccbd4f05bae376",
     "date": "2026-12-29"
   },
   "/es/apps/planning/": {
@@ -896,16 +912,16 @@
     "date": "2026-12-04"
   },
   "/fi/": {
-    "hash": "69d4699f8bd406cd",
-    "date": "2026-12-25"
+    "hash": "c3118704d774b12d",
+    "date": "2026-12-29"
   },
   "/fi/about/": {
     "hash": "ec519d329c5bc971",
     "date": "2026-12-25"
   },
   "/fi/apps/": {
-    "hash": "ee2f6e267e7c1a84",
-    "date": "2026-12-25"
+    "hash": "b5d5be7717c7cbe4",
+    "date": "2026-12-29"
   },
   "/fi/apps/accounting/": {
     "hash": "cfdcf58799bfe43d",
@@ -977,6 +993,10 @@
   },
   "/fi/apps/manufacturing/": {
     "hash": "08a7cefbe4b2180c",
+    "date": "2026-12-29"
+  },
+  "/fi/apps/observability/": {
+    "hash": "dd33a1f2d180fd36",
     "date": "2026-12-29"
   },
   "/fi/apps/planning/": {
@@ -1092,16 +1112,16 @@
     "date": "2026-12-04"
   },
   "/fr/": {
-    "hash": "194befa5a48a43eb",
-    "date": "2026-12-25"
+    "hash": "3106f057de16250a",
+    "date": "2026-12-29"
   },
   "/fr/about/": {
     "hash": "f12806e902be1247",
     "date": "2026-12-25"
   },
   "/fr/apps/": {
-    "hash": "85753519ca44f18a",
-    "date": "2026-12-25"
+    "hash": "6ca0b1b305d2712a",
+    "date": "2026-12-29"
   },
   "/fr/apps/accounting/": {
     "hash": "d06b4efa472c103a",
@@ -1173,6 +1193,10 @@
   },
   "/fr/apps/manufacturing/": {
     "hash": "9c6d56aca44666ef",
+    "date": "2026-12-29"
+  },
+  "/fr/apps/observability/": {
+    "hash": "2fa624a640e2ad98",
     "date": "2026-12-29"
   },
   "/fr/apps/planning/": {
@@ -1292,16 +1316,16 @@
     "date": "2026-12-29"
   },
   "/pl/": {
-    "hash": "491a2e7560cc5792",
-    "date": "2026-12-25"
+    "hash": "024fb17b13249683",
+    "date": "2026-12-29"
   },
   "/pl/about/": {
     "hash": "d87b6781f918b5e9",
     "date": "2026-12-25"
   },
   "/pl/apps/": {
-    "hash": "66153f0ff7223dc9",
-    "date": "2026-12-25"
+    "hash": "fc4e29c69c421588",
+    "date": "2026-12-29"
   },
   "/pl/apps/accounting/": {
     "hash": "b639ba35a31a7b2e",
@@ -1373,6 +1397,10 @@
   },
   "/pl/apps/manufacturing/": {
     "hash": "dfc689fb6a4658a0",
+    "date": "2026-12-29"
+  },
+  "/pl/apps/observability/": {
+    "hash": "2ebb3bca35dfb9b4",
     "date": "2026-12-29"
   },
   "/pl/apps/planning/": {
@@ -1512,16 +1540,16 @@
     "date": "2026-12-25"
   },
   "/sv/": {
-    "hash": "ecd3c83551269ab1",
-    "date": "2026-12-25"
+    "hash": "9bbbf0b660a886af",
+    "date": "2026-12-29"
   },
   "/sv/about/": {
     "hash": "4baab38155673348",
     "date": "2026-12-24"
   },
   "/sv/apps/": {
-    "hash": "2cbf8f5d8e4cdced",
-    "date": "2026-12-24"
+    "hash": "ec6575f940d045f3",
+    "date": "2026-12-29"
   },
   "/sv/apps/accounting/": {
     "hash": "1032a50cbef137a6",
@@ -1593,6 +1621,10 @@
   },
   "/sv/apps/manufacturing/": {
     "hash": "88dd981f49aa7747",
+    "date": "2026-12-29"
+  },
+  "/sv/apps/observability/": {
+    "hash": "b6bb12cc08072812",
     "date": "2026-12-29"
   },
   "/sv/apps/planning/": {

@@ -498,6 +498,7 @@ export const de: Messages = {
       readMore: "Weiterlesen",
     },
     taglines: {
+      observability: "Nutzung messen und Protokolle durchsuchen",
       crm: "Verkaufschancen im Blick",
       sales: "Angebote und Aufträge",
       invoicing: "Rechnungen für Ihre Kunden",

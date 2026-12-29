@@ -497,6 +497,7 @@ export const pl: Messages = {
       readMore: "Czytaj dalej",
     },
     taglines: {
+      observability: "Śledź użycie i przeszukuj dzienniki",
       crm: "Śledź swoje leady",
       sales: "Oferty i zamówienia",
       invoicing: "Wystawiaj faktury klientom",

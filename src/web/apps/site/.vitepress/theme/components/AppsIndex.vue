@@ -6,7 +6,7 @@ import { softName } from "../softname.ts";
 import Icon from "./Icon.vue";
 import Tile from "./Tile.vue";
 
-// The apps index reads like an app store: the six built-in apps as large tiles, the marketplace
+// The apps index reads like an app store: the built-in apps as large tiles, the marketplace
 // apps as list rows grouped by category. No filters, counts or status pills; every tile and row is
 // one link (a row ends in a chevron, because it opens the app's page), so the page works and reads
 // the same without JavaScript.

@@ -488,6 +488,7 @@ export const sv: Messages = {
       readMore: "Läs mer",
     },
     taglines: {
+      observability: "Följ användning och sök i loggar",
       crm: "Följ dina säljmöjligheter",
       sales: "Offerter och ordrar",
       invoicing: "Fakturera dina kunder",

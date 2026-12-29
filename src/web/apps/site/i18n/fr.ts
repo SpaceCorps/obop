@@ -499,6 +499,7 @@ export const fr: Messages = {
       readMore: "En savoir plus",
     },
     taglines: {
+      observability: "Suivre les usages et consulter les journaux",
       crm: "Suivez vos pistes commerciales",
       sales: "Devis et commandes",
       invoicing: "Facturez vos clients",

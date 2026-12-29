@@ -352,6 +352,7 @@ describe("the site's own grouping of the apps is pinned", () => {
       crm: "customers",
       sales: "customers",
       invoicing: "finance",
+      observability: "operations",
       product: "foundation",
       base: "foundation",
       connectors: "foundation",
@@ -1421,13 +1422,14 @@ describe("the maturity the site states", () => {
   const maturityOf = (file: string) =>
     /^maturity\s*=\s*"([^"]+)"/m.exec(readFileSync(join(WORKSPACE, file), "utf8"))![1]!;
 
-  test("the six built-in apps show the maturity their snapshot and the Rust code say, which is stable; nothing overrides it", () => {
+  test("the built-in apps show the maturity their snapshot and the Rust code say, which is stable; nothing overrides it", () => {
     const builtin = apps.filter((a) => a.builtin);
     expect(builtin.map((a) => a.id).sort()).toEqual([
       "base",
       "connectors",
       "crm",
       "invoicing",
+      "observability",
       "product",
       "sales",
     ]);
@@ -1445,6 +1447,7 @@ describe("the maturity the site states", () => {
       sales: "crates/modules/sales/src/lib.rs",
       invoicing: "crates/modules/invoicing/src/lib.rs",
       connectors: "crates/modules/connectors/src/meta.rs",
+      observability: "crates/modules/obop-observability/src/lib.rs",
     };
     for (const app of builtin) {
       const code = readFileSync(join(WORKSPACE, module[app.id]!), "utf8");

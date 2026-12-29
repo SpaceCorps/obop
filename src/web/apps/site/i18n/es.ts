@@ -502,6 +502,7 @@ export const es: Messages = {
       readMore: "Leer más",
     },
     taglines: {
+      observability: "Medir el uso y buscar en los registros",
       crm: "Tus oportunidades de venta",
       sales: "Presupuestos y pedidos",
       invoicing: "Factura a tus clientes",
