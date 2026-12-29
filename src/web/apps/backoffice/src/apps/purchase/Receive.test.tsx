@@ -5,7 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage, type ToastAction } from "@obop/ui";
-import type { ModuleMeta } from "../../api.ts";
+import type { ModuleMeta, Row } from "../../api.ts";
 import { DataProvider } from "../../data.tsx";
 import { recordExtensions } from "../../extensions.ts";
 import "../../registrations/purchase.tsx";
@@ -85,18 +85,18 @@ const settle = async () => act(async () => new Promise((r) => setTimeout(r, 0)))
 const button = (name: string) =>
   [...document.body.querySelectorAll("button")].find((b) => b.textContent?.trim() === name)!;
 
-async function open() {
+async function open(row: Row = order, modules = [meta]) {
   await act(async () =>
     root.render(
       <DataProvider
         token="t"
-        modules={[meta]}
+        modules={modules}
         apps={[]}
         notify={notify}
         confirm={async () => true}
         linkFor={(m, o) => `#/purchase/${m}/${o?.id ?? ""}`}
       >
-        <ReceiveAction model={meta.models[0]!} fields={[]} row={order} busy={false} />
+        <ReceiveAction model={meta.models[0]!} fields={[]} row={row} busy={false} />
       </DataProvider>,
     ),
   );
@@ -163,6 +163,122 @@ describe("a short delivery", () => {
     for (let i = 0; i < 4; i++) await settle();
     expect(sent.some((s) => s.url.includes("purchase_order/receive"))).toBe(true);
     expect(creates()).toEqual([]);
+  });
+});
+
+describe("the message of a refused receipt", () => {
+  const stock = {
+    id: "inventory",
+    name: "Inventory",
+    models: [
+      model("inventory_location", [field("name")]),
+      model("inventory_move", [field("done_on", "date")]),
+    ],
+  } as unknown as ModuleMeta;
+  const purchase = {
+    ...meta,
+    models: meta.models.map((m) => ({
+      ...m,
+      fields: m.fields.map((f) => (f.kind === "ref" ? { ...f, to: "inventory_location" } : f)),
+    })),
+  };
+  const nowhere = { ...order, receive_location_id: null };
+  /** What the server answers instead, by a part of the address. */
+  let refuse: Record<string, string>;
+
+  beforeEach(() => {
+    refuse = {};
+    const usual = fetch;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const no = Object.keys(refuse).find((part) => url.includes(part));
+        if (no) return Response.json({ error: refuse[no] }, { status: 400 });
+        if (url.includes("inventory_location/search"))
+          return Response.json({ value: { rows: [{ id: "loc1", name: "Dock" }], total: 1 } });
+        return usual(url, init);
+      }),
+    );
+  });
+
+  const message = () => document.body.querySelector("[role=alert]")?.textContent ?? null;
+  const receive = async () => {
+    const press = [...document.body.querySelectorAll("button")].find((b) =>
+      /^Receive [\d,]+ units$/.test(b.textContent?.trim() ?? ""),
+    )!;
+    await act(async () => press.click());
+    for (let i = 0; i < 4; i++) await settle();
+  };
+  const chooseDock = async () => {
+    await act(async () => document.getElementById("rcv-loc")!.click());
+    await settle();
+    const dock = [...document.body.querySelectorAll("[role=option]")].find((o) =>
+      o.textContent?.includes("Dock"),
+    )!;
+    await act(async () => {
+      dock.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    });
+    await settle();
+  };
+
+  it("goes once a location is chosen, and not when something else changes", async () => {
+    await open(nowhere, [purchase, stock]);
+    await receive();
+    expect(message()).toBe("Choose where the goods are received");
+    await type("l1", "299");
+    expect(message()).toBe("Choose where the goods are received");
+    await chooseDock();
+    expect(message()).toBeNull();
+  });
+
+  it("goes once the units of that line are entered, and not when another line changes", async () => {
+    await open(nowhere, [purchase, stock]);
+    await type("l1", "");
+    await receive();
+    const units = "Enter the units that arrived for every line (0 when none did)";
+    expect(message()).toBe(units);
+    await type("l2", "39");
+    await chooseDock();
+    expect(message()).toBe(units);
+    await type("l1", "300");
+    expect(message()).toBeNull();
+  });
+
+  it("goes once the day of arrival changes", async () => {
+    await open(order, [purchase, stock]);
+    await type("day", "2999-01-01");
+    await receive();
+    expect(message()).toBe("The goods cannot have arrived after today");
+    await type("l1", "299");
+    expect(message()).toBe("The goods cannot have arrived after today");
+    await type("day", "2026-01-02");
+    expect(message()).toBeNull();
+  });
+
+  it("stays when the server refused, until Receive is pressed again", async () => {
+    refuse = { "purchase_order/receive": "The period is closed" };
+    await open(nowhere, [purchase, stock]);
+    // A message of the form first: what the server says after it is not about that field.
+    await receive();
+    await chooseDock();
+    await receive();
+    expect(message()).toContain("The period is closed");
+    await type("l1", "299");
+    await type("day", "2026-01-02");
+    await chooseDock();
+    expect(message()).toContain("The period is closed");
+    refuse = {};
+    await receive();
+    expect(document.body.querySelector("[role=dialog], dialog")).toBeNull();
+  });
+
+  it("stays when the lines could not be read", async () => {
+    refuse = { "purchase_order_line/search": "The lines are locked" };
+    await open(nowhere, [purchase, stock]);
+    expect(message()).toContain("The lines are locked");
+    await chooseDock();
+    await type("day", "2026-01-02");
+    expect(message()).toContain("The lines are locked");
   });
 });
 

@@ -7,7 +7,7 @@
 // written on the receipts, so goods booked later keep it. Receiving closes the order, so a short
 // delivery says so and offers a new draft order for the missing units.
 import { useEffect, useMemo, useState } from "react";
-import { Checkbox, fmt, t, useWorded } from "@obop/ui";
+import { Checkbox, fmt, t, useWorded, type Wording } from "@obop/ui";
 import { getTime, search, type FieldMeta, type Row } from "../../api.ts";
 import type { RecordExtProps } from "../../extensions.ts";
 import { useData, useRows } from "../../data.tsx";
@@ -64,6 +64,10 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
   const [again, setAgain] = useState(true);
   const mayOrder = !!orderMeta?.can_create && !!d.models.get(LINE)?.model.can_create;
   const [error, setError] = useWorded();
+  // What is wrong with one field (a line's id, "location" or "day"): it goes once that field
+  // changes. `error` is the server's and stays until the next try.
+  const [invalid, setInvalid] = useState<{ field: string; word: Wording } | null>(null);
+  const edited = (field: string) => setInvalid((x) => (x?.field === field ? null : x));
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -130,28 +134,32 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
 
   async function submit() {
     if (!lines) return;
+    setError("");
+    setInvalid(null);
     const bad = lines.find((l) => !/^\d+$/.test(l.arrived.trim()));
     if (bad) {
-      setError(() => t("Enter the units that arrived for every line (0 when none did)"));
+      setInvalid({
+        field: bad.row.id,
+        word: () => t("Enter the units that arrived for every line (0 when none did)"),
+      });
       return;
     }
     const where = locField ? fromEdit({ ...locField, required: true }, location) : null;
     if (!where || "error" in where) {
-      setError(() => t("Choose where the goods are received"));
+      setInvalid({ field: "location", word: () => t("Choose where the goods are received") });
       return;
     }
     const when = dayField ? fromEdit({ ...dayField, required: true }, arrivedOn) : null;
     if (when && "error" in when) {
-      setError(() => when.error);
+      setInvalid({ field: "day", word: () => when.error });
       return;
     }
     const arrived = when ? String(when.value) : undefined;
     if (arrived && arrived > today) {
-      setError(() => t("The goods cannot have arrived after today"));
+      setInvalid({ field: "day", word: () => t("The goods cannot have arrived after today") });
       return;
     }
     setBusy(true);
-    setError("");
     const fail = (m: string) => {
       setBusy(false);
       setError(() => serverMessage(m));
@@ -283,8 +291,10 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
               const ordered = Number(l.row.quantity ?? 0);
               const n = /^\d+$/.test(l.arrived) ? Number(l.arrived) : null;
               const id = `rcv-${l.row.id}`;
-              const set = (v: string) =>
+              const set = (v: string) => {
                 setLines((x) => x!.map((y, j) => (j === i ? { ...y, arrived: v } : y)));
+                edited(l.row.id);
+              };
               return (
                 <li key={l.row.id} className="sup-line">
                   <label className="sup-line-name" htmlFor={id}>
@@ -341,7 +351,15 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
             <label className="flabel" htmlFor="rcv-loc">
               {fieldTitle(locField)}
             </label>
-            <FieldInput field={locField} id="rcv-loc" value={location} onChange={setLoc} />
+            <FieldInput
+              field={locField}
+              id="rcv-loc"
+              value={location}
+              onChange={(v) => {
+                setLoc(v);
+                edited("location");
+              }}
+            />
           </div>
         )}
         {dayField && (
@@ -349,7 +367,15 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
             <label className="flabel" htmlFor="rcv-day">
               {t("Arrived on")}
             </label>
-            <FieldInput field={dayField} id="rcv-day" value={arrivedOn} onChange={setDay} />
+            <FieldInput
+              field={dayField}
+              id="rcv-day"
+              value={arrivedOn}
+              onChange={(v) => {
+                setDay(v);
+                edited("day");
+              }}
+            />
           </div>
         )}
         {missing > 0 && (
@@ -377,9 +403,9 @@ function ReceiveDialog({ order, onClose }: { order: Row; onClose: () => void }) 
             ? t("The goods are in stock as soon as you receive them.")
             : t("A stock move is made per line; a stock manager validates them.")}
         </p>
-        {error && (
+        {(invalid || error) && (
           <p role="alert" className="error">
-            {error}
+            {invalid?.word() ?? error}
           </p>
         )}
       </form>
