@@ -81,6 +81,7 @@ type Check = fn(&EInvoice, &mut Vec<Finding>);
 const CHECKS: &[(&[&str], Check)] = &[
     (&["BR-CO-10"], br_co_10),
     (&["BR-CO-13"], br_co_13),
+    (&["BR-CO-14"], br_co_14),
     (&["BR-CO-15"], br_co_15),
     (&["BR-CO-16", "BR-DEX-09"], amount_due),
     (
@@ -217,6 +218,42 @@ fn br_co_13(inv: &EInvoice, out: &mut Vec<Finding>) {
             t.line_net_total
         )
     });
+}
+
+/// BR-CO-14: total VAT (BT-110) = sum of the VAT amounts of the VAT groups (BT-117), the sum
+/// rounded to two decimals. A missing BT-110 is for BR-CO-15.
+///
+/// CEN's CII rule checks every VAT total in the invoice currency, so also a second one, when BT-6
+/// equals BT-5. In UBL a second one is an error of BR-CO-15 already.
+fn br_co_14(inv: &EInvoice, out: &mut Vec<Finding>) {
+    let computed = inv
+        .vat_breakdown
+        .iter()
+        .try_fold(Decimal::zero(2), |sum, group| {
+            sum.checked_add(group.tax_amount).ok()
+        })
+        .and_then(round2);
+    let second = inv.totals.vat_total_accounting.filter(|_| {
+        inv.format.syntax() == Syntax::Cii
+            && inv.vat_accounting_currency.as_ref() == Some(&inv.currency)
+    });
+    for given in [inv.totals.vat_total, second].into_iter().flatten() {
+        compare(
+            out,
+            "BR-CO-14",
+            &["BT-110", "BT-117"],
+            given,
+            computed,
+            |computed| match inv.vat_breakdown.len() {
+                1 => format!(
+                    "VAT total is {given} but the VAT amount of the only rate is {computed}"
+                ),
+                n => format!(
+                    "VAT total is {given} but the VAT amounts of {n} rates add up to {computed}"
+                ),
+            },
+        );
+    }
 }
 
 /// BR-CO-15: total with VAT (BT-112) = total without VAT (BT-109) + total VAT (BT-110), the sum

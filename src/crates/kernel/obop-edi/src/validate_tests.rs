@@ -1,5 +1,5 @@
 use super::*;
-use crate::model::{Date, EInvoice, ThirdPartyPayment};
+use crate::model::{Date, EInvoice, ThirdPartyPayment, VatGroup};
 use crate::read;
 
 const S01: &str = include_str!("../../../../testdata/e-invoices/own/01-valid-cii-one-line.xml");
@@ -414,7 +414,7 @@ fn br_co_15_that_cannot_be_computed_is_fatal_not_silent() {
     assert!(S05.contains(vat_total));
     let with_vat_total = |v: &str| {
         let xml = S05.replacen(vat_total, &vat_total.replace("190.00", v), 1);
-        validate(&read(xml.as_bytes()).unwrap())
+        rule(&read(xml.as_bytes()).unwrap(), "BR-CO-15")
     };
     // As written, 05 breaks BR-CO-15 with its amounts.
     assert!(with_vat_total("190.00")[0].amounts.is_some());
@@ -488,6 +488,8 @@ fn no_amount_rule_is_skipped_when_nothing_can_be_computed() {
     inv.totals.allowance_total = Some(dec("1"));
     inv.totals.without_vat = huge;
     inv.totals.vat_total = Some(huge);
+    inv.vat_breakdown[0].taxable_amount = huge;
+    inv.vat_breakdown[0].tax_amount = huge;
     // Not equal to the total without VAT, which CEN's CII rule accepts without arithmetic.
     inv.totals.with_vat = dec(&"8".repeat(38));
     // At two decimals, subtracting the paid amount needs 40 digits.
@@ -503,8 +505,10 @@ fn no_amount_rule_is_skipped_when_nothing_can_be_computed() {
         [
             ("BR-CO-10", true, m),
             ("BR-CO-13", true, m),
+            ("BR-CO-14", true, m),
             ("BR-CO-15", true, m),
-            ("BR-CO-16", true, m)
+            ("BR-CO-16", true, m),
+            ("BR-CO-17", true, m)
         ]
     );
 }
@@ -1049,4 +1053,87 @@ fn br_co_17_that_cannot_be_computed_is_fatal_not_silent() {
     let inv = with_vat_group(S01, Some("19.00"), &"9".repeat(38), "1.00");
     let terms = ["BT-117", "BT-116", "BT-119"];
     assert_eq!(rule(&inv, "BR-CO-17"), vec![unchecked("BR-CO-17", &terms)]);
+}
+
+// ---- BR-CO-14: the VAT total is the sum of the VAT amounts per rate -------------------------------
+
+/// The record of `xml` with these VAT amounts per rate and this VAT total.
+fn with_vat_amounts(xml: &str, amounts: &[&str], total: Option<&str>) -> EInvoice {
+    let mut inv = read(xml.as_bytes()).unwrap();
+    let group = inv.vat_breakdown[0].clone();
+    inv.vat_breakdown = amounts
+        .iter()
+        .map(|amount| VatGroup {
+            tax_amount: dec(amount),
+            ..group.clone()
+        })
+        .collect();
+    inv.totals.vat_total = total.map(dec);
+    inv
+}
+
+/// CEN rounds the sum and not the VAT total, and allows no difference. A missing VAT total is for
+/// BR-CO-15.
+#[test]
+fn br_co_14_vat_total_is_the_sum_of_the_vat_amounts() {
+    let cases: [(&[&str], Option<&str>, bool); 9] = [
+        (&["190.00"], Some("190.00"), true),
+        (&["190.00", "7.00"], Some("197.00"), true),
+        (&["190.00", "-7.00"], Some("183.00"), true),
+        (&["190.00", "7.00"], Some("197.01"), false),
+        (&["190.00", "7.00"], Some("190.00"), false),
+        (&["1.004", "1.004"], Some("2.01"), true),
+        (&["1.004", "1.004"], Some("2.008"), false),
+        (&["-1.005"], Some("-1.00"), true),
+        (&["190.00"], None, true),
+    ];
+    for xml in [S01, S10] {
+        for (amounts, total, holds) in cases {
+            let found = rule(&with_vat_amounts(xml, amounts, total), "BR-CO-14");
+            assert_eq!(found.is_empty(), holds, "{amounts:?} {total:?}: {found:?}");
+        }
+    }
+    assert_eq!(
+        rule(
+            &with_vat_amounts(S01, &["190.00", "7.00"], Some("190.00")),
+            "BR-CO-14"
+        ),
+        vec![Finding {
+            rule: "BR-CO-14",
+            severity: Severity::Fatal,
+            message: "VAT total is 190.00 but the VAT amounts of 2 rates add up to 197.00"
+                .to_owned(),
+            amounts: Some(Amounts {
+                term: "BT-110",
+                given: dec("190.00"),
+                computed: dec("197.00"),
+            }),
+            terms: vec!["BT-110", "BT-117"],
+        }]
+    );
+}
+
+/// With BT-6 equal to BT-5 a CII file has two VAT totals in the invoice currency, and CEN checks
+/// both.
+#[test]
+fn br_co_14_checks_a_second_vat_total_in_the_invoice_currency() {
+    let mut inv = with_vat_amounts(S01, &["190.00"], Some("190.00"));
+    inv.totals.vat_total_accounting = Some(dec("2090.00"));
+    inv.vat_accounting_currency = Some("SEK".to_owned());
+    assert_eq!(rule(&inv, "BR-CO-14"), vec![]);
+    inv.vat_accounting_currency = Some(inv.currency.clone());
+    let found = rule(&inv, "BR-CO-14");
+    assert_eq!(found.len(), 1);
+    assert_eq!(
+        found[0].message,
+        "VAT total is 2090.00 but the VAT amount of the only rate is 190.00"
+    );
+}
+
+#[test]
+fn br_co_14_that_cannot_be_computed_is_fatal_not_silent() {
+    let large = "9".repeat(38);
+    let inv = with_vat_amounts(S01, &[&large, &large], Some("1.00"));
+    let terms = ["BT-110", "BT-117"];
+    assert_eq!(rule(&inv, "BR-CO-14"), vec![unchecked("BR-CO-14", &terms)]);
 }
