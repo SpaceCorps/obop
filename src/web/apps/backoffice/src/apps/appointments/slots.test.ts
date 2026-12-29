@@ -27,6 +27,35 @@ describe("slots", () => {
     expect(kind(630)).toBe("booked");
     expect(kind(540)).toBe("free");
   });
+  it("checks an appointment under half an hour with its own length", () => {
+    const at = (taken: ReturnType<typeof b>[], m: number, length: number, capacity = 1) =>
+      freeSlots(taken, length, undefined, capacity).find((x) => x.start === m);
+    const free = { free: true, kind: "free" };
+    const booked = { free: false, kind: "booked" };
+    const after = [b(615, 630)]; // 10:15 to 10:30
+    expect(at(after, 600, 15)).toMatchObject(free);
+    expect(at(after, 600, 20)).toMatchObject(booked);
+    expect(at(after, 600, 30)).toMatchObject(booked);
+    expect(at(after, 570, 30)).toMatchObject(free);
+    expect(at(after, 570, 60)).toMatchObject({ free: false, kind: "short" });
+    const before = [b(585, 600)]; // 09:45 to 10:00
+    expect(at(before, 600, 15)).toMatchObject(free);
+    expect(at(before, 570, 15)).toMatchObject(free);
+    expect(at([b(600, 610)], 600, 15)).toMatchObject(booked);
+    // A resource for two at once is full from 10:15 only.
+    const two = [b(600, 630), { ...b(615, 630), id: "x" }];
+    expect(at(two, 600, 15, 2)).toMatchObject(free);
+    expect(at(two, 600, 30, 2)).toMatchObject(booked);
+    expect(at(two, 600, 15, 1)).toMatchObject(booked);
+    // The last slot of the day, 23:30.
+    const late = [b(1425, 1440)];
+    expect(at(late, 1410, 15)).toMatchObject(free);
+    expect(at(late, 1410, 30)).toMatchObject(booked);
+    expect(at([b(1380, 1410), b(1439, 1440)], 1410, 15)).toMatchObject(free);
+  });
+  it("takes half an hour when there is no length", () => {
+    expect(freeSlots([b(615, 630)], 0)).toEqual(freeSlots([b(615, 630)], 30));
+  });
   it("widens the day to a booking outside the hours", () => {
     const s = freeSlots([b(1200, 1260)], 30);
     expect(s.at(-1)!.start).toBe(1230);

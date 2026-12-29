@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 const asked: { model: string; body: { filter?: unknown } }[] = [];
 let capacity = 4;
+let booked = { start_minute: 600, end_minute: 660 };
 vi.mock("../../api.ts", async (original) => ({
   ...(await original<object>()),
   getTime: () => ({ zone: "Europe/Stockholm" }),
@@ -15,7 +16,7 @@ vi.mock("../../api.ts", async (original) => ({
     const rows =
       model === "appointments_resource"
         ? [{ id: "r1", name: "Group training", capacity }]
-        : [{ id: "a1", title: "Course A", start_minute: 600, end_minute: 660 }];
+        : [{ id: "a1", title: "Course A", ...booked }];
     return Promise.resolve({ rows, total: rows.length });
   },
 }));
@@ -41,6 +42,8 @@ const { SlotPicker } = await import("./SlotPicker.tsx");
 beforeEach(() => {
   asked.length = 0;
   capacity = 4;
+  booked = { start_minute: 600, end_minute: 660 };
+  values.end_minute = "660";
 });
 
 async function show() {
@@ -70,6 +73,29 @@ describe("free times of a group class", () => {
     expect(host.textContent).toContain("Clashes with Course A");
     expect(host.textContent).not.toContain("places left");
     expect(slot(host, "10:00").disabled).toBe(true);
+    await act(async () => root.unmount());
+  });
+});
+
+describe("free times of a short appointment", () => {
+  beforeEach(() => {
+    capacity = 1;
+    booked = { start_minute: 615, end_minute: 630 };
+  });
+
+  it("offers the quarter of an hour before a booking", async () => {
+    values.end_minute = "615";
+    const { host, root } = await show();
+    expect(slot(host, "10:00").disabled).toBe(false);
+    expect(slot(host, "10:00").title).toBe("");
+    await act(async () => root.unmount());
+  });
+
+  it.each(["", "600", "abc"])("takes half an hour when the end is %j", async (end) => {
+    values.end_minute = end;
+    const { host, root } = await show();
+    expect(slot(host, "10:00").title).toBe("Booked");
+    expect(slot(host, "09:30").disabled).toBe(false);
     await act(async () => root.unmount());
   });
 });
