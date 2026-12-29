@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import {
   Button,
   Dialog,
+  FactorInput,
   Input,
   Notice,
   rich,
@@ -189,16 +190,9 @@ export function AccountEnd({
             />
             {factorOn && (
               <>
-                <Input
-                  key={recovery ? "recovery" : "code"}
+                <FactorInput
                   label={recovery ? t("Recovery code") : t("6-digit code")}
-                  name="code"
-                  inputMode={recovery ? undefined : "numeric"}
-                  autoComplete={recovery ? "off" : "one-time-code"}
-                  pattern={recovery ? undefined : "[0-9 ]*"}
-                  maxLength={recovery ? undefined : 7}
-                  spellCheck={false}
-                  required
+                  recovery={recovery}
                 />
                 <div>
                   <Button variant="ghost" size="sm" onClick={() => setRecovery(!recovery)}>

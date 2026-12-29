@@ -39,6 +39,56 @@ async function saved(page: Page) {
   await done.click();
 }
 
+/** One tab stop, six visible positions. Exercise browser editing, including a real paste. */
+async function editCode(page: Page) {
+  const input = page.getByRole("textbox", { name: "6-digit code" });
+  const cells = page.locator('.tf-cells[aria-hidden="true"] > span');
+  await expect(cells).toHaveCount(6);
+  await expect(input).toBeFocused();
+  await input.pressSequentially("01a2");
+  await expect(input).toHaveValue("012");
+  await expect(cells.nth(3)).toHaveClass("current");
+  await input.press("Backspace");
+  await expect(input).toHaveValue("01");
+  await input.press("Home");
+  await input.press("Delete");
+  await expect(input).toHaveValue("1");
+  await input.press("End");
+  await input.pressSequentially("23");
+  await input.press("ArrowLeft");
+  await input.press("Backspace");
+  await expect(input).toHaveValue("13");
+  await input.press("2");
+  await expect(input).toHaveValue("123");
+  await input.press("End");
+  await input.press("Enter");
+  expect(await input.evaluate((el: HTMLInputElement) => el.validity.patternMismatch)).toBe(true);
+  await expect(input).toBeFocused();
+
+  await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+  await page.evaluate(() => navigator.clipboard.writeText("012 345"));
+  await input.press("ControlOrMeta+v");
+  await expect(input).toHaveValue("012345");
+  await expect(cells).toHaveText(["0", "1", "2", "3", "4", "5"]);
+  await input.press("6");
+  await expect(input).toHaveValue("012345");
+  await input.press("ArrowLeft");
+  await input.press("7");
+  await expect(input).toHaveValue("012347");
+  const box = (await cells.nth(2).boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect(cells.nth(2)).toHaveClass("selected");
+  await input.press("9");
+  await expect(input).toHaveValue("019347");
+  await input.press("ControlOrMeta+a");
+  await input.press("Backspace");
+  await expect(input).toHaveValue("");
+  await input.press("Tab");
+  await expect(page.getByRole("button", { name: "Verify" })).toBeFocused();
+  await page.keyboard.press("Shift+Tab");
+  await expect(input).toBeFocused();
+}
+
 async function signInForm(page: Page, user: UserName) {
   await page.goto("/");
   await page.getByLabel("Username").fill(users[user].name);
@@ -114,12 +164,16 @@ test.describe("two-factor authentication", () => {
     await expect(input).toBeFocused();
     await expect(input).toHaveAttribute("autocomplete", "one-time-code");
     await expect(input).toHaveAttribute("inputmode", "numeric");
+    await editCode(page);
     await input.fill("000000");
     await page.getByRole("button", { name: "Verify" }).click();
     await expect(page.getByText(/That code is not valid\./)).toBeVisible();
     await expect(page.locator(".topbar")).toHaveCount(0);
+    await expect(input).toBeFocused();
+    await expect(input).toHaveAccessibleDescription(/That code is not valid/);
+    await expect(page.locator(".tf-cells .selected")).toHaveCount(6);
     // The next step's code is accepted (one step of clock drift either way), and only once.
-    await input.fill(code(secret, step + 1));
+    await page.keyboard.type(code(secret, step + 1));
     await page.getByRole("button", { name: "Verify" }).click();
     await expect(page.locator(".topbar")).toBeVisible();
 

@@ -3,6 +3,7 @@ import {
   Badge,
   Button,
   Checkbox,
+  FactorInput,
   Input,
   Notice,
   Switch,
@@ -130,14 +131,9 @@ export function ReauthForm({
         required
       />
       {needsCode && (
-        <Input
-          key={mode}
+        <FactorInput
           label={mode === "recovery" ? t("Recovery code") : t("6-digit code")}
-          name="code"
-          inputMode={mode === "recovery" ? undefined : "numeric"}
-          autoComplete={mode === "recovery" ? "off" : "one-time-code"}
-          spellCheck={false}
-          required
+          recovery={mode === "recovery"}
         />
       )}
       {secondFactor && mode === "passkey" && !proved && (

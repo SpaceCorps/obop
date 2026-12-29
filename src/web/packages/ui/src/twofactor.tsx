@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 import { pageBrand, recoveryFileName } from "./brand.ts";
 import { Icon } from "./icons.tsx";
 import { QrCode } from "./qr.tsx";
-import { Badge, Button, Checkbox, Input, Notice } from "./primitives.tsx";
+import { Badge, Button, Checkbox, FactorInput, Input, Notice } from "./primitives.tsx";
 import { t } from "./i18n/store.ts";
 import { useWorded, type Wording } from "./i18n/react.tsx";
 
@@ -140,13 +140,21 @@ export function TwoFactorStep({
   const showCode = totp || recovery;
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const value = String(new FormData(e.currentTarget).get("code") ?? "").trim();
+    const form = e.currentTarget;
+    const value = String(new FormData(form).get("code") ?? "").trim();
     if (!value) return;
     setBusy(true);
     setError(null);
     const err = await onSubmit(recovery ? { recovery_code: value } : { code: value });
     setBusy(false);
-    if (err) setError(err);
+    if (err) {
+      setError(err);
+      const input = form.elements.namedItem("code");
+      if (input instanceof HTMLInputElement && input.value.trim() === value) {
+        input.focus();
+        input.select();
+      }
+    }
   }
   async function usePasskey() {
     if (!onPasskey) return;
@@ -182,34 +190,15 @@ export function TwoFactorStep({
           {t("Use a passkey")}
         </Button>
       )}
-      {showCode &&
-        (recovery ? (
-          <Input
-            key="recovery"
-            label={t("Recovery code")}
-            name="code"
-            autoComplete="off"
-            autoCapitalize="characters"
-            spellCheck={false}
-            required
-            autoFocus
-            error={error ?? undefined}
-          />
-        ) : (
-          <Input
-            key="code"
-            label={t("6-digit code")}
-            name="code"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9 ]*"
-            maxLength={7}
-            enterKeyHint="done"
-            required
-            autoFocus
-            error={error ?? undefined}
-          />
-        ))}
+      {showCode && (
+        <FactorInput
+          label={recovery ? t("Recovery code") : t("6-digit code")}
+          recovery={recovery}
+          autoFocus
+          error={error ?? undefined}
+          onEdit={() => setError(null)}
+        />
+      )}
       {!showCode && error && <Notice tone="danger" title={error} />}
       {showCode && (
         <Button type="submit" variant="primary" size="lg" loading={busy}>
@@ -466,15 +455,9 @@ export function TwoFactorPanel({
           </li>
           <li>
             <form className="tf-form" onSubmit={(e) => void confirm(e)}>
-              <Input
+              <FactorInput
                 label={t("6-digit code")}
                 hint={t("Enter the code the app shows now to turn two-factor on.")}
-                name="code"
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                pattern="[0-9 ]*"
-                maxLength={7}
-                required
                 autoFocus
                 error={error ?? undefined}
               />
@@ -564,16 +547,9 @@ export function TwoFactorPanel({
             required
             autoFocus
           />
-          <Input
-            key={recovery ? "recovery" : "code"}
+          <FactorInput
             label={recovery ? t("Recovery code") : t("6-digit code")}
-            name="code"
-            inputMode={recovery ? undefined : "numeric"}
-            autoComplete={recovery ? "off" : "one-time-code"}
-            pattern={recovery ? undefined : "[0-9 ]*"}
-            maxLength={recovery ? undefined : 7}
-            spellCheck={false}
-            required
+            recovery={recovery}
             error={error ?? undefined}
           />
           <div className="tf-actions">

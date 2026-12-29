@@ -232,10 +232,13 @@ describe("an account with a password", () => {
     await mount();
     await open();
     type("password", "pw");
-    type("code", "123 456");
+    act(() => {
+      type("code", "123 456");
+      field("code")!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
     await click(button("Delete account", dialog()!));
     await mount();
-    expect(sent.at(-1)!.body).toEqual({ password: "pw", code: "123 456" });
+    expect(sent.at(-1)!.body).toEqual({ password: "pw", code: "123456" });
 
     sessionStorage.setItem(TOKEN_KEY, "session");
     await act(async () => root.unmount());
