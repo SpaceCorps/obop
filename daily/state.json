@@ -179,6 +179,18 @@
   "events-and-registrations": {
    "date": "2026-12-28",
    "slug": "events-and-registrations-in-obop"
+  },
+  "fleet-vehicles": {
+   "date": "2026-12-29",
+   "slug": "fleet-vehicles-in-obop"
+  },
+  "shift-planning": {
+   "date": "2026-12-29",
+   "slug": "shift-planning-in-obop"
+  },
+  "subscriptions-recurring": {
+   "date": "2026-12-29",
+   "slug": "subscriptions-in-obop"
   }
  }
 }
