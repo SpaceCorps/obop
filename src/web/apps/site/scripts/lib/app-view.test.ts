@@ -43,6 +43,18 @@ vi.mock("./apps.ts", async (importOriginal) => {
 
 const apps = loadApps();
 
+test("the CRM example offers a trial only when the sign-up app is served", () => {
+  const crm = apps.find((a) => a.id === "crm")!;
+  for (const locale of LOCALES) {
+    const prefix = locale === "en" ? "" : `/${locale}`;
+    const m = messages[locale];
+    expect(appMirror(crm, locale, m, prefix, apps, true)).toContain(
+      `[${m.discovery.trial}](/app/)`,
+    );
+    expect(appMirror(crm, locale, m, prefix, apps, false)).not.toContain("](/app/)");
+  }
+});
+
 // The words of a text without its punctuation and capitals: what the manifest owner wrote.
 const words = (t: string) =>
   t

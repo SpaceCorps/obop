@@ -267,6 +267,9 @@ test.describe("website without JavaScript", () => {
       const [order, draft] = await example.locator("dl").allTextContents();
       expect(order).toContain("€800");
       expect(order).toBe(draft);
+      const trial = example.getByRole("link", { name: m.discovery.trial, exact: true });
+      await expect(trial).toHaveAttribute("href", "/app/");
+      await expect(trial).toHaveAttribute("target", "_self");
       await expect(example.locator(".crm-links a").last()).toHaveAttribute("href", guide);
       await page.goto(`${base()}${guide}`);
       await expect(page.locator("main")).toContainText("invoice__post");
@@ -2452,9 +2455,9 @@ test.describe("crawlers and agents", () => {
 
   // Since 2026-12-22 SpaceCorps runs a free trial at obop.dev (OR-53): the header of every page has
   // "Sign in" and "Try it free" (in the language of the page), both to the sign-up app under /app/,
-  // its menu for narrow screens has the same two, and the home page's hero has the second. No other
-  // link on the site leads there, and every other call to action still leads to Getting started.
-  test("only the header, its menu and the home page's hero link to the sign-up app; the other calls to action lead to Getting started", async ({
+  // its menu for narrow screens has the same two. The home hero and the CRM walkthrough each
+  // offer one additional trial link. The primary buttons on app pages still lead to Getting started.
+  test("only the header, its menu, the home hero and the CRM example link to the sign-up app", async ({
     request,
   }) => {
     const toApp = /(?:\bhref="|\]\()(?:https?:\/\/[^/"\s)]+)?(?:\/[a-z]{2})?\/app(?:[/"#?)]|$)/g;
@@ -2486,19 +2489,13 @@ test.describe("crawlers and agents", () => {
     expect(files.filter((f) => f.endsWith(".md")).length, "the Markdown copies").toBeGreaterThan(
       500,
     );
-    // A page has the header's two and the menu's two; a home page has the hero's besides. The
-    // Markdown copy of a home page has one link, and so has llms-full.txt, which holds the English
-    // home page; every other Markdown copy and text file has none.
+    // The full text includes both English pages. All other pages keep only the navigation links.
     const wrong = files.flatMap((f) => {
       const name = f.slice(siteDir.length + 1).replaceAll("\\", "/");
-      const home = /^(?:[a-z]{2}\/)?index\.(?:html|md)$/.test(name);
-      const want = name.endsWith(".html")
-        ? home
-          ? 5
-          : 4
-        : home || name === "llms-full.txt"
-          ? 1
-          : 0;
+      const path = name.replace(/^[a-z]{2}\//, "");
+      const trial = ["index.html", "index.md", "apps/crm/index.html", "apps/crm.md"].includes(path);
+      const navigation = name.endsWith(".html") ? 4 : 0;
+      const want = name === "llms-full.txt" ? 2 : navigation + Number(trial);
       const got = count(readFileSync(f, "utf8"));
       return got === want ? [] : [`${name}: ${got} links to /app/, expected ${want}`];
     });
