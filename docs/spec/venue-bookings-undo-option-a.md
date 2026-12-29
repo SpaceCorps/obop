@@ -1,8 +1,6 @@
-# Venue Bookings: no-show and undo actions — option A, undo by update (PROPOSED)
+# Venue Bookings: no-show and undo actions (PROPOSED)
 
-> Status: PROPOSED. Date: 2026-12-29. Scope: new actions on `venue_bookings_booking` in `packages/venue_bookings.toml`, amending the spec in `docs/spec/venue-bookings.md`. Nothing here is ruled; only `docs/DECISIONS.md` is binding.
->
-> See also: option B (`docs/spec/venue-bookings-undo-option-b.md`), which creates a new record instead of updating. Only one option will be accepted; the other is dropped.
+> Status: PROPOSED. Date: 2026-12-29, updated 2026-12-29. Scope: new actions on `venue_bookings_booking` in `packages/venue_bookings.toml`, amending the spec in `docs/spec/venue-bookings.md`. Nothing here is ruled; only `docs/DECISIONS.md` is binding.
 
 ## Why
 
@@ -10,23 +8,22 @@ A booker needs to record when a performer did not show up. And every status chan
 
 This is not specific to Venue Bookings — every module with a status flow will need the same pattern.
 
-## How option A works
+## How it works
 
-Each undo action **updates the same record**, moving its state back to what it was before. The old state is overwritten. When D75 (record history) ships, every change will be tracked automatically — the accounting trail comes from the core, not the package.
+Each undo action **updates the same record**, moving its state back. The record stays locked for field edits (`immutable_when` with `exit_to`): only the undo action is allowed, not changing the performer name or the time. Until record history (D75) is finished, an undo leaves no trace on the booking of what it was before.
 
 ## What this amendment adds
 
-One new state option (**`no_show`**) and five new actions on `venue_bookings_booking`:
+One new state option (**`no_show`**) and four new actions on `venue_bookings_booking`:
 
 | Action | From | To | Description |
 |---|---|---|---|
 | `no_show` | confirmed | no_show | The performer did not show up |
 | `undo_no_show` | no_show | confirmed | Undo a no-show |
 | `undo_played` | played | confirmed | Undo played |
-| `undo_cancel_requested` | cancelled | requested | Undo a cancelled request |
-| `undo_cancel_confirmed` | cancelled | confirmed | Undo a cancelled confirmation |
+| `undo_cancel` | cancelled | requested | Undo a cancellation (the booker confirms again if needed) |
 
-Every undo action returns the booking to the state it was in before the action it reverses.
+A cancelled booking does not store what it was before (requested or confirmed), so `undo_cancel` always goes back to *requested*. The booker confirms again if the booking was confirmed before.
 
 ### State flow after the amendment
 
@@ -39,21 +36,23 @@ stateDiagram-v2
     requested --> cancelled: cancel_requested
     played --> confirmed: undo_played
     no_show --> confirmed: undo_no_show
-    cancelled --> requested: undo_cancel_requested
-    cancelled --> confirmed: undo_cancel_confirmed
+    cancelled --> requested: undo_cancel
 ```
 
 ### Changes to the package
 
 1. **`state` options** become `["requested", "confirmed", "played", "cancelled", "no_show"]`.
-2. **`immutable_when`** becomes `[]` — no state is truly final, every action is reversible.
+2. **`immutable_when`** becomes `["played", "cancelled", "no_show"]` — field edits are blocked on all three. The undo actions are allowed through `exit_to`:
+   ```toml
+   exit_to = [
+     { to = "confirmed", action = "undo_played" },
+     { to = "confirmed", action = "undo_no_show" },
+     { to = "requested", action = "undo_cancel" },
+   ]
+   ```
 3. **`ignore_states`** on `no_overlap` becomes `["cancelled", "no_show"]` — a no-show frees the slot.
-4. **Guard and guard message** are removed (no immutable states).
-5. **Version** bumps to `0.3.0`; changelog adds the new state and the five actions.
-
-### Trade-off: immutable_when
-
-obop's `immutable_when` (D48) blocks *all* writes, including actions. To allow undo actions on played, cancelled and no_show states, all three must be removed from `immutable_when`. This also unlocks field edits on those states (a booker could change the performer name on a played booking). A finer core feature ("fields locked, actions allowed") would solve this for every module. That is a core improvement, not in scope for this package.
+4. **Guard message** becomes: "A played, cancelled or no-show booking cannot be changed. Use an undo action to revert it."
+5. **Version** bumps to `0.3.0`; changelog adds the new state and the four actions.
 
 ## Stories
 
@@ -67,6 +66,7 @@ obop's `immutable_when` (D48) blocks *all* writes, including actions. To allow u
 **S9. Undo a no-show.** As a booker, I undo a no-show when I marked the wrong booking, so that it goes back to confirmed and the slot is reserved again.
 - Given a *no_show* booking, when I ask to undo the no-show, then it is *confirmed*.
 - Given a booking that is not *no_show*, then it cannot be undone.
+- Given a *no_show* booking whose slot has been taken by another booking, the undo is refused with "The stage is already booked at that time".
 - *Back office:* I am asked "Undo no-show? The booking will go back to confirmed." and it runs after yes.
 - Checked through: CLI · back office.
 
@@ -76,16 +76,11 @@ obop's `immutable_when` (D48) blocks *all* writes, including actions. To allow u
 - *Back office:* I am asked "Undo played? The booking will go back to confirmed." and it runs after yes.
 - Checked through: CLI · back office.
 
-**S11. Undo a cancelled request.** As a booker, I undo a cancelled request when I cancelled the wrong booking, so that it goes back to requested.
-- Given a *cancelled* booking that was requested before it was cancelled, when I ask to undo the cancellation, then it is *requested*.
+**S11. Undo a cancellation.** As a booker, I undo a cancellation when I cancelled the wrong booking, so that it goes back to requested and I can confirm it again.
+- Given a *cancelled* booking, when I ask to undo the cancellation, then it is *requested*.
 - Given a booking that is not *cancelled*, then it cannot be un-cancelled.
+- Given a *cancelled* booking whose slot has been taken by another booking, the undo is refused with "The stage is already booked at that time".
 - *Back office:* I am asked "Undo cancellation? The booking will go back to requested." and it runs after yes.
-- Checked through: CLI · back office.
-
-**S12. Undo a cancelled confirmation.** As a booker, I undo a cancelled confirmation when I cancelled the wrong booking, so that it goes back to confirmed.
-- Given a *cancelled* booking that was confirmed before it was cancelled, when I ask to undo the cancellation, then it is *confirmed*.
-- Given a booking that is not *cancelled*, then it cannot be un-cancelled.
-- *Back office:* I am asked "Undo cancellation? The booking will go back to confirmed." and it runs after yes.
 - Checked through: CLI · back office.
 
 ## How the stories are tested
@@ -94,7 +89,7 @@ Same pattern as S1–S7: Dispatcher tests with `Surface::Mcp` and `Surface::Rest
 
 ## Done when
 
-- The five new actions pass `obop modules check --catalog --complete`.
-- S8 through S12 each have passing module tests.
+- The four new actions pass `obop modules check --catalog --complete`.
+- S8 through S11 each have passing module tests.
 - Labels for the six bundled languages are added.
 - The Bocket app can call the new actions through the REST API.
