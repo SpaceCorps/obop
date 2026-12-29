@@ -1,4 +1,4 @@
-//! Venue Bookings S4: Confirm a booking.
+//! Venue Bookings workflows, including no-shows and undo (S8–S11).
 //!
 //! Acceptance criteria (from `docs/spec/venue-bookings.md`, S4):
 //! - Given a *requested* booking, when I confirm it, then it is *confirmed*.
@@ -850,7 +850,7 @@ fn played_booking_cannot_be_changed() {
     )
     .unwrap_err();
     assert!(
-        err.contains("played or cancelled") || err.contains("immutable"),
+        err.contains("cannot be changed") || err.contains("immutable"),
         "unexpected: {err}"
     );
 }
@@ -878,7 +878,92 @@ fn cancelled_booking_cannot_be_changed() {
     )
     .unwrap_err();
     assert!(
-        err.contains("played or cancelled") || err.contains("immutable"),
+        err.contains("cannot be changed") || err.contains("immutable"),
         "unexpected: {err}"
     );
+}
+
+// S8–S11: exercise the declared transitions on the same booking through both surfaces.
+
+fn action(app: &App, surface: Surface, id: &str, name: &str) -> Result<J, String> {
+    run(
+        app,
+        surface,
+        &booker(),
+        &format!("venue_bookings_booking.{name}"),
+        json!({"id": id}),
+    )
+}
+
+#[test]
+fn undo_restores_the_booking_in_the_expected_state() {
+    for surface in [Surface::Rest, Surface::Mcp] {
+        let app = app();
+        let id = booking(&app, &stage(&app));
+        for (name, state) in [
+            ("cancel_requested", "cancelled"),
+            ("undo_cancel", "requested"),
+            ("confirm", "confirmed"),
+            ("mark_played", "played"),
+            ("undo_played", "confirmed"),
+            ("no_show", "no_show"),
+            ("undo_no_show", "confirmed"),
+            ("cancel_confirmed", "cancelled"),
+            ("undo_cancel", "requested"),
+        ] {
+            action(&app, surface, &id, name).unwrap();
+            assert_eq!(get(&app, &id)["state"], state, "{name}");
+        }
+    }
+}
+
+#[test]
+fn requested_booking_rejects_no_show_and_undo_actions() {
+    let app = app();
+    let id = booking(&app, &stage(&app));
+    for name in ["no_show", "undo_no_show", "undo_played", "undo_cancel"] {
+        assert!(action(&app, Surface::Mcp, &id, name).is_err(), "{name}");
+        assert_eq!(get(&app, &id)["state"], "requested");
+    }
+}
+
+#[test]
+fn no_show_booking_rejects_field_edits() {
+    let app = app();
+    let id = booking(&app, &stage(&app));
+    action(&app, Surface::Rest, &id, "confirm").unwrap();
+    action(&app, Surface::Rest, &id, "no_show").unwrap();
+    let err = run(
+        &app,
+        Surface::Rest,
+        &booker(),
+        "venue_bookings_booking.update",
+        json!({"id": id, "notes": "changed"}),
+    )
+    .unwrap_err();
+    assert!(
+        err.contains("immutable") || err.contains("cannot be changed"),
+        "{err}"
+    );
+}
+
+#[test]
+fn undo_cannot_reclaim_a_rebooked_slot() {
+    for (release, state, undo) in [
+        ("cancel_confirmed", "cancelled", "undo_cancel"),
+        ("no_show", "no_show", "undo_no_show"),
+    ] {
+        let app = app();
+        let room = stage(&app);
+        let id = booking(&app, &room);
+        action(&app, Surface::Rest, &id, "confirm").unwrap();
+        action(&app, Surface::Rest, &id, release).unwrap();
+        let replacement = booking(&app, &room);
+        for surface in [Surface::Rest, Surface::Mcp] {
+            let err = action(&app, surface, &id, undo).unwrap_err();
+            assert!(err.contains("already booked"), "{undo}: {err}");
+            assert_eq!(get(&app, &id)["state"], state);
+            assert_eq!(get(&app, &replacement)["state"], "requested");
+        }
+    }
 }

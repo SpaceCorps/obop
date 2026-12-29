@@ -178,12 +178,17 @@ impl Maker<'_> {
         let mut m = BTreeMap::new();
         let mut number_seq: i64 = 0;
         let mut datetime_seq: i64 = 0;
-        // Days of leave are asked for once (D127): each sample request has a day of its own.
-        let leave_day = if model == "hr_leave_request" {
+        // Give each leave request and timed record its own day. Undo can reclaim a slot.
+        // Leave is requested in advance, but a completed appointment must be in the past.
+        let sample_day = if model == "hr_leave_request" || TIMED.contains(&model) {
             let n = UNIQUE.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             format!(
                 "{}-{:02}-{:02}",
-                2030 + n / 336,
+                if model == "hr_leave_request" {
+                    2030 + n / 336
+                } else {
+                    2025 - n / 336
+                },
                 n / 28 % 12 + 1,
                 n % 28 + 1
             )
@@ -241,7 +246,7 @@ impl Maker<'_> {
                 "date" if model == "accounting_se_vat_report" && f.name == "start_on" => {
                     Value::text("2026-01-01")
                 }
-                "date" if model == "hr_leave_request" => Value::text(&leave_day),
+                "date" if !sample_day.is_empty() => Value::text(&sample_day),
                 "date" => Value::text("2026-01-31"),
                 "datetime" => {
                     datetime_seq += 1;
