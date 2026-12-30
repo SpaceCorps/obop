@@ -35,6 +35,13 @@
   font-weight: var(--weight-semibold);
   font-variant-numeric: tabular-nums;
 }
+/* What could not be loaded, a line for each. */
+.overview.pl-week .content > .notice {
+  margin-block: 0 var(--space-4);
+}
+.pl-missing {
+  display: block;
+}
 .pl-scroll {
   overflow-x: auto;
   border: 1px solid var(--border);
