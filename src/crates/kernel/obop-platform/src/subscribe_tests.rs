@@ -211,7 +211,7 @@ fn a_trial_that_is_paid_for_becomes_the_plan_in_place_with_its_data_and_an_ai_ke
     assert_eq!(slug, "acme");
     assert_eq!(var("OBOP_AI_KEY"), FakeProxy::secret_of(1));
     assert_eq!(var("OBOP_AI_PLAN"), "team");
-    assert_eq!(var("OBOP_AI_MODELS"), "claude-haiku-5-5,claude-sonnet-5-5");
+    assert_eq!(var("OBOP_AI_MODELS"), "claude-haiku-5-5,claude-sonnet-5-6");
     // It was made with the limits of a trial, and may call other services from now on (D117).
     let made = r.fake.created.lock().unwrap()[0].state_env.clone();
     assert_eq!(made, [("OBOP_CONNECTORS_OUTBOUND", "trial".to_string())]);

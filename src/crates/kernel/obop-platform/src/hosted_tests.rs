@@ -141,7 +141,7 @@ fn an_instance_waits_for_payment_and_only_a_signed_paid_event_starts_it() {
     let ai = specs[0].ai.as_ref().unwrap();
     assert_eq!(ai.key, FakeProxy::secret_of(1));
     assert_eq!(ai.model, "claude-haiku-5-5");
-    assert_eq!(ai.models, ["claude-haiku-5-5", "claude-sonnet-5-5"]);
+    assert_eq!(ai.models, ["claude-haiku-5-5", "claude-sonnet-5-6"]);
     assert_eq!((ai.plan.as_str(), ai.autonomy), ("team", 3));
 }
 

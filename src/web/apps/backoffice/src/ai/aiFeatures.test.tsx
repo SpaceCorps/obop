@@ -171,7 +171,7 @@ const asked = (questions: AiQuestion[], rows: Row[] = []): Row[] => [
 ];
 
 describe("the model of a chat", () => {
-  const MODELS = ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"];
+  const MODELS = ["claude-sonnet-5-6", "claude-haiku-5-5", "claude-opus-5-6"];
   beforeEach(() => {
     status = { ...status, model: MODELS[0], models: MODELS };
   });
@@ -186,9 +186,9 @@ describe("the model of a chat", () => {
 
   it("names the models and tells the families apart", () => {
     expect(MODELS.map(modelName)).toEqual([
-      "Claude Sonnet 5.5",
+      "Claude Sonnet 5.6",
       "Claude Haiku 5.5",
-      "Claude Opus 5.5",
+      "Claude Opus 5.6",
     ]);
     expect(modelName("claude-3-5-sonnet-20241022")).toBe("claude-3-5-sonnet-20241022");
     expect(modelName("model-a")).toBe("model-a");
@@ -211,8 +211,8 @@ describe("the model of a chat", () => {
 
   it("sends no model until one is chosen, then the chosen one, and remembers it", async () => {
     await openSheet();
-    expect(picker().textContent).toBe("Claude Sonnet 5.5");
-    expect(picker().getAttribute("aria-label")).toBe("AI model: Claude Sonnet 5.5");
+    expect(picker().textContent).toBe("Claude Sonnet 5.6");
+    expect(picker().getAttribute("aria-label")).toBe("AI model: Claude Sonnet 5.6");
     await say("First");
     expect(sent()[0]).toEqual({ session: "s-new", text: "First" });
     await click(picker());
@@ -221,34 +221,34 @@ describe("the model of a chat", () => {
       e.getAttribute("aria-checked"),
     ]);
     expect(items).toEqual([
-      ["Claude Sonnet 5.5Balanced", "true"],
+      ["Claude Sonnet 5.6Balanced", "true"],
       ["Claude Haiku 5.5Fastest, lowest cost", "false"],
-      ["Claude Opus 5.5Most capable, uses more of the allowance", "false"],
+      ["Claude Opus 5.6Most capable, uses more of the allowance", "false"],
     ]);
     await press(document.activeElement!, "Escape");
     await choose("Claude Opus");
-    expect(picker().textContent).toBe("Claude Opus 5.5");
+    expect(picker().textContent).toBe("Claude Opus 5.6");
     await say("Second");
-    expect(sent()[1]).toEqual({ session: "s-new", text: "Second", model: "claude-opus-5-5" });
-    expect(localStorage.getItem("obop-ai-model")).toBe("claude-opus-5-5");
+    expect(sent()[1]).toEqual({ session: "s-new", text: "Second", model: "claude-opus-5-6" });
+    expect(localStorage.getItem("obop-ai-model")).toBe("claude-opus-5-6");
   });
 
   it("shows the model of an opened chat, and offers it to a new chat as the last pick", async () => {
     localStorage.setItem("obop-ai-model", "claude-haiku-5-5");
-    sessions[0]!.model = "claude-opus-5-5";
+    sessions[0]!.model = "claude-opus-5-6";
     await openSheet();
     // A new chat: the last pick.
     expect(picker().textContent).toBe("Claude Haiku 5.5");
     await open("Overdue invoices");
-    expect(picker().textContent).toBe("Claude Opus 5.5");
+    expect(picker().textContent).toBe("Claude Opus 5.6");
     await say("Go on");
-    expect(sent()[0]).toMatchObject({ session: "s1", model: "claude-opus-5-5" });
+    expect(sent()[0]).toMatchObject({ session: "s1", model: "claude-opus-5-6" });
   });
 
   it("does not take a remembered model the instance no longer offers", async () => {
-    localStorage.setItem("obop-ai-model", "claude-gone-4-0");
+    localStorage.setItem("obop-ai-model", "claude-opus-5-5");
     await openSheet();
-    expect(picker().textContent).toBe("Claude Sonnet 5.5");
+    expect(picker().textContent).toBe("Claude Sonnet 5.6");
     await say("Hello");
     expect(sent()[0]).toEqual({ session: "s-new", text: "Hello" });
   });
@@ -270,18 +270,18 @@ describe("the model of a chat", () => {
       modified_at: now(),
       archived: false,
     }));
-    earlier = [{ id: "old", title: "Older chat", modified_at: now(), model: "claude-opus-5-5" }];
+    earlier = [{ id: "old", title: "Older chat", modified_at: now(), model: "claude-opus-5-6" }];
     await openSheet();
     await click(button("Chat history"));
     await click(button("Show earlier chats"));
     await settleAll();
     await click(chatRow("Older chat"));
     await settleAll();
-    expect(picker().textContent).toBe("Claude Opus 5.5");
+    expect(picker().textContent).toBe("Claude Opus 5.6");
   });
 
   it("is not drawn where there is one model", async () => {
-    status = { ...status, models: ["claude-sonnet-5-5"] };
+    status = { ...status, models: ["claude-sonnet-5-6"] };
     await openSheet();
     expect(q(".ai-head .ai-model")).toBeNull();
   });

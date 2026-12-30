@@ -14,7 +14,7 @@ EUR per month, proposed, prices end in 9 (OR-22 style). The plans say "excluding
 | `team` | Team | 49 | 1 | 12 | 65 M | haiku, sonnet | 60 |
 | `business` | Business | 129 | 3 | 35 | 190 M | haiku, sonnet, opus | 120 |
 
-Model names are the proxy's names (`claude-haiku-5-5`, `claude-sonnet-5-5`, `claude-opus-5-5`). Every plan has every module; plans differ only in AI allowance, model access, instance count and rate limit (no held-back feature, OR-2). Dedicated servers (OR-22 table) stay as an upgrade, unchanged.
+Model names are the proxy's names (`claude-haiku-5-5`, `claude-sonnet-5-6`, `claude-opus-5-6`). Every plan has every module; plans differ only in AI allowance, model access, instance count and rate limit (no held-back feature, OR-2). Dedicated servers (OR-22 table) stay as an upgrade, unchanged.
 
 **Instances and billing.** The instance column is the most instances an account may hold: the largest count among the plans it holds, the new one included. An account that holds a Business instance, or makes one now, may hold up to three instances in all, of any plan; an account with only Solo or Team instances may hold one. **Every instance is its own Stripe subscription** at the price of its own plan (Checkout quantity 1 for each instance) and has its own AI key and allowance. Three Business instances therefore cost 3 x 129 EUR a month and have three allowances of 35 USD. "Business: up to 3 instances, each billed as its own subscription" is what the code does; "three instances for 129 EUR" is not, and whether that is meant is open (D110 O2).
 

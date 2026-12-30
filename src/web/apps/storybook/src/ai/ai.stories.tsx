@@ -150,7 +150,7 @@ export const TurnWithoutAnswer: Story = {
   ),
 };
 
-const MODELS = ["claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5"];
+const MODELS = ["claude-sonnet-5-6", "claude-haiku-5-5", "claude-opus-5-6"];
 
 function Picker({ disabled }: { disabled?: boolean }) {
   const [model, setModel] = useState(MODELS[0]!);

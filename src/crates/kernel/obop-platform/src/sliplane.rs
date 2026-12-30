@@ -1411,7 +1411,7 @@ mod tests {
             base_url: "https://proxy.example.test".into(),
             key: "sk-instance-key".into(),
             model: "claude-haiku-5-5".into(),
-            models: vec!["claude-haiku-5-5".into(), "claude-sonnet-5-5".into()],
+            models: vec!["claude-haiku-5-5".into(), "claude-sonnet-5-6".into()],
             plan: "team".into(),
             autonomy: 2,
         });
@@ -1427,7 +1427,7 @@ mod tests {
         for plain in [
             "--env OBOP_AI_BASE_URL=https://proxy.example.test",
             "--env OBOP_AI_MODEL=claude-haiku-5-5",
-            "--env OBOP_AI_MODELS=claude-haiku-5-5,claude-sonnet-5-5",
+            "--env OBOP_AI_MODELS=claude-haiku-5-5,claude-sonnet-5-6",
             "--env OBOP_AI_PLAN=team",
             "--env OBOP_AI_AUTONOMY=2",
         ] {

@@ -44,6 +44,8 @@
 
 /* ---------- The sheet ---------- */
 .dialog.sheet.ai-sheet {
+  /* Clip the edge-to-edge panel to the dialog's desktop and mobile corners. */
+  overflow: clip;
   inline-size: min(40rem, 100%);
   min-inline-size: 0;
   max-inline-size: 100%;

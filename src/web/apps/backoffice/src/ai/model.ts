@@ -12,13 +12,13 @@ const parts = (id: string) => {
   return { family, name: `${family[0]!.toUpperCase()}${family.slice(1)} ${m[2]}.${m[3]}` };
 };
 
-/** "Claude Sonnet 5.5" for `claude-sonnet-5-5`; an id of another shape is shown as it is. */
+/** "Claude Sonnet 5.6" for `claude-sonnet-5-6`; an id of another shape is shown as it is. */
 export function modelName(id: string): string {
   const p = parts(id);
   return p ? `Claude ${p.name}` : id;
 }
 
-/** The name without its maker ("Sonnet 5.5"), for where there is little room. */
+/** The name without its maker ("Sonnet 5.6"), for where there is little room. */
 export const shortModelName = (id: string): string => parts(id)?.name ?? id;
 
 /** What tells the families apart, in a few words; nothing for a model of another kind. */

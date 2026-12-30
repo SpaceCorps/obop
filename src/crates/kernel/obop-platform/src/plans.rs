@@ -52,7 +52,7 @@ pub const PLANS: [Plan; 3] = [
         instances: 1,
         ai_cap_usd: 12,
         approx_tokens_m: 65,
-        models: &["claude-haiku-5-5", "claude-sonnet-5-5"],
+        models: &["claude-haiku-5-5", "claude-sonnet-5-6"],
         rpm: 60,
     },
     Plan {
@@ -62,7 +62,7 @@ pub const PLANS: [Plan; 3] = [
         instances: 3,
         ai_cap_usd: 35,
         approx_tokens_m: 190,
-        models: &["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"],
+        models: &["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"],
         rpm: 120,
     },
 ];
