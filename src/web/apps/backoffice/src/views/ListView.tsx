@@ -514,7 +514,11 @@ export function ListView(p: ViewProps) {
     if (!editGone) return;
     setEditing(null);
     if (!document.activeElement || document.activeElement === document.body)
-      focusCell(Math.min(pos.r, rows.length - 1), Math.min(pos.c, nCols - 1));
+      // Only the rows of open groups are drawn, and counted.
+      focusCell(
+        Math.min(pos.r, items.filter((i) => i.t === "row").length - 1),
+        Math.min(pos.c, nCols - 1),
+      );
     // Once, when the cell goes: from where it was then.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [editGone]);

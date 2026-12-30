@@ -43,12 +43,15 @@ const project: ModelMeta = {
   ...model("projects_project", "name", [field("lead_id", { kind: "ref", to: "party" })]),
   children: [{ model: "projects_milestone", via: "project_id", shape: "lines" }],
 };
-const task = model("projects_task", "title", [
+const task: ModelMeta = model("projects_task", "title", [
   field("project_id", { kind: "ref", to: "projects_project" }),
   field("note"),
   field("place"),
   field("level", { kind: "select", options: ["low", "high"] }),
+  field("due", { kind: "date" }),
+  field("ready", { kind: "bool" }),
 ]);
+task.ui = { ...task.ui, order: "title asc" };
 const module: ModuleMeta = {
   id: "projects",
   name: "Projects",
@@ -108,6 +111,10 @@ beforeEach(async () => {
   localStorage.clear();
   localStorage.setItem("obop-list-edit:projects_task", "true");
   localStorage.setItem("obop-pagesize", "25");
+  localStorage.setItem(
+    "obop-list-cols:projects_task",
+    JSON.stringify(task.fields.map((f) => f.name)),
+  );
   tables = {
     party: [],
     projects_project: [
@@ -205,7 +212,7 @@ async function type(input: HTMLInputElement, text: string) {
   await settle();
 }
 const option = (text: string) =>
-  [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) =>
+  [...document.querySelectorAll<HTMLElement>('.rp-pop [role="option"]')].find((o) =>
     o.textContent?.includes(text),
   )!;
 const answer = async () => {
@@ -214,6 +221,33 @@ const answer = async () => {
   await act(async () => waiting.forEach((go) => go()));
   await settle();
 };
+const narrowed = async (text: string) => {
+  await type(container.querySelector<HTMLInputElement>('[role="search"] [role="combobox"]')!, text);
+  await wait(300);
+};
+let minutes = 0;
+/** The list is read again, as when the person comes back to the window. */
+const again = async () => {
+  const later = Date.now() + 60_000 * ++minutes;
+  const now = vi.spyOn(Date, "now").mockReturnValue(later);
+  await act(async () => dispatchEvent(new Event("focus")));
+  now.mockRestore();
+  await settle();
+};
+/** Someone else changes the first task, and the list is read again. */
+const elsewhere = async (change: Partial<Row>) => {
+  tables.projects_task = tables.projects_task!.map((r) =>
+    r.id === "t1" ? { ...r, ...change } : r,
+  );
+  await again();
+};
+const choose = (value: string) =>
+  act(async () => {
+    const select = editing()!.querySelector("select")!;
+    select.value = value;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+const byProject = '{"g":["project_id"]}';
 
 /** The two ways to the form of a new record: with an empty search, and with a typed name. */
 const ways = ["Create a new…", "Create and edit…"] as const;
@@ -404,11 +438,6 @@ it("a choice keeps the focus while it is saved, so that Tab is heard", async () 
   await press(cell(0, "level"));
   held = [];
   const select = editing()!.querySelector("select")!;
-  const choose = (value: string) =>
-    act(async () => {
-      select.value = value;
-      select.dispatchEvent(new Event("change", { bubbles: true }));
-    });
   await choose("high");
   // A browser takes the focus from a disabled one.
   expect(select.disabled).toBe(false);
@@ -421,12 +450,6 @@ it("a choice keeps the focus while it is saved, so that Tab is heard", async () 
 });
 
 describe("a row that leaves the list while its cell is saved", () => {
-  const search = (text: string) =>
-    type(container.querySelector<HTMLInputElement>('[role="search"] [role="combobox"]')!, text);
-  const narrowed = async (text: string) => {
-    await search(text);
-    await wait(300);
-  };
   const change = ["projects_task.update", { id: "t1", place: "gone" }];
   const shown = () => container.querySelector("tbody")?.textContent?.includes("Paint") ?? false;
 
@@ -456,7 +479,6 @@ describe("a row that leaves the list while its cell is saved", () => {
   // With a search text the page itself sorts the records and cuts them into pages.
   const sorted = (dir: string) =>
     `{"s":{"f":"title","dir":"${dir}"},"q":[{"op":"search","v":"t"}]}`;
-  const byProject = '{"g":["project_id"]}';
   const closeGroup = () => press(container.querySelector<HTMLElement>(".gbtn")!);
   const column = async () => {
     const list = () => document.querySelectorAll<HTMLInputElement>(".colmenu label");
@@ -465,14 +487,6 @@ describe("a row that leaves the list while its cell is saved", () => {
     const place = [...list()].find((l) => /place/i.test(l.textContent!))!;
     await press(place.querySelector("input")!);
   };
-  const again = async () => {
-    const later = Date.now() + 60_000 * ++minutes;
-    const now = vi.spyOn(Date, "now").mockReturnValue(later);
-    await act(async () => dispatchEvent(new Event("focus")));
-    now.mockRestore();
-    await settle();
-  };
-  let minutes = 0;
   let deleted: Row;
   const ways: [string, () => Promise<void>, () => Promise<void>, string?][] = [
     ["another search", () => narrowed("Sweep"), () => narrowed("t"), sorted("asc")],
@@ -541,6 +555,201 @@ describe("a row that leaves the list while its cell is saved", () => {
     expect(box().value).toBe("half typ");
     expect(sent).toEqual([change]);
   });
+});
+
+describe.each([
+  ["plain", async () => {}],
+  ["searched", () => narrowed("t")],
+  ["grouped", () => goTo({ st: byProject })],
+])("a cell opened again while it is being saved, in a %s list", (_, list) => {
+  const waysBack: [string, () => Promise<void>][] = [
+    ["a press on another cell and on it", async () => press(cell(1, "note"))],
+    ["Enter, Escape and F2", async () => (await key("Enter"), await key("Escape"))],
+  ];
+  const waysOut: [string, () => Promise<void>][] = [
+    ["a press elsewhere", () => press(document.body)],
+    ["a press on another cell", () => press(cell(1, "place"))],
+    ["Enter", () => key("Enter")],
+    ["Tab", () => key("Tab")],
+    ["Shift+Tab", () => key("Tab", 1, true)],
+    ["Escape", () => key("Escape")],
+  ];
+  const all = waysBack.flatMap(([back, go]) =>
+    waysOut.map(([out, leave]) => [back, out, go, leave] as const),
+  );
+  const change = ["projects_task.update", { id: "t1", note: "changed" }];
+  const reopen = async (name: string, go: () => Promise<void>) => {
+    await go();
+    if (editing()) await press(cell(0, name));
+    else await key("F2");
+    expect(editing()).toBe(cell(0, name));
+  };
+  beforeEach(list);
+
+  it.each(all)("after %s, shows the saved value and keeps it (%s)", async (_b, _o, go, leave) => {
+    await press(cell(0, "note"));
+    await type(box(), "changed");
+    held = [];
+    await reopen("note", go);
+    await answer();
+    const shown = box().value;
+    await leave();
+    expect(sent).toEqual([change]);
+    expect(cell(0, "note").textContent).toBe("changed");
+    expect(shown).toBe("changed");
+  });
+
+  it.each(waysOut)("does the same with a choice (%s)", async (_o, leave) => {
+    await press(cell(0, "level"));
+    held = [];
+    await choose("high");
+    await press(cell(1, "note"));
+    await press(cell(0, "level"));
+    await answer();
+    const shown = editing()!.querySelector("select")!.value;
+    await leave();
+    expect(sent).toEqual([["projects_task.update", { id: "t1", level: "high" }]]);
+    expect(shown).toBe("high");
+  });
+
+  it("does the same with a record, also when Enter takes the one that is highlighted", async () => {
+    await press(cell(0, "project_id"));
+    await press(option("Beta"));
+    held = [];
+    await press(cell(1, "note"));
+    await press(cell(0, "project_id"));
+    await answer();
+    // Grouped by project, the row is in the other group now.
+    const shown = box().value;
+    await key("Enter");
+    await key("Enter");
+    expect(sent).toEqual([["projects_task.update", { id: "t1", project_id: "b" }]]);
+    expect(shown).toBe("Beta");
+    expect(editing()).toBeNull();
+  });
+
+  it.each(waysOut)("sends nothing when it is left before the answer (%s)", async (_o, leave) => {
+    await press(cell(0, "note"));
+    await type(box(), "changed");
+    held = [];
+    await reopen("note", waysBack[0]![1]);
+    await leave();
+    await answer();
+    expect(sent).toEqual([change]);
+    await press(document.body);
+    expect(sent).toEqual([change]);
+    expect(cell(0, "note").textContent).toBe("changed");
+  });
+
+  it("saves what was typed in it, also before the answer, but not text that was taken back", async () => {
+    for (const [text, more] of [
+      ["mine", [["projects_task.update", { id: "t1", note: "mine" }]]],
+      ["one", []],
+    ] as const) {
+      await elsewhere({ note: "one" });
+      sent = [];
+      await press(cell(0, "note"));
+      await type(box(), "changed");
+      held = [];
+      await reopen("note", waysBack[0]![1]);
+      await type(box(), "mi");
+      await type(box(), text);
+      await answer();
+      expect(box().value).toBe(text);
+      await press(document.body);
+      expect(sent).toEqual([change, ...more]);
+      expect(cell(0, "note").textContent).toBe(more.length ? "mine" : "changed");
+    }
+  });
+
+  it("keeps the old value when the save is refused", async () => {
+    await press(cell(0, "note"));
+    await type(box(), "changed");
+    held = [];
+    refuse = "The period is closed";
+    await reopen("note", waysBack[0]![1]);
+    await answer();
+    expect(box().value).toBe("one");
+    await press(document.body);
+    expect(sent).toEqual([change]);
+  });
+});
+
+describe("a row that changes under an open cell", () => {
+  it("shows the new value of a cell that was not changed, and leaves it", async () => {
+    await press(cell(0, "note"));
+    await elsewhere({ note: "theirs" });
+    expect(box().value).toBe("theirs");
+    await press(document.body);
+    await press(cell(0, "due"));
+    await elsewhere({ due: "2026-03-29" });
+    // A box that shows a value its own way holds a text of its own while it has the focus.
+    expect(box().value).toContain("29");
+    expect(document.activeElement).toBe(box());
+    await press(document.body);
+    expect(sent).toEqual([]);
+  });
+
+  it("saves what was typed before and after it", async () => {
+    await press(cell(0, "note"));
+    await type(box(), "mine");
+    await elsewhere({ note: "theirs" });
+    expect(box().value).toBe("mine");
+    await press(document.body);
+    await press(cell(0, "due"));
+    await elsewhere({ due: "2026-03-29" });
+    await type(box(), "2026-04-01");
+    await elsewhere({ due: "2026-03-30" });
+    expect(box().value).toBe("2026-04-01");
+    await press(document.body);
+    expect(sent).toEqual([
+      ["projects_task.update", { id: "t1", note: "mine" }],
+      ["projects_task.update", { id: "t1", due: "2026-04-01" }],
+    ]);
+  });
+
+  it("writes No for a switch that was never set, not over the Yes of someone else", async () => {
+    await press(cell(0, "ready"));
+    await elsewhere({ ready: true });
+    expect(box().checked).toBe(true);
+    await key("Enter");
+    expect(sent).toEqual([]);
+    await press(cell(1, "ready"));
+    await key("Enter");
+    expect(sent).toEqual([["projects_task.update", { id: "t2", ready: false }]]);
+  });
+
+  it("keeps the form of a new record, whose record is then saved in the cell", async () => {
+    await press(cell(0, "project_id"));
+    await openForm(box(), "Create a new…");
+    await elsewhere({ project_id: "b" });
+    await key("Escape");
+    expect(box().value).toBe("Beta");
+    expect(sent).toEqual([]);
+    await press(box());
+    await openForm(box(), "Create a new…");
+    await elsewhere({ project_id: "a" });
+    await createGamma();
+    expect(sent.at(-1)).toEqual(["projects_task.update", { id: "t1", project_id: "made" }]);
+    expect(sent).toHaveLength(2);
+    expect(editing()).toBeNull();
+  }, 60_000);
+});
+
+it("the keys go on when a saved row moves into a closed group", async () => {
+  await goTo({ st: byProject });
+  await press(container.querySelector<HTMLElement>(".gbtn")!);
+  tables.projects_task!.push({ id: "t3", title: "Tidy", project_id: "b", note: "three" });
+  await again();
+  // The last row that is drawn goes to Alpha, whose group is closed.
+  await press(cell(1, "project_id"));
+  await press(option("Alpha"));
+  await key("Enter");
+  expect(editing()).toBeNull();
+  expect(document.activeElement).toBe(cell(0, "project_id"));
+  await key("ArrowRight");
+  await key("F2");
+  expect(editing()).toBe(cell(0, "note"));
 });
 
 describe("the filter panel", () => {

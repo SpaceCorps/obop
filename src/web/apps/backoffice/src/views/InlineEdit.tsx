@@ -13,7 +13,9 @@ import { focusQuietly } from "../inputs/form.ts";
  * elsewhere) saves what was changed too (#87); only Escape cancels. A value the server refuses keeps
  * the cell open with the reason. The form of a new record, opened from the cell's picker, does not
  * leave the cell: the record made there is saved in it, and closing the form without one leaves the
- * cell as it was.
+ * cell as it was. A cell the person has not changed shows the value of its row, also when that changes
+ * while the cell is open (its own earlier save lands, someone else's change), and never writes an
+ * older one over it.
  */
 export function InlineEdit(props: {
   field: FieldMeta;
@@ -28,7 +30,10 @@ export function InlineEdit(props: {
   optionState?: (option: string) => { disabled: boolean; title?: string };
 }) {
   const { field: f, row, currency } = props;
-  const [value, setValue] = useState<Edit>(() => toEdit(f, row[f.name], currency));
+  const stored = toEdit(f, row[f.name], currency);
+  // What the person made of it, and the value they started from; null while they changed nothing.
+  const [typed, setTyped] = useState<{ value: Edit; from: Edit } | null>(null);
+  const value = typed ? typed.value : stored;
   const [error, setError] = useWorded();
   const [busy, setBusy] = useState(false);
   const d = useData();
@@ -46,14 +51,18 @@ export function InlineEdit(props: {
   const saving = useRef(false);
   // Where to go once saved (`advance`), 0 for nowhere: the last Tab counts, before or during the save.
   const move = useRef<0 | 1 | -1>(0);
-  // The value the cell had when the form of a new record opened over it, while that form is open.
-  const before = useRef<Edit | null>(null);
+  // What was typed when the form of a new record opened over the cell, while that form is open.
+  const before = useRef<{ typed: typeof typed } | null>(null);
   // That form has just closed without a record: true until the press that closed it is over.
   const back = useRef(false);
 
-  async function commit(v: Edit, dir: 0 | 1 | -1 = 0) {
+  // A change that was taken back is none: the row may hold a newer value than the one started from.
+  const meant = (v: Edit) => (typed && v === typed.from ? stored : v);
+
+  async function commit(entered: Edit, dir: 0 | 1 | -1 = 0) {
     if (dir || !saving.current) move.current = dir;
     if (saving.current) return;
+    const v = meant(entered);
     // An unset switch shown as No is a change when saved: it writes an explicit false (#98).
     const same = sameAsStored(f, row[f.name], v, currency);
     const r = fromEdit(f, v, currency, same);
@@ -99,7 +108,7 @@ export function InlineEdit(props: {
         }
         // That form, opened from the picker of this cell, keeps it. No other dialog does.
         if (next instanceof Element && next.closest(".rp-stack")) {
-          before.current ??= value;
+          before.current ??= { typed };
           return;
         }
         // A press beside that form closes it, gives the cell the focus back and then takes it again:
@@ -110,7 +119,7 @@ export function InlineEdit(props: {
           return;
         }
         // Only what was typed is saved on the way out: a look at an unset switch writes nothing.
-        if (value === toEdit(f, row[f.name], currency)) props.done();
+        if (meant(value) === stored) props.done();
         else void commit(value);
       }}
       onFocus={(e) => {
@@ -118,7 +127,7 @@ export function InlineEdit(props: {
         // "Add a line" draws that form again, and the focus passes here on its way back into it.
         if (document.querySelector(".rp-stack")) return;
         // Back from that form: the record made there is saved.
-        const changed = value !== before.current;
+        const changed = typed?.value !== before.current.typed?.value;
         before.current = null;
         if (changed) return void commit(value);
         back.current = true;
@@ -126,6 +135,13 @@ export function InlineEdit(props: {
       }}
     >
       <FieldInput
+        // These keep a text of their own while they have the focus: a new value of the row starts
+        // them again, until the person types. The others show the value they are given.
+        key={
+          ["money", "number", "decimal", "date", "datetime"].includes(f.kind)
+            ? String(typed ? typed.from : stored)
+            : undefined
+        }
         field={f}
         value={value}
         autoFocus
@@ -135,12 +151,14 @@ export function InlineEdit(props: {
         invalid={!!error}
         // These would lose the focus if read only, and a Tab with it; `onChange` holds them instead.
         readOnly={busy && !["select", "bool", "longtext"].includes(f.kind)}
-        unchanged={toEdit(f, row[f.name], currency) === value}
+        unchanged={stored === value}
         describedBy={error ? `ie-${row.id}-${f.name}` : undefined}
         onChange={(v) => {
           if (saving.current) return;
           setError(null);
-          setValue(v);
+          // Picking the record that is shown changes nothing.
+          if (!typed && v === stored && f.kind === "ref") return;
+          setTyped({ value: v, from: typed ? typed.from : stored });
           if (f.kind === "select" || f.kind === "bool") void commit(v);
         }}
         onKeyDown={(e) => {
