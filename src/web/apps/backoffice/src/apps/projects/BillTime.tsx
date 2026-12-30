@@ -266,7 +266,9 @@ function BillDialog({
         noValidate
         onSubmit={(e) => {
           e.preventDefault();
-          void go(!plan);
+          // A customer made from the picker of this dialog submits its own form, not this one.
+          if (e.target !== e.currentTarget) return;
+          if (!working) void go(!plan);
         }}
       >
         {customerField && (
