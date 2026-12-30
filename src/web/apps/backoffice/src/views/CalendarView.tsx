@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { firstDayOfWeek, fmt, inSentence, t } from "@obop/ui";
+import { Button, firstDayOfWeek, fmt, inSentence, Notice, t } from "@obop/ui";
 import { LOAD_LIMIT, getTime, search, type Row, type ServerFilter } from "../api.ts";
 import { dayInZone, fromZonedInput } from "../instants.ts";
 import { matches, PHONE_QUERY, useMedia } from "../media.ts";
@@ -56,13 +56,17 @@ type Fetched = {
   undated: number;
   loaded: boolean;
   error?: string;
+  /** Why the records that started before the range are not among `rows`, when they should be. */
+  missing?: string;
 };
 
 /**
  * The records of the visible days from the server (D4): the search narrowed to the records that
  * start in the range and, for a range of days (leave, a trip), those that started before it and end
  * in it or after it; plus how many records have no date at all. Asks again when the person moves to
- * another month or after any write.
+ * another month or after any write. When only the earlier ones fail, the others are kept: they are
+ * right, and `missing` says that they are not all. A failed count of the records without a date is
+ * not said: no day shown is wrong without it.
  */
 function useVisibleRecords(
   p: ViewProps,
@@ -116,6 +120,7 @@ function useVisibleRecords(
         setSt((s) => ({ ...s, loaded: true, error: inRange.error }));
         return;
       }
+      const missing = before && "error" in before ? before.error : undefined;
       const extra = before && !("error" in before) ? before.rows : [];
       const seen = new Set(inRange.rows.map((r) => r.id));
       setSt({
@@ -123,6 +128,7 @@ function useVisibleRecords(
         inRange: inRange.total + (before && !("error" in before) ? before.total : 0),
         undated: "error" in undated ? 0 : undated.total,
         loaded: true,
+        missing,
       });
     });
     return () => {
@@ -173,6 +179,7 @@ export function CalendarView(p: ViewProps) {
   const days = Array.from({ length: mode === "month" ? 42 : 7 }, (_, i) => addDays(start, i));
   const isoDays = days.map(isoDate);
   const visible = useVisibleRecords(p, spec, isoDays[0]!, isoDays[isoDays.length - 1]!);
+  const missing = p.server ? visible.missing : undefined;
   // A moved event stays where it was dropped until the next answer of the server has it.
   const [moved, setMoved] = useState<Record<string, Record<string, unknown>>>({});
   const loadedRows = p.server ? visible.rows : p.rows;
@@ -278,6 +285,7 @@ export function CalendarView(p: ViewProps) {
   // The day of a phone month that was tapped: its week opens and it is brought into view.
   const [jump, setJump] = useState("");
   const box = useRef<HTMLDivElement>(null);
+  const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
     if (!jump || mode !== "week") return;
     box.current?.querySelector(`[data-day="${jump}"]`)?.scrollIntoView?.({ block: "nearest" });
@@ -291,10 +299,11 @@ export function CalendarView(p: ViewProps) {
   useEffect(() => {
     if (!week || !arrived || settled.current === week) return;
     settled.current = week;
-    // A tapped day is brought into view instead, and the first day is at the top already.
-    if (jump || week === today) return;
+    // A tapped day is brought into view instead, and the first day is at the top already. What says
+    // that records are missing is at the top too, and would cover today.
+    if (jump || week === today || missing) return;
     box.current?.querySelector(`[data-day="${today}"]`)?.scrollIntoView?.({ block: "start" });
-  }, [week, arrived, jump, today]);
+  }, [week, arrived, jump, today, missing]);
   const canMove = p.canUpdate && movable(spec);
   // A drag writes these fields; a frozen record that keeps any of them is not dragged (U187).
   const dragged = [spec.start, spec.startMinute, spec.endMinute, spec.duration].flatMap((f) =>
@@ -503,7 +512,9 @@ export function CalendarView(p: ViewProps) {
               {evs.map((e) =>
                 chip(e, e.start < iso ? " cont-start" : "", undefined, true, second(e)),
               )}
-              {evs.length === 0 && <span className="dim">{t("Nothing planned")}</span>}
+              {evs.length === 0 && missing === undefined && (
+                <span className="dim">{t("Nothing planned")}</span>
+              )}
             </div>
             {p.canCreate && (
               <button
@@ -556,7 +567,7 @@ export function CalendarView(p: ViewProps) {
             <Icon name="chevron-right" size={16} />
           </button>
         </div>
-        <h2 className="calhead" aria-live="polite">
+        <h2 className="calhead" aria-live="polite" ref={head} tabIndex={-1}>
           {heading}
         </h2>
         {otherZone && <span className="hint">{t("Times in {zone}.", { zone: otherZone })}</span>}
@@ -598,6 +609,25 @@ export function CalendarView(p: ViewProps) {
           ))}
         </div>
       </div>
+      {missing !== undefined && (
+        <Notice
+          tone="danger"
+          title={t("Could not load records")}
+          action={
+            <Button
+              onClick={() => {
+                // The button that was pressed goes away.
+                head.current?.focus();
+                visible.retry();
+              }}
+            >
+              {t("Try again")}
+            </Button>
+          }
+        >
+          {serverMessage(missing)}
+        </Notice>
+      )}
       {values.length > 0 && (
         <ul className="cal-legend" aria-label={fieldTitle(color!)}>
           {values.map((v) => (
