@@ -173,3 +173,62 @@ test("a title edited while the signer reads the page is shown again before anyth
     expect(got.evidence_check).toBe("matches");
   });
 });
+
+test("revoking the last signing link moves the card until a replacement is issued", async ({
+  page,
+  request,
+  api,
+  signIn,
+  uid,
+}) => {
+  await withPackages(api, ["documents", "sign"], async () => {
+    const root = await api.token("root");
+    const title = uid("NDA m3");
+    const upload = await request.post(
+      "/api/blobs?field=documents_document.attachment&filename=nda.pdf",
+      {
+        data: Buffer.from(`%PDF-1.4\n% made-up test document ${title}\n%%EOF\n`),
+        headers: { authorization: `Bearer ${root}`, "content-type": "application/pdf" },
+      },
+    );
+    expect(upload.status()).toBe(201);
+    const file = (await upload.json()).id as string;
+    const doc = await api.create("root", "documents_document", {
+      title: `${title} (file)`,
+      kind: "contract",
+      confidentiality: "internal",
+      owner: "root",
+      attachment: file,
+    });
+    const req = await api.create("root", "sign_request", {
+      title,
+      signer_name: "Jane Example",
+      document_id: doc.id,
+    });
+    await api.run("root", "sign_request.send_document", { id: req.id });
+
+    for (let i = 0; i < 2; i++) await api.run("root", "sign_link.create", { request_id: req.id });
+    await signIn("root", "/sign/sign_request?view=kanban&id=" + req.id);
+    const card = page
+      .locator(".kcol")
+      .filter({ has: page.locator('[data-card="' + req.id + '"]') });
+    const revoke = async () => {
+      await page
+        .getByRole("button", { name: /Revoke signing link/ })
+        .first()
+        .click();
+      await page.getByRole("button", { name: "Revoke", exact: true }).click();
+    };
+    await expect(card).toContainText("Sent");
+    await revoke();
+    await expect(page.getByRole("button", { name: /Revoke signing link/ })).toHaveCount(1);
+    await expect(card).toContainText("Sent");
+    await revoke();
+    await expect(card).toContainText("Revoked");
+    await expect(page.locator(".statusbar [aria-current]")).toHaveText("Revoked");
+    await page.reload();
+    await expect(card).toContainText("Revoked");
+    await page.getByRole("button", { name: "Create signing link" }).click();
+    await expect(card).toContainText("Sent");
+  });
+});

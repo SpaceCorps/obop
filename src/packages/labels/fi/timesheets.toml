@@ -43,7 +43,7 @@ description = "Miksi pääkäyttäjä palautti kirjauksen tekijälle"
 label = "Palautettu"
 
 [labels.fi.model.timesheets_entry.field.cost_rate]
-label = "Tuntikustannus"
+label = "Kustannus tunnilta"
 description = "Tekijän sisäinen tuntikustannus kirjaushetkellä (valuutan pienimmässä yksikössä, esimerkiksi sentteinä)"
 
 [labels.fi.model.timesheets_entry.field.state]
@@ -87,3 +87,7 @@ label = "Omat"
 
 [labels.fi.model.timesheets_entry.filter.to_approve]
 label = "Hyväksyttävät"
+
+[labels.fi.model.timesheets_entry.field.start_minute]
+label = "Aloitusaika"
+description = "Valinnainen aloitusaika päällekkäisyyksien tarkistamiseen"

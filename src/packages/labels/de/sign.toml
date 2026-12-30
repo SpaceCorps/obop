@@ -230,3 +230,7 @@ description = "Wann der Link widerrufen wurde (UTC); setzen Sie den Wert, um den
 [labels.de.model.sign_copy_link.field.link]
 label = "Link-Adresse"
 description = "Der Link selbst: nur in der Antwort von create, einmal angezeigt, nie gespeichert und nie von get, list oder search zurückgegeben"
+
+[labels.de.model.sign_request.field.request_status]
+label = "Anfragestatus"
+description = "Eine gesendete Anfrage wird als widerrufen angezeigt, solange alle ausgestellten Signaturlinks widerrufen sind."

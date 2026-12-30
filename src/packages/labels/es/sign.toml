@@ -230,3 +230,7 @@ description = "Cuándo se revocó el enlace (UTC); rellénalo para revocar el en
 [labels.es.model.sign_copy_link.field.link]
 label = "Dirección del enlace"
 description = "El enlace en sí: solo en la respuesta de create, se muestra una vez, nunca se guarda y nunca lo devuelven get, list ni search"
+
+[labels.es.model.sign_request.field.request_status]
+label = "Estado de la solicitud"
+description = "Una solicitud enviada aparece como revocada mientras todos los enlaces de firma emitidos estén revocados."

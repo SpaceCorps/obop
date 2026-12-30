@@ -43,7 +43,7 @@ description = "Varför en ansvarig skickade tillbaka registreringen till medarbe
 label = "Tillbakaskickad"
 
 [labels.sv.model.timesheets_entry.field.cost_rate]
-label = "Timkostnad"
+label = "Kostnad per timme"
 description = "Medarbetarens interna timkostnad vid registreringen (valutans minsta enhet, till exempel öre)"
 
 [labels.sv.model.timesheets_entry.field.state]
@@ -87,3 +87,7 @@ label = "Mina"
 
 [labels.sv.model.timesheets_entry.filter.to_approve]
 label = "Att godkänna"
+
+[labels.sv.model.timesheets_entry.field.start_minute]
+label = "Starttid"
+description = "Valfri starttid för att kontrollera överlappande arbetstid"

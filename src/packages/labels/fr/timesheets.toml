@@ -87,3 +87,7 @@ label = "Les miennes"
 
 [labels.fr.model.timesheets_entry.filter.to_approve]
 label = "À approuver"
+
+[labels.fr.model.timesheets_entry.field.start_minute]
+label = "Heure de début"
+description = "Heure de début facultative pour détecter les chevauchements"

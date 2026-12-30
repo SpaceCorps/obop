@@ -107,7 +107,8 @@ export function RecordHeader(p: RecordHeaderProps) {
   const { model, fields, row, title, phone, busy, statusField, value, governed } = p;
   const creating = row === null;
   const noun = inSentence(title);
-  const current = statusField ? String(value(statusField)) : "";
+  const revoked = model.name === "sign_request" && row?.request_status === "revoked";
+  const current = revoked ? "revoked" : statusField ? String(value(statusField)) : "";
   const gov = statusField ? governed(statusField) : false;
   const why = (a: Command) => (row ? notForRecord(model, a, row) : "");
 
@@ -340,37 +341,40 @@ export function RecordHeader(p: RecordHeaderProps) {
       )}
       {statusField && !(phone && row && gov) && (
         <ol className={`statusbar${gov ? " stepper" : ""}`} aria-label={fieldTitle(statusField)}>
-          {(gov ? stepsOf(model, statusField, current) : (statusField.options ?? [])).map(
-            (s, idx, all) => {
-              const on = current === s;
-              const at = all.indexOf(current);
-              const cls = on ? "on" : at >= 0 && idx < at ? "done" : "";
-              if (gov)
-                // A governed status moves only through actions (D48): the steps only show the way.
-                return (
-                  <li key={s} className={cls || undefined} aria-current={on ? "step" : undefined}>
-                    <span className="step">
-                      {cls === "done" && <Icon name="check" size={12} />}
-                      {optionLabel(s, statusField)}
-                    </span>
-                  </li>
-                );
-              const click = creating || model.can_update;
+          {(revoked
+            ? ["draft", "sent", "revoked"]
+            : gov
+              ? stepsOf(model, statusField, current)
+              : (statusField.options ?? [])
+          ).map((s, idx, all) => {
+            const on = current === s;
+            const at = all.indexOf(current);
+            const cls = on ? "on" : at >= 0 && idx < at ? "done" : "";
+            if (gov)
+              // A governed status moves only through actions (D48): the steps only show the way.
               return (
-                <li key={s}>
-                  <button
-                    type="button"
-                    className={cls}
-                    aria-current={on ? "step" : undefined}
-                    disabled={!click || busy}
-                    onClick={() => (creating ? p.pickStatus(s) : p.setStatus(s))}
-                  >
+                <li key={s} className={cls || undefined} aria-current={on ? "step" : undefined}>
+                  <span className="step">
+                    {cls === "done" && <Icon name="check" size={12} />}
                     {optionLabel(s, statusField)}
-                  </button>
+                  </span>
                 </li>
               );
-            },
-          )}
+            const click = creating || model.can_update;
+            return (
+              <li key={s}>
+                <button
+                  type="button"
+                  className={cls}
+                  aria-current={on ? "step" : undefined}
+                  disabled={!click || busy}
+                  onClick={() => (creating ? p.pickStatus(s) : p.setStatus(s))}
+                >
+                  {optionLabel(s, statusField)}
+                </button>
+              </li>
+            );
+          })}
         </ol>
       )}
       {creating && statusField && gov && (

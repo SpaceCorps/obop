@@ -672,3 +672,8 @@ li[data-current] .rp-title {
 .unitin .typedshow {
   padding-inline-end: 2.4rem;
 }
+
+.field .moneyin.hourly input,
+.moneyin.hourly .typedshow {
+  padding-inline-end: 4.5rem;
+}

@@ -16,3 +16,9 @@ label = "Reason"
 
 [labels.en.model.timesheets_entry.action.reject]
 label = "Send back"
+
+[labels.en.model.timesheets_entry.field.cost_rate]
+label = "Cost per hour"
+
+[labels.en.model.timesheets_entry.field.start_minute]
+label = "Start time"

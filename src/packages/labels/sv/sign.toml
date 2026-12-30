@@ -230,3 +230,7 @@ description = "När länken återkallades (UTC); ange ett värde för att återk
 [labels.sv.model.sign_copy_link.field.link]
 label = "Länkadress"
 description = "Själva länken: bara i svaret på create, visas en gång, sparas aldrig och returneras aldrig av get, list eller search"
+
+[labels.sv.model.sign_request.field.request_status]
+label = "Begärans status"
+description = "En skickad begäran visas som återkallad så länge alla utfärdade signeringslänkar är återkallade."

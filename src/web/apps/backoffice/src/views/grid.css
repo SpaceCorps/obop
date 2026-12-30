@@ -435,3 +435,65 @@
     scroll-snap-align: center;
   }
 }
+
+.tsgrid-month .tsgrid-scroll {
+  position: relative;
+}
+.tsgrid-month .tsgrid-dayhead-cell {
+  min-inline-size: 4.5rem;
+}
+.tsgrid-month .tsgrid-total {
+  min-inline-size: 6rem;
+}
+.tsgrid-month .tsgrid-days {
+  position: relative;
+  display: flex;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+}
+.tsgrid-month .tsgrid-day {
+  flex: 0 0 max(2.75rem, calc((100% - 6 * var(--space-1)) / 7));
+  scroll-snap-align: center;
+}
+
+.tsgrid-review {
+  margin-inline: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  background: var(--surface-2);
+  border-radius: var(--radius-md);
+  font-size: var(--text-sm);
+}
+.tsgrid-review summary {
+  cursor: pointer;
+  font-weight: var(--weight-medium);
+}
+.tsgrid-review ul {
+  padding: 0;
+  list-style: none;
+  margin-block-end: 0;
+}
+.tsgrid-review li {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  padding-block: var(--space-2);
+  border-block-start: 1px solid var(--border);
+}
+.tsgrid-review details {
+  margin-block-start: var(--space-2);
+}
+.tsgrid-review li button {
+  white-space: normal;
+  max-inline-size: 100%;
+  block-size: auto;
+  text-align: start;
+}
+.tsgrid-review .actionrow {
+  padding: 0;
+  align-items: center;
+}
+.tsgrid-review .actionrow button {
+  margin-inline-start: auto;
+}

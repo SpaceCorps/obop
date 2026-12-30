@@ -43,7 +43,7 @@ description = "Warum ein Manager den Eintrag an den Mitarbeiter zurückgeschickt
 label = "Zurückgeschickt"
 
 [labels.de.model.timesheets_entry.field.cost_rate]
-label = "Kostensatz"
+label = "Kosten pro Stunde"
 description = "Interne Stundenkosten des Mitarbeiters zum Zeitpunkt der Erfassung (kleinste Währungseinheit, z. B. Cent)"
 
 [labels.de.model.timesheets_entry.field.state]
@@ -87,3 +87,7 @@ label = "Meine"
 
 [labels.de.model.timesheets_entry.filter.to_approve]
 label = "Zu genehmigen"
+
+[labels.de.model.timesheets_entry.field.start_minute]
+label = "Startzeit"
+description = "Optionale Startzeit zur Prüfung auf Überschneidungen"

@@ -1,5 +1,5 @@
 /**
- * The model of the week grid (GridView): which fields make a grid, the days of a week, the lines
+ * The model of the time grid (GridView): which fields make a grid, the days of a week, the lines
  * (one per record of the row field, and per owner when several people's entries are shown) and
  * what typing a cell means as a command. Pure functions, no React.
  *
@@ -79,6 +79,32 @@ export function weekDays(monday: string): string[] {
   return Array.from({ length: 7 }, (_, i) => addDays(monday, i));
 }
 
+/** Work in calendar dates, independently of local DST and the length of the previous month. */
+export function shiftMonth(month: string, delta: number): string {
+  const d = new Date(month + "-01T00:00:00Z");
+  d.setUTCMonth(d.getUTCMonth() + delta);
+  return d.toISOString().slice(0, 7);
+}
+
+export function monthDays(month: string): string[] {
+  const last = addDays(shiftMonth(month, 1) + "-01", -1);
+  return Array.from({ length: Number(last.slice(-2)) }, (_, i) => addDays(month + "-01", i));
+}
+
+export function selectedPeriodDay(route: { week: string; month?: string }, today: string) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(route.week) && Number.isFinite(Date.parse(route.week))) {
+    const monday = weekStart(route.week);
+    return weekStart(today) === monday ? undefined : monday;
+  }
+  if (
+    route.month &&
+    /^\d{4}-(0[1-9]|1[0-2])$/.test(route.month) &&
+    route.month !== today.slice(0, 7)
+  )
+    return route.month + "-01";
+  return undefined;
+}
+
 export type GridLine = {
   /** `<line id>|<owner>`: stable across renders. */
   key: string;
@@ -97,7 +123,7 @@ export const minutesOf = (r: Row, spec: GridSpec): number => {
 };
 
 /**
- * The lines of a week: every line of `rows` that falls on one of `days`, plus the `extra` lines
+ * The lines of a period: every line of `rows` that falls on one of `days`, plus the `extra` lines
  * added by hand that have no entry yet. Lines keep the order they are first met in, extra lines last.
  */
 export function buildGrid(
@@ -144,7 +170,7 @@ export type OwnerGroup = {
 
 /**
  * The lines of `grid` by person, the people in the order of their names (`nameOf` a login), each
- * with the sums of the days of the week and of the week.
+ * with daily and period totals.
  */
 export function groupByOwner(
   grid: Grid,

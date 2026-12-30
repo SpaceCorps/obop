@@ -93,6 +93,7 @@ test.describe("the Timesheets week grid", () => {
     await withPackages(api, ["projects", "timesheets"], async () => {
       const { project, task } = await timesheetsWithLockedEntry(api, uid);
       await signIn("root", "/timesheets/timesheets_entry");
+      await page.getByRole("radio", { name: "Week", exact: true }).click();
       const row = page.getByRole("row", { name: new RegExp(task.title) });
       await expect(row.locator(".tsgrid-parent")).toHaveText(project.name);
     });
@@ -105,6 +106,7 @@ test.describe("the Timesheets week grid", () => {
       await withPackages(api, ["projects", "timesheets"], async () => {
         await timesheetsWithLockedEntry(api, uid);
         await signIn("root", "/timesheets/timesheets_entry");
+        await page.getByRole("radio", { name: "Week", exact: true }).click();
         const locked = page.locator(".tsgrid-locked").first();
         const typed = page.locator(".tsgrid-input").first();
         await expect(locked).toBeVisible();
@@ -127,6 +129,7 @@ test.describe("the Timesheets week grid", () => {
       await withPackages(api, ["projects", "timesheets"], async () => {
         await timesheetsWithLockedEntry(api, uid);
         await signIn("root", "/timesheets/timesheets_entry");
+        await page.getByRole("radio", { name: "Week", exact: true }).click();
         const days = page.getByRole("tab");
         await expect(days).toHaveCount(7);
         for (let i = 0; i < 7; i++) {

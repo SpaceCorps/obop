@@ -25,6 +25,9 @@
   background: color-mix(in oklab, var(--bg) 88%, transparent);
   backdrop-filter: blur(10px);
 }
+.time-reminders {
+  position: relative;
+}
 /* The launcher, the menu button and the brand. */
 .topbar-start {
   display: flex;
@@ -1245,6 +1248,7 @@ a.kpi.ov-kpi:hover {
      within the bar's 3.5rem. */
   .brand-app.tight {
     -webkit-line-clamp: 3;
+    overflow-wrap: anywhere;
     font-size: var(--text-sm);
     line-height: 1.1;
   }

@@ -43,7 +43,7 @@ description = "Dlaczego kierownik zwrócił wpis pracownikowi"
 label = "Zwrócono"
 
 [labels.pl.model.timesheets_entry.field.cost_rate]
-label = "Stawka kosztowa"
+label = "Koszt za godzinę"
 description = "Wewnętrzny koszt godziny pracy tej osoby w chwili wpisu (w najmniejszych jednostkach waluty, np. groszach)"
 
 [labels.pl.model.timesheets_entry.field.state]
@@ -87,3 +87,7 @@ label = "Moje"
 
 [labels.pl.model.timesheets_entry.filter.to_approve]
 label = "Do zatwierdzenia"
+
+[labels.pl.model.timesheets_entry.field.start_minute]
+label = "Godzina rozpoczęcia"
+description = "Opcjonalna godzina rozpoczęcia do sprawdzania nakładania się godzin pracy"

@@ -44,6 +44,7 @@ import { serverMessage } from "./serverMessage.ts";
 import { shortcut } from "./keys.ts";
 import { openShortcuts } from "./Shortcuts.tsx";
 import { notForRecord, questionOf } from "./workflow.ts";
+import { TimeReminders } from "./TimeReminders.tsx";
 import { ApprovalsButton } from "./approvals/ApprovalsEntry.tsx";
 import { approvalsHref } from "./approvals/route.ts";
 import { notifySent } from "./approvals/sent.ts";
@@ -271,6 +272,7 @@ export function TopBar(props: {
         <Kbd>{shortcut("K")}</Kbd>
       </button>
       <div className="systray">
+        <TimeReminders worker={props.email} />
         {entry && <ApprovalsButton count={entry} />}
         {props.token && <AiEntry token={props.token} />}
         <Menu

@@ -186,7 +186,7 @@ describe("a line added to the week", () => {
     }));
     await mount();
     const days = container.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-    await act(async () => days[4]!.click());
+    await act(async () => days[12]!.click());
     await pick("t1");
     expect(focused()).toContain("Friday, November 13");
     vi.unstubAllGlobals();
@@ -220,7 +220,7 @@ describe("a line added to the week", () => {
       },
     ]);
     await pick("t2");
-    expect(focused()).toContain("Monday, November 9");
+    expect(focused()).toContain("Sunday, November 1");
   });
 });
 
@@ -284,11 +284,11 @@ describe("a cell whose text was not taken", () => {
     expect(notify).not.toHaveBeenCalled();
   });
 
-  it("holds Submit week back and takes the cursor there", async () => {
+  it("holds Submit month back and takes the cursor there", async () => {
     await mount([line]);
     await typeInto("12", "abc");
     const submit = [...container.querySelectorAll("button")].find((b) =>
-      b.textContent!.includes("week ("),
+      b.textContent!.includes("month ("),
     )!;
     await act(async () => submit.click());
     expect(vi.mocked(call)).not.toHaveBeenCalled();
@@ -355,16 +355,10 @@ describe("the week of everyone", () => {
     await act(async () => {});
     expect(heads()).toEqual(["Bo Lund", "Zoe Berg", "Cy Idle"]);
     const sums = [...container.querySelectorAll("tbody tr.tsgrid-person")][0]!;
-    expect([...sums.querySelectorAll("td")].map((td) => td.textContent)).toEqual([
-      "",
-      "1 h 30",
-      "",
-      "",
-      "",
-      "",
-      "",
-      "1 h 30",
-    ]);
+    const cells = sums.querySelectorAll("td");
+    expect(cells).toHaveLength(31);
+    expect(cells[9]!.textContent).toBe("1 h 30");
+    expect(cells[30]!.textContent).toBe("1 h 30");
     expect(container.textContent).toContain("No time yet");
     expect(lines()).toBe(2);
     const fold = container.querySelector<HTMLButtonElement>(".tsgrid-fold")!;
@@ -411,14 +405,12 @@ describe("a search whose entries are outside the week", () => {
     const filter = [{ field: "state", op: "eq" as const, value: "draft" }];
     await mount([], manager, [], { filter, order: [] }, 15);
     const none = () => container.querySelector(".tsgrid-none")!;
-    expect(none().textContent).toContain(
-      "15 entries match the search, none of yours in this week.",
-    );
+    expect(none().textContent).toContain("No matching time entries this month.");
     const button = (label: string) =>
       [...none().querySelectorAll("button")].find((b) => b.textContent === label)!;
     await act(async () => button("Show in the list").click());
     expect(location.hash).toContain("view=list");
     await act(async () => button("Everyone").click());
-    expect(none().textContent).toContain("15 entries match the search, none in this week.");
+    expect(none().textContent).toContain("No matching time entries this month.");
   });
 });

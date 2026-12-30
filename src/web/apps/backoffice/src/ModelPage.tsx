@@ -1,3 +1,4 @@
+import { selectedPeriodDay } from "./views/gridModel.ts";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { fmt, getCurrency, inSentence, t } from "@obop/ui";
 import { sentText } from "./approvals/sent.ts";
@@ -205,10 +206,23 @@ export function ModelPage({
   // serverQuery.ts.
   // Without a sort of the person's own, the list starts in the model's default order (L2.4).
   const listDefault = useMemo(() => listOrder(model, fields), [model, fields]);
+  // Sign keeps the transition field intact so a fresh link can always be issued.
+  // Search and group by the derived value, including links revoked before the upgrade.
+  const linkStatus =
+    model.name === "sign_request" && model.fields.some((f) => f.name === "request_status");
   // i18n-memo-ok: a range bound is read the same in every language and region (a dot or a comma is
   // taken as the decimal mark); the only reader of the i18n store is fmt.exponent(), the digits of
   // the instance currency, which a change of language or region does not change
-  const plan = useMemo(() => toServer(query, fields, listDefault), [query, fields, listDefault]);
+  const plan = useMemo(() => {
+    const result = toServer(query, fields, listDefault);
+    if (!linkStatus) return result;
+    return {
+      ...result,
+      filter: result.filter.map((f) =>
+        f.field === "state" ? { ...f, field: "request_status" } : f,
+      ),
+    };
+  }, [query, fields, listDefault, linkStatus]);
   // The search's order: the person's sort, else the list's default (listLayout.ts `listOrder`).
   const order = plan.order;
   const grouped = query.group.length > 0;
@@ -264,6 +278,9 @@ export function ModelPage({
       go(
         {
           ...base,
+          ...(model.ui?.default_view === "grid"
+            ? { month: route.month, week: route.week, tab: route.tab }
+            : {}),
           ...(patch.field ? { field: patch.field } : {}),
           view: patch.view ?? route.view,
           id,
@@ -276,7 +293,19 @@ export function ModelPage({
         { replace },
       );
     },
-    [go, base, route.view, route.id, route.st, route.page, route.full],
+    [
+      go,
+      base,
+      route.view,
+      route.id,
+      route.st,
+      route.page,
+      route.full,
+      route.week,
+      route.month,
+      route.tab,
+      model.ui?.default_view,
+    ],
   );
   // A new search starts on the first page.
   const setState = useCallback((s: ViewState) => put({ st: encodeState(s), page: "" }), [put]);
@@ -357,7 +386,12 @@ export function ModelPage({
     if (untouched) chose.current = false;
   };
 
-  const rows = store.rows;
+  const displayRows = (items: Row[]) =>
+    items.map((r) => (r.request_status === "revoked" ? { ...r, state: "revoked" } : r));
+  const rows = useMemo(
+    () => (linkStatus ? displayRows(store.rows) : store.rows),
+    [linkStatus, store.rows],
+  );
   const filtered = useMemo(
     () =>
       serverMode || aggMode
@@ -388,7 +422,9 @@ export function ModelPage({
   const shown: Row[] = aggMode
     ? []
     : serverMode
-      ? srv.rows
+      ? linkStatus
+        ? displayRows(srv.rows)
+        : srv.rows
       : paging
         ? filtered.slice(offset, offset + pageSize)
         : filtered;
@@ -419,15 +455,20 @@ export function ModelPage({
    * a list of lines was opened from), over the defaults of presentation.ts `newDefaults` (today,
    * the instance currency, `active`, the package's `default` hints).
    */
+  // New from a historical grid belongs to that period. Explicit values still win.
+  const gridDay =
+    view === "grid" && model.name === "timesheets_entry"
+      ? selectedPeriodDay(route, today())
+      : undefined;
   const startValues = useCallback(
     (given: Record<string, unknown> = {}) =>
       newDefaults(model, {
         facets: state.facets,
-        route: given,
+        route: gridDay ? { worked_on: gridDay, ...given } : given,
         user,
         instanceCurrency: getCurrency(),
       }),
-    [model, state.facets, user],
+    [model, state.facets, user, gridDay],
   );
   const [newValues, setNewValues] = useState<Record<string, unknown>>(() =>
     route.id === "new" ? startValues(takeNewDefaults?.() ?? {}) : {},
@@ -461,7 +502,7 @@ export function ModelPage({
     setNewValues(startValues({ ...takeNewDefaults?.(), ...given }));
     put({ id: "new", full: asPage ? "1" : "" });
   };
-  const found = useRecord(model.name, route.id, serverMode || aggMode ? srv.rows : rows);
+  const found = useRecord(model.name, route.id, serverMode || aggMode ? srv.rows : store.rows);
   const selected = route.id === "new" ? "new" : found;
   useMissingRecord(found, route.id, () => put({ id: "", full: "" }, true));
   useAskAgainAfterClose(model.name, route.id);
