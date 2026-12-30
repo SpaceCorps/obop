@@ -30,19 +30,20 @@ test.describe("landing page", () => {
     await expect(page).toHaveTitle(/obop/);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("One business.");
     await expect(page.getByRole("link", { name: "See the apps" })).toBeVisible();
-    // The header's button and the hero's, both to the sign-up app. "Sign in" beside the first
-    // leads there too, and the menu of a narrow screen, not shown here, has the same two.
+    // The header, hero and closing section each lead to the same sign-up app.
     const tryFree = page.getByRole("link", { name: "Try it free" });
-    await expect(tryFree).toHaveCount(2);
-    expect(await tryFree.evaluateAll((els) => els.map((el) => el.getAttribute("href")))).toEqual([
-      "/app/",
-      "/app/",
-    ]);
+    await expect(tryFree).toHaveCount(3);
+    for (const section of [".site-header", ".studio", ".dusk"]) {
+      await expect(
+        page.locator(section).getByRole("link", { name: "Try it free" }),
+      ).toHaveAttribute("href", "/app/");
+    }
     await expect(page.getByRole("link", { name: "Sign in", exact: true })).toHaveAttribute(
       "href",
       "/app/#sign-in",
     );
-    await expect(page.locator('a[href*="/app/"], a[href$="/app"]')).toHaveCount(5);
+    // Also count Sign in and both links inside the closed phone menu.
+    await expect(page.locator('a[href*="/app/"], a[href$="/app"]')).toHaveCount(6);
 
     await page.getByRole("link", { name: "Run it yourself" }).first().click();
     await expect(page).toHaveURL(`${platformUrl()}/docs/getting-started/`);
@@ -50,7 +51,7 @@ test.describe("landing page", () => {
 
     // The button leaves the site's own router for the sign-up app (a page of another app).
     await page.goto(`${platformUrl()}/`);
-    await page.getByRole("link", { name: "Try it free" }).first().click();
+    await page.locator(".dusk").getByRole("link", { name: "Try it free" }).click();
     await expect(page).toHaveURL(`${platformUrl()}/app/`);
     await expect(page.getByRole("heading", { name: "Create your account" })).toBeVisible();
   });
