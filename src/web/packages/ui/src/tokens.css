@@ -372,3 +372,25 @@
     --dur-4: 0.01ms;
   }
 }
+
+/* Public site photography and interactive examples. */
+:root {
+  --font-studio: "Albert Sans", var(--font-sans);
+  --studio-bg: light-dark(#eef1ee, #15211e);
+  --studio-paper: light-dark(#f8f9f7, #1d2b27);
+  --studio-card: light-dark(#fdfdfc, #22342e);
+  --studio-ink: light-dark(#1f2b28, #f8f9f7);
+  --studio-muted: light-dark(#55635e, #c0cec8);
+  --studio-line: light-dark(#c5d0ca, #4a6057);
+  --studio-fill: light-dark(#2c4039, #dcebe3);
+  --studio-on-fill: light-dark(#f8f9f7, #182820);
+  --studio-mist: light-dark(#dbe4e2, #253a38);
+  --studio-sand: light-dark(#ece2d1, #3e3529);
+  --studio-sage: light-dark(#dce3d5, #303f2a);
+  --studio-stone: light-dark(#e1e4df, #343934);
+  --studio-clay: light-dark(#ecddd3, #413128);
+  --studio-blue: light-dark(#dfe2ea, #293140);
+  --studio-dusk: #14211d;
+  --studio-cloud: #eef1ee;
+  --studio-shadow: 0 30px 60px -30px rgba(31, 43, 40, 0.35);
+}

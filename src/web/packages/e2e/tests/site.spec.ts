@@ -366,20 +366,18 @@ test.describe("website without JavaScript", () => {
     await expect(page).toHaveURL(`${base()}/apps/helpdesk/`);
   });
 
-  test("the home page lists apps in two labelled groups and the status filter shows one", async ({
-    page,
-  }) => {
+  test("the home page groups apps by use and filters by installation status", async ({ page }) => {
     await page.goto(`${base()}/`);
-    await expect(page.locator("#apps .apps-group-title")).toHaveCount(2);
+    await expect(page.locator("#apps .picker-group h3")).toHaveCount(7);
     await page.locator('#apps label[for="st-live"]').click();
     await expect(page.locator("#apps .app:visible")).toHaveCount(7);
-    await expect(page.locator("#apps .apps-group-title:visible")).toHaveCount(1);
+    await expect(page.locator("#apps .picker-group:visible")).toHaveCount(1);
     await page.locator('#apps label[for="st-market"]').click();
     await expect(page.locator("#apps .app:visible")).toHaveCount(22);
-    await expect(page.locator("#apps .apps-group-title:visible")).toHaveCount(1);
+    await expect(page.locator("#apps .picker-group:visible")).toHaveCount(5);
     await page.locator('#apps label[for="st-all"]').click();
     await expect(page.locator("#apps .app:visible")).toHaveCount(29);
-    await expect(page.locator("#apps .apps-group-title:visible")).toHaveCount(2);
+    await expect(page.locator("#apps .picker-group:visible")).toHaveCount(7);
   });
 
   test("a built-in app page is laid out like a store page, with the technical detail folded", async ({
@@ -2481,7 +2479,7 @@ test.describe("crawlers and agents", () => {
   // "Sign in" and "Try it free" (in the language of the page), both to the sign-up app under /app/,
   // its menu for narrow screens has the same two. The home hero and the CRM walkthrough each
   // offer one additional trial link. The primary buttons on app pages still lead to Getting started.
-  test("only the header, its menu, industry trials, the home hero and the CRM example link to the sign-up app", async ({
+  test("only the header, its menu, industry trials, the home page and the CRM example link to the sign-up app", async ({
     request,
   }) => {
     const toApp = /(?:\bhref="|\]\()(?:https?:\/\/[^/"\s)]+)?(?:\/[a-z]{2})?\/app(?:[/"#?)]|$)/g;
@@ -2529,7 +2527,10 @@ test.describe("crawlers and agents", () => {
       const want =
         name === "llms-full.txt"
           ? 2 + stories
-          : navigation + Number(trial) + (story ? (navigation ? 2 : 1) : 0);
+          : navigation +
+            Number(trial) +
+            Number(path === "index.html") +
+            (story ? (navigation ? 2 : 1) : 0);
       const got = count(readFileSync(f, "utf8"));
       return got === want ? [] : [`${name}: ${got} links to /app/, expected ${want}`];
     });
@@ -2561,16 +2562,17 @@ test.describe("crawlers and agents", () => {
           { href: "/app/", target: "_self", text: messages[locale].ui.tryFree },
         ]);
       }
-      // The hero's button (first) and the one under the steps; the hero's other two buttons are
-      // plain, and the first of them leads to Getting started.
+      // The first and last sections offer the trial. The pricing section links to self-hosting.
       expect(links(home, "btn", "primary", "large"), `${locale}: the home page`).toEqual([
         "/app/",
         start,
       ]);
-      expect(links(home, "btn", "large", "light"), `${locale}: the closing band`).toEqual([start]);
+      expect(links(home, "btn", "large", "light"), `${locale}: the closing band`).toEqual([
+        "/app/",
+      ]);
       expect(
         links(home, "btn", "large").slice(0, 3),
-        `${locale}: the hero's three buttons`,
+        `${locale}: the first three calls to action`,
       ).toEqual(["/app/", start, `${prefix}/apps/`]);
       const pricing = await (await request.get(`${base()}${prefix}/pricing/`)).text();
       expect(links(pricing, "btn", "primary", "large"), `${locale}: pricing`).toEqual([start]);

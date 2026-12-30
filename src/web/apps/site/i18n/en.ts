@@ -135,14 +135,13 @@ export const en: Messages = {
     badge: "Pre-1.0",
     titleA: "One business.",
     titleB: "One platform.",
-    lead: "Manage leads in CRM, create quotes in Sales and turn confirmed orders into draft invoices. AI agents can prepare the paperwork. You decide whether to post.",
+    lead: "Leads, quotes, invoices and everything around them, in one calm place. AI does the preparing. You do the deciding.",
     ctaPrimary: "Run it yourself",
     ctaSecondary: "See the apps",
     heroPoints: ["Open source", "One database per business", "People approve invoice posting"],
     mockCaption: "Illustration with sample data",
-    appsTitle: "All your business apps. One database.",
-    appsSub:
-      "All apps share one database and one set of permission groups, and sales, invoicing and purchasing use the same contacts and products. Some apps are built in; the others install from the marketplace.",
+    appsTitle: "Every app, one shared database",
+    appsSub: "Seven come with obop. Add the rest when you need them. Pick one to look inside.",
     seeAllApps: "Browse all apps and their data models",
     pillarsTitle: "Built for the way work happens now",
     pillarsSub:
@@ -156,8 +155,8 @@ export const en: Messages = {
       },
       {
         icon: "shield-check",
-        title: "Sensitive data stays private",
-        body: "Every field has a data class. Agents see masked values or nothing at all for personal and financial data, and can write tokens back without ever seeing the real value.",
+        title: "Private stays private",
+        body: "AI agents see placeholders for personal data. The most sensitive fields are withheld entirely. Switch views to see what the agent receives.",
         tag: "Masking by default",
       },
       {
@@ -183,14 +182,14 @@ export const en: Messages = {
         body: "The change is made only when a person says yes.",
       },
     ],
-    assistantTitle: "An AI assistant in the back office",
+    assistantTitle: "An assistant that knows its place",
     assistantBody:
-      "Ask about your records in plain words, or say what should be created or changed. The assistant uses the same commands as you do, with your permissions and never more.",
+      "Ask in plain words. The assistant works within your permissions and can never approve its own changes. You choose how much it may do.",
     assistantTicks: [
       "You choose one of four levels, from read only to full",
       "Every change waits for a person until you choose a level that allows more, and it can never approve one itself",
       "It cannot reach users, keys, sign-in or the HR app",
-      "It needs an AI model: on your own server you connect one with your own key; the free trial has none",
+      "Bring your own AI model on your own server. The free trial has none.",
     ],
     assistantCta: "What the assistant does",
     assistantAlt:
@@ -216,7 +215,7 @@ export const en: Messages = {
       },
     ],
     stepsCta: "Get started",
-    openTitle: "Open source, and yours to host",
+    openTitle: "Yours to keep",
     openBody:
       "The obop server is written in Rust and runs on SQLite or PostgreSQL. Run it yourself with Docker, or build it from source. Each business has its own database, and the data is yours.",
     openPoints: [
@@ -238,7 +237,7 @@ export const en: Messages = {
     pricingFine:
       "Planned prices per server and month, excluding VAT. Hosting is not offered or charged yet.",
     pricingCta: "See the planned hosting prices",
-    faqTitle: "Questions",
+    faqTitle: "Good to know",
     faq: [
       {
         q: "What is obop?",
@@ -273,7 +272,7 @@ export const en: Messages = {
         a: "The source code is public on GitHub under the AGPL-3.0-only licence: free to use, change and self-host. The full text is in the LICENSE file of the repository.",
       },
     ],
-    ctaTitle: "One business, one platform.",
+    ctaTitle: "Take a breath. Then take a look.",
     ctaBody: "Open source, server built in Rust, runs on SQLite or PostgreSQL.",
     ctaButton: "Get started",
   },

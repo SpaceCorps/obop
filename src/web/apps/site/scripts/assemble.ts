@@ -568,7 +568,6 @@ export function assemble(): PageRecord[] {
   write(join(brandDir, "obop-wordmark.svg"), svgDoc(logoSvg("word", 48, "obop"), "#1c1b22"));
   cpSync(join(SITE_ROOT, "public"), join(SRC, "public"), { recursive: true });
   mkdirSync(join(SRC, "public/site"), { recursive: true });
-  cpSync(join(WORKSPACE, "design/ascii-field.js"), join(SRC, "public/site/ascii-field.js"));
   if (collector)
     cpSync(
       join(WORKSPACE, "crates/kernel/obop-http/src/observe.js"),

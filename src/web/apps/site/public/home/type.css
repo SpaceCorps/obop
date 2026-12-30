@@ -1,0 +1,8 @@
+/* Albert Sans Project Authors, SIL OFL 1.1. See OFL.txt in this directory. */
+@font-face {
+  font-family: "Albert Sans";
+  font-weight: 300 500;
+  font-style: normal;
+  font-display: swap;
+  src: url("./albert-sans.woff2") format("woff2");
+}

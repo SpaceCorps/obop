@@ -82,3 +82,39 @@ test("mobile visitors can reach the directory without scripts", async ({ browser
     await page.close();
   }
 });
+test("the public home previews apps, approval choices and masked records", async ({ page }) => {
+  await page.goto(trialUrl() + "/");
+  const apps = page.locator("#apps");
+  const preview = apps.locator("[data-example]:visible");
+  await expect(preview).toHaveAttribute("data-example", "crm");
+  await apps.locator('[data-sample="inventory"]').press("Space");
+  await expect(preview).toHaveAttribute("data-example", "inventory");
+  await expect(preview.getByRole("link")).toHaveAttribute("href", "/apps/inventory/");
+  await apps.locator('label[for="st-live"]').click();
+  await expect(preview).toHaveAttribute("data-example", "crm");
+  const state = page.locator(".demo-state small");
+  await page.locator('[data-choice="approve"]').click();
+  await expect(state).toHaveText("Added");
+  await page.locator('[data-choice="reset"]').click();
+  await page.locator('[data-choice="decline"]').click();
+  await expect(state).toHaveText("Declined");
+  await page.locator(".demo-levels button").first().click();
+  await expect(state).toHaveText("Not added");
+  await expect(page.locator(".demo-actions")).toBeHidden();
+  const card = page.locator(".privacy-card");
+  await card.getByRole("button", { name: "An AI agent" }).click();
+  await expect(card.getByText("EMAIL_1")).toBeVisible();
+  await expect(card.getByText("anna@example.com")).toBeHidden();
+  await card.getByRole("button", { name: "You" }).click();
+  await expect(card.getByText("anna@example.com")).toBeVisible();
+});
+
+test("the compact home navigation opens an industry story directly", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 680 });
+  await page.goto(trialUrl() + "/");
+  const menu = page.locator(".main-nav .industry-menu");
+  await menu.locator("summary").click();
+  await menu.getByRole("link", { name: "Restaurant", exact: true }).click();
+  await expect(page).toHaveURL(trialUrl() + "/industries/restaurant/");
+  await expect(page.locator(".industry-flow img")).toHaveCount(3);
+});

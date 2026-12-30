@@ -189,11 +189,6 @@ const OUTLINE_SELECTORS_ALLOWED: { path: string; selector: RegExp; why: string }
     selector: /^\.dialog:focus$/,
     why: "the dialog box takes focus programmatically when it opens (focus trap); the controls inside carry the rings",
   },
-  {
-    path: "apps/site/.vitepress/theme/style.css",
-    selector: /^\.app h3 a:focus-visible$/,
-    why: "the card draws one ring round itself (.app:has(a:focus-visible)); the link inside must not draw another",
-  },
 ];
 
 test("outline: none / 0 only inside :focus-visible, or listed with the ring that replaces it", () => {
@@ -227,11 +222,6 @@ const POINTER_ALLOWED: { path: string; selector: RegExp; why: string }[] = [
     why: "decoration behind the content never takes a click",
   },
   {
-    path: "apps/site/.vitepress/theme/style.css",
-    selector: /^canvas\.ascii$/,
-    why: "the ASCII field behind the hero is decoration",
-  },
-  {
     path: "packages/ui/src/components.css",
     selector: /^\.select-caret$/,
     why: "the chevron drawn over a native select; the select under it takes the click",
@@ -245,11 +235,6 @@ const POINTER_ALLOWED: { path: string; selector: RegExp; why: string }[] = [
     path: "packages/ui/src/components.css",
     selector: /^\.toasts$/,
     why: "the toast stack spans the corner but lets clicks through to the page; each toast turns pointer events back on",
-  },
-  {
-    path: "apps/site/.vitepress/theme/style.css",
-    selector: /^fieldset\.seg input$/,
-    why: "the visually hidden radio of a segmented control; its label is the target",
   },
 ];
 
