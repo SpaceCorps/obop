@@ -4,8 +4,10 @@
 // the contact's phone and the one next step of the job (On my way, Start work, Complete). It only
 // calls commands: `field_service_job.search` and the job's actions `depart`, `start` and
 // `complete`, the calls an agent or the command line makes for the same thing (OR-4).
-import { useEffect, useState } from "react";
-import { Badge, Button, EmptyState, Icon, Segmented, t } from "@obop/ui";
+// A person who has no employee record, or may not see the employees, gets everybody's jobs. When
+// that could not be found out, or the jobs could not be read, it says so and offers to try again.
+import { useEffect, useRef, useState } from "react";
+import { Badge, Button, EmptyState, Icon, Notice, Segmented, t } from "@obop/ui";
 import { search, type Row } from "../../api.ts";
 import type { App } from "../../Chrome.tsx";
 import { useData } from "../../data.tsx";
@@ -14,7 +16,7 @@ import { notifySent } from "../../approvals/sent.ts";
 import { actionConfirm, actionTitle } from "../../labels.ts";
 import { clockText, linkOf, shownNumber } from "../../inputs/display.ts";
 import { serverMessage } from "../../serverMessage.ts";
-import { myEmployee } from "../hr/LeavePage.tsx";
+import { myEmployee, type MyEmployee } from "../hr/LeavePage.tsx";
 import { JOB, nextStep, needsSignature, siteText } from "./job.ts";
 import "./field_service.css";
 
@@ -22,50 +24,73 @@ type Who = "mine" | "all";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
+/** The jobs that were read for one day and technician (`of`); `rows` is null until there are any. */
+type JobsRead = { of: string; rows: Row[] | null; error: string };
+
+/** The day of one session: nothing that was read for a person is shown to the next one. */
 export function MyDay({ app }: { app: App }) {
+  const { token } = useData();
+  return <Day key={token} app={app} />;
+}
+
+function Day({ app }: { app: App }) {
   const d = useData();
   const model = d.models.get(JOB)?.model;
   const today = companyDay();
-  const [me, setMe] = useState<string | null>(null);
+  const [me, setMe] = useState<MyEmployee | null>(null);
   const [who, setWho] = useState<Who>("mine");
-  const [jobs, setJobs] = useState<Row[] | null>(null);
-  const [error, setError] = useState("");
+  const [read, setRead] = useState<JobsRead>({ of: "", rows: null, error: "" });
   const [working, setWorking] = useState("");
+  const heading = useRef<HTMLHeadingElement>(null);
 
+  // Asked again with the jobs, such as when a lost connection is back: an employee that was found
+  // is remembered. What is known stays when asking again fails.
   useEffect(() => {
     let live = true;
-    void myEmployee(d.token).then((id) => live && setMe(id));
+    void myEmployee(d.token).then(
+      (r) => live && setMe((was) => (r.is === "failed" && was && was.is !== "failed" ? was : r)),
+    );
     return () => {
       live = false;
     };
-  }, [d.token]);
+  }, [d.token, d.mutations]);
 
-  const mine = who === "mine" && !!me;
+  const known = me !== null && me.is !== "failed";
+  const mine = who === "mine" && me?.is === "one";
+  const technician = mine ? me.id : "";
+  // A list that was read for another day or technician is not the one asked for.
+  const of = `${today} ${technician}`;
+  const jobs = known && read.of === of ? read.rows : null;
+  const error = me?.is === "failed" ? me.error : read.of === of ? read.error : "";
   useEffect(() => {
-    if (me === null) return;
+    if (!known) return;
     let live = true;
     void search(d.token, JOB, {
       filter: [
         { field: "scheduled_on", op: "eq", value: today },
         { field: "state", op: "ne", value: "cancelled" },
-        ...(mine ? [{ field: "technician_id", op: "eq" as const, value: me }] : []),
+        ...(technician ? [{ field: "technician_id", op: "eq" as const, value: technician }] : []),
       ],
       order: [{ field: "scheduled_start_minute", dir: "asc" }],
       limit: 200,
     }).then((r) => {
       if (!live) return;
-      if ("error" in r) {
-        setError(r.error);
-        setJobs([]);
-      } else {
-        setError("");
-        setJobs(r.rows);
-      }
+      if ("error" in r)
+        setRead((was) => ({ of, rows: was.of === of ? was.rows : null, error: r.error }));
+      else setRead({ of, rows: r.rows, error: "" });
     });
     return () => {
       live = false;
     };
-  }, [d.token, today, me, mine, d.mutations]);
+  }, [d.token, today, known, technician, of, d.mutations]);
+
+  const tryAgain = () => {
+    // The button that was pressed goes away.
+    heading.current?.focus();
+    setMe((was) => (was?.is === "failed" ? null : was));
+    setRead((was) => ({ ...was, error: "" }));
+    d.refreshAll();
+  };
 
   const stateField = model?.fields.find((f) => f.name === "state");
   // The same name and the same question as the action has on the job and the board.
@@ -77,8 +102,15 @@ export function MyDay({ app }: { app: App }) {
     setWorking(job.id);
     try {
       const r = await d.run(`${JOB}.${action}`, { id: job.id });
-      if (r.kind === "ok") d.notify(done, "ok");
-      else if (r.kind === "approval") notifySent(d.notify, r.planId);
+      if (r.kind === "ok") {
+        d.notify(done, "ok");
+        // The job as the action left it, so that its next step is right if the list cannot be read.
+        const now = r.value as Partial<Row> | null;
+        setRead((was) => ({
+          ...was,
+          rows: was.rows && was.rows.map((j) => (j.id === job.id ? { ...j, ...now } : j)),
+        }));
+      } else if (r.kind === "approval") notifySent(d.notify, r.planId);
       else d.notify(serverMessage(r.message), "error");
     } finally {
       setWorking("");
@@ -100,9 +132,12 @@ export function MyDay({ app }: { app: App }) {
       <div className="content">
         <header className="fs-day-head">
           <div>
-            <h1 id="fs-day-title">{t("My day")}</h1>
+            <h1 id="fs-day-title" ref={heading} tabIndex={-1}>
+              {t("My day")}
+            </h1>
             <p className="hint">
               {formatDate(today)}
+              {me?.is === "hidden" && ` · ${t("Everyone")}`}
               {jobs && jobs.length > 0 && (
                 <>
                   {" · "}
@@ -114,7 +149,7 @@ export function MyDay({ app }: { app: App }) {
               )}
             </p>
           </div>
-          {me && (
+          {me?.is === "one" && (
             <Segmented<Who>
               label={t("Whose jobs")}
               value={who}
@@ -126,7 +161,7 @@ export function MyDay({ app }: { app: App }) {
             />
           )}
         </header>
-        {me === "" && (
+        {me?.is === "none" && (jobs?.length || !error) && (
           <p className="hint fs-day-note">
             <Icon name="info" size={14} />
             {t(
@@ -134,8 +169,17 @@ export function MyDay({ app }: { app: App }) {
             )}
           </p>
         )}
-        {error && <p className="hint">{serverMessage(error)}</p>}
-        {jobs === null ? (
+        {error && (
+          <Notice
+            tone="danger"
+            title={t("Could not load records")}
+            action={<Button onClick={tryAgain}>{t("Try again")}</Button>}
+          >
+            {serverMessage(error)}
+          </Notice>
+        )}
+        {/* An empty list that could not be read again is not "no jobs" either. */}
+        {!jobs?.length && error ? null : jobs === null ? (
           <div className="fs-day-list" aria-busy="true" aria-label={t("Loading")}>
             <div className="fs-job fs-wait" />
             <div className="fs-job fs-wait" />
