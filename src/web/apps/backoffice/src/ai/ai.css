@@ -37,7 +37,7 @@
 /* On the narrowest phones the bar has no room for it: the app's name needs it. The account menu
    has an item that opens the page, the same way in as the approvals button has. */
 @media (max-width: 21rem) {
-  .ai-entry {
+  .systray .ai-entry {
     display: none;
   }
 }

@@ -457,9 +457,6 @@
   scroll-snap-align: center;
 }
 
-.time-reminders {
-  position: relative;
-}
 .tsgrid-review {
   margin-inline: var(--space-4);
   padding: var(--space-3) var(--space-4);
