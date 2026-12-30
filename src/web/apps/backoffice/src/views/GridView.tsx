@@ -351,11 +351,15 @@ export function GridView(p: ViewProps) {
     }
     setBusy(false);
     if (failed) d.notify(failed, "error");
-    if (done)
+    if (done) {
+      const label = t("{count, plural, one {# entry submitted} other {# entries submitted}}", {
+        count: done,
+      });
       d.notify(
-        t("{count, plural, one {# entry submitted} other {# entries submitted}}", { count: done }),
+        submit.to === "submitted" ? t("{label}, waiting for approval", { label }) : label,
         "ok",
       );
+    }
   };
 
   const addLine = (ref: string) => {

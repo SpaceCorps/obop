@@ -175,6 +175,7 @@ test("a past month links to its drafts, checks overlaps and submits only that mo
     expect((await mine(api, task.id)).every((r) => r.state === "draft")).toBe(true);
     await page.getByRole("button", { name: "Submit month (2)" }).click();
     await page.getByRole("button", { name: "Submit anyway" }).click();
+    await expect(page.getByText("2 entries submitted, waiting for approval")).toBeVisible();
     await expect
       .poll(async () =>
         (await mine(api, task.id)).filter((r) => r.state === "draft").map((r) => r.worked_on),
@@ -187,6 +188,16 @@ test("a past month links to its drafts, checks overlaps and submits only that mo
       "aria-checked",
       "true",
     );
+    // Another session decides both entries. Opening the reminders must reconcile
+    // against current state immediately, preserving the unrelated March draft.
+    const pending = (await mine(api, task.id)).filter((r) => r.state === "submitted");
+    expect(pending).toHaveLength(2);
+    for (const entry of pending)
+      await api.run("root", "timesheets_entry.approve", { id: entry.id });
+    await bell.click();
+    await expect(page.getByText(/Review for approval · February 2024/)).toHaveCount(0);
+    await expect(page.getByText(/Submit time · March 2024/)).toBeVisible();
+    await page.keyboard.press("Escape");
     await page.getByRole("button", { name: "Next month" }).click();
     await expect(page.locator(".tsgrid-dayhead-cell")).toHaveCount(31);
     await expect(page.locator("tfoot .tsgrid-total")).toHaveText("1 h");

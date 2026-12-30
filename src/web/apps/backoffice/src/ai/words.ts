@@ -163,6 +163,7 @@ export function stepName(c: { name?: string; input?: unknown }): string {
   const ran = commandOf(c);
   if (ran) return commandWords(ran);
   const own = c.name === "call_tool" ? "" : (c.name ?? "");
+  if (own === "review_my_time") return t("Time checks");
   if (own === "search_tools" || own.startsWith("obop__")) return t("Look for the right command");
   return own.replace(/_+/g, " ").trim() || t("Step");
 }

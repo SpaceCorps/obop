@@ -360,7 +360,7 @@ export function AllowanceMeter({ allowance }: { allowance: Allowance | null | un
 
 /** The history: searchable, grouped by day, each session with its own menu (rename, archive, delete). */
 /** What is going on in a chat of the list: it is being answered, or an answer is not opened yet. */
-function ChatState({ working, unread }: { working: boolean; unread: boolean }) {
+export function ChatState({ working, unread }: { working: boolean; unread: boolean }) {
   if (working)
     return (
       <span className="ai-state" title={t("The assistant is working…")}>

@@ -21,6 +21,84 @@ use std::sync::Arc;
 
 mod access;
 
+#[tokio::test]
+async fn a_quarter_of_my_time_is_reviewed_in_one_scoped_read() {
+    let w = world();
+    w.level(0);
+    let admin = Principal::user("root", &["platform.admin"]);
+    for id in ["projects", "timesheets"] {
+        w.app
+            .dispatcher
+            .call(
+                Surface::Rest,
+                &admin,
+                &mut Vault::new(),
+                "marketplace_listing.install",
+                &Value::map([("id", Value::text(id))]),
+            )
+            .unwrap();
+    }
+    let b = w.app.store.backend();
+    let entry = |day: &str, worker: &str, i: usize| {
+        let f = json!({"worker":worker,"worked_on":day,"task_id":"private-task",
+            "minutes":60,"start_minute":540,"state":"approved","billable":true,
+            "description":"private meeting".repeat(30)});
+        b.insert(
+            "timesheets_entry",
+            &format!("entry-{i}"),
+            &serde_json::from_value(f).unwrap(),
+        )
+        .unwrap();
+    };
+    for i in 0..300 {
+        entry(["2026-10-01", "2026-11-05", "2026-12-31"][i % 3], "root", i);
+    }
+    entry("2026-11-05", "other", 300);
+    entry("2026-09-30", "root", 301);
+    entry("2027-01-01", "root", 302);
+    let ask = LlmReply::tools(&[(
+        "review",
+        "review_my_time",
+        json!({"from":"2026-10-01","to":"2026-12-31"}),
+    )]);
+    let llm = FakeLlm::replies(vec![
+        ask.clone(),
+        LlmReply::text("Reviewed"),
+        ask,
+        LlmReply::text("Unavailable"),
+    ]);
+    w.model(&llm);
+    let (_, answer) = w
+        .say(
+            "root",
+            "Review my time entries from October to the end of December",
+            None,
+        )
+        .await;
+    assert_eq!(answer["value"]["status"], "ok", "{answer}");
+    let requests = llm.requests();
+    assert_eq!(requests.len(), 2);
+    assert!(tool_names(&requests[0]).contains(&"review_my_time".into()));
+    let summary = read_by_model(&requests[1]);
+    for part in [
+        r#""entries":300"#,
+        r#""minutes":18000"#,
+        "2026-10-01",
+        "2026-11-05",
+        "2026-12-31",
+        "possible_duplicate",
+        "overlap",
+        "over_24h",
+    ] {
+        assert!(summary.contains(part), "{summary}");
+    }
+    assert!(summary.len() < 3000 && !summary.contains("private") && !summary.contains("root"));
+    w.say("ada", "Review my time", None).await;
+    let requests = llm.requests();
+    assert!(!tool_names(&requests[2]).contains(&"review_my_time".into()));
+    assert!(read_by_model(&requests[3]).contains("no tool"));
+}
+
 struct World {
     r: axum::Router,
     app: App,
