@@ -119,3 +119,15 @@ description = "Importe de la línea en la unidad mínima de la moneda: cantidad 
 
 [labels.es.model.invoice.section.invoice]
 label = "Factura"
+
+[labels.es.model.invoice.field.vat_percent]
+label = "IVA %"
+description = "Tipo de IVA en porcentaje que se añade a las líneas; el total es sin IVA"
+
+[labels.es.model.invoice.field.customer_address]
+label = "Dirección del cliente"
+description = "Dirección postal impresa en la factura"
+
+[labels.es.model.invoice.field.payment_info]
+label = "Datos de pago"
+description = "Cómo pagar, impreso en la factura"

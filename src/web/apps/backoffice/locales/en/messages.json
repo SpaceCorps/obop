@@ -1,5 +1,10 @@
 {
   " Show records.": " Show records.",
+  "Approved for F-tax": "Approved for F-tax",
+  "Organisation number {id}": "Organisation number {id}",
+  "Payment details": "Payment details",
+  "Total excluding VAT": "Total excluding VAT",
+  "VAT {rate} %": "VAT {rate} %",
   "“{label}” is still used by other records. Remove or change them first.": "“{label}” is still used by other records. Remove or change them first.",
   "“{name}” is an archived {model}. Restore it instead of making a second one?": "“{name}” is an archived {model}. Restore it instead of making a second one?",
   "“{name}” is not chosen yet: pick it from the list or create it": "“{name}” is not chosen yet: pick it from the list or create it",

@@ -16,7 +16,9 @@ vi.mock("../../api.ts", async (original) => ({
     model: string,
     q: { filter: { field: string; value: unknown }[]; offset?: number },
   ) => {
-    const found = (rows[model] ?? []).filter((r) => q.filter.every((f) => r[f.field] === f.value));
+    const found = (rows[model] ?? []).filter((r) =>
+      (q.filter ?? []).every((f) => r[f.field] === f.value),
+    );
     const from = q.offset ?? 0;
     const page = model === "invoice_line" ? found.slice(from, from + 2) : found;
     return { rows: page, total: found.length, denied: [] };
@@ -121,4 +123,30 @@ it("names a credit note and the invoice it credits", async () => {
   text = await printed("c1");
   expect(text).toContain("Credit note");
   expect(text).toContain("Credits invoiceINV-2026-00001");
+});
+
+it("prints the VAT on top, the address, how to pay and who the invoice is from", async () => {
+  rows.invoice = [
+    {
+      id: "v1",
+      party_id: "p1",
+      state: "draft",
+      currency: "SEK",
+      total_minor: 700000,
+      vat_percent: "25",
+      customer_address: "Gatan 1\n111 11 Stockholm",
+      payment_info: "IBAN SE00 1234",
+    },
+  ];
+  rows.invoice_line = [line("a", "v1", 700000)];
+  rows.accounting_se_company = [
+    { id: "c1", name: "Seller AB", org_number: "556000-0000", vat_number: "SE1", f_skatt: true },
+  ];
+  const text = (await printed("v1")).replace(/\s/g, " ");
+  for (const part of ["7,000", "VAT 25 %", "1,750", "8,750", "Gatan 1", "IBAN SE00 1234"]) {
+    expect(text).toContain(part);
+  }
+  expect(text).toContain("Seller AB");
+  expect(text).toContain("556000-0000");
+  expect(text).toContain("Approved for F-tax");
 });

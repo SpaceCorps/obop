@@ -31,3 +31,12 @@ label = "Unit price"
 
 [labels.en.model.invoice_line.field.amount_minor]
 label = "Amount"
+
+[labels.en.model.invoice.field.vat_percent]
+label = "VAT %"
+
+[labels.en.model.invoice.field.customer_address]
+label = "Customer address"
+
+[labels.en.model.invoice.field.payment_info]
+label = "Payment details"

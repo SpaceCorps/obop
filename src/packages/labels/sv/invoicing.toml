@@ -119,3 +119,15 @@ description = "Radbelopp i valutans minsta enhet: antal gånger à-pris"
 
 [labels.sv.model.invoice.section.invoice]
 label = "Faktura"
+
+[labels.sv.model.invoice.field.vat_percent]
+label = "Moms %"
+description = "Momssats i procent som läggs på raderna; summan är utan moms"
+
+[labels.sv.model.invoice.field.customer_address]
+label = "Kundens adress"
+description = "Postadressen som skrivs på fakturan"
+
+[labels.sv.model.invoice.field.payment_info]
+label = "Betalningsuppgifter"
+description = "Hur fakturan betalas, skrivs på fakturan"

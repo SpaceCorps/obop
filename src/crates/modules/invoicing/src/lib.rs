@@ -116,6 +116,32 @@ pub fn module() -> Module {
                         false,
                         "invoicing.user",
                     ),
+                    F::new(
+                        "vat_percent",
+                        "VAT rate in percent added on top of the lines, such as 25; empty prints no VAT. The total is without VAT",
+                        NoClass,
+                        false,
+                        "invoicing.user",
+                    )
+                    .kind(FieldKind::Decimal {
+                        precision: 5,
+                        scale: 2,
+                        round: None,
+                    }),
+                    F::new(
+                        "customer_address",
+                        "The postal address of the customer, printed on the invoice",
+                        DataClass::PublicDirectory,
+                        true,
+                        "invoicing.user",
+                    ),
+                    F::new(
+                        "payment_info",
+                        "How to pay, printed on the invoice: bank account, IBAN or Bankgiro",
+                        NoClass,
+                        false,
+                        "invoicing.user",
+                    ),
                     // The content of an issued invoice stays as issued, whatever becomes of the
                     // contact: posting keeps a copy of these.
                     F::new(
@@ -206,6 +232,9 @@ pub fn module() -> Module {
                         "due_date",
                         "currency",
                         "total_minor",
+                        "vat_percent",
+                        "customer_address",
+                        "payment_info",
                         "our_reference",
                         "their_reference",
                         "sale_order_id",

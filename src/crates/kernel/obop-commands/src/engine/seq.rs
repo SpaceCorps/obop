@@ -12,7 +12,7 @@ use super::unit::{R, Reads, Unit};
 use super::{Actor, Civil, civil};
 use crate::Dispatcher;
 use crate::Store;
-use obop_registry::{FieldDef, ModelDef, Reset, SequenceSpec};
+use obop_registry::{FieldDef, ModelDef, Reset, SeqFormat, SequenceSpec};
 use obop_storage::Fields;
 use obop_values::{Instant, Zones};
 use serde_json::Value as J;
@@ -54,6 +54,32 @@ fn counter_value(f: &Fields) -> i64 {
     f.get("value").and_then(J::as_i64).unwrap_or(0)
 }
 
+/// `OBOP_INVOICE_NUMBER_PREFIX`: invoices are numbered `<prefix>1`, `<prefix>2`, ... without a
+/// yearly restart, to go on with the series of an earlier system (`F` goes on `F12` with `F13`).
+fn invoice_prefix() -> Option<&'static str> {
+    static PREFIX: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    let p = PREFIX.get_or_init(|| std::env::var("OBOP_INVOICE_NUMBER_PREFIX").unwrap_or_default());
+    Some(p.trim()).filter(|p| !p.is_empty())
+}
+
+/// `spec` as the series `<prefix>{seq}`; none when the prefix cannot be part of a number.
+fn continued(prefix: &str, spec: &SequenceSpec) -> Option<SequenceSpec> {
+    let format = SeqFormat::parse(&format!("{prefix}{{seq}}")).ok()?;
+    Some(SequenceSpec {
+        format,
+        reset: Reset::Never,
+        ..spec.clone()
+    })
+}
+
+/// The highest `n` among the numbers written `<prefix>n`, or 0.
+fn highest<'a>(prefix: &str, numbers: impl Iterator<Item = &'a str>) -> i64 {
+    numbers
+        .filter_map(|x| x.strip_prefix(prefix)?.parse::<i64>().ok())
+        .max()
+        .unwrap_or(0)
+}
+
 /// Take the next number of `field` and return it rendered.
 pub(crate) fn next(
     unit: &mut Unit<'_>,
@@ -62,11 +88,24 @@ pub(crate) fn next(
     spec: &SequenceSpec,
     now: i64,
 ) -> R<String> {
+    let prefix = invoice_prefix().filter(|_| model == "invoice" && field.name == "number");
+    let earlier = prefix.and_then(|p| continued(p, spec));
+    let spec = earlier.as_ref().unwrap_or(spec);
     let c = calendar(unit.zones(), now);
     let key = counter_key(model, field.name, spec, &c);
     let (n, exists) = match unit.get(COUNTER, &key)? {
         Some(f) => (counter_value(&f) + 1, true),
-        None => (1, false),
+        None => match prefix.filter(|_| earlier.is_some()) {
+            // The first number goes on after the highest one that is already there.
+            Some(p) => {
+                let records = unit.stored_all(model)?;
+                let numbers = records
+                    .iter()
+                    .filter_map(|(_, f)| f.get(field.name).and_then(J::as_str));
+                (highest(p, numbers) + 1, false)
+            }
+            None => (1, false),
+        },
     };
     let mut row = Fields::new();
     row.insert("value".into(), J::from(n));
@@ -672,5 +711,27 @@ mod tests {
             long,
             index_name(&"m".repeat(40), &["field_one", "field_three"])
         );
+    }
+}
+
+#[cfg(test)]
+mod continued_tests {
+    use super::*;
+
+    #[test]
+    fn a_prefix_goes_on_after_the_highest_number_that_is_there() {
+        let numbers = ["F8", "K8", "F12", "F9", "INV-2026-00001", "Fx"];
+        assert_eq!(highest("F", numbers.into_iter()), 12);
+        assert_eq!(highest("R", numbers.into_iter()), 0);
+        let spec = SequenceSpec {
+            format: SeqFormat::parse("INV-{year}-{seq:05}").unwrap(),
+            assign_on: Some("post"),
+            gapless: true,
+            reset: Reset::Year,
+        };
+        let f = continued("F", &spec).unwrap();
+        assert_eq!(f.format.render(2026, 12, 13), "F13");
+        assert_eq!(f.reset, Reset::Never);
+        assert!(continued("{x}", &spec).is_none());
     }
 }

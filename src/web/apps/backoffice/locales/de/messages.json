@@ -1,5 +1,10 @@
 {
   " Show records.": " Datensätze anzeigen.",
+  "Approved for F-tax": "Für F-Steuer zugelassen",
+  "Organisation number {id}": "Handelsregisternummer {id}",
+  "Payment details": "Zahlungsangaben",
+  "Total excluding VAT": "Summe ohne MwSt.",
+  "VAT {rate} %": "MwSt. {rate} %",
   "{order} received; its stock moves could not be read, open them to validate.": "{order} empfangen; die Lagerbewegungen konnten nicht gelesen werden, öffnen Sie sie zum Bestätigen.",
   "{used} on the order, {planned} by the bill": "{used} im Auftrag, {planned} laut Stückliste",
   "Exact amount in the ledger: {amount}": "Genauer Betrag im Hauptbuch: {amount}",
