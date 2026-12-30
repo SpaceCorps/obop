@@ -70,6 +70,7 @@ import {
   AllowanceMeter,
   allowanceSpent,
   byTurn,
+  ChatState,
   Message,
   planIdsOf,
   SessionList,
@@ -192,6 +193,7 @@ export function AiPanel({
   const follow = useRef(true);
   /** The thread's height and place before older messages were added in front, to keep the view. */
   const keep = useRef<{ height: number; top: number } | null>(null);
+  const listRead = useRef(0);
   const queryRef = useRef(query);
   queryRef.current = query;
   const archivedRef = useRef(archived);
@@ -199,10 +201,11 @@ export function AiPanel({
 
   const reload = useCallback(
     async (q = queryRef.current) => {
+      const read = ++listRead.current;
       const shownArchived = archivedRef.current;
       if (q.trim()) {
         const r = await sessionSearch(token, q.trim());
-        if (queryRef.current !== q) return; // a newer search is on its way
+        if (listRead.current !== read || queryRef.current !== q) return; // a newer search is on its way
         setListing(false);
         setSearching(false);
         setListFailed(!r.ok);
@@ -215,7 +218,12 @@ export function AiPanel({
       }
       const marked = unseenChats();
       const r = await sessionList(token, { archived: shownArchived });
-      if (queryRef.current !== q || archivedRef.current !== shownArchived) return;
+      if (
+        listRead.current !== read ||
+        queryRef.current !== q ||
+        archivedRef.current !== shownArchived
+      )
+        return;
       setListing(false);
       setSearching(false);
       setListFailed(!r.ok);
@@ -308,6 +316,8 @@ export function AiPanel({
   async function open(id: string) {
     const mine = ++reads.current;
     setActive(id);
+    setMessages([]);
+    setOlder(null);
     setView("chat");
     setLoadingChat(true);
     setChatFailed(false);
@@ -328,6 +338,8 @@ export function AiPanel({
   }
   /** Begin a new chat. */
   function fresh() {
+    setQuery("");
+    setArchived(false);
     setActive(null);
     setView("chat");
     land();
@@ -509,9 +521,10 @@ export function AiPanel({
   async function check() {
     onStale?.();
     if (!active || !note) return;
-    const [chat, was] = [active, note];
+    const [chat, was, mine] = [active, note, reads.current];
     setNote(chat, null);
     const r = await messageList(token, chat);
+    if (reads.current !== mine) return;
     if (!r.ok) return setNote(chat, was);
     setMessages((m) => joined(m, r.value.rows));
     const answered = r.value.rows[r.value.rows.length - 1]?.role !== "user";
@@ -624,12 +637,25 @@ export function AiPanel({
     }
   };
 
+  const named = sessions.map((s) =>
+    s.title || !titles[s.id] ? s : { ...s, title: titles[s.id]! },
+  );
+  const working = { ...remote, ...turns };
+  // Keep the current chat and a way back to background work in the compact panel.
+  const priority = (id: string) => (id === active ? 0 : id in working ? 1 : id in unseen ? 2 : 3);
+  const recent =
+    archived || query.trim()
+      ? []
+      : [...named].sort((a, b) => priority(a.id) - priority(b.id)).slice(0, 3);
+  const selectChat = (id: string) => {
+    void open(id);
+    land();
+  };
   const history = (
     <SessionList
-      // A new chat is named after its first message until a read of the list brings its name.
-      rows={sessions.map((s) => (s.title || !titles[s.id] ? s : { ...s, title: titles[s.id]! }))}
+      rows={named}
       activeId={active ?? undefined}
-      working={{ ...remote, ...turns }}
+      working={working}
       unread={unseen}
       query={query}
       loading={listing}
@@ -649,10 +675,7 @@ export function AiPanel({
       onMore={moreChats !== null ? () => void loadMoreChats() : undefined}
       moreBusy={loadingChats}
       onQuery={setQuery}
-      onOpen={(id) => {
-        void open(id);
-        land();
-      }}
+      onOpen={selectChat}
       onRename={(id, title) => void change(sessionRename(token, id, title))}
       onArchive={(id, a) =>
         void change(sessionArchive(token, id, a)).then((ok) => {
@@ -678,15 +701,6 @@ export function AiPanel({
   return (
     <div className={`ai-panel ai-${layout}`} data-view={view}>
       <header className="ai-head">
-        {/* On the page the history stands beside the chat when there is room; the button is for
-            the narrow page (css), where one of the two shows at a time. */}
-        <IconButton
-          className="ai-history-btn"
-          icon={view === "history" ? "chevron-left" : "clock"}
-          label={view === "history" ? t("Back to the chat") : t("Chat history")}
-          aria-pressed={view === "history"}
-          onClick={() => setView(view === "history" ? "chat" : "history")}
-        />
         <h2>
           <Icon name="sparkle" size={18} /> <span>{t("AI assistant")}</span>
         </h2>
@@ -719,6 +733,34 @@ export function AiPanel({
         )}
         {onClose && <IconButton icon="close" label={t("Close")} onClick={onClose} />}
       </header>
+      <nav className="ai-switch" aria-label={t("Chat history")}>
+        <button
+          type="button"
+          className="btn ai-history-btn"
+          aria-pressed={view === "history"}
+          onClick={() => {
+            if (view === "chat") void reload();
+            setView(view === "history" ? "chat" : "history");
+          }}
+        >
+          <Icon name={view === "history" ? "chevron-left" : "clock"} size={16} />
+          {view === "history" ? t("Back to the chat") : t("Chat history")}
+        </button>
+        {view === "chat" &&
+          recent.map((s) => (
+            <button
+              type="button"
+              key={s.id}
+              className="ai-session ai-recent"
+              aria-current={s.id === active || undefined}
+              title={s.title}
+              onClick={() => (s.id === active ? land() : selectChat(s.id))}
+            >
+              <span className="ai-session-title">{s.title || t("New chat")}</span>
+              <ChatState working={s.id in working} unread={s.id in unseen} />
+            </button>
+          ))}
+      </nav>
       <div className="ai-body">
         <aside className="ai-side" aria-label={t("Chat history")}>
           {history}

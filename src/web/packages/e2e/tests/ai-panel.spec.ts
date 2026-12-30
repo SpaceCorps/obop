@@ -781,6 +781,33 @@ test.describe("the assistant's model, questions, status and voice", () => {
     await expect(card.getByRole("button")).toHaveCount(0);
   });
 
+  test("switch between two active chats without mixing drafts or answers", async ({
+    page,
+    signIn,
+  }) => {
+    await signIn("dana");
+    await aiButton(page).click();
+    const panel = sheet(page);
+    const first = `Please wait 5 seconds ${tag()}`;
+    const second = `Another question ${tag()}`;
+    await composer(panel).fill(first);
+    await composer(panel).press("Enter");
+    await expect(working(panel)).toBeVisible();
+    await panel.getByRole("button", { name: "New chat", exact: true }).click();
+    const firstTab = panel.locator(".ai-recent", { hasText: first });
+    await expect(firstTab.locator(".spinner")).toBeVisible();
+    await say(panel, second, FAKE_ANSWER);
+    await composer(panel).fill("Leave this draft here");
+    await expect(firstTab).toContainText("New answer", { timeout: 15000 });
+    await firstTab.click();
+    await expect(thread(panel)).toContainText(first);
+    await expect(thread(panel)).not.toContainText(second);
+    await expect(composer(panel)).toHaveValue("");
+    await panel.locator(".ai-recent", { hasText: second }).click();
+    await expect(composer(panel)).toHaveValue("Leave this draft here");
+    await expect(thread(panel)).toContainText(second);
+  });
+
   test("the history and the button say which chat is answering and which has an answer", async ({
     page,
     signIn,
