@@ -91,7 +91,7 @@ pub type Record<'a> = dyn Fn(&[NewMessage], &mut Vault) -> Result<(), RecordErro
 
 pub struct TurnInput<'a> {
     pub dispatcher: &'a Dispatcher,
-    /// The person: their groups, no scopes.
+    /// The person, or a delegated agent for a conversation without tools.
     pub person: &'a Principal,
     pub level: u8,
     pub disabled: &'a [String],
@@ -518,15 +518,21 @@ impl Run<'_> {
             }
             _ => messages.push(json!({"role": "user", "content": inp.user_text})),
         }
-        let mut system = system_prompt(inp.business, inp.level);
-        if self.cat.rules.restricts_apps() {
-            system.push_str("\n\n");
-            system.push_str(APPS_RESTRICTED);
-        }
-        let mut tools = self.cat.for_model();
-        if crate::time_review::available(&self.cat) {
-            tools.push(crate::time_review::definition(&inp.dispatcher.today()));
-        }
+        let delegated = !inp.person.is_person();
+        let (system, tools) = if delegated {
+            ("Continue this conversation for the owner's delegated agent. Use only the conversation. You cannot call tools, read records or make changes. Keep placeholders as written.".to_owned(), Vec::new())
+        } else {
+            let mut system = system_prompt(inp.business, inp.level);
+            if self.cat.rules.restricts_apps() {
+                system.push_str("\n\n");
+                system.push_str(APPS_RESTRICTED);
+            }
+            let mut tools = self.cat.for_model();
+            if crate::time_review::available(&self.cat) {
+                tools.push(crate::time_review::definition(&inp.dispatcher.today()));
+            }
+            (system, tools)
+        };
         // What the call sends besides the messages; the messages are counted as they grow.
         let fixed = length_of(&J::Array(tools.clone())) + system.chars().count() as u64;
         loop {
@@ -601,6 +607,13 @@ impl Run<'_> {
                 .iter()
                 .filter(|b| b["type"] == "tool_use")
                 .collect();
+            // No tool can run on a delegated turn, even if the provider sends an
+            // unsolicited tool block (including special tools outside the catalogue).
+            if delegated && !uses.is_empty() {
+                self.out.status = Status::Failed;
+                self.out.notice = Some("Tools are unavailable in a delegated chat.".into());
+                return;
+            }
             let mut usage = json!({"input_tokens": input_tokens, "output_tokens": output_tokens});
             // The part of the input that the provider read from its cache, at a tenth or less of the
             // price (docs/DEPLOY.md, "What a turn sends and costs").

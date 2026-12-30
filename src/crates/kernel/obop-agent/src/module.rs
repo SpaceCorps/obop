@@ -2,11 +2,10 @@
 //! talk to the agent and the autonomy setting. Everything is a command of the registry, so REST,
 //! MCP and the CLI are generated from it (OR-4); the web client is one more caller.
 //!
-//! Privacy: a session and its messages belong to the person who started them. Nobody else reads,
-//! changes or deletes them, an administrator included (the rule is in the handlers, not in a group
-//! that an administrator holds by being one). Deleting a session deletes its messages for good.
-//! Only a person (a signed-in user with no narrowing token) may use these commands; an agent or
-//! a phone's token is refused, and the agent's own tool list leaves the module out.
+//! Sessions belong to the account that started them. An administrator has no special access.
+//! Personal agent tokens can explicitly receive history and continuation grants. They see
+//! stored placeholders and continue without tools. Only the person manages or deletes chats.
+//! Deleting a session deletes its messages for good.
 
 use crate::ask;
 use crate::catalogue;
@@ -124,7 +123,7 @@ fn p(name: &'static str, desc: &'static str) -> F {
 fn session_model() -> ModelDef {
     ModelDef {
         name: SESSION,
-        description: "A chat of one person with the agent. Only its owner sees it: nobody else reads, changes or deletes it, an administrator included. Deleting it deletes its messages and the sealed table of its mask tokens for good. list and search take q: words that its title or a message contain (the words as stored: a person's name that the agent read from a record is a token there)",
+        description: "A chat of one person with the agent. The owner may delegate access to history and follow-ups. Only the owner manages the chat. Deleting it deletes its messages and the sealed table of its mask tokens for good. list and search take q: words that its title or a message contain (the words as stored: a person's name that the agent read from a record is a token there)",
         read_group: ANY_GROUP,
         write_group: ANY_GROUP,
         access: None,
@@ -241,7 +240,7 @@ fn ai_model() -> ModelDef {
         commands: vec![
             CommandDef::new(
                 "send",
-                "Say something to the agent and get its answer: give text and, to continue a chat, its session; with model, one of the models of ai.status, the chat uses that model from then on. The agent reads and, as far as the autonomy level allows, proposes or makes changes through the same commands you could use; every proposal waits for a person in the approvals inbox. When it needs you to choose it asks questions with options, in the field questions of its message, and you answer in your next message. Returns session, status, notice, display, messages, plan_ids, tool_calls, usage and model. A person only",
+                "Say something to the agent and get its answer: give text and, to continue a chat, its session; with model, one of the models of ai.status, the chat uses that model from then on. The agent reads and, as far as the autonomy level allows, proposes or makes changes through the same commands you could use; every proposal waits for a person in the approvals inbox. When it needs you to choose it asks questions with options, in the field questions of its message, and you answer in your next message. Returns session, status, notice, display, messages, plan_ids, tool_calls, usage and model. A delegated agent with chat:read and chat:continue may only continue an existing session, without tools or a model override",
                 ANY_GROUP,
             )
             .of_model(),
@@ -503,10 +502,19 @@ fn caller_id(input: &Value) -> Result<String, String> {
     Ok(id)
 }
 
-fn person_only() -> Box<Around> {
-    Box::new(|p, input, inner| {
-        if !p.is_person() {
-            return Err("the AI assistant is for people: it is not available to an agent, a token with narrowed groups or a phone app".into());
+// A delegated reader gets exactly what the chat stores, including placeholders.
+fn owner_ring(d: &Dispatcher, input: &Value) -> Option<obop_keys::KeyRing> {
+    if Actor::from_input(input).agent {
+        None
+    } else {
+        ring_of(d)
+    }
+}
+
+fn chat_access(id: &'static str) -> Box<Around> {
+    Box::new(move |p, input, inner| {
+        if !p.is_person() && !p.delegated_chat(id) {
+            return Err("this AI command requires a personal session or an explicit chat grant".into());
         }
         inner(input)
     })
@@ -602,7 +610,11 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             let owner = caller_id(input)?;
             let id = txt(map(input)?, "id").to_string();
             let mut row = owned(&*b, SESSION, &id, &owner)?;
-            restore_session_fields(&mut Restorer::new(&*b, ring_of(&d), &owner), &id, &mut row);
+            restore_session_fields(
+                &mut Restorer::new(&*b, owner_ring(&d, input), &owner),
+                &id,
+                &mut row,
+            );
             Ok(with_id(&id, &row))
         }),
     );
@@ -662,7 +674,10 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
                 };
                 // The values behind the tokens go back after the query has chosen its page, and
                 // only into the previews of the page.
-                restore_session_value(&mut Restorer::new(&*b, ring_of(&d), &owner), &mut answer);
+                restore_session_value(
+                    &mut Restorer::new(&*b, owner_ring(&d, &input), &owner),
+                    &mut answer,
+                );
                 Ok(answer)
             }),
         );
@@ -747,7 +762,11 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
                 b.update(SESSION, &id, &patch)?;
             }
             let mut row = owned(&*b, SESSION, &id, &owner)?;
-            restore_session_fields(&mut Restorer::new(&*b, ring_of(&d), &owner), &id, &mut row);
+            restore_session_fields(
+                &mut Restorer::new(&*b, owner_ring(&d, input), &owner),
+                &id,
+                &mut row,
+            );
             Ok(with_id(&id, &row))
         }),
     );
@@ -787,7 +806,10 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             let owner = caller_id(input)?;
             let id = txt(map(input)?, "id").to_string();
             let mut row = owned(&*b, MESSAGE, &id, &owner)?;
-            restore_message_fields(&mut Restorer::new(&*b, ring_of(&d), &owner), &mut row);
+            restore_message_fields(
+                &mut Restorer::new(&*b, owner_ring(&d, input), &owner),
+                &mut row,
+            );
             Ok(with_id(&id, &row))
         }),
     );
@@ -845,7 +867,10 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
                 } else {
                     d.search_rows(&st, &dd, &input, rows)?
                 };
-                restore_message_value(&mut Restorer::new(&*b, ring_of(&d), &owner), &mut answer);
+                restore_message_value(
+                    &mut Restorer::new(&*b, owner_ring(&d, &input), &owner),
+                    &mut answer,
+                );
                 Ok(answer)
             }),
         );
@@ -952,7 +977,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
         "send",
         Box::new(move |input| {
             let d = w.upgrade().ok_or("the dispatcher is gone")?;
-            send(&d, &*b, &a, input)
+            send(&d, &*b, &a, input, None)
         }),
     );
     let b = backend.clone();
@@ -987,12 +1012,28 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
         "ai.autonomy_set",
         "ai.configure",
         "ai.reach",
-        "ai.send",
         "ai.stop",
     ] {
         d.person_only(id);
-        d.around(id, person_only());
+        d.around(id, chat_access(id));
     }
+    d.person_only("ai.send");
+    // Eligibility is the owner's (as in Gate::rules), even for a token with no business
+    // groups. Retain the actual narrowed principal for the turn and for the audit trail.
+    let (b, a, w) = (backend.clone(), agent.clone(), Arc::downgrade(d));
+    d.around(
+        "ai.send",
+        Box::new(move |p, input, inner| {
+            if p.is_person() {
+                return inner(input);
+            }
+            if !p.delegated_chat("ai.send") {
+                return Err(NO_ACCESS.into());
+            }
+            let d = w.upgrade().ok_or("the dispatcher is gone")?;
+            send(&d, &*b, &a, input, Some(p))
+        }),
+    );
     // A send waits for its place and for the model, for seconds and up to minutes: it does not wait
     // on the threads that everybody's ordinary requests are answered on (D118).
     d.mark_waits_outside("ai.send");
@@ -1340,10 +1381,14 @@ fn note_row(outcome: &turn::Outcome) -> NewMessage {
 type Ready = (AiSettings, Arc<dyn Llm>);
 
 /// Whether a turn may run now, or the answer that says why not.
-fn ready(b: &dyn Backend, a: &Agent, person: &Actor) -> Result<Result<Ready, Value>, String> {
-    let who = person.id.as_str();
+fn ready(
+    b: &dyn Backend,
+    a: &Agent,
+    who: &str,
+    owner_groups: &[&str],
+) -> Result<Result<Ready, Value>, String> {
     let s = settings::read(b, &a.cfg)?;
-    if !may_use(&s, person) {
+    if !s.may_use(owner_groups.iter().copied()) {
         return Ok(Err(notice_answer("disabled", NO_ACCESS)));
     }
     let (ok, reason) = usable(a, &s);
@@ -1365,8 +1410,21 @@ fn ready(b: &dyn Backend, a: &Agent, person: &Actor) -> Result<Result<Ready, Val
     })
 }
 
-fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Result<Value, String> {
+fn send(
+    d: &Arc<Dispatcher>,
+    b: &dyn Backend,
+    a: &Agent,
+    input: &Value,
+    delegate: Option<&Principal>,
+) -> Result<Value, String> {
     let who = Actor::from_input(input);
+    if who.agent != delegate.is_some() {
+        return Err(NO_ACCESS.into());
+    }
+    let groups: Vec<&str> = match delegate {
+        Some(p) => p.groups.iter().map(String::as_str).collect(),
+        None => who.groups.iter().map(String::as_str).collect(),
+    };
     if who.id.is_empty() {
         return Err("sign in first".into());
     }
@@ -1374,6 +1432,9 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
     let text = txt(x, "text");
     if text.is_empty() || text.chars().count() > MAX_TEXT_CHARS {
         return Err(format!("text has 1 to {MAX_TEXT_CHARS} characters"));
+    }
+    if who.agent && (txt(x, "session").is_empty() || x.contains_key("model")) {
+        return Err("a delegated turn needs an existing session and keeps its model".into());
     }
     // The model the person picks for the chat, from the instance's list only.
     let picked = match x.get("model") {
@@ -1383,7 +1444,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         }
         Some(_) => return Err(settings::MODEL_UNAVAILABLE.into()),
     };
-    if let Err(answer) = ready(b, a, &who)? {
+    if let Err(answer) = ready(b, a, &who.id, &groups)? {
         return Ok(answer);
     }
     // The chat's mask vault is sealed under the instance's key ring: without one there is no chat.
@@ -1422,7 +1483,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         return Ok(notice_answer("busy", words::BUSY_INSTANCE.now()));
     };
     // Read after the wait: what an administrator switched off or lowered meanwhile holds.
-    let (s, llm) = match ready(b, a, &who)? {
+    let (s, llm) = match ready(b, a, &who.id, &groups)? {
         Ok(x) => x,
         Err(answer) => return Ok(answer),
     };
@@ -1466,9 +1527,15 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         }
         // A value behind a token stays a token: in a message sent again, which goes as it went
         // before, and in an answer to questions of the assistant.
-        let said = chat::sent_before(&rows, &vault, text)
-            .or_else(|| chat::open_questions(&rows).map(|q| ask::masked_answer(&vault, q, text)))
-            .unwrap_or_else(|| text.to_string());
+        let said = if who.agent {
+            format!("[Agent] {text}")
+        } else {
+            chat::sent_before(&rows, &vault, text)
+                .or_else(|| {
+                    chat::open_questions(&rows).map(|q| ask::masked_answer(&vault, q, text))
+                })
+                .unwrap_or_else(|| text.to_string())
+        };
         (chat::history_of(&rows), chat::plans_of(&rows), vault, said)
     };
     // What the chat keeps and the model reads from here on.
@@ -1478,7 +1545,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
     let gate = || {
         place.renew();
         // Taken away while the turn runs: no further call to the model.
-        if !may_use(&settings::read(b, &a.cfg)?, &who) {
+        if !settings::read(b, &a.cfg)?.may_use(groups.iter().copied()) {
             return Err(NO_ACCESS.to_string());
         }
         flow.gate()
@@ -1512,14 +1579,21 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         }
     }
 
-    let groups: Vec<&str> = who.groups.iter().map(String::as_str).collect();
-    let person = Principal::user(&who.id, &groups);
+    let person;
+    let principal = match delegate {
+        Some(p) => p,
+        None => {
+            person = Principal::user(&who.id, &groups);
+            &person
+        }
+    };
     let stopped = || stop::asked(b, &session, &lease.turn);
+    let level = if who.agent { 0 } else { s.level };
     let outcome = turn::run_turn(
         &TurnInput {
             dispatcher: d,
-            person: &person,
-            level: s.level,
+            person: principal,
+            level,
             disabled: &s.disabled_modules,
             app_levels: Some(&s.module_levels),
             history,
@@ -1551,7 +1625,7 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
             &who.caller,
             &format!(
                 "session {session}: level {}, model {model}, {} steps, {} tool calls, {} proposals, status {}",
-                s.level,
+                level,
                 outcome.steps,
                 outcome.tool_calls.len(),
                 outcome.plan_ids.len(),
@@ -1568,13 +1642,15 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
     // The person gets the values behind the tokens, as `ai_message.list` gives them later; the chat
     // and the model keep the tokens.
     let mut shown_rows = shown.take();
-    for row in &mut shown_rows {
-        if let Some(J::String(c)) = row.get("content") {
-            row["content"] = J::from(restore_text(&vault, c));
-        }
-        for key in JSON_WITH_TEXT {
-            if let Some(value) = row.get_mut(key) {
-                restore_json(&vault, value);
+    if !who.agent {
+        for row in &mut shown_rows {
+            if let Some(J::String(c)) = row.get("content") {
+                row["content"] = J::from(restore_text(&vault, c));
+            }
+            for key in JSON_WITH_TEXT {
+                if let Some(value) = row.get_mut(key) {
+                    restore_json(&vault, value);
+                }
             }
         }
     }
@@ -1589,13 +1665,13 @@ fn send(d: &Arc<Dispatcher>, b: &dyn Backend, a: &Agent, input: &Value) -> Resul
         "title": title,
         "status": outcome.status.name(),
         "notice": outcome.notice,
-        "display": outcome.display,
+        "display": if who.agent { &outcome.text } else { &outcome.display },
         "messages": shown_rows,
         "plan_ids": outcome.plan_ids,
         "changed": changed,
         "tool_calls": outcome.tool_calls.iter().map(|c| {
             let mut input = c.input.clone();
-            restore_json(&vault, &mut input);
+            if !who.agent { restore_json(&vault, &mut input); }
             json!({"id": c.id, "name": c.name, "input": input, "status": c.status, "plan_id": c.plan_id})
         }).collect::<Vec<_>>(),
         "usage": {
