@@ -5,8 +5,8 @@ import { plans as fetchPlans, type Plan, type PlanChoice, type TrialOffer } from
 /** The models on a key, as the people reading know them. */
 const MODEL_NAMES: Record<string, string> = {
   "claude-haiku-5-5": "Haiku",
-  "claude-sonnet-5-5": "Sonnet",
-  "claude-opus-5-5": "Opus",
+  "claude-sonnet-5-6": "Sonnet",
+  "claude-opus-5-6": "Opus",
 };
 
 /** A price in the language of the page, not of the browser: "19 €" in German, "€19" in English. */

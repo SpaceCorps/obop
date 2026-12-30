@@ -1558,9 +1558,9 @@ fn the_default_model_is_a_current_model_id() {
     // model that is retired is a failing test and not an instance that asks for it forever (DOC1).
     assert_eq!(
         CURRENT_MODELS,
-        ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"]
+        ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"]
     );
-    assert_eq!(DEFAULT_MODEL, "claude-sonnet-5-5");
+    assert_eq!(DEFAULT_MODEL, "claude-sonnet-5-6");
     assert!(CURRENT_MODELS.contains(&DEFAULT_MODEL));
     assert_eq!(Config::default().model, DEFAULT_MODEL);
 }

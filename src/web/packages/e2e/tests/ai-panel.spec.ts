@@ -96,6 +96,9 @@ test.describe("the assistant on an instance that has a model", () => {
     await button.click();
     await expect(sheet(page)).toBeVisible();
     await expect(button).toHaveAttribute("aria-expanded", "true");
+    // The panel fills the sheet. No child may paint over its rounded corners.
+    await expect(sheet(page)).toHaveCSS("overflow", "clip");
+    await expect(sheet(page)).not.toHaveCSS("border-top-left-radius", "0px");
     await expect(sheet(page).getByRole("heading", { name: "How can I help?" })).toBeVisible();
     await expect(composer(sheet(page))).toBeEnabled();
     await page.keyboard.press("Escape");
@@ -733,12 +736,12 @@ test.describe("the assistant's model, questions, status and voice", () => {
     await say(sheet(page), first, "You are talking to e2e-scripted-model.");
 
     await picker.click();
-    await page.getByRole("menuitemradio", { name: /Claude Opus 5\.5/ }).click();
-    await expect(picker).toHaveAccessibleName("AI model: Claude Opus 5.5");
+    await page.getByRole("menuitemradio", { name: /Claude Opus 5\.6/ }).click();
+    await expect(picker).toHaveAccessibleName("AI model: Claude Opus 5.6");
     await say(
       sheet(page),
       `Which model is it now ${tag()}?`,
-      "You are talking to claude-opus-5-5.",
+      "You are talking to claude-opus-5-6.",
     );
 
     // After a reload the chat still has it, and a new chat begins with it as the last pick.
@@ -746,9 +749,9 @@ test.describe("the assistant's model, questions, status and voice", () => {
     await aiButton(page).click();
     await sheet(page).getByRole("button", { name: "Chat history" }).click();
     await history(sheet(page)).getByRole("button", { name: first, exact: true }).click();
-    await expect(picker).toHaveAccessibleName("AI model: Claude Opus 5.5");
+    await expect(picker).toHaveAccessibleName("AI model: Claude Opus 5.6");
     await sheet(page).getByRole("button", { name: "New chat", exact: true }).click();
-    await expect(picker).toHaveAccessibleName("AI model: Claude Opus 5.5");
+    await expect(picker).toHaveAccessibleName("AI model: Claude Opus 5.6");
   });
 
   test("the assistant's questions are answered by clicking the options", async ({

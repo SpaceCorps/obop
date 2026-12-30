@@ -441,7 +441,7 @@ mod tests {
         assert_eq!(body["max_parallel_requests"], 4);
         assert_eq!(
             body["models"],
-            json!(["claude-haiku-5-5", "claude-sonnet-5-5"])
+            json!(["claude-haiku-5-5", "claude-sonnet-5-6"])
         );
         assert_eq!(body["metadata"]["owner_ref"], "abc");
         assert!(

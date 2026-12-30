@@ -42,10 +42,10 @@ pub const DEFAULT_LEVEL: u8 = 2;
 /// The model asked when `OBOP_AI_MODEL` is not set: the middle one of the three that the hosted
 /// plans may call. The ids are those of the proxy (`obop-platform` `plans.rs`, hosted-ai.md section
 /// 1); a test holds this one to [`CURRENT_MODELS`], so that a retired id cannot stay as the default.
-pub const DEFAULT_MODEL: &str = "claude-sonnet-5-5";
+pub const DEFAULT_MODEL: &str = "claude-sonnet-5-6";
 
 /// The model ids that are current at the time of this release: what the hosted plans offer.
-pub const CURRENT_MODELS: [&str; 3] = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5"];
+pub const CURRENT_MODELS: [&str; 3] = ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6"];
 
 /// What the environment says. The key is never printed.
 #[derive(Clone)]

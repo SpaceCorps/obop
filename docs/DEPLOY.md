@@ -560,7 +560,7 @@ These are changes and checks in the SpaceCorps proxy repository (`litellm-proxy`
    ```
 
    If the bound is lower than a plan asks for, a Business key gets less than the plan sold, or the proxy refuses it (see which, and if it refuses, the instance is set up again and again and then given up, "When setting up fails"). obop does not read back what the proxy gave.
-2. **The model names.** The proxy must list `claude-haiku-5-5`, `claude-sonnet-5-5` and `claude-opus-5-5` as model names (model groups of its `model_list`): the plans' keys are limited to those names, and the agent's default is `claude-sonnet-5-5`. A name that is missing makes every turn on that model answer `rejected` ("The AI service does not know the model ...").
+2. **The model names.** The proxy must list `claude-haiku-5-5`, `claude-sonnet-5-6` and `claude-opus-5-6` as model names (model groups of its `model_list`): the plans' keys are limited to those names, and the agent's default is `claude-sonnet-5-6`. A name that is missing makes every turn on that model answer `rejected` ("The AI service does not know the model ...").
 3. **The answer to a spent budget.** LiteLLM answers a key whose budget is spent with HTTP 422 by default since 1.104.0 (the pinned proxy, v1.106.2, does), and with 429 or 400 in an older version or with another `budget_exceeded_status_code`. The agent does not depend on the status: it reads the body (`budget_exceeded`, a message that starts `Budget has been exceeded`, or `ExceededBudget`; see "What the model endpoint's answers mean"). So either set `budget_exceeded_status_code` to the status that you want to see in your logs, or leave it, but do not change the body.
 4. **The ceiling at the provider.** Hosted obop should have its own Anthropic workspace and API key with a monthly spend limit, and the proxy a team `max_budget` below that limit, so that all hosted keys together cannot spend more than the account can pay. The one account the proxy used when this was written also serves another SpaceCorps service, so the spend of hosted customers and of that service would draw on one limit. The agent never mistakes such a limit for the customer's allowance: a spend limit, an empty credit balance, a rate limit or an overload answers "The AI service is unavailable. Try again later."
 5. **A rehearsal before anything is switched on.** One run in Stripe test mode with the real proxy and one real model: a payment with a test card, the instance coming up with its key, one chat turn on the real model, the key's `GET /key/info` (the fields `spend`, `max_budget` and `budget_reset_at`, which `ai.status` reads as the allowance), a spent budget (what the proxy answers, and that the agent says "allowance used"), a cancelled subscription (the key blocked) and the key replacement of step 6 above. Nothing of D110 has run against a real proxy, Stripe or model; the register of what that leaves open is `docs/ISSUES.md` section Z.
@@ -2089,7 +2089,7 @@ Settings, read at start (the hosting control plane sets them on an instance; a s
 | `OBOP_AI` | `off` removes the agent: `ai.send` answers `disabled` and nothing is asked of a model. |
 | `OBOP_AI_BASE_URL` | The endpoint, such as the SpaceCorps llmproxy. The agent posts to `{base}/v1/messages` (Anthropic Messages shape, `x-api-key`, `anthropic-version`). Only this host is reached, through the same hardened client as the connectors (https; plain http only to a loopback address and only with `OBOP_CONNECTORS_ALLOW_LOOPBACK=1`). |
 | `OBOP_AI_KEY` | The key for that endpoint. Never printed, logged or returned. |
-| `OBOP_AI_MODEL` | The default model name sent to the endpoint. Default `claude-sonnet-5-5`; the other current ids are `claude-haiku-5-5` and `claude-opus-5-5` (a test pins them to the models the hosted plans offer). A hosted instance is started with the first model of its plan. When it is set it is the default even if `OBOP_AI_MODELS` names others. |
+| `OBOP_AI_MODEL` | The default model name sent to the endpoint. Default `claude-sonnet-5-6`; the other current ids are `claude-haiku-5-5` and `claude-opus-5-6` (a test pins them to the models the hosted plans offer). A hosted instance is started with the first model of its plan. When it is set it is the default even if `OBOP_AI_MODELS` names others. |
 | `OBOP_AI_MODELS` | The models this instance may use, a comma list (the hosting control plane sets the plan's models). The first is the default when `OBOP_AI_MODEL` is not set. At most 16 names; a name with spaces or markup and a repeat are left out; with neither variable the list is the default model alone. `ai.status` shows the list as `models`. |
 | `OBOP_AI_AUTONOMY` | The level (0 to 3) used until a person sets one; default 2. |
 | `OBOP_AI_PLAN` | The hosting plan, shown by `ai.status` only. |
@@ -2189,16 +2189,16 @@ Characters that one call sends besides the chat:
 
 The description of that last instance (`obop__meta`) had 993,879 characters, of which the model saw the first 20,000; it has 3,808 now. `cargo test -p obop --test identity what_a_ -- --nocapture` prints the figures of "now"; "before" is the same measurement on the version before D118. Since then the tool `ask_user` and its line in the rules added some 1,300 characters to every call.
 
-*An estimate, not a measurement:* no real model was asked, and nobody has used the assistant for a month. It takes a normal turn to be a question that needs one look at 25 records: two calls to the model, or three for a person whose tool has to be found first. It counts three characters for a token, which is on the careful side, 286 tokens that the provider adds for the use of tools, and 300 tokens that the model writes in each call, its thinking included. The prices are the provider's list prices of 2026-12-24, in USD for a million tokens: Haiku 5.5 0.10 sent and 0.50 written, Sonnet 5.5 2 and 10, Opus 5.5 4 and 20; what is put into the cache costs a quarter more than what is sent, and what is read from it 0.01, 0.10 and 0.20. The two tables below were estimated before `ask_user`; its 1,300 characters (some 430 tokens) add about 0.09 US cents to a call on Sonnet 5.5 and 0.004 on Haiku 5.5 when they are sent new, a tenth of that or less when they come from the cache.
+*An estimate, not a measurement:* no real model was asked, and nobody has used the assistant for a month. It takes a normal turn to be a question that needs one look at 25 records: two calls to the model, or three for a person whose tool has to be found first. It counts three characters for a token, which is on the careful side, 286 tokens that the provider adds for the use of tools, and 300 tokens that the model writes in each call, its thinking included. The prices are the provider's list prices of 2026-12-30, in USD for a million tokens: Haiku 5.5 0.10 sent and 0.50 written, Sonnet 5.6 2 and 10, Opus 5.6 4 and 20; what is put into the cache costs a quarter more than what is sent, and what is read from it 0.01, 0.10 and 0.20. The two tables below were estimated before `ask_user`; its 1,300 characters (some 430 tokens) add about 0.09 US cents to a call on Sonnet 5.6 and 0.004 on Haiku 5.5 when they are sent new, a tenth of that or less when they come from the cache.
 
 | One normal turn, in US cents | Before | Now, the first question in five minutes | Now, soon after another question |
 | --- | --- | --- | --- |
 | Haiku 5.5, all tools sent | 0.35 | 0.11 | 0.06 |
 | Haiku 5.5, tool found first | 0.24 | 0.11 | 0.09 |
-| Sonnet 5.5, all tools sent | 7.0 | 2.1 | 1.1 |
-| Sonnet 5.5, tool found first | 4.8 | 2.2 | 1.7 |
-| Opus 5.5, all tools sent | 13.9 | 4.2 | 2.2 |
-| Opus 5.5, tool found first | 9.6 | 4.3 | 3.5 |
+| Sonnet 5.6, all tools sent | 7.0 | 2.1 | 1.1 |
+| Sonnet 5.6, tool found first | 4.8 | 2.2 | 1.7 |
+| Opus 5.6, all tools sent | 13.9 | 4.2 | 2.2 |
+| Opus 5.6, tool found first | 9.6 | 4.3 | 3.5 |
 
 What that means for the allowances of the plans (they are planned, not offered or charged yet, and the numbers of the plans are not changed by this):
 
@@ -2206,10 +2206,10 @@ What that means for the allowances of the plans (they are planned, not offered o
 | --- | --- | --- | --- | --- |
 | Solo | 4 USD | Haiku 5.5 | 1,100 to 1,700 | 3,600 to 6,700 |
 | Team | 12 USD | Haiku 5.5 | 3,400 to 5,000 | 10,800 to 20,000 |
-| Team | 12 USD | Sonnet 5.5 | 170 to 250 | 550 to 1,070 |
+| Team | 12 USD | Sonnet 5.6 | 170 to 250 | 550 to 1,070 |
 | Business | 35 USD | Haiku 5.5 | 10,000 to 14,600 | 31,600 to 58,300 |
-| Business | 35 USD | Sonnet 5.5 | 500 to 730 | 1,600 to 3,100 |
-| Business | 35 USD | Opus 5.5 | 250 to 370 | 800 to 1,560 |
+| Business | 35 USD | Sonnet 5.6 | 500 to 730 | 1,600 to 3,100 |
+| Business | 35 USD | Opus 5.6 | 250 to 370 | 800 to 1,560 |
 
 A long chat adds what is sent again of it, at most 24,000 characters (about 8,000 tokens) a call, mostly from the cache while the chat goes on. A model that thinks longer writes more: every 1,000 tokens it writes cost 0.05 cents on Haiku, 1 cent on Sonnet and 2 cents on Opus. Whether the llmproxy passes the marks on and counts what came from the cache at the lower price was not tried.
 
