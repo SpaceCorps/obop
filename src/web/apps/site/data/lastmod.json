@@ -120,16 +120,16 @@
     "date": "2026-12-29"
   },
   "/apps/sign/": {
-    "hash": "df6e8de7a8a250b3",
-    "date": "2026-12-30"
+    "hash": "c8aa708e1e43b4c8",
+    "date": "2026-12-29"
   },
   "/apps/subscriptions/": {
     "hash": "5b9e6cb2acf6116c",
     "date": "2026-12-29"
   },
   "/apps/timesheets/": {
-    "hash": "58b12a0ece2e6590",
-    "date": "2026-12-30"
+    "hash": "eb9f4a4ecdcb4528",
+    "date": "2026-12-29"
   },
   "/apps/website/": {
     "hash": "00b6e59944b00138",
@@ -384,8 +384,8 @@
     "date": "2026-12-04"
   },
   "/changelog/": {
-    "hash": "72d7c8d8929144f0",
-    "date": "2026-12-30"
+    "hash": "d7bbcb6793f2d9b5",
+    "date": "2026-12-29"
   },
   "/contact/": {
     "hash": "b205daee2939e3ef",
@@ -504,16 +504,16 @@
     "date": "2026-12-29"
   },
   "/de/apps/sign/": {
-    "hash": "78f331d80cc54ac3",
-    "date": "2026-12-30"
+    "hash": "a4feea932a6267f3",
+    "date": "2026-12-29"
   },
   "/de/apps/subscriptions/": {
     "hash": "c87528614f82e0ba",
     "date": "2026-12-29"
   },
   "/de/apps/timesheets/": {
-    "hash": "a84f24e37c711ebe",
-    "date": "2026-12-30"
+    "hash": "ffb514bd7878a710",
+    "date": "2026-12-29"
   },
   "/de/apps/website/": {
     "hash": "399ad5520b32f579",
@@ -824,16 +824,16 @@
     "date": "2026-12-29"
   },
   "/es/apps/sign/": {
-    "hash": "b46021849433e6c9",
-    "date": "2026-12-30"
+    "hash": "323420f67b50c7c6",
+    "date": "2026-12-29"
   },
   "/es/apps/subscriptions/": {
     "hash": "ba069f9768476d95",
     "date": "2026-12-29"
   },
   "/es/apps/timesheets/": {
-    "hash": "83609ca37f789093",
-    "date": "2026-12-30"
+    "hash": "dc58d89e1468680b",
+    "date": "2026-12-29"
   },
   "/es/apps/website/": {
     "hash": "056351838debee20",
@@ -1024,16 +1024,16 @@
     "date": "2026-12-29"
   },
   "/fi/apps/sign/": {
-    "hash": "cbc6f835376360b4",
-    "date": "2026-12-30"
+    "hash": "6cecbeb39f9b0aa8",
+    "date": "2026-12-29"
   },
   "/fi/apps/subscriptions/": {
     "hash": "dd03f60aa7deb664",
     "date": "2026-12-29"
   },
   "/fi/apps/timesheets/": {
-    "hash": "70b5f57155b12a7c",
-    "date": "2026-12-30"
+    "hash": "34d63e83f544bafa",
+    "date": "2026-12-29"
   },
   "/fi/apps/website/": {
     "hash": "823d0e96a9c790d9",
@@ -1224,16 +1224,16 @@
     "date": "2026-12-29"
   },
   "/fr/apps/sign/": {
-    "hash": "1f4674f8b945453d",
-    "date": "2026-12-30"
+    "hash": "e04e27157458fac4",
+    "date": "2026-12-29"
   },
   "/fr/apps/subscriptions/": {
     "hash": "b04b5b10341d3398",
     "date": "2026-12-29"
   },
   "/fr/apps/timesheets/": {
-    "hash": "1ae5229af45adb83",
-    "date": "2026-12-30"
+    "hash": "99341792b1c79af4",
+    "date": "2026-12-29"
   },
   "/fr/apps/website/": {
     "hash": "8d28d9fab2a0d1e6",
@@ -1312,8 +1312,8 @@
     "date": "2026-12-25"
   },
   "/marketplace/": {
-    "hash": "19bd93edba00856d",
-    "date": "2026-12-30"
+    "hash": "766f1c7b8724ab45",
+    "date": "2026-12-29"
   },
   "/pl/": {
     "hash": "76be88f946b8a346",
@@ -1428,16 +1428,16 @@
     "date": "2026-12-29"
   },
   "/pl/apps/sign/": {
-    "hash": "641b3aee7f5aa712",
-    "date": "2026-12-30"
+    "hash": "8904f65e054f0f3a",
+    "date": "2026-12-29"
   },
   "/pl/apps/subscriptions/": {
     "hash": "2bd30aadfcc5311a",
     "date": "2026-12-29"
   },
   "/pl/apps/timesheets/": {
-    "hash": "a95838f0517a4592",
-    "date": "2026-12-30"
+    "hash": "b740050163ef8359",
+    "date": "2026-12-29"
   },
   "/pl/apps/website/": {
     "hash": "7d10f37cc6f3200b",
@@ -1652,16 +1652,16 @@
     "date": "2026-12-29"
   },
   "/sv/apps/sign/": {
-    "hash": "ad6711638a7e7ba4",
-    "date": "2026-12-30"
+    "hash": "129196173bdc3e32",
+    "date": "2026-12-29"
   },
   "/sv/apps/subscriptions/": {
     "hash": "657078f86bea1510",
     "date": "2026-12-29"
   },
   "/sv/apps/timesheets/": {
-    "hash": "9a3d26aa4d0d4a9b",
-    "date": "2026-12-30"
+    "hash": "12f780a580a25db9",
+    "date": "2026-12-29"
   },
   "/sv/apps/website/": {
     "hash": "5db3ccb44537b05e",
