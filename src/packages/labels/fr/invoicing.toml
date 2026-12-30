@@ -119,3 +119,15 @@ description = "Montant de la ligne dans la plus petite unité de la devise : qu
 
 [labels.fr.model.invoice.section.invoice]
 label = "Facture"
+
+[labels.fr.model.invoice.field.vat_percent]
+label = "TVA %"
+description = "Taux de TVA en pour cent ajouté aux lignes ; le total est hors taxes"
+
+[labels.fr.model.invoice.field.customer_address]
+label = "Adresse du client"
+description = "Adresse postale imprimée sur la facture"
+
+[labels.fr.model.invoice.field.payment_info]
+label = "Modalités de paiement"
+description = "Comment payer, imprimé sur la facture"

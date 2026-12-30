@@ -1,5 +1,10 @@
 {
   " Show records.": "machine-drafted",
+  "Approved for F-tax": "machine-drafted",
+  "Organisation number {id}": "machine-drafted",
+  "Payment details": "machine-drafted",
+  "Total excluding VAT": "machine-drafted",
+  "VAT {rate} %": "machine-drafted",
   "{order} received; its stock moves could not be read, open them to validate.": "machine-drafted",
   "{used} on the order, {planned} by the bill": "machine-drafted",
   "Exact amount in the ledger: {amount}": "machine-drafted",

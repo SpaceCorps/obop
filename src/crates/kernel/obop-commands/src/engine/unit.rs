@@ -428,6 +428,11 @@ impl<'a> Unit<'a> {
         self.backend.get(model, id)
     }
 
+    /// Every stored record of `model`, without this unit's own writes.
+    pub(crate) fn stored_all(&self, model: &str) -> R<Vec<(String, Fields)>> {
+        self.backend.list(model)
+    }
+
     /// The definition of `model`, when the unit checks guards and the model declares one.
     fn guarded_def(&self, model: &str) -> Option<Arc<ModelDef>> {
         let look = self.guards.as_ref()?;

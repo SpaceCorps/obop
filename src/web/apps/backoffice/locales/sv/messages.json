@@ -1,5 +1,10 @@
 {
   " Show records.": " Visa poster.",
+  "Approved for F-tax": "Godkänd för F-skatt",
+  "Organisation number {id}": "Organisationsnummer {id}",
+  "Payment details": "Betalningsuppgifter",
+  "Total excluding VAT": "Summa exklusive moms",
+  "VAT {rate} %": "Moms {rate} %",
   "{order} received; its stock moves could not be read, open them to validate.": "{order} mottagen; lagerrörelserna kunde inte läsas, öppna dem för att validera.",
   "{used} on the order, {planned} by the bill": "{used} på ordern, {planned} enligt stycklistan",
   "Exact amount in the ledger: {amount}": "Exakt belopp i huvudboken: {amount}",

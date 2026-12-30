@@ -119,3 +119,15 @@ description = "Kwota pozycji w najmniejszych jednostkach waluty: ilość razy ce
 
 [labels.pl.model.invoice.section.invoice]
 label = "Faktura"
+
+[labels.pl.model.invoice.field.vat_percent]
+label = "VAT %"
+description = "Stawka VAT w procentach doliczana do pozycji; suma jest bez VAT"
+
+[labels.pl.model.invoice.field.customer_address]
+label = "Adres klienta"
+description = "Adres pocztowy drukowany na fakturze"
+
+[labels.pl.model.invoice.field.payment_info]
+label = "Dane do płatności"
+description = "Jak zapłacić, drukowane na fakturze"

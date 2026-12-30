@@ -1,5 +1,10 @@
 {
   " Show records.": " Mostrar registros.",
+  "Approved for F-tax": "Autorizado para el impuesto F",
+  "Organisation number {id}": "Número de organización {id}",
+  "Payment details": "Datos de pago",
+  "Total excluding VAT": "Total sin IVA",
+  "VAT {rate} %": "IVA {rate} %",
   "{order} received; its stock moves could not be read, open them to validate.": "{order} recibido; no se pudieron leer sus movimientos de stock, ábrelos para validarlos.",
   "{used} on the order, {planned} by the bill": "{used} en la orden, {planned} según la lista",
   "Exact amount in the ledger: {amount}": "Importe exacto en el mayor: {amount}",

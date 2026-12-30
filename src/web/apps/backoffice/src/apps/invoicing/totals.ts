@@ -15,3 +15,13 @@ export function invoiceTotals(lines: readonly Row[]): {
     typeof l.amount_minor === "number" ? l.amount_minor : num(l.quantity) * num(l.unit_price_minor);
   return { total: lines.reduce((n, l) => n + amountOf(l), 0), amountOf };
 }
+
+/**
+ * The VAT on top of `net` minor units at `percent` (`25`, `25.50`), rounded half away from zero as
+ * the booking does; none when the invoice states no rate.
+ */
+export function vatOf(net: number, percent: unknown): { bp: number; vat: number } | null {
+  if (typeof percent !== "string" || !/^\d+(\.\d{1,2})?$/.test(percent)) return null;
+  const bp = Math.round(Number(percent) * 100);
+  return { bp, vat: Math.sign(net) * Math.floor((Math.abs(net) * bp + 5000) / 10000) };
+}

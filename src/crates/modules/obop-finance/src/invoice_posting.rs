@@ -286,6 +286,20 @@ pub fn vat_of(net: i64, rate_bp: i64) -> Result<i64, String> {
     i64::try_from(v).map_err(|_| "the VAT amount overflows".to_string())
 }
 
+/// A percentage such as `25` or `25.50` in basis points.
+pub fn percent_bp(percent: &str) -> Option<i64> {
+    let (whole, part) = percent.split_once('.').unwrap_or((percent, ""));
+    if part.len() > 2 {
+        return None;
+    }
+    let part: i64 = format!("{part:0<2}").parse().ok()?;
+    whole
+        .parse::<i64>()
+        .ok()?
+        .checked_mul(100)?
+        .checked_add(part)
+}
+
 /// The VAT inside a price-included `gross` at `rate_bp`: gross x rate / (10000 + rate), rounded
 /// half up, in integer minor units.
 pub fn vat_within(gross: i64, rate_bp: i64) -> Result<i64, String> {
@@ -502,6 +516,17 @@ fn plan_in(b: &dyn Backend, i: &Input, state_needed: &str, home: &str) -> Result
         ));
     }
     let included = tax.get("price_included") == Some(&J::Bool(true));
+    // The rate printed on the invoice and the rate booked are one and the same.
+    let printed = text(&inv, "vat_percent");
+    if !printed.is_empty() {
+        let same = percent_bp(&printed) == Some(rate);
+        if !same || (included && rate > 0) {
+            return Err(format!(
+                "the invoice states {printed} % VAT on top of its lines and the tax {} does not; choose the tax that matches (nothing was written)",
+                text(&tax, "name")
+            ));
+        }
+    }
     let vat_key = if i.vat_account.is_empty() {
         text(&tax, "tax_account_id")
     } else {

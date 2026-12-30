@@ -11,18 +11,32 @@ import { useData } from "../../data.tsx";
 import { formatDate, optionLabel } from "../../format.ts";
 import { fieldTitle } from "../../labels.ts";
 import { href, type Go } from "../../route.ts";
-import { invoiceTotals } from "./totals.ts";
+import { invoiceTotals, vatOf } from "./totals.ts";
 import "./invoicing.css";
 
 type Loaded =
   | { state: "loading" }
   | { state: "missing" }
   | { state: "error"; message: string }
-  | { state: "ok"; invoice: Row; lines: Row[]; party?: Row; order?: Row; credited: string };
+  | {
+      state: "ok";
+      invoice: Row;
+      lines: Row[];
+      party?: Row;
+      order?: Row;
+      seller?: Row;
+      credited: string;
+    };
 
 async function first(token: string, model: string, id: unknown): Promise<Row | undefined> {
   if (typeof id !== "string" || !id) return undefined;
   const r = await search(token, model, { filter: [{ field: "id", op: "eq", value: id }] });
+  return "error" in r ? undefined : r.rows[0];
+}
+
+/** The company the invoice is from, where a country package keeps one; else the brand alone. */
+async function company(token: string): Promise<Row | undefined> {
+  const r = await search(token, "accounting_se_company", { limit: 1 });
   return "error" in r ? undefined : r.rows[0];
 }
 
@@ -71,20 +85,21 @@ export function InvoicePrint({ app, id, go }: { app: string; id: string; go: Go 
       if ("error" in inv) return setData({ state: "error", message: inv.error });
       const invoice = inv.rows[0];
       if (!invoice) return setData({ state: "missing" });
-      const [lines, party, order, credited] = await Promise.all([
+      const [lines, party, order, credited, seller] = await Promise.all([
         allLines(d.token, id),
         first(d.token, "party", invoice.party_id),
         first(d.token, "sale_order", invoice.sale_order_id),
         creditedNumber(d.token, invoice),
+        d.models.has("accounting_se_company") ? company(d.token) : undefined,
       ]);
       if (!live) return;
       if (typeof lines === "string") return setData({ state: "error", message: lines });
-      setData({ state: "ok", invoice, lines, party, order, credited });
+      setData({ state: "ok", invoice, lines, party, order, credited, seller });
     })();
     return () => {
       live = false;
     };
-  }, [d.token, id]);
+  }, [d.token, d.models, id]);
 
   const back = () => go({ app, model: "invoice", id, full: "1" });
   const invoiceModel = d.models.get("invoice")?.model;
@@ -128,6 +143,7 @@ function Sheet(p: {
   lines: Row[];
   party?: Row;
   order?: Row;
+  seller?: Row;
   credited: string;
   stateLabel: string;
 }) {
@@ -158,6 +174,9 @@ function Sheet(p: {
       : getCurrency();
   const money = (minor: unknown) => fmt.money(Number(minor) || 0, currency);
   const totals = invoiceTotals(lines);
+  const net = Number(invoice.total_minor ?? totals.total);
+  const tax = vatOf(net, invoice.vat_percent);
+  const seller = p.seller;
   const number = typeof invoice.number === "string" && invoice.number ? invoice.number : "";
   const state = String(invoice.state ?? "");
   const brand = pageBrand();
@@ -186,6 +205,9 @@ function Sheet(p: {
         <div>
           <h2 className="inv-label">{t("Bill to")}</h2>
           <p className="inv-party-name">{String(customer.name ?? "—")}</p>
+          {!!text(invoice.customer_address) && (
+            <p className="inv-lined">{text(invoice.customer_address)}</p>
+          )}
           {!!customer.email && <p>{String(customer.email)}</p>}
           {!!customer.taxId && <p>{t("VAT ID {id}", { id: String(customer.taxId) })}</p>}
         </div>
@@ -263,11 +285,43 @@ function Sheet(p: {
       </table>
 
       <dl className="inv-total">
-        <div>
+        {tax && (
+          <>
+            <div className="inv-sub">
+              <dt>{t("Total excluding VAT")}</dt>
+              <dd>{money(net)}</dd>
+            </div>
+            <div className="inv-sub">
+              <dt>{t("VAT {rate} %", { rate: fmt.number(tax.bp / 100) })}</dt>
+              <dd>{money(tax.vat)}</dd>
+            </div>
+          </>
+        )}
+        <div className="inv-grand">
           <dt>{t("Total")}</dt>
-          <dd>{money(invoice.total_minor ?? totals.total)}</dd>
+          <dd>{money(net + (tax?.vat ?? 0))}</dd>
         </div>
       </dl>
+
+      {!!text(invoice.payment_info) && (
+        <section>
+          <h2 className="inv-label">{t("Payment details")}</h2>
+          <p className="inv-lined">{text(invoice.payment_info)}</p>
+        </section>
+      )}
+
+      {seller && (
+        <section className="inv-seller">
+          <p className="inv-party-name">{text(seller.name)}</p>
+          <p className="inv-lined">{text(seller.address)}</p>
+          {!!text(seller.org_number) && (
+            <p>{t("Organisation number {id}", { id: text(seller.org_number) })}</p>
+          )}
+          {!!text(seller.vat_number) && <p>{t("VAT ID {id}", { id: text(seller.vat_number) })}</p>}
+          {seller.f_skatt === true && <p>{t("Approved for F-tax")}</p>}
+          {!!text(seller.contact_email) && <p>{text(seller.contact_email)}</p>}
+        </section>
+      )}
 
       <footer className="inv-foot">
         {brand?.name ? (

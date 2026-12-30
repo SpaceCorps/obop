@@ -120,6 +120,8 @@ pub struct Planned {
     pub sale_order_id: String,
     pub our_reference: String,
     pub their_reference: String,
+    pub vat_percent: String,
+    pub customer_address: String,
     pub journal_id: String,
     pub date: String,
     pub invoice_lines: Vec<CreditLine>,
@@ -374,6 +376,8 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         sale_order_id: text(&inv, "sale_order_id"),
         our_reference: text(&inv, "our_reference"),
         their_reference: text(&inv, "their_reference"),
+        vat_percent: text(&inv, "vat_percent"),
+        customer_address: text(&inv, "customer_address"),
         journal_id: text(&mv, "journal_id"),
         date,
         invoice_lines,
@@ -422,6 +426,8 @@ fn write(env: Env<'_>, p: &Principal, pl: &Planned) -> Result<Made, String> {
         ("sale_order_id", &pl.sale_order_id),
         ("our_reference", &pl.our_reference),
         ("their_reference", &pl.their_reference),
+        ("vat_percent", &pl.vat_percent),
+        ("customer_address", &pl.customer_address),
         ("issue_date", &pl.date),
     ] {
         if !v.is_empty() {

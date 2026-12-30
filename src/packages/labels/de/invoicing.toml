@@ -119,3 +119,15 @@ description = "Positionsbetrag in der kleinsten Währungseinheit: Menge mal Einz
 
 [labels.de.model.invoice.section.invoice]
 label = "Rechnung"
+
+[labels.de.model.invoice.field.vat_percent]
+label = "MwSt. %"
+description = "Umsatzsteuersatz in Prozent auf die Positionen; die Summe ist ohne Steuer"
+
+[labels.de.model.invoice.field.customer_address]
+label = "Kundenanschrift"
+description = "Postanschrift, die auf der Rechnung steht"
+
+[labels.de.model.invoice.field.payment_info]
+label = "Zahlungsangaben"
+description = "Wie zu zahlen ist, steht auf der Rechnung"

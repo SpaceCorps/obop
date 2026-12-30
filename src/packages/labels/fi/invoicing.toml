@@ -119,3 +119,15 @@ description = "Rivin summa valuutan pienimmässä yksikössä: määrä kertaa y
 
 [labels.fi.model.invoice.section.invoice]
 label = "Lasku"
+
+[labels.fi.model.invoice.field.vat_percent]
+label = "ALV %"
+description = "Arvonlisäveroprosentti, joka lisätään riveihin; summa on veroton"
+
+[labels.fi.model.invoice.field.customer_address]
+label = "Asiakkaan osoite"
+description = "Laskulle tulostettava postiosoite"
+
+[labels.fi.model.invoice.field.payment_info]
+label = "Maksutiedot"
+description = "Maksuohje, tulostetaan laskulle"

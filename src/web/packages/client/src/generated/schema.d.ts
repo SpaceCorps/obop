@@ -6959,6 +6959,8 @@ export interface components {
             credit_of?: string;
             /** @description ISO 4217 currency code */
             currency?: string;
+            /** @description The postal address of the customer, printed on the invoice (personal data: agents see it masked) */
+            customer_address?: string;
             /** @description The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked) */
             customer_name?: string;
             /** @description The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all) */
@@ -6979,6 +6981,8 @@ export interface components {
             our_reference?: string;
             /** @description Customer party id */
             party_id?: string;
+            /** @description How to pay, printed on the invoice: bank account, IBAN or Bankgiro */
+            payment_info?: string;
             /** @description Source sale order id */
             sale_order_id?: string;
             /**
@@ -6990,6 +6994,11 @@ export interface components {
             their_reference?: string;
             /** @description Invoice total in minor units, the sum of the lines (computed when read; read-only) */
             readonly total_minor?: number;
+            /**
+             * @description VAT rate in percent added on top of the lines, such as 25; empty prints no VAT. The total is without VAT (an exact decimal as a string, never a JSON number: at most 5 digits, 2 after the point; answers always carry exactly 2 fractional digits and input with more is refused)
+             * @example 12.33
+             */
+            vat_percent?: string;
         };
         /** @description One product or service on an invoice */
         invoice_line: {
@@ -16812,6 +16821,8 @@ export interface operations {
                         credit_of?: string;
                         /** @description ISO 4217 currency code */
                         currency?: string;
+                        /** @description The postal address of the customer, printed on the invoice (personal data: agents see it masked) */
+                        customer_address?: string;
                         /** @description The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked) */
                         customer_name?: string;
                         /** @description The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all) */
@@ -16830,6 +16841,8 @@ export interface operations {
                         our_reference?: string;
                         /** @description Customer party id */
                         party_id?: string;
+                        /** @description How to pay, printed on the invoice: bank account, IBAN or Bankgiro */
+                        payment_info?: string;
                         /** @description Source sale order id */
                         sale_order_id?: string;
                         /**
@@ -16839,6 +16852,11 @@ export interface operations {
                         state?: "draft" | "posted" | "cancelled";
                         /** @description The customer's reference printed on the invoice (Er referens), free text */
                         their_reference?: string;
+                        /**
+                         * @description VAT rate in percent added on top of the lines, such as 25; empty prints no VAT. The total is without VAT (an exact decimal as a string, never a JSON number: at most 5 digits, 2 after the point; answers always carry exactly 2 fractional digits and input with more is refused)
+                         * @example 12.33
+                         */
+                        vat_percent?: string;
                     }[];
                 };
             };
@@ -17052,6 +17070,8 @@ export interface operations {
                         credit_of?: string;
                         /** @description ISO 4217 currency code */
                         currency?: string;
+                        /** @description The postal address of the customer, printed on the invoice (personal data: agents see it masked) */
+                        customer_address?: string;
                         /** @description The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked) */
                         customer_name?: string;
                         /** @description The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all) */
@@ -17071,6 +17091,8 @@ export interface operations {
                         our_reference?: string;
                         /** @description Customer party id */
                         party_id?: string;
+                        /** @description How to pay, printed on the invoice: bank account, IBAN or Bankgiro */
+                        payment_info?: string;
                         /** @description Source sale order id */
                         sale_order_id?: string;
                         /**
@@ -17080,6 +17102,11 @@ export interface operations {
                         state?: "draft" | "posted" | "cancelled";
                         /** @description The customer's reference printed on the invoice (Er referens), free text */
                         their_reference?: string;
+                        /**
+                         * @description VAT rate in percent added on top of the lines, such as 25; empty prints no VAT. The total is without VAT (an exact decimal as a string, never a JSON number: at most 5 digits, 2 after the point; answers always carry exactly 2 fractional digits and input with more is refused)
+                         * @example 12.33
+                         */
+                        vat_percent?: string;
                     }[];
                 };
             };
@@ -17265,6 +17292,8 @@ export interface operations {
                     credit_of?: string;
                     /** @description ISO 4217 currency code */
                     currency?: string;
+                    /** @description The postal address of the customer, printed on the invoice (personal data: agents see it masked) */
+                    customer_address?: string;
                     /** @description The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked) */
                     customer_name?: string;
                     /** @description The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all) */
@@ -17283,6 +17312,8 @@ export interface operations {
                     our_reference?: string;
                     /** @description Customer party id */
                     party_id?: string;
+                    /** @description How to pay, printed on the invoice: bank account, IBAN or Bankgiro */
+                    payment_info?: string;
                     /** @description Source sale order id */
                     sale_order_id?: string;
                     /**
@@ -17292,6 +17323,11 @@ export interface operations {
                     state?: "draft" | "posted" | "cancelled";
                     /** @description The customer's reference printed on the invoice (Er referens), free text */
                     their_reference?: string;
+                    /**
+                     * @description VAT rate in percent added on top of the lines, such as 25; empty prints no VAT. The total is without VAT (an exact decimal as a string, never a JSON number: at most 5 digits, 2 after the point; answers always carry exactly 2 fractional digits and input with more is refused)
+                     * @example 12.33
+                     */
+                    vat_percent?: string;
                 };
             };
         };
@@ -17823,6 +17859,8 @@ export interface operations {
                     credit_of?: string;
                     /** @description ISO 4217 currency code */
                     currency?: string;
+                    /** @description The postal address of the customer, printed on the invoice (personal data: agents see it masked) */
+                    customer_address?: string;
                     /** @description The customer's name as it was when the invoice was posted; a posted invoice prints it (personal data: agents see it masked) */
                     customer_name?: string;
                     /** @description The customer's VAT number as it was when the invoice was posted; a posted invoice prints it (personal data of a sensitive class: not given to agents at all) */
@@ -17842,6 +17880,8 @@ export interface operations {
                     our_reference?: string;
                     /** @description Customer party id */
                     party_id?: string;
+                    /** @description How to pay, printed on the invoice: bank account, IBAN or Bankgiro */
+                    payment_info?: string;
                     /** @description Source sale order id */
                     sale_order_id?: string;
                     /**
@@ -17851,6 +17891,11 @@ export interface operations {
                     state?: "draft" | "posted" | "cancelled";
                     /** @description The customer's reference printed on the invoice (Er referens), free text */
                     their_reference?: string;
+                    /**
+                     * @description VAT rate in percent added on top of the lines, such as 25; empty prints no VAT. The total is without VAT (an exact decimal as a string, never a JSON number: at most 5 digits, 2 after the point; answers always carry exactly 2 fractional digits and input with more is refused)
+                     * @example 12.33
+                     */
+                    vat_percent?: string;
                 };
             };
         };

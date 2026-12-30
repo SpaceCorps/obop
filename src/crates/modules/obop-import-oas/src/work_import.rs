@@ -1167,6 +1167,7 @@ fn invoices(cx: &mut Ctx<'_>, pl: &Plan<'_>, r: &mut Row) -> Result<(), String> 
                 ("due_date", json!(i.due_date)),
                 ("our_reference", json!(i.our_reference)),
                 ("their_reference", json!(i.your_reference)),
+                ("vat_percent", json!(i.vat_rate.to_string())),
             ])),
         ));
         r.new += 1;
