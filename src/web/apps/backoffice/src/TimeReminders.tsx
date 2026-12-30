@@ -10,7 +10,7 @@ type Reminder = { month: string; count: number; approve: boolean };
 
 /** Only counts leave the server. Workers see their own drafts, managers also
  * see submitted entries that they can review. Re-read when a month rolls over. */
-export function TimeReminders() {
+export function TimeReminders({ worker }: { worker: string }) {
   const data = useDataIfAny();
   const model = data?.models.get("timesheets_entry")?.model;
   const token = data?.token;
@@ -27,7 +27,6 @@ export function TimeReminders() {
       if (document.hidden) return;
       const seq = ++generation;
       const before = todayIn(getTime().zone).slice(0, 7) + "-01";
-      const worker = sessionStorage.getItem("obop-user");
       const results = await Promise.all(
         [false, true].map(async (review): Promise<Reminder[]> => {
           if (review ? !approve : !submit || !worker) return [];
@@ -63,7 +62,7 @@ export function TimeReminders() {
       window.removeEventListener("focus", read);
       document.removeEventListener("visibilitychange", read);
     };
-  }, [token, approve, submit, data?.mutations]);
+  }, [token, worker, approve, submit, data?.mutations]);
   if (!items.length || !model) return null;
   const title = t("Timesheets needing attention");
   return (

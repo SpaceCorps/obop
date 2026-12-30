@@ -272,7 +272,7 @@ export function TopBar(props: {
         <Kbd>{shortcut("K")}</Kbd>
       </button>
       <div className="systray">
-        <TimeReminders />
+        <TimeReminders worker={props.email} />
         {entry && <ApprovalsButton count={entry} />}
         {props.token && <AiEntry token={props.token} />}
         <Menu
