@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Icon, Menu, fmt, t } from "@obop/ui";
 import { aggregate, getTime } from "./api.ts";
 import { badgeText } from "./approvals/usePlanCount.ts";
@@ -16,6 +16,7 @@ export function TimeReminders({ worker }: { worker: string }) {
   const token = data?.token;
   const approve = model?.actions.some((a) => a.id === "timesheets_entry.approve");
   const submit = model?.actions.some((a) => a.id === "timesheets_entry.submit");
+  const refreshOnOpen = useRef<() => void>(() => {});
   const [items, setItems] = useState<Reminder[]>([]);
   useEffect(() => {
     if (!token || (!submit && !approve)) {
@@ -39,23 +40,28 @@ export function TimeReminders({ worker }: { worker: string }) {
             ],
           });
           if ("error" in r) return [];
-          return r.groups.map((g) => ({
-            month: String(g.key.worked_on),
-            count: g.count,
-            approve: review,
-          }));
+          return r.groups
+            .filter((g) => g.count > 0)
+            .map((g) => ({
+              month: String(g.key.worked_on),
+              count: g.count,
+              approve: review,
+            }));
         }),
       );
       if (generation === seq)
         setItems(results.flat().sort((a, b) => b.month.localeCompare(a.month)));
     }
     const read = () => void refresh();
+    // Approvals in other tabs and sessions do not increment this tab's mutations.
+    refreshOnOpen.current = read;
     // A month of submissions writes many records in succession.
     const initial = setTimeout(read, 250);
     const timer = setInterval(read, 300_000);
     window.addEventListener("focus", read);
     document.addEventListener("visibilitychange", read);
     return () => {
+      refreshOnOpen.current = () => {};
       generation++;
       clearTimeout(initial);
       clearInterval(timer);
@@ -68,6 +74,7 @@ export function TimeReminders({ worker }: { worker: string }) {
   return (
     <Menu
       ariaLabel={title}
+      onOpen={() => refreshOnOpen.current()}
       align="end"
       triggerClassName="icon-btn time-reminders"
       trigger={

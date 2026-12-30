@@ -239,6 +239,9 @@ export function PlanPanel({
       setConfirming(false);
       if (r.ok) {
         plansChanged();
+        // An approval executes the proposed command outside d.run. Refresh its records
+        // and dependent counts, including the timesheet reminders in the top bar.
+        if (shown.model) void d.changed(shown.model);
         d.notify(shown.done ? t("Approved. {done}", { done: shown.done }) : t("Approved."));
         // The key of an approved service key is in this answer and nowhere else (D102): it is held
         // in the state of this panel until the person has it, and the list opens after that.

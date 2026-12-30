@@ -891,6 +891,7 @@ const MENU_ITEMS = '[role="menuitem"], [role="menuitemradio"]';
 
 /** An action menu: arrow keys move, Enter or Space picks, Escape closes and returns focus. */
 export function Menu({
+  onOpen,
   trigger,
   ariaLabel,
   items,
@@ -902,6 +903,8 @@ export function Menu({
   trigger: ReactNode;
   ariaLabel?: string;
   items: MenuItem[];
+  /** Refresh dynamic items when the trigger opens the menu. */
+  onOpen?: () => void;
   align?: "start" | "end";
   triggerClassName?: string;
   /**
@@ -984,10 +987,14 @@ export function Menu({
         aria-controls={open ? id : undefined}
         aria-label={ariaLabel}
         disabled={disabled}
-        onClick={() => setOpen(!open)}
+        onClick={() => {
+          if (!open) onOpen?.();
+          setOpen(!open);
+        }}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" && !open) {
             e.preventDefault();
+            onOpen?.();
             setOpen(true);
           }
         }}

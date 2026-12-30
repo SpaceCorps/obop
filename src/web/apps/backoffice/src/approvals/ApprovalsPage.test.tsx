@@ -8,7 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { ModuleMeta } from "../api.ts";
-import { DataProvider } from "../data.tsx";
+import { DataProvider, useData } from "../data.tsx";
 import { formatDate, money } from "../format.ts";
 import { href, nav, parse, type Go, type Route } from "../route.ts";
 import { ApprovalsPage } from "./ApprovalsPage.tsx";
@@ -247,6 +247,10 @@ function fakeServer() {
 }
 
 let go: Go;
+function MutationCount() {
+  return <output data-testid="mutations">{useData().mutations}</output>;
+}
+
 function Harness({ start }: { start: string }) {
   const [route, setRoute] = useState<Route>(() => parse(start));
   go = (r) => setRoute(parse(href(r)));
@@ -259,6 +263,7 @@ function Harness({ start }: { start: string }) {
       confirm={async () => true}
       linkFor={(model, opts) => `#/invoicing/${model}?id=${opts?.id ?? ""}`}
     >
+      <MutationCount />
       <ApprovalsPage route={route} go={go} />
       <output data-testid="route">{href(route)}</output>
     </DataProvider>
@@ -725,6 +730,14 @@ const decideThenListAnswers = async (control: Element | null | undefined) => {
 };
 
 describe("focus after a decision", () => {
+  it("refreshes dependent views and reminders when the approval applies a write", async () => {
+    await mount("#/approvals?id=p-update");
+    const count = () => Number(document.querySelector("[data-testid=mutations]")?.textContent);
+    const before = count();
+    await click(button("Approve and save", panel()!));
+    expect(count()).toBeGreaterThan(before);
+  });
+
   it("lands on the heading after Approve", async () => {
     await mount("#/approvals?id=p-update");
     await decideThenListAnswers(document.querySelector("[data-testid=plan-approve]"));
