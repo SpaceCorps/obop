@@ -7,7 +7,9 @@
 //   (posted invoices of the same amount). A bank account in another currency than the books
 //   offers none: amounts are not converted;
 // - Match: `accounting_bank_statement_line.update` (the journal item) then `.match`, two calls so
-//   that the state moves by itself (D48);
+//   that the state moves by itself (D48). An undone match leaves the item named on the transaction,
+//   so an entry is used while a transaction that names it is matched or reconciled, as the server
+//   counts it, or is booked as it and still to match;
 // - Book: `bank_matching.book` writes a draft entry, bank account against the account chosen,
 //   then the transaction is matched to the entry's bank line as above;
 // - Pay an open item: the transaction first records the item it settles (`settles_line_id`,
@@ -66,6 +68,68 @@ const OPEN = ["asset_receivable", "liability_payable"];
 /** How many open items a transaction is offered. */
 const ITEMS = 20;
 
+/** How many other transactions are asked what they are booked as, for each one that is opened. */
+const ASKED = 20;
+
+/** The entry a transaction is booked as: "" for none, null when it is one too many to ask about. */
+type BookedAs = (bankLine: string) => Promise<string | null | { error: string }>;
+
+/** Asks `bank_matching.get`, once for each transaction: `own`, and at most `ASKED` others. */
+function bookings(token: string, own: string): BookedAs {
+  const asked = new Map<string, ReturnType<BookedAs>>();
+  return (id) => {
+    const known = asked.get(id);
+    if (known) return known;
+    if (id !== own && asked.size - Number(asked.has(own)) >= ASKED) return Promise.resolve(null);
+    const answer = call(token, "bank_matching.get", { bank_line: id }).then((r) =>
+      r.kind === "ok"
+        ? String((r.value as { move_id?: string }).move_id ?? "")
+        : { error: r.kind === "error" ? r.message : "" },
+    );
+    asked.set(id, answer);
+    return answer;
+  };
+}
+
+/**
+ * The transactions that use one of these items: those matched or reconciled to it, and of the
+ * others that only name it those that are booked as its entry, or may be. An error when one of
+ * these answers fails.
+ */
+async function usersOf(
+  token: string,
+  items: Row[],
+  own: string,
+  bookedAs: BookedAs,
+): Promise<{ rows: Row[] } | { error: string }> {
+  const named: Row[] = [];
+  for (let total = 1; named.length < total;) {
+    const page = await search(token, BANK_LINE, {
+      filter: [{ field: "move_line_id", op: "in", value: items.map((i) => i.id) }],
+      limit: 500,
+      offset: named.length,
+    });
+    if ("error" in page) return page;
+    named.push(...page.rows);
+    total = page.rows.length ? page.total : 0;
+  }
+  const users = named.filter((r) => r.state !== "unmatched");
+  const used = new Set(users.map((r) => r.move_line_id));
+  const mine = named.find((r) => r.id === own)?.move_line_id;
+  const others = named
+    .filter((r) => r.state === "unmatched" && r.id !== own && !used.has(r.move_line_id))
+    // The item this transaction names itself is the likeliest, so it is asked about first.
+    .sort((a, b) => Number(b.move_line_id === mine) - Number(a.move_line_id === mine));
+  const entries = await Promise.all(others.map((r) => bookedAs(r.id)));
+  const moveOf = new Map<unknown, unknown>(items.map((i) => [i.id, i.move_id]));
+  for (const [i, r] of others.entries()) {
+    const entry = entries[i] ?? null;
+    if (entry !== null && typeof entry === "object") return entry;
+    if (entry === null || (entry && entry === moveOf.get(r.move_line_id))) users.push(r);
+  }
+  return { rows: users };
+}
+
 /**
  * The open items of this amount on these accounts: read page by page past those another
  * transaction is matched to or pays already, so that they never hide an open one. An error when it
@@ -77,6 +141,7 @@ async function openItems(
   amount: number,
   accounts: string[],
   only: ServerFilter,
+  users: (items: Row[]) => Promise<{ rows: Row[] } | { error: string }>,
 ): Promise<Row[] | { error: string }> {
   const open: Row[] = [];
   for (let offset = 0; accounts.length && open.length < ITEMS; offset += 50) {
@@ -93,10 +158,7 @@ async function openItems(
     if (!page.rows.length) break;
     const ids = page.rows.map((i) => i.id);
     const [taken, paid] = await Promise.all([
-      search(token, BANK_LINE, {
-        filter: [{ field: "move_line_id", op: "in", value: ids }],
-        limit: 50,
-      }),
+      users(page.rows),
       search(token, BANK_LINE, {
         filter: [{ field: "settles_line_id", op: "in", value: ids }],
         limit: 50,
@@ -490,17 +552,23 @@ function LineDetail(p: {
         .filter((a) => OPEN.includes(String(a.account_type)) || a.reconcile === true)
         .map((a) => a.id)
         .filter((id) => id !== bankAccount);
-      const [onItems, onBankAccount, sug] = await Promise.all([
-        openItems(d.token, side, Math.abs(amount), offered, {
-          field: "settled",
-          op: "eq",
-          value: false,
+      const onBank = bankAccount ? [String(bankAccount)] : [];
+      const bookedAs = bookings(d.token, line.id);
+      const users = (items: Row[]) => usersOf(d.token, items, line.id, bookedAs);
+      const items = (accounts: string[], only: ServerFilter, by = users) =>
+        openItems(d.token, side, Math.abs(amount), accounts, only, by);
+      const [own, onItems, onBankAccount, sug] = await Promise.all([
+        // Its own booking is looked up by itself: it may be far down the list. No other
+        // transaction is booked as the same entry, so none is asked.
+        bookedAs(line.id).then((entry) => {
+          if (!entry) return [];
+          if (typeof entry === "object") return entry;
+          return items(onBank, { field: "move_id", op: "eq", value: entry }, (rows) =>
+            usersOf(d.token, rows, line.id, async () => ""),
+          );
         }),
-        openItems(d.token, side, Math.abs(amount), bankAccount ? [String(bankAccount)] : [], {
-          field: "entry_state",
-          op: "in",
-          value: ["draft", "posted"],
-        }),
+        items(offered, { field: "settled", op: "eq", value: false }),
+        items(onBank, { field: "entry_state", op: "in", value: ["draft", "posted"] }),
         amount > 0
           ? call(d.token, "bank_matching.suggest", { bank_line: line.id })
           : Promise.resolve(null),
@@ -509,7 +577,11 @@ function LineDetail(p: {
       if ("error" in onItems) return setProposals({ state: "error", message: onItems.error });
       if ("error" in onBankAccount)
         return setProposals({ state: "error", message: onBankAccount.error });
-      const open = [...onBankAccount, ...onItems];
+      // The server matches a booked transaction to its own entry only, so that one comes first, and
+      // without it nothing else is offered either.
+      if ("error" in own) return setProposals({ state: "error", message: own.error });
+      const rest = onBankAccount.filter((i) => !own.some((b) => b.id === i.id));
+      const open = [...own, ...rest, ...onItems];
       const moves = open.length
         ? await search(d.token, MOVE, {
             filter: [{ field: "id", op: "in", value: open.map((i) => i.move_id) }],

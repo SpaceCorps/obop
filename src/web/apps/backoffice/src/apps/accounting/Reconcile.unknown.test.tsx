@@ -74,6 +74,7 @@ async function server(path: string, body: Body): Promise<Response> {
   const [, model = "", command = ""] = /\/api\/(\w+)\/(\w+)/.exec(path) ?? [];
   if (model === "bank_matching" && command === "suggest")
     return answer({ suggestions: [{ candidates }] });
+  if (command === "get") return answer({ booked: false });
   if (command !== "search") {
     sent.push(`${model}.${command} ${JSON.stringify(body)}`);
     const row = tables[model]?.find((r) => r.id === body.id);
