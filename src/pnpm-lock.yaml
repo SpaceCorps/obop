@@ -326,6 +326,9 @@ importers:
 
   web/apps/platform:
     dependencies:
+      '@obop/host-bridge':
+        specifier: workspace:*
+        version: link:../../packages/host-bridge
       '@obop/ui':
         specifier: workspace:*
         version: link:../../packages/ui
