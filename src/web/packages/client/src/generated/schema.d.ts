@@ -81,7 +81,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Say something to the agent and get its answer: give text and, to continue a chat, its session; with model, one of the models of ai.status, the chat uses that model from then on. The agent reads and, as far as the autonomy level allows, proposes or makes changes through the same commands you could use; every proposal waits for a person in the approvals inbox. When it needs you to choose it asks questions with options, in the field questions of its message, and you answer in your next message. Returns session, status, notice, display, messages, plan_ids, tool_calls, usage and model. A person only */
+        /** Say something to the agent and get its answer: give text and, to continue a chat, its session; with model, one of the models of ai.status, the chat uses that model from then on. The agent reads and, as far as the autonomy level allows, proposes or makes changes through the same commands you could use; every proposal waits for a person in the approvals inbox. When it needs you to choose it asks questions with options, in the field questions of its message, and you answer in your next message. Returns session, status, notice, display, messages, plan_ids, tool_calls, usage and model. A delegated agent with chat:read and chat:continue may only continue an existing session, without tools or a model override */
         post: operations["ai.send"];
         delete?: never;
         options?: never;
@@ -6618,7 +6618,7 @@ export interface components {
             /** @description Tokens the model used for this message (any JSON value; it cannot be filtered or ordered) */
             usage?: unknown;
         };
-        /** @description A chat of one person with the agent. Only its owner sees it: nobody else reads, changes or deletes it, an administrator included. Deleting it deletes its messages and the sealed table of its mask tokens for good. list and search take q: words that its title or a message contain (the words as stored: a person's name that the agent read from a record is a token there) */
+        /** @description A chat of one person with the agent. The owner may delegate access to history and follow-ups. Only the owner manages the chat. Deleting it deletes its messages and the sealed table of its mask tokens for good. list and search take q: words that its title or a message contain (the words as stored: a person's name that the agent read from a record is a token there) */
         ai_session: {
             /** @description Hidden from the default list when true */
             archived?: boolean;
