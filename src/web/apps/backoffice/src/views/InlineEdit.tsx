@@ -1,15 +1,18 @@
 import { t, useWorded, type Wording } from "@obop/ui";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FieldMeta, Row } from "../api.ts";
 import { useData } from "../data.tsx";
 import { fromEdit, sameAsStored, toEdit, type Edit } from "../edit.ts";
 import { FieldInput } from "../fields.tsx";
+import { focusQuietly } from "../inputs/form.ts";
 
 /**
  * A cell turned into an input: Enter saves, Escape cancels, a select or switch saves when changed.
  * Tab and Shift+Tab save and move to the next or previous editable cell of the row (`advance`), as
  * in a spreadsheet. Leaving the cell (a click elsewhere) saves what was changed too (#87); only
- * Escape cancels. A value the server refuses keeps the cell open with the reason.
+ * Escape cancels. A value the server refuses keeps the cell open with the reason. The form of a new
+ * record, opened from the cell's picker, does not leave the cell: the record made there is saved in
+ * it, and closing the form without one leaves the cell as it was.
  */
 export function InlineEdit(props: {
   field: FieldMeta;
@@ -30,19 +33,36 @@ export function InlineEdit(props: {
   const d = useData();
   // Set once the cell is done (saved, moved on): a blur that follows must not end the next cell.
   const finished = useRef(false);
+  // A cell that is gone while its save runs is done too: its late answer must not end the next one.
+  useEffect(() => {
+    finished.current = false;
+    return () => {
+      finished.current = true;
+    };
+  }, []);
+  // A key can come before `busy` is drawn; the ref already knows.
+  const saving = useRef(false);
+  // The value the cell had when the form of a new record opened over it, while that form is open.
+  const before = useRef<Edit | null>(null);
+  // That form has just closed without a record: true until the press that closed it is over.
+  const back = useRef(false);
 
   async function commit(v: Edit, then: () => void = props.done) {
+    if (saving.current) return;
     // An unset switch shown as No is a change when saved: it writes an explicit false (#98).
     const same = sameAsStored(f, row[f.name], v, currency);
     const r = fromEdit(f, v, currency, same);
     if ("error" in r) return setError(() => r.error);
     const finish = () => {
+      if (finished.current) return;
       finished.current = true;
       then();
     };
     if (same) return finish();
+    saving.current = true;
     setBusy(true);
     const err = await props.update(row.id, { [f.name]: r.value });
+    saving.current = false;
     setBusy(false);
     // Nothing was written: the cell closes without saying "Saved".
     if (err === "unsaved") finish();
@@ -59,11 +79,35 @@ export function InlineEdit(props: {
       className="inline-edit"
       onClick={(e) => e.stopPropagation()}
       onBlur={(e) => {
-        if (finished.current || busy) return;
-        if (e.currentTarget.contains(e.relatedTarget as Node | null)) return;
+        if (finished.current || saving.current) return;
+        // The focus moving inside the form of a new record reaches the cell through React only.
+        if (!e.currentTarget.contains(e.target as Node)) return;
+        const next = e.relatedTarget as Node | null;
+        if (e.currentTarget.contains(next)) return;
+        // That form, opened from the picker of this cell, keeps it. No other dialog does.
+        if (next instanceof Element && next.closest(".rp-stack")) {
+          before.current = value;
+          return;
+        }
+        // A press beside that form closes it, gives the cell the focus back and then takes it again:
+        // the press was for the form only.
+        if (back.current && !next) {
+          const input = e.target;
+          setTimeout(() => focusQuietly(input));
+          return;
+        }
         // Only what was typed is saved on the way out: a look at an unset switch writes nothing.
         if (value === toEdit(f, row[f.name], currency)) props.done();
         else void commit(value);
+      }}
+      onFocus={(e) => {
+        if (before.current === null || !e.currentTarget.contains(e.target as Node)) return;
+        // Back from that form: the record made there is saved.
+        const changed = value !== before.current;
+        before.current = null;
+        if (changed) return void commit(value);
+        back.current = true;
+        setTimeout(() => (back.current = false));
       }}
     >
       <FieldInput
