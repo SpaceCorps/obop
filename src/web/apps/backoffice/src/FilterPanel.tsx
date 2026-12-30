@@ -295,6 +295,8 @@ function CustomFilter({ fields, onAdd }: { fields: FieldMeta[]; onAdd: (c: Cond)
         <form
           onSubmit={(e) => {
             e.preventDefault();
+            // A record made from the picker of this form submits its own form, not this one.
+            if (e.target !== e.currentTarget) return;
             if (cond) {
               onAdd(cond);
               reset();
