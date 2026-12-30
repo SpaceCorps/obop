@@ -12,8 +12,8 @@ const SEARCH: &str = "timesheets_entry__search";
 
 pub fn available(cat: &Catalogue) -> bool {
     cat.offered
-        .get(SEARCH)
-        .is_some_and(|o| o.module == "timesheets" && o.effect == Effect::Read)
+        .get_key_value(SEARCH)
+        .is_some_and(|(_, o)| o.module == "timesheets" && o.effect == Effect::Read)
 }
 
 pub fn definition(today: &str) -> J {
