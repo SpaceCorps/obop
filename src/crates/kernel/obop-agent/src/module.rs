@@ -514,7 +514,9 @@ fn owner_ring(d: &Dispatcher, input: &Value) -> Option<obop_keys::KeyRing> {
 fn chat_access(id: &'static str) -> Box<Around> {
     Box::new(move |p, input, inner| {
         if !p.is_person() && !p.delegated_chat(id) {
-            return Err("this AI command requires a personal session or an explicit chat grant".into());
+            return Err(
+                "this AI command requires a personal session or an explicit chat grant".into(),
+            );
         }
         inner(input)
     })
