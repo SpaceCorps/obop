@@ -14,6 +14,14 @@
   font-size: var(--text-lg);
   text-transform: capitalize;
 }
+/* Records are missing: this stays in sight while the days scroll under it, above the blocks and
+   the line of the week grid. */
+.calendar > .notice {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 5;
+  margin: 0 1.25rem var(--space-3);
+}
 /* The month grid's own box, its sideways scroller up to 60rem (below). */
 .cal-scroll {
   display: flex;
@@ -544,6 +552,10 @@
 /* Up to 60rem the document scrolls and .content clips sideways (style.css), so the month grid gets
    its own sideways scroller: only the grid moves, never the bar with the date and the arrows. */
 @media (max-width: 60rem) {
+  /* Here the page scrolls, under the top bar. */
+  .calendar > .notice {
+    inset-block-start: 3.5rem;
+  }
   .cal-scroll {
     overflow-x: auto;
   }
@@ -558,7 +570,8 @@
   .weeklist,
   .monthgrid,
   .tg,
-  .pivot-table {
+  .pivot-table,
+  .calendar > .notice {
     margin-inline: var(--space-4);
   }
 
