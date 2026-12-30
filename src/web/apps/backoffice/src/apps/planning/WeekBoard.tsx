@@ -6,7 +6,17 @@
 // as an agent or the command line would (OR-4). The data: `planning_shift.search` for the week and
 // `hr_employee.search` for the rows.
 import { useEffect, useMemo, useState } from "react";
-import { Button, Dialog, IconButton, Segmented, inSentence, t } from "@obop/ui";
+import {
+  Button,
+  Dialog,
+  IconButton,
+  Segmented,
+  compareText,
+  fmt,
+  inSentence,
+  t,
+  useI18n,
+} from "@obop/ui";
 import { search, type Row } from "../../api.ts";
 import { useData } from "../../data.tsx";
 import type { ModelPageProps } from "../../extensions.ts";
@@ -14,6 +24,7 @@ import { companyDay, formatDate, optionLabel } from "../../format.ts";
 import { clockText } from "../../inputs/display.ts";
 import { modelTitle } from "../../labels.ts";
 import { useMedia } from "../../media.ts";
+import { serverMessage } from "../../serverMessage.ts";
 import {
   EMPLOYEE,
   NARROW,
@@ -34,6 +45,7 @@ const OPEN_ROW = "";
 
 export function WeekBoard(p: ModelPageProps) {
   const d = useData();
+  const { locale } = useI18n();
   const narrow = useMedia(NARROW);
   const today = companyDay();
   // The week is in the address (`&week=` and its Monday), so a reload or a shared link opens the
@@ -105,9 +117,9 @@ export function WeekBoard(p: ModelPageProps) {
       const id = str(s.employee_id);
       if (id && !named.has(id)) named.set(id, d.refText(EMPLOYEE, id));
     }
-    const list = [...named].sort((a, b) => a[1].localeCompare(b[1]));
+    const list = [...named].sort((a, b) => compareText(a[1], b[1]));
     return [[OPEN_ROW, t("Open shifts")] as [string, string], ...list];
-  }, [people, shifts, d, d.lang]);
+  }, [people, shifts, d, d.lang, locale]);
 
   const byCell = useMemo(() => {
     const m = new Map<string, Row[]>();
@@ -151,7 +163,7 @@ export function WeekBoard(p: ModelPageProps) {
         t("Published {done} of {count}. {reason}", {
           done,
           count: todo.length,
-          reason: failed,
+          reason: serverMessage(failed),
         }),
         "error",
       );
@@ -187,9 +199,12 @@ export function WeekBoard(p: ModelPageProps) {
 
   const weekLabel = `${formatDate(days[0])} – ${formatDate(days[6])}`;
   const dayName = (day: string, style: "short" | "long") =>
-    new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { weekday: style });
+    fmt.dateOf(new Date(`${day}T12:00:00`), { weekday: style });
   const dayNum = (day: string) =>
-    new Date(`${day}T12:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short" });
+    fmt.dateOf(new Date(`${day}T12:00:00`), { day: "numeric", month: "short" });
+  /** The whole day, for a screen reader: the column heads abbreviate it. */
+  const dayLong = (day: string) =>
+    fmt.dateOf(new Date(`${day}T12:00:00`), { weekday: "long", day: "numeric", month: "long" });
 
   return (
     <section className="main panel overview pl-week" aria-labelledby="pl-week-title">
@@ -262,7 +277,7 @@ export function WeekBoard(p: ModelPageProps) {
             </Button>
           )}
         </div>
-        {error && <p className="hint">{error}</p>}
+        {error && <p className="hint">{serverMessage(error)}</p>}
         {empty && !narrow && canCreate && (
           <p className="hint">
             {t("No shifts this week yet. Click a cell to add one for that person and day.")}
@@ -332,7 +347,12 @@ export function WeekBoard(p: ModelPageProps) {
                     {t("Employee")}
                   </th>
                   {days.map((day) => (
-                    <th key={day} scope="col" className={day === today ? "is-today" : undefined}>
+                    <th
+                      key={day}
+                      scope="col"
+                      className={day === today ? "is-today" : undefined}
+                      aria-label={dayLong(day)}
+                    >
                       <span className="pl-dname">{dayName(day, "short")}</span>
                       <span className="pl-dnum">{dayNum(day)}</span>
                     </th>
