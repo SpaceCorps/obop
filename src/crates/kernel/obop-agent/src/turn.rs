@@ -523,7 +523,10 @@ impl Run<'_> {
             system.push_str("\n\n");
             system.push_str(APPS_RESTRICTED);
         }
-        let tools = self.cat.for_model();
+        let mut tools = self.cat.for_model();
+        if crate::time_review::available(&self.cat) {
+            tools.push(crate::time_review::definition(&inp.dispatcher.today()));
+        }
         // What the call sends besides the messages; the messages are counted as they grow.
         let fixed = length_of(&J::Array(tools.clone())) + system.chars().count() as u64;
         loop {
@@ -862,6 +865,15 @@ impl Run<'_> {
                         call,
                         json!({"status": "ok", "message": ask::SHOWN}).to_string(),
                     )
+                }
+                Err(why) => (call, refused(&why)),
+            };
+        }
+        if tool == crate::time_review::NAME && crate::time_review::available(&self.cat) {
+            return match crate::time_review::review(self.inp.dispatcher, &self.cat.agent, &args) {
+                Ok(summary) => {
+                    call.status = "ok".into();
+                    (call, summary.to_string())
                 }
                 Err(why) => (call, refused(&why)),
             };
