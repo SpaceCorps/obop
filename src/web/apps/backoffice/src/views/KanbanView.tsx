@@ -827,6 +827,8 @@ export function KanbanView(p: ViewProps) {
             noValidate
             onSubmit={(e) => {
               e.preventDefault();
+              // A record made from a picker of this form submits its own form, not this one.
+              if (e.target !== e.currentTarget) return;
               void submitQuick();
             }}
             onKeyDown={(e) => {
