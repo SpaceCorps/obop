@@ -38,6 +38,9 @@ test("a week of time is typed into the grid and submitted for approval", async (
     await expect(page.getByRole("button", { name: "This month" })).toBeVisible();
     await page.getByRole("radio", { name: "Week", exact: true }).click();
     await expect(page.getByRole("button", { name: "This week" })).toBeVisible();
+    // Other specs leave untimed entries on this Monday. Use a clean week so
+    // this tests ordinary submission without the separate review warning.
+    await page.getByRole("button", { name: "Next week" }).click();
 
     // A line for the task, then 1:30 on its first day.
     await page.getByPlaceholder(/Search task/).fill(task.title);

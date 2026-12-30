@@ -147,6 +147,7 @@ test.describe("the Timesheets grid in Everyone mode (S7)", () => {
           minutes: 60,
         });
         await signIn("root", "/timesheets/timesheets_entry");
+        await page.getByRole("radio", { name: "Week", exact: true }).click();
         await page.getByRole("radio", { name: "Everyone" }).click();
         // The lines are grouped by person, named once above them.
         await expect(page.locator("tr.tsgrid-person", { hasText: name })).toBeVisible();
