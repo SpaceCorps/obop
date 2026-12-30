@@ -90,7 +90,7 @@ export function InvoicePrint({ app, id, go }: { app: string; id: string; go: Go 
         first(d.token, "party", invoice.party_id),
         first(d.token, "sale_order", invoice.sale_order_id),
         creditedNumber(d.token, invoice),
-        company(d.token),
+        d.models.has("accounting_se_company") ? company(d.token) : undefined,
       ]);
       if (!live) return;
       if (typeof lines === "string") return setData({ state: "error", message: lines });
@@ -99,7 +99,7 @@ export function InvoicePrint({ app, id, go }: { app: string; id: string; go: Go 
     return () => {
       live = false;
     };
-  }, [d.token, id]);
+  }, [d.token, d.models, id]);
 
   const back = () => go({ app, model: "invoice", id, full: "1" });
   const invoiceModel = d.models.get("invoice")?.model;

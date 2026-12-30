@@ -29,7 +29,10 @@ const field = (name: string) => ({ name });
 const fields = ["state", "issue_date", "due_date", "our_reference", "their_reference"].map(field);
 const data = {
   token: "t",
-  models: new Map([["invoice", { model: { fields } }]]),
+  models: new Map([
+    ["invoice", { model: { fields } }],
+    ["accounting_se_company", { model: { fields: [] } }],
+  ]),
   refText: () => "",
   recordLabel: () => "",
 };
