@@ -502,6 +502,22 @@ export function ListView(p: ViewProps) {
     const el = grid.current?.querySelector<HTMLElement>(`td[data-r="${r}"][data-c="${c}"]`);
     el?.focus();
   };
+  // A cell that is not drawn any more (its row left the list, its group was closed, the window became
+  // a phone's) is not edited any more, whatever becomes of its save: it must not open again, with an
+  // old value, when it comes back. The keys go on from its place, unless the person is elsewhere.
+  const editGone =
+    !!editing &&
+    (phone ||
+      !cols.some((f) => f.name === editing.field) ||
+      !items.some((i) => i.t === "row" && i.row.id === editing.id));
+  useEffect(() => {
+    if (!editGone) return;
+    setEditing(null);
+    if (!document.activeElement || document.activeElement === document.body)
+      focusCell(Math.min(pos.r, rows.length - 1), Math.min(pos.c, nCols - 1));
+    // Once, when the cell goes: from where it was then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [editGone]);
   const onGridKey = (e: KeyboardEvent<HTMLTableSectionElement>) => {
     const td = (e.target as HTMLElement).closest<HTMLElement>("td[data-r]");
     if (!td || e.target !== td || editing) return;

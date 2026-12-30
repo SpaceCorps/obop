@@ -9,10 +9,11 @@ import { focusQuietly } from "../inputs/form.ts";
 /**
  * A cell turned into an input: Enter saves, Escape cancels, a select or switch saves when changed.
  * Tab and Shift+Tab save and move to the next or previous editable cell of the row (`advance`), as
- * in a spreadsheet. Leaving the cell (a click elsewhere) saves what was changed too (#87); only
- * Escape cancels. A value the server refuses keeps the cell open with the reason. The form of a new
- * record, opened from the cell's picker, does not leave the cell: the record made there is saved in
- * it, and closing the form without one leaves the cell as it was.
+ * in a spreadsheet, also when pressed while the cell is being saved. Leaving the cell (a click
+ * elsewhere) saves what was changed too (#87); only Escape cancels. A value the server refuses keeps
+ * the cell open with the reason. The form of a new record, opened from the cell's picker, does not
+ * leave the cell: the record made there is saved in it, and closing the form without one leaves the
+ * cell as it was.
  */
 export function InlineEdit(props: {
   field: FieldMeta;
@@ -34,6 +35,7 @@ export function InlineEdit(props: {
   // Set once the cell is done (saved, moved on): a blur that follows must not end the next cell.
   const finished = useRef(false);
   // A cell that is gone while its save runs is done too: its late answer must not end the next one.
+  // The list itself ends the editing of a cell it does not draw any more.
   useEffect(() => {
     finished.current = false;
     return () => {
@@ -42,12 +44,15 @@ export function InlineEdit(props: {
   }, []);
   // A key can come before `busy` is drawn; the ref already knows.
   const saving = useRef(false);
+  // Where to go once saved (`advance`), 0 for nowhere: the last Tab counts, before or during the save.
+  const move = useRef<0 | 1 | -1>(0);
   // The value the cell had when the form of a new record opened over it, while that form is open.
   const before = useRef<Edit | null>(null);
   // That form has just closed without a record: true until the press that closed it is over.
   const back = useRef(false);
 
-  async function commit(v: Edit, then: () => void = props.done) {
+  async function commit(v: Edit, dir: 0 | 1 | -1 = 0) {
+    if (dir || !saving.current) move.current = dir;
     if (saving.current) return;
     // An unset switch shown as No is a change when saved: it writes an explicit false (#98).
     const same = sameAsStored(f, row[f.name], v, currency);
@@ -56,7 +61,8 @@ export function InlineEdit(props: {
     const finish = () => {
       if (finished.current) return;
       finished.current = true;
-      then();
+      if (move.current && props.advance) props.advance(move.current);
+      else props.done();
     };
     if (same) return finish();
     saving.current = true;
@@ -78,15 +84,22 @@ export function InlineEdit(props: {
     <div
       className="inline-edit"
       onClick={(e) => e.stopPropagation()}
+      // A middle click here, or in the form of a new record, is not one on the row.
+      onAuxClick={(e) => e.stopPropagation()}
       onBlur={(e) => {
-        if (finished.current || saving.current) return;
+        if (finished.current) return;
         // The focus moving inside the form of a new record reaches the cell through React only.
         if (!e.currentTarget.contains(e.target as Node)) return;
         const next = e.relatedTarget as Node | null;
         if (e.currentTarget.contains(next)) return;
+        if (saving.current) {
+          // The person went elsewhere on the page (not to another window): no Tab moves them now.
+          if (document.activeElement !== e.target) move.current = 0;
+          return;
+        }
         // That form, opened from the picker of this cell, keeps it. No other dialog does.
         if (next instanceof Element && next.closest(".rp-stack")) {
-          before.current = value;
+          before.current ??= value;
           return;
         }
         // A press beside that form closes it, gives the cell the focus back and then takes it again:
@@ -102,6 +115,8 @@ export function InlineEdit(props: {
       }}
       onFocus={(e) => {
         if (before.current === null || !e.currentTarget.contains(e.target as Node)) return;
+        // "Add a line" draws that form again, and the focus passes here on its way back into it.
+        if (document.querySelector(".rp-stack")) return;
         // Back from that form: the record made there is saved.
         const changed = value !== before.current;
         before.current = null;
@@ -118,10 +133,12 @@ export function InlineEdit(props: {
         currency={currency}
         optionState={props.optionState}
         invalid={!!error}
-        readOnly={busy}
+        // These would lose the focus if read only, and a Tab with it; `onChange` holds them instead.
+        readOnly={busy && !["select", "bool", "longtext"].includes(f.kind)}
         unchanged={toEdit(f, row[f.name], currency) === value}
         describedBy={error ? `ie-${row.id}-${f.name}` : undefined}
         onChange={(v) => {
+          if (saving.current) return;
           setError(null);
           setValue(v);
           if (f.kind === "select" || f.kind === "bool") void commit(v);
@@ -134,8 +151,7 @@ export function InlineEdit(props: {
           } else if (e.key === "Tab" && props.advance) {
             e.preventDefault();
             e.stopPropagation();
-            const dir = e.shiftKey ? -1 : 1;
-            void commit(value, () => props.advance!(dir));
+            void commit(value, e.shiftKey ? -1 : 1);
           } else if (
             e.key === "Enter" &&
             !(e.target instanceof HTMLTextAreaElement && e.shiftKey)
