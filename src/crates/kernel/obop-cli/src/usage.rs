@@ -338,7 +338,8 @@ pub const USAGE: &str = "usage: obop <command>
                                                 cursor (limit is the page size, default 1000); the last line is
                                                 _stream_end N (with denied, and next_since for updated_since), and
                                                 output without it was cut or failed
-  login --url https://HOST [--user NAME] [--as-me] [--token-stdin]
+  login --url https://HOST [--user NAME] [--as-me | --token-stdin | --chat-access read|continue]
+                                                --chat-access grants only chat history, with follow-ups for continue.
                                                 Sign in to a running instance. Stores a scoped agent token
                                                 (--as-me keeps your own session). Then `whoami`, `logout`,
                                                 `remote commands [TEXT]` and `remote call MODEL COMMAND KEY=VALUE`

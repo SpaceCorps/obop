@@ -2088,7 +2088,28 @@ obop routes status parties.list --caller service:reports --token $OPERATOR_TOKEN
 
 ## The agent (D110, PROPOSED)
 
-The in-app agent is a chat that works through the command catalogue as the signed-in person (spec: `docs/spec/hosted-ai.md` section 4; code: `crates/kernel/obop-agent`). It is the built-in module `ai`: `ai.send`, `ai.stop`, `ai.status`, `ai.autonomy_get`, `ai.autonomy_set`, `ai.configure`, and the chats `ai_session` and `ai_message`, on REST (`POST /api/ai/send`, `/api/ai_session/list` ...), MCP and the CLI (`obop call ai send ...`). Only a person may use them; an agent token, a narrowed token and a phone app are refused.
+The in-app agent is a chat that works through the command catalogue as the signed-in person (spec: `docs/spec/hosted-ai.md` section 4; code: `crates/kernel/obop-agent`). It is the built-in module `ai`: `ai.send`, `ai.stop`, `ai.status`, `ai.autonomy_get`, `ai.autonomy_set`, `ai.configure`, and the chats `ai_session` and `ai_message`, on REST (`POST /api/ai/send`, `/api/ai_session/list` ...), MCP and the CLI (`obop call ai send ...`). By default only a person can use these commands.
+
+### Let a trusted CLI agent work with your chats
+
+Use a separate `OBOP_CONFIG_DIR` per agent. Run login yourself in that environment. Keep the password and any second factor private. This replaces the saved CLI login in that directory.
+
+```sh
+obop login --url https://HOST --user NAME --chat-access read
+obop remote call ai_session search q=October
+obop remote call ai_message list session=CHAT_ID
+```
+
+For follow-ups, choose `continue` at login. It includes read access.
+
+```sh
+obop login --url https://HOST --user NAME --chat-access continue
+obop remote call ai send session=CHAT_ID "text=Summarize what we decided."
+```
+
+Both modes cover **all your chats**, including archived chats, typed text and stored tool results. The agent sees placeholders for values protected by the chat vault. A follow-up uses the chat's current model and the instance's AI allowance. It appears with an `[Agent]` prefix. It cannot run tools, create chats, change the model or manage history. The instance's rules for external agents still apply.
+
+These logins request no business groups. Normal login requests no chat grants. To revoke access, revoke the token labelled `obop-cli chat read` or `obop-cli chat continue` under Customize, Security. Logging out removes the local copy only.
 
 Settings, read at start (the hosting control plane sets them on an instance; a self-hoster sets them by hand and uses any Anthropic-compatible endpoint with their own key):
 
