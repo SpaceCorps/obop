@@ -319,7 +319,15 @@
 
 @media (max-width: 52rem) {
   .auth-wrap {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .auth {
+    min-inline-size: 0;
+    overflow-wrap: anywhere;
+  }
+  .auth .btn {
+    white-space: normal;
+    overflow-wrap: anywhere;
   }
   .auth-brand {
     display: none;

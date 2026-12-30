@@ -104,6 +104,9 @@ pub(super) fn serve(
         obop_ops::indexes::build_enabled_from(std::env::var("OBOP_INDEX_BUILD").ok().as_deref())
             .map_err(|e| fail(&format!("error: {e}")))?;
     let app = open_app(o)?;
+    if let Ok(slug) = std::env::var(obop_platform::trial::INDUSTRY_ENV) {
+        super::industry::start(&app, &slug).map_err(|e| fail(&format!("industry setup: {e}")))?;
+    }
     // The job store, and the scheduler and the workers when this process has those roles.
     let jobs_url = o.db.clone().unwrap_or_else(|| "sqlite://obop.db".into());
     let host = jobs_host::start(

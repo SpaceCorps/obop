@@ -1,0 +1,276 @@
+.industry-menu summary {
+  cursor: pointer;
+  display: block;
+  padding: 0.4rem 0.5rem;
+  border-radius: var(--radius-md);
+  font-size: var(--text-base);
+  font-weight: var(--weight-medium);
+  color: var(--text-muted);
+}
+.industry-menu summary::-webkit-details-marker {
+  display: none;
+}
+.industry-menu[open] summary,
+.industry-menu summary:hover {
+  color: var(--accent-ink);
+  background: var(--surface-3);
+}
+.industry-panel {
+  position: absolute;
+  inset-inline: 0;
+  inset-block-start: 100%;
+  max-block-size: calc(100dvh - 4rem);
+  overflow: auto;
+  border-block: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+}
+.industry-columns {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(1.25rem, 4vh, 3rem) 6%;
+  padding-block: clamp(1.25rem, 4vh, 3rem);
+}
+.industry-columns strong {
+  display: block;
+  text-transform: uppercase;
+  font-weight: var(--weight-semibold);
+  font-size: var(--text-lg);
+  padding-block-end: 0.5rem;
+  margin-block-end: 0.5rem;
+  color: color-mix(in oklab, var(--group, var(--accent-ink)), var(--text) 18%);
+  border-block-end: 1px solid color-mix(in oklab, currentColor 40%, transparent);
+}
+.industry-columns > :nth-child(1) {
+  --group: var(--success-ink);
+}
+.industry-columns > :nth-child(2) {
+  --group: var(--info-ink);
+}
+.industry-columns > :nth-child(3) {
+  --group: var(--danger-ink);
+}
+.industry-columns > :nth-child(4) {
+  --group: var(--accent-ink);
+}
+.industry-columns > :nth-child(5) {
+  --group: color-mix(in oklab, var(--accent-ink), var(--info-ink));
+}
+.industry-columns > :nth-child(6) {
+  --group: color-mix(in oklab, var(--danger-ink), var(--warning-ink));
+}
+.industry-columns > :nth-child(7) {
+  --group: var(--warning-ink);
+}
+.industry-columns > :nth-child(8) {
+  --group: color-mix(in oklab, var(--accent-ink), var(--danger-ink));
+}
+.industry-panel a {
+  display: block;
+  text-decoration: none;
+  color: var(--text);
+  font-weight: var(--weight-medium);
+  padding-block: clamp(0.24rem, 0.63vh, 0.48rem);
+}
+.industry-panel a:hover,
+.industry-panel a:focus-visible {
+  color: var(--accent-ink);
+  text-decoration: underline;
+}
+.industry-panel .industry-all {
+  border-block-start: 1px solid var(--border);
+  text-align: center;
+  font-size: var(--text-lg);
+  padding-block: 1.1rem;
+  font-weight: var(--weight-semibold);
+}
+.industry-heading,
+#included {
+  text-align: center;
+  padding: clamp(2rem, 5vw, 5rem) 1rem;
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+.industry-story .industry-heading,
+#included {
+  background: linear-gradient(
+    155deg,
+    var(--surface),
+    color-mix(in oklab, var(--accent-fill) 7%, var(--surface))
+  );
+}
+.industry-heading h1 {
+  margin: 0.75rem auto;
+  color: var(--text);
+  max-inline-size: 20em;
+  font-size: clamp(min(2rem, 12vw), 5vw, 4.35rem);
+  letter-spacing: -0.05em;
+  line-height: 1.07;
+}
+.industry-heading em {
+  font-style: normal;
+  color: var(--accent-ink);
+}
+.industry-heading p {
+  margin: 0.75rem auto;
+  font-size: clamp(1.125rem, 2vw, 1.5rem);
+}
+.industry-actions,
+.industry-step {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  flex-wrap: wrap;
+}
+.industry-actions {
+  justify-content: center;
+  margin-block-start: 1.75rem;
+}
+.industry-actions .btn {
+  white-space: normal;
+  max-inline-size: 100%;
+}
+.industry-step {
+  color: var(--text-muted);
+  font-weight: var(--weight-medium);
+}
+.industry-flow section {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  gap: 6%;
+  align-items: center;
+  padding-block: clamp(2rem, 5vw, 5rem);
+  overflow-wrap: anywhere;
+}
+.industry-flow section + section {
+  border-block-start: 1px solid var(--border);
+}
+.industry-flow h2,
+#included h2 {
+  margin: 1rem 0;
+  font-size: clamp(1.65rem, 3vw, 2.5rem);
+  letter-spacing: -0.035em;
+  line-height: 1.12;
+  color: var(--text);
+}
+.industry-flow p,
+#included p {
+  font-size: var(--text-lg);
+  line-height: 1.65;
+  color: var(--text-muted);
+}
+.industry-flow figure {
+  margin: 0;
+  min-inline-size: 0;
+}
+.industry-flow figure a {
+  display: block;
+  cursor: zoom-in;
+}
+.industry-flow img {
+  display: block;
+  inline-size: 100%;
+  block-size: auto;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3);
+}
+.industry-flow figcaption {
+  margin-block-start: 1rem;
+  text-align: center;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+@media (min-width: 50rem) {
+  .industry-flow section:nth-child(even) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+  .industry-flow section:nth-child(even) figure {
+    grid-column: 1;
+    grid-row: 1;
+  }
+}
+@media (max-width: 49.99rem) {
+  .industry-flow section {
+    grid-template-columns: 1fr;
+    gap: 1rem;
+  }
+}
+#included {
+  scroll-margin-block-start: 4rem;
+}
+#included p {
+  max-inline-size: 40rem;
+  margin: 1.25rem auto;
+}
+.industry-directory {
+  padding-block-end: 4rem;
+  overflow-wrap: anywhere;
+}
+#industry-filter input {
+  font: inherit;
+  inline-size: min(100%, 32rem);
+  margin-block: 1.5rem 0.5rem;
+  padding: 0.875rem 1rem;
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  border: 1px solid var(--border-strong);
+  color: var(--text);
+}
+#industry-filter output {
+  display: block;
+}
+.industry-directory section {
+  margin-block-end: 2.5rem;
+}
+.industry-directory h2 {
+  font-size: var(--text-xl);
+  border-block-end: 1px solid var(--border);
+  padding-block-end: 0.625rem;
+}
+.industry-directory ul,
+.industry-apps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr));
+  gap: 1rem;
+  list-style: none;
+  padding: 0;
+  text-align: start;
+}
+.industry-apps {
+  margin: 2rem auto;
+  max-inline-size: 65rem;
+}
+.industry-directory li a,
+.industry-apps a {
+  display: block;
+  block-size: 100%;
+  text-decoration: none;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: var(--radius-lg);
+  color: var(--text-muted);
+}
+.industry-apps a {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+.industry-directory strong,
+.industry-apps strong {
+  display: block;
+  color: var(--text);
+  font-size: var(--text-lg);
+  margin-block-end: 0.25rem;
+}
+.industry-directory li a:hover,
+.industry-apps a:hover {
+  border-color: var(--accent-fill);
+  box-shadow: var(--shadow-2);
+}
+.industry-directory li a:hover strong,
+.industry-apps a:hover strong {
+  color: var(--accent-ink);
+}

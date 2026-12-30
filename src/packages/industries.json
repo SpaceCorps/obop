@@ -1,0 +1,1013 @@
+{
+  "book-store": {
+    "name": "Book Store",
+    "group": "Retail",
+    "apps": [
+      "inventory",
+      "purchase",
+      "pos"
+    ]
+  },
+  "clothing-store": {
+    "name": "Clothing Store",
+    "group": "Retail",
+    "apps": [
+      "inventory",
+      "pos",
+      "purchase"
+    ]
+  },
+  "furniture-store": {
+    "name": "Furniture Store",
+    "group": "Retail",
+    "apps": [
+      "inventory",
+      "purchase",
+      "pos"
+    ]
+  },
+  "grocery-store": {
+    "name": "Grocery Store",
+    "group": "Retail",
+    "apps": [
+      "inventory",
+      "purchase",
+      "pos"
+    ]
+  },
+  "hardware-store": {
+    "name": "Hardware Store",
+    "group": "Retail",
+    "apps": [
+      "inventory",
+      "purchase",
+      "pos"
+    ]
+  },
+  "toy-store": {
+    "name": "Toy Store",
+    "group": "Retail",
+    "apps": [
+      "inventory",
+      "purchase",
+      "pos"
+    ]
+  },
+  "bar-and-pub": {
+    "name": "Bar and Pub",
+    "group": "Food & Hospitality",
+    "apps": [
+      "hr",
+      "planning",
+      "inventory",
+      "pos"
+    ]
+  },
+  "restaurant": {
+    "name": "Restaurant",
+    "group": "Food & Hospitality",
+    "apps": [
+      "appointments",
+      "hr",
+      "planning",
+      "inventory",
+      "pos"
+    ]
+  },
+  "fast-food": {
+    "name": "Fast Food",
+    "group": "Food & Hospitality",
+    "apps": [
+      "hr",
+      "planning",
+      "inventory",
+      "pos"
+    ]
+  },
+  "guest-house": {
+    "name": "Guest House",
+    "group": "Food & Hospitality",
+    "apps": [
+      "appointments",
+      "hr",
+      "planning",
+      "knowledge"
+    ]
+  },
+  "beverage-distributor": {
+    "name": "Beverage Distributor",
+    "group": "Food & Hospitality",
+    "apps": [
+      "inventory",
+      "purchase",
+      "fleet"
+    ]
+  },
+  "hotel": {
+    "name": "Hotel",
+    "group": "Food & Hospitality",
+    "apps": [
+      "appointments",
+      "hr",
+      "planning",
+      "field_service"
+    ]
+  },
+  "real-estate-agency": {
+    "name": "Real Estate Agency",
+    "group": "Real Estate",
+    "apps": [
+      "appointments",
+      "projects",
+      "timesheets"
+    ]
+  },
+  "architecture-firm": {
+    "name": "Architecture Firm",
+    "group": "Real Estate",
+    "apps": [
+      "projects",
+      "appointments",
+      "timesheets"
+    ]
+  },
+  "construction": {
+    "name": "Construction",
+    "group": "Real Estate",
+    "apps": [
+      "projects",
+      "inventory",
+      "purchase",
+      "hr",
+      "field_service"
+    ]
+  },
+  "property-management": {
+    "name": "Property Management",
+    "group": "Real Estate",
+    "apps": [
+      "hr",
+      "field_service",
+      "inventory",
+      "expenses"
+    ]
+  },
+  "gardening": {
+    "name": "Gardening",
+    "group": "Real Estate",
+    "apps": [
+      "hr",
+      "planning",
+      "field_service",
+      "inventory",
+      "purchase"
+    ]
+  },
+  "property-owner-association": {
+    "name": "Property Owner Association",
+    "group": "Real Estate",
+    "apps": [
+      "projects",
+      "accounting",
+      "knowledge"
+    ]
+  },
+  "accounting-firm": {
+    "name": "Accounting Firm",
+    "group": "Consulting",
+    "apps": [
+      "projects",
+      "accounting",
+      "timesheets"
+    ]
+  },
+  "implementation-partner": {
+    "name": "Implementation Partner",
+    "group": "Consulting",
+    "apps": [
+      "projects",
+      "timesheets",
+      "knowledge"
+    ]
+  },
+  "marketing-agency": {
+    "name": "Marketing Agency",
+    "group": "Consulting",
+    "apps": [
+      "projects",
+      "timesheets",
+      "expenses"
+    ]
+  },
+  "law-firm": {
+    "name": "Law Firm",
+    "group": "Consulting",
+    "apps": [
+      "appointments",
+      "projects",
+      "timesheets"
+    ]
+  },
+  "talent-acquisition": {
+    "name": "Talent Acquisition",
+    "group": "Consulting",
+    "apps": [
+      "projects",
+      "appointments",
+      "knowledge"
+    ]
+  },
+  "audit-and-certification": {
+    "name": "Audit & Certification",
+    "group": "Consulting",
+    "apps": [
+      "hr",
+      "field_service",
+      "projects",
+      "timesheets"
+    ]
+  },
+  "textile-manufacturing": {
+    "name": "Textile Manufacturing",
+    "group": "Manufacturing",
+    "apps": [
+      "inventory",
+      "manufacturing",
+      "purchase"
+    ]
+  },
+  "metal-fabrication": {
+    "name": "Metal Fabrication",
+    "group": "Manufacturing",
+    "apps": [
+      "inventory",
+      "manufacturing",
+      "purchase"
+    ]
+  },
+  "furniture-manufacturing": {
+    "name": "Furniture Manufacturing",
+    "group": "Manufacturing",
+    "apps": [
+      "projects",
+      "inventory",
+      "manufacturing"
+    ]
+  },
+  "food-distribution": {
+    "name": "Food Distribution",
+    "group": "Manufacturing",
+    "apps": [
+      "inventory",
+      "purchase",
+      "fleet"
+    ]
+  },
+  "brewery": {
+    "name": "Brewery",
+    "group": "Manufacturing",
+    "apps": [
+      "inventory",
+      "purchase",
+      "manufacturing"
+    ]
+  },
+  "corporate-gifts": {
+    "name": "Corporate Gifts",
+    "group": "Manufacturing",
+    "apps": [
+      "inventory",
+      "purchase",
+      "manufacturing",
+      "projects"
+    ]
+  },
+  "sports-facilities": {
+    "name": "Sports Facilities",
+    "group": "Health & Fitness",
+    "apps": [
+      "appointments",
+      "hr",
+      "planning",
+      "subscriptions"
+    ]
+  },
+  "eyewear-store": {
+    "name": "Eyewear Store",
+    "group": "Health & Fitness",
+    "apps": [
+      "appointments",
+      "inventory",
+      "pos"
+    ]
+  },
+  "fitness-center": {
+    "name": "Fitness Center",
+    "group": "Health & Fitness",
+    "apps": [
+      "subscriptions",
+      "appointments",
+      "hr",
+      "planning"
+    ]
+  },
+  "personal-trainer": {
+    "name": "Personal Trainer",
+    "group": "Health & Fitness",
+    "apps": [
+      "appointments",
+      "subscriptions",
+      "expenses"
+    ]
+  },
+  "pharmacy": {
+    "name": "Pharmacy",
+    "group": "Health & Fitness",
+    "apps": [
+      "inventory",
+      "purchase",
+      "pos"
+    ]
+  },
+  "hair-salon": {
+    "name": "Hair Salon",
+    "group": "Health & Fitness",
+    "apps": [
+      "appointments",
+      "hr",
+      "planning",
+      "inventory",
+      "pos"
+    ]
+  },
+  "handyman": {
+    "name": "Handyman",
+    "group": "Trades",
+    "apps": [
+      "hr",
+      "field_service",
+      "inventory",
+      "expenses"
+    ]
+  },
+  "it-hardware-and-support": {
+    "name": "IT Hardware & Support",
+    "group": "Trades",
+    "apps": [
+      "inventory",
+      "hr",
+      "field_service",
+      "knowledge"
+    ]
+  },
+  "solar-energy-systems": {
+    "name": "Solar Energy Systems",
+    "group": "Trades",
+    "apps": [
+      "hr",
+      "field_service",
+      "inventory",
+      "purchase",
+      "projects"
+    ]
+  },
+  "electronics-store": {
+    "name": "Electronics Store",
+    "group": "Trades",
+    "apps": [
+      "inventory",
+      "pos",
+      "purchase"
+    ]
+  },
+  "cleaning-services": {
+    "name": "Cleaning Services",
+    "group": "Trades",
+    "apps": [
+      "hr",
+      "planning",
+      "field_service",
+      "inventory"
+    ]
+  },
+  "hvac-services": {
+    "name": "HVAC Services",
+    "group": "Trades",
+    "apps": [
+      "hr",
+      "field_service",
+      "inventory",
+      "purchase",
+      "planning"
+    ]
+  },
+  "nonprofit-organization": {
+    "name": "Nonprofit Organization",
+    "group": "Others",
+    "apps": [
+      "projects",
+      "hr",
+      "planning",
+      "expenses"
+    ]
+  },
+  "environmental-agency": {
+    "name": "Environmental Agency",
+    "group": "Others",
+    "apps": [
+      "hr",
+      "field_service",
+      "projects",
+      "expenses"
+    ]
+  },
+  "billboard-rental": {
+    "name": "Billboard Rental",
+    "group": "Others",
+    "apps": [
+      "projects",
+      "hr",
+      "field_service",
+      "subscriptions"
+    ]
+  },
+  "photography": {
+    "name": "Photography",
+    "group": "Others",
+    "apps": [
+      "appointments",
+      "projects",
+      "expenses"
+    ]
+  },
+  "bike-shop": {
+    "name": "Bike Shop",
+    "group": "Others",
+    "apps": [
+      "appointments",
+      "inventory",
+      "pos"
+    ]
+  },
+  "software-reseller": {
+    "name": "Software Reseller",
+    "group": "Others",
+    "apps": [
+      "subscriptions",
+      "projects",
+      "knowledge"
+    ]
+  },
+  "arts-and-crafts": {
+    "name": "Arts and Crafts",
+    "group": "Others",
+    "apps": [
+      "projects",
+      "inventory",
+      "pos"
+    ]
+  },
+  "tattoo-studio": {
+    "name": "Tattoo Studio",
+    "group": "Others",
+    "apps": [
+      "appointments",
+      "projects",
+      "inventory",
+      "pos"
+    ]
+  },
+  "event-management": {
+    "name": "Event Management",
+    "group": "Others",
+    "apps": [
+      "projects",
+      "hr",
+      "planning",
+      "expenses"
+    ]
+  },
+  "wedding-planner": {
+    "name": "Wedding Planner",
+    "group": "Others",
+    "apps": [
+      "projects",
+      "appointments",
+      "expenses"
+    ]
+  },
+  "bakery": {
+    "name": "Bakery",
+    "group": "Food & Hospitality",
+    "apps": [
+      "inventory",
+      "manufacturing",
+      "pos"
+    ]
+  },
+  "food-truck": {
+    "name": "Food Truck",
+    "group": "Food & Hospitality",
+    "apps": [
+      "inventory",
+      "pos",
+      "fleet"
+    ]
+  },
+  "yoga-and-pilates": {
+    "name": "Yoga and Pilates",
+    "group": "Health & Fitness",
+    "apps": [
+      "appointments",
+      "hr",
+      "planning",
+      "subscriptions"
+    ]
+  },
+  "property-developer": {
+    "name": "Property Developer",
+    "group": "Real Estate",
+    "apps": [
+      "projects",
+      "inventory",
+      "purchase",
+      "hr",
+      "field_service"
+    ]
+  },
+  "agriculture-store": {
+    "name": "Agriculture Store",
+    "group": "Retail",
+    "apps": [
+      "inventory",
+      "purchase",
+      "pos"
+    ]
+  },
+  "dropshipping": {
+    "name": "Dropshipping",
+    "group": "Retail",
+    "apps": [
+      "projects",
+      "inventory",
+      "purchase",
+      "knowledge"
+    ]
+  },
+  "florist": {
+    "name": "Florist",
+    "group": "Retail",
+    "apps": [
+      "inventory",
+      "purchase",
+      "pos"
+    ]
+  },
+  "electrician": {
+    "name": "Electrician",
+    "group": "Trades",
+    "apps": [
+      "hr",
+      "field_service",
+      "inventory",
+      "purchase",
+      "projects"
+    ]
+  },
+  "concert-hall": {
+    "name": "Concert Hall",
+    "group": "Arts & Culture",
+    "apps": [
+      "hr",
+      "planning",
+      "projects",
+      "inventory",
+      "pos"
+    ]
+  },
+  "art-gallery": {
+    "name": "Art Gallery",
+    "group": "Arts & Culture",
+    "apps": [
+      "projects",
+      "inventory",
+      "appointments"
+    ]
+  },
+  "library": {
+    "name": "Library",
+    "group": "Arts & Culture",
+    "apps": [
+      "inventory",
+      "purchase",
+      "appointments"
+    ]
+  },
+  "museum": {
+    "name": "Museum",
+    "group": "Arts & Culture",
+    "apps": [
+      "appointments",
+      "hr",
+      "planning",
+      "knowledge"
+    ]
+  },
+  "theatre": {
+    "name": "Theatre",
+    "group": "Arts & Culture",
+    "apps": [
+      "projects",
+      "hr",
+      "planning",
+      "expenses"
+    ]
+  },
+  "diy-workshops": {
+    "name": "DIY Workshops",
+    "group": "Arts & Culture",
+    "apps": [
+      "appointments",
+      "inventory",
+      "manufacturing"
+    ]
+  },
+  "driving-school": {
+    "name": "Driving School",
+    "group": "Education & Community",
+    "apps": [
+      "appointments",
+      "fleet",
+      "knowledge"
+    ]
+  },
+  "online-learning": {
+    "name": "Online Learning",
+    "group": "Education & Community",
+    "apps": [
+      "projects",
+      "knowledge",
+      "subscriptions"
+    ]
+  },
+  "student-organization": {
+    "name": "Student Organization",
+    "group": "Education & Community",
+    "apps": [
+      "projects",
+      "hr",
+      "planning",
+      "expenses"
+    ]
+  },
+  "community-care": {
+    "name": "Community Care",
+    "group": "Education & Community",
+    "apps": [
+      "hr",
+      "planning",
+      "field_service",
+      "expenses"
+    ]
+  },
+  "coworking-space": {
+    "name": "Coworking Space",
+    "group": "Education & Community",
+    "apps": [
+      "subscriptions",
+      "appointments",
+      "hr",
+      "field_service"
+    ]
+  },
+  "members-club": {
+    "name": "Members Club",
+    "group": "Education & Community",
+    "apps": [
+      "subscriptions",
+      "appointments",
+      "hr",
+      "planning"
+    ]
+  },
+  "public-institution": {
+    "name": "Public Institution",
+    "group": "Education & Community",
+    "apps": [
+      "projects",
+      "appointments",
+      "knowledge"
+    ]
+  },
+  "summer-camp": {
+    "name": "Summer Camp",
+    "group": "Education & Community",
+    "apps": [
+      "hr",
+      "planning",
+      "inventory",
+      "expenses"
+    ]
+  },
+  "team-sports-club": {
+    "name": "Team Sports Club",
+    "group": "Education & Community",
+    "apps": [
+      "appointments",
+      "hr",
+      "planning",
+      "expenses"
+    ]
+  },
+  "catering": {
+    "name": "Catering",
+    "group": "Food & Hospitality",
+    "apps": [
+      "inventory",
+      "purchase",
+      "hr",
+      "planning",
+      "field_service"
+    ]
+  },
+  "takeaway-restaurant": {
+    "name": "Takeaway Restaurant",
+    "group": "Food & Hospitality",
+    "apps": [
+      "hr",
+      "planning",
+      "inventory",
+      "pos"
+    ]
+  },
+  "beauty-salon": {
+    "name": "Beauty Salon",
+    "group": "Health & Fitness",
+    "apps": [
+      "appointments",
+      "hr",
+      "planning",
+      "inventory",
+      "pos"
+    ]
+  },
+  "therapy-practice": {
+    "name": "Therapy Practice",
+    "group": "Health & Fitness",
+    "apps": [
+      "appointments",
+      "hr",
+      "planning",
+      "expenses"
+    ]
+  },
+  "pet-groomer": {
+    "name": "Pet Groomer",
+    "group": "Health & Fitness",
+    "apps": [
+      "appointments",
+      "inventory",
+      "pos"
+    ]
+  },
+  "physical-therapy": {
+    "name": "Physical Therapy",
+    "group": "Health & Fitness",
+    "apps": [
+      "appointments",
+      "hr",
+      "planning",
+      "inventory"
+    ]
+  },
+  "veterinary-clinic": {
+    "name": "Veterinary Clinic",
+    "group": "Health & Fitness",
+    "apps": [
+      "appointments",
+      "hr",
+      "planning",
+      "inventory",
+      "purchase"
+    ]
+  },
+  "bowling-alley": {
+    "name": "Bowling Alley",
+    "group": "Leisure & Travel",
+    "apps": [
+      "appointments",
+      "hr",
+      "planning",
+      "inventory",
+      "pos"
+    ]
+  },
+  "campsite": {
+    "name": "Campsite",
+    "group": "Leisure & Travel",
+    "apps": [
+      "appointments",
+      "hr",
+      "field_service",
+      "knowledge"
+    ]
+  },
+  "escape-room": {
+    "name": "Escape Room",
+    "group": "Leisure & Travel",
+    "apps": [
+      "appointments",
+      "hr",
+      "planning",
+      "knowledge"
+    ]
+  },
+  "guided-tours": {
+    "name": "Guided Tours",
+    "group": "Leisure & Travel",
+    "apps": [
+      "appointments",
+      "hr",
+      "planning",
+      "expenses"
+    ]
+  },
+  "holiday-rental": {
+    "name": "Holiday Rental",
+    "group": "Leisure & Travel",
+    "apps": [
+      "appointments",
+      "hr",
+      "field_service",
+      "inventory"
+    ]
+  },
+  "nightclub": {
+    "name": "Nightclub",
+    "group": "Leisure & Travel",
+    "apps": [
+      "hr",
+      "planning",
+      "inventory",
+      "pos"
+    ]
+  },
+  "outdoor-activities": {
+    "name": "Outdoor Activities",
+    "group": "Leisure & Travel",
+    "apps": [
+      "appointments",
+      "inventory",
+      "hr",
+      "field_service"
+    ]
+  },
+  "spa-resort": {
+    "name": "Spa Resort",
+    "group": "Leisure & Travel",
+    "apps": [
+      "appointments",
+      "hr",
+      "planning",
+      "inventory",
+      "pos"
+    ]
+  },
+  "third-party-logistics": {
+    "name": "Third-Party Logistics",
+    "group": "Manufacturing",
+    "apps": [
+      "inventory",
+      "fleet",
+      "hr",
+      "planning"
+    ]
+  },
+  "farm-equipment-rental": {
+    "name": "Farm Equipment Rental",
+    "group": "Manufacturing",
+    "apps": [
+      "appointments",
+      "hr",
+      "field_service",
+      "fleet"
+    ]
+  },
+  "carpentry": {
+    "name": "Carpentry",
+    "group": "Manufacturing",
+    "apps": [
+      "hr",
+      "field_service",
+      "inventory",
+      "manufacturing"
+    ]
+  },
+  "industrial-equipment": {
+    "name": "Industrial Equipment",
+    "group": "Manufacturing",
+    "apps": [
+      "projects",
+      "inventory",
+      "manufacturing",
+      "purchase"
+    ]
+  },
+  "vineyard": {
+    "name": "Vineyard",
+    "group": "Manufacturing",
+    "apps": [
+      "inventory",
+      "purchase",
+      "manufacturing"
+    ]
+  },
+  "auto-repair": {
+    "name": "Auto Repair",
+    "group": "Real Estate",
+    "apps": [
+      "appointments",
+      "inventory",
+      "purchase",
+      "hr",
+      "field_service"
+    ]
+  },
+  "interior-design": {
+    "name": "Interior Design",
+    "group": "Real Estate",
+    "apps": [
+      "projects",
+      "appointments",
+      "inventory",
+      "purchase"
+    ]
+  },
+  "machine-tool-rental": {
+    "name": "Machine Tool Rental",
+    "group": "Real Estate",
+    "apps": [
+      "appointments",
+      "hr",
+      "field_service",
+      "inventory"
+    ]
+  },
+  "car-dealership": {
+    "name": "Car Dealership",
+    "group": "Retail",
+    "apps": [
+      "appointments",
+      "fleet",
+      "projects"
+    ]
+  },
+  "cosmetics-store": {
+    "name": "Cosmetics Store",
+    "group": "Retail",
+    "apps": [
+      "inventory",
+      "purchase",
+      "pos"
+    ]
+  },
+  "electronics-refurbishment": {
+    "name": "Electronics Refurbishment",
+    "group": "Retail",
+    "apps": [
+      "hr",
+      "field_service",
+      "inventory",
+      "pos"
+    ]
+  },
+  "thrift-store": {
+    "name": "Thrift Store",
+    "group": "Retail",
+    "apps": [
+      "inventory",
+      "hr",
+      "planning",
+      "pos"
+    ]
+  },
+  "wine-merchant": {
+    "name": "Wine Merchant",
+    "group": "Retail",
+    "apps": [
+      "inventory",
+      "pos",
+      "purchase"
+    ]
+  },
+  "surveying": {
+    "name": "Surveying",
+    "group": "Trades",
+    "apps": [
+      "hr",
+      "field_service",
+      "projects",
+      "timesheets"
+    ]
+  }
+}

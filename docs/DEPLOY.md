@@ -609,6 +609,14 @@ Status: an instruction of the owner of 2026-12-22, recorded as OR-53 in `docs/DE
 
 A control plane that is started with `OBOP_TRIAL_DAYS` offers a **free trial**: a signed-in account starts one instance with no payment card, the provisioner makes it at once (on Sliplane: a database in the shared cell and a service from the image), and the control plane deletes it when its time is up, with the teardown of a deletion the person asked for. It is for trying obop, not for running a business (the terms draft says so). Without `OBOP_TRIAL_DAYS` nothing in this section applies and the control plane behaves as before.
 
+### Industry trials
+
+The directory at `/industries/` links to stories and each story starts the normal sign-up flow at `/app/?industry=<key>`. The sign-up app sends the key as `industry` on `POST /api/platform/instances` with `plan` set to `trial`. For example, `{"name":"Chapter House","plan":"trial","industry":"book-store"}` adds Inventory, Purchase and Point of Sale. Omitting the key retains the standard trial. Unknown keys and industry selections on paid plans are refused before provisioning.
+
+Use matching releases for the control plane and new instances. Both read the catalog compiled from `src/packages/industries.json`. An earlier instance image would ignore the new setting. The control plane stores the key on the instance record and sends it as `OBOP_TRIAL_INDUSTRY` when provisioning. The server installs those packages and dependencies before opening the listener. It records completion in `obop_meta/industry` so later restarts leave an administrator's changes alone. An interrupted install resumes with the missing packages. The built-in modules, trial limits and expiry are unchanged.
+
+To add a story, update the catalog, `src/web/apps/site/data/industry-stories.json` and at least one screenshot at `src/web/apps/site/public/pictures/industries/<key>-<app>.png`. Use fictional records. From `src/`, run `cargo test --locked -p obop-platform -p obop --lib industry` to check the app sets, then run `vp build` in `web/apps/site` to check the pages and images.
+
 ### Settings
 
 | Variable | Meaning |

@@ -6,6 +6,7 @@ import SiteHeader from "./components/SiteHeader.vue";
 import SiteFooter from "./components/SiteFooter.vue";
 import LangBanner from "./components/LangBanner.vue";
 import HomePage from "./components/HomePage.vue";
+import IndustryPage from "./components/IndustryPage.vue";
 import AppsIndex from "./components/AppsIndex.vue";
 import AppPage from "./components/AppPage.vue";
 import DocPage from "./components/DocPage.vue";
@@ -25,6 +26,8 @@ const view = computed(() => {
       return NotFound;
     case "home":
       return HomePage;
+    case "industry":
+      return IndustryPage;
     case "apps-index":
       return AppsIndex;
     case "app":

@@ -1,3 +1,4 @@
+import { Industry, readIndustry, rememberIndustry, type Choice } from "./Industry.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   AppIcon,
@@ -141,10 +142,12 @@ const TERMS = {
 };
 
 function Auth({
+  industry,
   onToken,
   providerReturn,
   ended,
 }: {
+  industry: Choice;
   onToken: (token: string) => void;
   /** What the address came back from Google with, when it did (`readProviderReturn`). */
   providerReturn: ProviderReturn | null;
@@ -347,6 +350,7 @@ function Auth({
             {mode === "signup" && free && <p className="auth-free">{free}</p>}
             <p className="hint">{t("Create and manage obop instances from this server.")}</p>
           </div>
+          {trial && <Industry slug={industry} />}
           {ended && <AccountEndedNotice how={ended} />}
           {/* Nothing can be made here today: said before the account, not after it. */}
           {mode === "signup" && trial && !trial.open && !plansOpen && (
@@ -637,6 +641,15 @@ export function App() {
   // A provider returns a code or an error in the fragment. Read once, and taken
   // out of the address at once, so a code does not stay in the history or in a copied link.
   const [fromProvider, setFromProvider] = useState(() => readProviderReturn(window.location.hash));
+  const [industry, setIndustry] = useState(() => readIndustry(!!fromProvider));
+  useEffect(() => {
+    rememberIndustry(industry);
+    if (!industry && !new URLSearchParams(window.location.search).has("industry")) return;
+    const url = new URL(window.location.href);
+    if (industry) url.searchParams.set("industry", industry);
+    else url.searchParams.delete("industry");
+    window.history.replaceState(null, "", url);
+  }, [industry]);
   useEffect(() => {
     if (!fromProvider) return;
     window.history.replaceState(null, "", window.location.pathname + window.location.search);
@@ -671,6 +684,7 @@ export function App() {
   if (!token)
     return (
       <Auth
+        industry={industry}
         onToken={(next) => {
           setEnded(null);
           setToken(next);
@@ -683,6 +697,8 @@ export function App() {
   // an error) is still on the page when somebody signs in to another one.
   return (
     <SignedIn
+      industry={industry}
+      clearIndustry={() => setIndustry(undefined)}
       key={token}
       token={token}
       setToken={setToken}
@@ -703,6 +719,8 @@ export function App() {
 }
 
 function SignedIn({
+  industry,
+  clearIndustry,
   token,
   setToken,
   providerReturn,
@@ -712,6 +730,8 @@ function SignedIn({
   onEnded,
 }: {
   token: string;
+  industry: Choice;
+  clearIndustry: () => void;
   /** Keep another session, or none (`""`): the person is signed out. */
   setToken: (token: string) => void;
   /** What going to Google came to, for a person who kept the session they had. */
@@ -1154,13 +1174,21 @@ function SignedIn({
             const at = document.activeElement;
             setPaying(true);
             try {
-              const r = await create(token, name, plan, autonomy, askPassword ? chosen : undefined);
+              const r = await create(
+                token,
+                name,
+                plan,
+                autonomy,
+                askPassword ? chosen : undefined,
+                plan === "trial" ? industry : undefined,
+              );
               if (r.ok && r.value.checkout_url) {
                 // Stripe takes the payment and sends the person back here.
                 window.location.assign(r.value.checkout_url);
                 return;
               }
               if (r.ok) {
+                clearIndustry();
                 goTo.current = r.value.id;
                 setCreateError(null);
                 setName("");
@@ -1194,7 +1222,9 @@ function SignedIn({
           }}
         >
           <h3>{t("New instance")}</h3>
+          {plan === "trial" && <Industry slug={industry} />}
           <PlanPicker
+            preset={!!industry}
             list={planList}
             failed={plansFailed}
             onRetry={retryPlans}

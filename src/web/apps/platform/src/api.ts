@@ -150,12 +150,14 @@ export const create = (
   plan: PlanChoice,
   autonomy: number,
   adminPassword?: string,
+  industry?: string,
 ) =>
   request<Instance & { checkout_url: string | null }>(token, "POST", "/api/platform/instances", {
     name,
     plan,
     autonomy,
     ...(adminPassword ? { admin_password: adminPassword } : {}),
+    ...(industry ? { industry } : {}),
   });
 /**
  * The plans, whether a new instance starts with a payment (`billing`), the free trial if there is

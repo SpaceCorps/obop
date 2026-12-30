@@ -1809,14 +1809,14 @@ test.describe("website without JavaScript", () => {
   test("the header has room for its links and buttons in every language, at every width that shows them", async ({
     page,
   }) => {
-    // English and German show the links from 64rem on, the languages with longer words from 80rem.
+    // The industry menu needs a wider bar. Test both sides of the breakpoints.
     for (const [locale, m] of Object.entries(messages))
-      for (const width of [1025, 1280, 1408, 1440]) {
+      for (const width of [1025, 1152, 1153, 1280, 1408, 1440]) {
         await page.setViewportSize({ width, height: 700 });
         await page.goto(`${base()}${locale === "en" ? "" : `/${locale}`}/about/`);
-        const links = page.locator("nav.main-nav a");
+        const links = page.locator("nav.main-nav > a");
         await expect(links).toHaveCount(m.nav.length);
-        const wide = width >= 1280 || locale === "en" || locale === "de";
+        const wide = width >= 1408 || (width > 1152 && (locale === "en" || locale === "de"));
         if (wide) await expect(links.last()).toBeVisible();
         else await expect(links.last()).toBeHidden();
         const room = await page.evaluate(() => {
@@ -2513,7 +2513,7 @@ test.describe("crawlers and agents", () => {
   // "Sign in" and "Try it free" (in the language of the page), both to the sign-up app under /app/,
   // its menu for narrow screens has the same two. The home hero and the CRM walkthrough each
   // offer one additional trial link. The primary buttons on app pages still lead to Getting started.
-  test("only the header, its menu, the home hero and the CRM example link to the sign-up app", async ({
+  test("only the header, its menu, industry trials, the home hero and the CRM example link to the sign-up app", async ({
     request,
   }) => {
     const toApp = /(?:\bhref="|\]\()(?:https?:\/\/[^/"\s)]+)?(?:\/[a-z]{2})?\/app(?:[/"#?)]|$)/g;
@@ -2545,13 +2545,23 @@ test.describe("crawlers and agents", () => {
     expect(files.filter((f) => f.endsWith(".md")).length, "the Markdown copies").toBeGreaterThan(
       500,
     );
-    // The full text includes both English pages. All other pages keep only the navigation links.
+    // A story offers the same trial at the top and bottom, once in Markdown.
+    const stories = files.filter((f) =>
+      /industries\/[a-z0-9-]+\.md$/.test(f.replaceAll("\\", "/")),
+    ).length;
+    expect(stories).toBeGreaterThanOrEqual(48);
     const wrong = files.flatMap((f) => {
       const name = f.slice(siteDir.length + 1).replaceAll("\\", "/");
       const path = name.replace(/^[a-z]{2}\//, "");
       const trial = ["index.html", "index.md", "apps/crm/index.html", "apps/crm.md"].includes(path);
       const navigation = name.endsWith(".html") ? 4 : 0;
-      const want = name === "llms-full.txt" ? 2 : navigation + Number(trial);
+      const story =
+        /^industries\/[a-z0-9-]+(?:\/index\.html|\.md)$/.test(path) &&
+        path !== "industries/index.html";
+      const want =
+        name === "llms-full.txt"
+          ? 2 + stories
+          : navigation + Number(trial) + (story ? (navigation ? 2 : 1) : 0);
       const got = count(readFileSync(f, "utf8"));
       return got === want ? [] : [`${name}: ${got} links to /app/, expected ${want}`];
     });

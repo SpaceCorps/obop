@@ -35,6 +35,17 @@ use obop_storage::Fields;
 use serde_json::Value as J;
 use std::sync::Arc;
 
+/// Shared with the public directory and the sign-up form. Only the key crosses the API.
+pub const INDUSTRY_ENV: &str = "OBOP_TRIAL_INDUSTRY";
+
+pub fn industry_apps(slug: &str) -> Result<Vec<String>, String> {
+    static CATALOG: std::sync::LazyLock<J> = std::sync::LazyLock::new(|| {
+        serde_json::from_str(include_str!("../../../../packages/industries.json"))
+            .expect("industry catalog")
+    });
+    serde_json::from_value(CATALOG[slug]["apps"].clone()).map_err(|_| "unknown industry".into())
+}
+
 /// The longest a trial may be set to live, in days.
 pub const MAX_DAYS: u64 = 90;
 /// How many trial instances may exist at once unless the operator says otherwise.
@@ -147,8 +158,12 @@ impl Platform {
         name: &str,
         autonomy: u8,
         admin_password: Option<&str>,
+        industry: Option<&str>,
     ) -> Result<Instance, String> {
         let policy = self.trial_policy().ok_or(NOT_OFFERED)?;
+        if let Some(key) = industry {
+            industry_apps(key)?;
+        }
         let owner = self.owner(token)?;
         let slug = names::check(name).map_err(|e| e.message().to_string())?;
         self.auth.password_hash(&owner).ok_or("account not found")?;
@@ -194,6 +209,9 @@ impl Platform {
             "trial_ends_at".into(),
             J::from(self.clock() + policy.lifetime_secs()),
         );
+        if let Some(key) = industry {
+            f.insert("industry".into(), J::from(key));
+        }
         self.record_access(&mut f, access)?;
         self.backend.insert(TABLE, &id, &f)?;
         drop(held);
@@ -303,6 +321,11 @@ pub(crate) fn state_env(f: &Fields) -> StateEnv {
     outbound(f)
         .map(|o| (OUTBOUND_ENV, o.as_str().to_string()))
         .into_iter()
+        .chain(
+            f.get("industry")
+                .and_then(J::as_str)
+                .map(|key| (INDUSTRY_ENV, key.to_owned())),
+        )
         .collect()
 }
 

@@ -54,7 +54,9 @@ function sentences(): string[] {
   for (const s of said) found.add(s);
   // The sentences of a refused free trial are constants of `trial.rs` (OR-53).
   const trial = rust("obop-platform/src/trial.rs");
-  const consts = [...trial.matchAll(new RegExp(`pub const [A-Z_]+: &str =\\s*${literal}`, "g"))];
+  const consts = [
+    ...trial.matchAll(new RegExp(`pub const [A-Z_]+: &str =\\s*${literal}`, "g")),
+  ].filter((m) => m[1]!.includes(" "));
   expect(consts.length, "the trial's sentences were found").toBe(6);
   for (const m of consts) found.add(m[1]!.replace(/\\"/g, '"'));
   // And those of a trial that cannot become a plan now are in `subscribe.rs` (D115): four constants
@@ -136,6 +138,8 @@ const SHOWN: Record<string, string> = {
 
 /** Not shown by the sign-up app, each with the reason. The code sentence covers a client that does. */
 const NOT_SHOWN: Record<string, string> = {
+  "industry presets require a trial": "the form only sends an industry with a trial",
+  "invalid industry": "the form sends only string catalog keys",
   "the reference key is malformed": "an operator's start-up error of the key ring, never a reply",
   "the reference key could not be made": "an operator's start-up error of the key ring",
   "invalid instance address":

@@ -71,6 +71,35 @@ fn wait_gone(p: &Platform, tok: &str, id: &str) {
     panic!("the instance was never deleted");
 }
 
+#[test]
+fn industry_is_checked_before_provisioning_and_sent_to_the_instance() {
+    let r = rig(policy(14, 1, 1));
+    let tok = account(&r, "reader@example.test");
+    let api = Api(r.p.clone());
+    for body in [
+        json!({"industry": "pos"}),
+        json!({"industry": ["pos"]}),
+        json!({"industry":"book-store","plan":"solo"}),
+    ] {
+        assert!(api.create_with(&tok, "bookshop", &body).is_err());
+    }
+    let made = api
+        .create_with(
+            &tok,
+            "bookshop",
+            &json!({"industry":"book-store","plan":"trial"}),
+        )
+        .unwrap();
+    wait_for(&r.p, &tok, made["id"].as_str().unwrap(), "running");
+    let made = r.fake.created.lock().unwrap();
+    assert_eq!(made.len(), 1);
+    assert!(
+        made[0]
+            .state_env
+            .contains(&(trial::INDUSTRY_ENV, "book-store".into()))
+    );
+}
+
 fn start(r: &Rig, tok: &str, name: &str) -> Instance {
     let (i, checkout) =
         r.p.create_instance_with(tok, name, plans::TRIAL, 2, true)
