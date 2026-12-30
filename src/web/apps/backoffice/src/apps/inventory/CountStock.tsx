@@ -3,7 +3,7 @@
 // books it as a validated stock count move, so a move made meanwhile cannot leave the stock off
 // the count. Applying a count needs the group that validates moves; the quantity itself is never
 // typed in.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { fmt, t, useWorded } from "@obop/ui";
 import type { RecordExtProps } from "../../extensions.ts";
 import { useData } from "../../data.tsx";
@@ -37,6 +37,8 @@ function CountDialog({ row, onClose }: { row: RecordExtProps["row"]; onClose: ()
   const [invalid, setInvalid] = useState(false);
   const error = invalid ? t("Enter the number of units you counted") : failed;
   const [busy, setBusy] = useState(false);
+  // Enter is not locked by the button's `busy`, and a second press can come before a draw.
+  const inflight = useRef(false);
   const n = /^\d+$/.test(counted.trim()) ? Number(counted.trim()) : null;
   const diff = n === null ? null : n - onHand;
   const product = d.refText("product", String(row.product_id));
@@ -44,6 +46,7 @@ function CountDialog({ row, onClose }: { row: RecordExtProps["row"]; onClose: ()
   const lot = String(row.lot ?? "");
 
   async function submit() {
+    if (inflight.current) return;
     setFailed("");
     setInvalid(n === null);
     if (n === null) return;
@@ -52,10 +55,13 @@ function CountDialog({ row, onClose }: { row: RecordExtProps["row"]; onClose: ()
       onClose();
       return;
     }
+    inflight.current = true;
     setBusy(true);
     const out = await d.run("stock_count.apply", { item: row.id, counted: n });
-    setBusy(false);
+    // Only a refused count can be tried again: a saved one stays locked until the dialog closes.
     if (out.kind !== "ok") {
+      inflight.current = false;
+      setBusy(false);
       setFailed(() =>
         out.kind === "error"
           ? serverMessage(out.message)
