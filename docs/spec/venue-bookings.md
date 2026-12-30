@@ -139,9 +139,9 @@ Details may change during the build.
 | `venue_bookings_booking` | stage_id (ref), performer_name, performer_email, performer_phone (personal data), day, start_minute, end_minute, notes, state |
 
 - File: `packages/venue_bookings.toml`.
-- State: `requested → confirmed → played`, and `requested → cancelled` (`cancel_requested`: cancel a booking that is still requested) or `confirmed → cancelled` (`cancel_confirmed`: cancel a booking that was already confirmed). Played and cancelled bookings cannot be changed. `mark_played` and both cancel actions carry a `ui.confirm` question, shown by the back office only.
+- State: `requested → confirmed → played`, and `requested → cancelled` (`cancel_requested`: cancel a booking that is still requested) or `confirmed → cancelled` (`cancel_confirmed`: cancel a booking that was already confirmed). `confirmed → no_show` (`no_show`: mark as no-show). Played, cancelled and no-show bookings cannot be changed. Undo actions: `undo_played` (played → confirmed), `undo_cancel` (cancelled → requested), `undo_no_show` (no_show → confirmed). `mark_played`, `no_show`, both cancel actions and all undo actions carry a `ui.confirm` question, shown by the back office only.
 - Rule: a booking must end after its start (`end_minute > start_minute`); zero-length bookings are not allowed.
-- Rule: no two bookings on one stage at overlapping times (`no_overlap` on `[start, end)`); cancelled bookings don't count.
+- Rule: no two bookings on one stage at overlapping times (`no_overlap` on `[start, end)`); cancelled and no-show bookings don't count.
 - Limitation: a booking that crosses midnight (for example 23:00 to 02:00) cannot be booked as one booking. Book it as two bookings, one per day. A future version may lift this.
 - Names may not be empty (`min_length = 1` on the stage name and `performer_name`).
 - Groups: `venue_bookings.booker` (creates and changes bookings) and `venue_bookings.manager` (manages stages). A manager always holds both groups.
