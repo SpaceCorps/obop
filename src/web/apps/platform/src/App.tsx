@@ -1,3 +1,4 @@
+import { SelfHosted } from "./SelfHosted.tsx";
 import { Industry, readIndustry, rememberIndustry, type Choice } from "./Industry.tsx";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -447,6 +448,7 @@ function Auth({
           >
             {mode === "signup" ? t("I already have an account") : t("Create an account")}
           </Button>
+          <SelfHosted />
           <LanguageMenu align="start" />
         </form>
       )}
@@ -940,6 +942,7 @@ function SignedIn({
           </a>
         </h1>
         <span className="grow" />
+        <SelfHosted />
         <LanguageMenu />
         <Button variant="ghost" icon="shield-check" onClick={() => setSecurity(true)}>
           {t("Security")}
