@@ -917,6 +917,97 @@ fn br_co_15_in_cii_warns_when_the_vat_was_not_added() {
     assert_eq!(rule(&cii, "BR-CO-15"), vec![]);
 }
 
+// ---- BR-S-10 and the same rule of the other categories: why there is no VAT ----------------------
+
+/// The -10 rules that `xml` breaks when its VAT group has this category and these reasons.
+fn reason_rules(xml: &str, category: &str, text: Option<&str>, code: Option<&str>) -> Vec<String> {
+    let mut inv = read(xml.as_bytes()).unwrap();
+    let group = &mut inv.vat_breakdown[0];
+    group.category = category.to_owned();
+    group.exemption_reason = text.map(str::to_owned);
+    group.exemption_reason_code = code.map(str::to_owned);
+    let rules = validate(&inv).into_iter().filter(Finding::is_fatal);
+    rules
+        .map(|f| f.rule.to_owned())
+        .filter(|r| r.ends_with("-10") && r != "BR-CO-10")
+        .collect()
+}
+
+/// A text or a code is enough, and as in CEN's rule an empty element counts as one.
+#[test]
+fn only_a_vat_group_without_vat_gives_a_reason() {
+    let categories = [
+        ("E", "BR-E-10", true),
+        ("AE", "BR-AE-10", true),
+        ("K", "BR-IC-10", true),
+        ("G", "BR-G-10", true),
+        ("O", "BR-O-10", true),
+        ("S", "BR-S-10", false),
+        ("Z", "BR-Z-10", false),
+        ("L", "BR-IG-10", false),
+        ("M", "BR-IP-10", false),
+    ];
+    let reasons = [
+        (None, None),
+        (Some("Reverse charge"), None),
+        (None, Some("VATEX-EU-AE")),
+        (Some("Reverse charge"), Some("VATEX-EU-AE")),
+        (Some(""), None),
+        (None, Some("")),
+    ];
+    for xml in [S01, S10] {
+        for (text, code) in reasons {
+            for (category, id, needs) in categories {
+                let given = text.is_some() || code.is_some();
+                let broken = if given == needs { vec![] } else { vec![id] };
+                let found = reason_rules(xml, category, text, code);
+                assert_eq!(found, broken, "{category} {text:?} {code:?}");
+            }
+            // Not a category of EN 16931: for the check of the code list, not for these rules.
+            assert_eq!(reason_rules(xml, "B", text, code), Vec::<String>::new());
+        }
+    }
+}
+
+#[test]
+fn a_wrong_reason_names_the_group_and_its_category() {
+    let mut inv = read(S01.as_bytes()).unwrap();
+    inv.vat_breakdown[0].exemption_reason = Some("Reverse charge".to_owned());
+    let mut second = inv.vat_breakdown[0].clone();
+    second.category = "AE".to_owned();
+    second.exemption_reason = None;
+    inv.vat_breakdown.push(second);
+    let finding = |rule, message: &str| Finding {
+        rule,
+        severity: Severity::Fatal,
+        message: message.to_owned(),
+        amounts: None,
+        terms: vec!["BT-120", "BT-121", "BT-118"],
+    };
+    assert_eq!(
+        rule(&inv, "BR-S-10"),
+        [finding(
+            "BR-S-10",
+            "VAT breakdown 1: category S (standard rate) must not have a VAT exemption reason"
+        )]
+    );
+    assert_eq!(
+        rule(&inv, "BR-AE-10"),
+        [finding(
+            "BR-AE-10",
+            "VAT breakdown 2: category AE (reverse charge) needs a VAT exemption reason, as text \
+             or as a code"
+        )]
+    );
+    // Software that writes every field: the user sees no reason, so the message says it is empty.
+    inv.vat_breakdown[0].exemption_reason = Some(String::new());
+    assert_eq!(
+        rule(&inv, "BR-S-10")[0].message,
+        "VAT breakdown 1: category S (standard rate) must not have a VAT exemption reason, not \
+         even an empty one"
+    );
+}
+
 // ---- the list of rules --------------------------------------------------------------------------
 
 /// The list a user sees comes from the table that validate() runs, so a new rule is in it. That a

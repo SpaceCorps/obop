@@ -89,6 +89,13 @@ const CHECKS: &[(&[&str], Check)] = &[
         third_party_payments,
     ),
     (&["BR-CO-17"], br_co_17),
+    (
+        &[
+            "BR-S-10", "BR-Z-10", "BR-E-10", "BR-AE-10", "BR-IC-10", "BR-G-10", "BR-O-10",
+            "BR-IG-10", "BR-IP-10",
+        ],
+        exemption_reason,
+    ),
     (&["BR-CO-25"], br_co_25),
 ];
 
@@ -577,6 +584,53 @@ fn br_co_17(inv: &EInvoice, out: &mut Vec<Finding>) {
             finding.message = format!("VAT breakdown {}: VAT is {vat} but {why}", i + 1);
         }
         out.push(finding);
+    }
+}
+
+/// BR-S-10 and the same rule of the other VAT categories: a VAT group without VAT says why, as text
+/// (BT-120) or as a code (BT-121). The standard rate, the zero rate, IGIC and IPSI must not have a
+/// reason.
+///
+/// As in CEN's rule an empty element counts as a reason, and what the text says is not checked. A
+/// category that EN 16931 does not have is for the check of the code list. CEN's CII file has the
+/// names of the rules for IGIC and IPSI the other way round; obop uses those of its UBL file.
+fn exemption_reason(inv: &EInvoice, out: &mut Vec<Finding>) {
+    for (i, group) in inv.vat_breakdown.iter().enumerate() {
+        let (rule, name, needed) = match group.category.as_str() {
+            "S" => ("BR-S-10", "standard rate", false),
+            "Z" => ("BR-Z-10", "zero rate", false),
+            "E" => ("BR-E-10", "exempt from VAT", true),
+            "AE" => ("BR-AE-10", "reverse charge", true),
+            "K" => ("BR-IC-10", "intra-community supply", true),
+            "G" => ("BR-G-10", "export outside the EU", true),
+            "O" => ("BR-O-10", "not subject to VAT", true),
+            "L" => ("BR-IG-10", "IGIC", false),
+            "M" => ("BR-IP-10", "IPSI", false),
+            _ => continue,
+        };
+        let reasons = [&group.exemption_reason, &group.exemption_reason_code];
+        let given = reasons.iter().any(|reason| reason.is_some());
+        if given == needed {
+            continue;
+        }
+        let problem = if needed {
+            "needs a VAT exemption reason, as text or as a code"
+        } else if reasons.into_iter().flatten().all(String::is_empty) {
+            "must not have a VAT exemption reason, not even an empty one"
+        } else {
+            "must not have a VAT exemption reason"
+        };
+        out.push(Finding {
+            rule,
+            severity: Severity::Fatal,
+            message: format!(
+                "VAT breakdown {}: category {} ({name}) {problem}",
+                i + 1,
+                group.category
+            ),
+            amounts: None,
+            terms: vec!["BT-120", "BT-121", "BT-118"],
+        });
     }
 }
 
