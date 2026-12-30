@@ -4,13 +4,16 @@
 // when a booking lies outside); a free slot fills Start and End, keeping the length already set.
 // A resource for several at once (a group class) is full only at its capacity, and says how many
 // places are left. When the times chosen are full it says who is there, before the form is saved.
-import { useEffect, useState } from "react";
-import { Icon, t } from "@obop/ui";
-import { search, type Row } from "../../api.ts";
+// When the bookings or the capacity could not be read, no time is offered: it says so and offers to
+// try again.
+import { useEffect, useRef, useState } from "react";
+import { Button, Icon, Notice, t } from "@obop/ui";
+import { search } from "../../api.ts";
 import { useData } from "../../data.tsx";
 import type { RecordSectionProps } from "../../extensions.ts";
 import { companyDay, companyMinute, formatDate, validDate } from "../../format.ts";
 import { useFieldForm } from "../../inputs/form.ts";
+import { serverMessage } from "../../serverMessage.ts";
 import { APPOINTMENT, freeSlots, mostAtOnce, overlaps, slotTime, type Booking } from "./slots.ts";
 import "./appointments.css";
 
@@ -27,8 +30,12 @@ export function SlotPicker(p: RecordSectionProps) {
   const day = str(form?.peek("day"));
   const start = minute(form?.peek("start_minute"));
   const end = minute(form?.peek("end_minute"));
+  // Null until the bookings are read, and when that failed (`failed`, the server's words).
   const [taken, setTaken] = useState<Booking[] | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
   const [capacity, setCapacity] = useState(1);
+  const [tries, setTries] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
   const self = p.row?.id ?? "";
   const ready = !!resource && validDate(day);
 
@@ -36,6 +43,7 @@ export function SlotPicker(p: RecordSectionProps) {
     if (!ready) return;
     let live = true;
     setTaken(null);
+    setFailed(null);
     void Promise.all([
       // A missed appointment does not hold its place either (`ignore_states` of the server's rule).
       search(d.token, APPOINTMENT, {
@@ -53,11 +61,12 @@ export function SlotPicker(p: RecordSectionProps) {
       }),
     ]).then(([r, of]) => {
       if (!live) return;
-      const most = "error" in of ? 1 : Number(of.rows[0]?.capacity ?? 1);
+      if ("error" in r) return setFailed(r.error);
+      if ("error" in of) return setFailed(of.error);
+      const most = Number(of.rows[0]?.capacity ?? 1);
       setCapacity(most >= 1 ? Math.floor(most) : 1);
-      const rows: Row[] = "error" in r ? [] : r.rows;
       setTaken(
-        rows
+        r.rows
           .filter((x) => x.id !== self)
           .map((x) => ({
             id: x.id,
@@ -70,12 +79,17 @@ export function SlotPicker(p: RecordSectionProps) {
     return () => {
       live = false;
     };
-  }, [d.token, resource, day, self, ready, d.mutations]);
+  }, [d.token, resource, day, self, ready, d.mutations, tries]);
 
   if (!form || !p.canEdit) return null;
   const locked = p.row && ["done", "cancelled", "no_show"].includes(str(p.row.state));
   if (locked) return null;
 
+  const tryAgain = () => {
+    // The button that was pressed goes away.
+    heading.current?.focus();
+    setTries((n) => n + 1);
+  };
   const length = start !== null && end !== null && end > start ? end - start : 30;
   const chosen = start !== null && end !== null && end > start;
   const clash =
@@ -93,7 +107,7 @@ export function SlotPicker(p: RecordSectionProps) {
 
   return (
     <section className="fsec ap-slots" aria-labelledby="ap-slots-head">
-      <h3 className="fsec-head ap-slots-head" id="ap-slots-head">
+      <h3 className="fsec-head ap-slots-head" id="ap-slots-head" ref={heading} tabIndex={-1}>
         <Icon name="clock" size={16} />
         {t("Free times")}
       </h3>
@@ -117,23 +131,33 @@ export function SlotPicker(p: RecordSectionProps) {
               })}
             </p>
           ))}
-          <p className="hint ap-slots-sub">
-            {taken === null
-              ? t("Loading")
-              : !slots.some((s) => s.free) && slots.some((s) => s.kind === "past")
-                ? t("{resource} on {day}: no free time left today", {
-                    resource: d.refText("appointments_resource", resource),
-                    day: formatDate(day),
-                  })
-                : t(
-                    "{resource} on {day}: {count, plural, =0 {fully booked} one {# free slot} other {# free slots}}",
-                    {
+          {failed !== null ? (
+            <Notice
+              tone="danger"
+              title={t("Could not load records")}
+              action={<Button onClick={tryAgain}>{t("Try again")}</Button>}
+            >
+              {serverMessage(failed)}
+            </Notice>
+          ) : (
+            <p className="hint ap-slots-sub">
+              {taken === null
+                ? t("Loading")
+                : !slots.some((s) => s.free) && slots.some((s) => s.kind === "past")
+                  ? t("{resource} on {day}: no free time left today", {
                       resource: d.refText("appointments_resource", resource),
                       day: formatDate(day),
-                      count: slots.filter((s) => s.free).length,
-                    },
-                  )}
-          </p>
+                    })
+                  : t(
+                      "{resource} on {day}: {count, plural, =0 {fully booked} one {# free slot} other {# free slots}}",
+                      {
+                        resource: d.refText("appointments_resource", resource),
+                        day: formatDate(day),
+                        count: slots.filter((s) => s.free).length,
+                      },
+                    )}
+            </p>
+          )}
           {taken !== null && chosen && capacity > 1 && (
             <p className="hint ap-slots-sub">{left(start, end)}</p>
           )}

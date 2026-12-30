@@ -10,6 +10,9 @@
 .ap-slots-sub {
   margin: var(--space-1) 0 var(--space-3);
 }
+.ap-slots .notice {
+  margin-block-start: var(--space-2);
+}
 .ap-warn {
   display: flex;
   align-items: flex-start;
