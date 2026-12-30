@@ -586,6 +586,9 @@ label = "Licences inutilisées"
 [labels.fr.model.equipment_software_tool.filter.prices_do_not_match]
 label = "Les prix ne concordent pas"
 
+[labels.fr.model.equipment_software_tool.filter.seats_at_an_old_price]
+label = "Licences à un ancien prix"
+
 [labels.fr.model.equipment_software_tool.field.name]
 label = "Nom"
 description = "Le nom de l’outil"
@@ -666,6 +669,22 @@ description = "Indique si l’outil est payé : actif, résilié"
 active = "Actif"
 cancelled = "Résilié"
 
+[labels.fr.model.equipment_software_tool.field.price_followed]
+label = "Prix repris"
+description = "Si les licences attribuées portent le prix actuel de l’outil"
+
+[labels.fr.model.equipment_software_tool.field.seats_followed]
+label = "Nombre de licences repris"
+description = "Si les licences attribuées portent le nombre actuel de licences de l’outil"
+
+[labels.fr.model.equipment_software_tool.field.billing_followed]
+label = "Facturation reprise"
+description = "Si les licences attribuées portent la facturation actuelle de l’outil"
+
+[labels.fr.model.equipment_software_tool.field.seat_warning]
+label = "Avertissement sur les licences"
+description = "Le signale lorsque les licences attribuées sont encore à un ancien prix de l’outil"
+
 [labels.fr.model.equipment_software_tool.action.give_seat]
 label = "Donner une licence"
 description = "Donner à un employé une licence à partir d’aujourd’hui ; elle suit le prix de l’outil"
@@ -691,6 +710,15 @@ message = "Des personnes occupent encore un poste : libérez d’abord leurs pos
 label = "Reprendre"
 description = "Payer à nouveau un outil résilié"
 done = "L’outil est de nouveau actif"
+
+[labels.fr.model.equipment_software_tool.action.change_price]
+label = "Modifier le prix"
+description = "Modifier le prix, la facturation ou le nombre de licences ; les licences attribuées suivent"
+confirm = "Les licences que les personnes ont maintenant suivent le nouveau prix, sauf un prix fixé pour une personne. Les licences terminées gardent ce qu’elles ont coûté."
+done = "Le prix est modifié"
+
+[labels.fr.model.equipment_software_tool.action.change_price.assert.paying_for_price]
+message = "L’outil est résilié : réactivez-le d’abord."
 
 [labels.fr.model.equipment_software_seat]
 name = "Licence logicielle"
@@ -723,6 +751,30 @@ description = "L’outil auquel la licence donne accès"
 [labels.fr.model.equipment_software_seat.field.own_price]
 label = "Prix propre"
 description = "Ce que coûte par mois la licence de cette personne, si c’est différent. Vide : la licence suit le prix de l’outil"
+
+[labels.fr.model.equipment_software_seat.field.tool_total]
+label = "Prix total de l’outil"
+description = "Le prix de l’outil pour toutes ses licences, tel que la licence l’a repris en dernier"
+
+[labels.fr.model.equipment_software_seat.field.tool_seats]
+label = "Licences de l’outil"
+description = "Pour combien de licences l’outil payait, tel que la licence l’a repris en dernier"
+
+[labels.fr.model.equipment_software_seat.field.tool_billing]
+label = "Facturation de l’outil"
+description = "À quelle fréquence l’outil était facturé, tel que la licence l’a repris en dernier : mensuelle, annuelle"
+
+[labels.fr.model.equipment_software_seat.field.tool_billing.options]
+monthly = "Mensuelle"
+yearly = "Annuelle"
+
+[labels.fr.model.equipment_software_seat.field.ended_price]
+label = "Prix à la fin"
+description = "Ce que la licence coûtait par mois le jour où elle a pris fin"
+
+[labels.fr.model.equipment_software_seat.field.price]
+label = "Prix"
+description = "Ce que la licence coûte par mois : le prix fixé pour cette personne, sinon le prix d’une licence de l’outil"
 
 [labels.fr.model.equipment_software_seat.field.price_source]
 label = "Origine du prix"

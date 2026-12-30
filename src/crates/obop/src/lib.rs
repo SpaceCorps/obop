@@ -69,6 +69,8 @@ mod equipment_purchases_tests;
 #[cfg(test)]
 mod equipment_report_tests;
 #[cfg(test)]
+mod equipment_seat_report_tests;
+#[cfg(test)]
 mod equipment_seats_tests;
 #[cfg(test)]
 mod equipment_tests;

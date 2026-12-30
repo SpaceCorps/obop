@@ -114,6 +114,10 @@ fn every_action_runs_in_the_package_the_catalogue_installs() {
         "equipment_software_tool.give_seat",
         json!({"id": chat, "employee_id": ann}),
     );
+    c.act(
+        "equipment_software_tool.change_price",
+        json!({"id": chat, "total_price": 12_000, "billing": "monthly", "seats": 5}),
+    );
     let seats = c.call("equipment_software_seat.list", json!({}));
     c.act("equipment_software_seat.end", json!({"id": seats[0]["id"]}));
     c.act("equipment_software_tool.cancel", json!({"id": chat}));
