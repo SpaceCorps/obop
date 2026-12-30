@@ -68,6 +68,8 @@ fn sample_01_reads_every_term() {
             rate: Some(dec("19")),
             taxable_amount: dec("1000.00"),
             tax_amount: dec("190.00"),
+            exemption_reason: None,
+            exemption_reason_code: None,
         }]
     );
     assert_eq!(
@@ -480,6 +482,33 @@ fn optional_terms_may_be_absent() {
     .unwrap();
     assert_eq!(inv.lines[0].vat_category, "O");
     assert_eq!(inv.lines[0].vat_rate, None);
+}
+
+/// BT-120 and BT-121 say why a VAT group has no VAT. An empty element is not an absent one: CEN's
+/// rules only ask whether it is there.
+#[test]
+fn the_exemption_reason_of_a_vat_group_is_read() {
+    let group = "<ram:BasisAmount>1000.00</ram:BasisAmount><ram:CategoryCode>S</ram:CategoryCode>";
+    let with = |text: &str, code: &str| edit(S01, group, &format!("{text}{group}{code}"));
+    let reason = |text: &str, code: &str| {
+        let group = read_str(&with(text, code)).unwrap().vat_breakdown.remove(0);
+        (group.exemption_reason, group.exemption_reason_code)
+    };
+    let text = "<ram:ExemptionReason> Reverse charge </ram:ExemptionReason>";
+    let code = "<ram:ExemptionReasonCode>VATEX-EU-AE</ram:ExemptionReasonCode>";
+    let some = |s: &str| Some(s.to_owned());
+    assert_eq!(reason(text, ""), (some("Reverse charge"), None));
+    assert_eq!(reason("", code), (None, some("VATEX-EU-AE")));
+    assert_eq!(reason("<ram:ExemptionReason/>", ""), (some(""), None));
+    assert_eq!(
+        reason("", "<ram:ExemptionReasonCode> </ram:ExemptionReasonCode>"),
+        (None, some(""))
+    );
+    assert_eq!(
+        err(&with(&text.repeat(2), "")),
+        "BT-120 VAT exemption reason text (VAT breakdown 1) \"ExemptionReason\" is not valid: \
+         appears more than once"
+    );
 }
 
 // ---- Values that cannot be read ----------------------------------------------------------------

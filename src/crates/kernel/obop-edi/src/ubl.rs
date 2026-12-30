@@ -11,7 +11,8 @@ use crate::model::{
 };
 use crate::vat_totals::{BT110, vat_totals};
 use crate::xml::{
-    Ns, child, child_in, children, opt_decimal, opt_text, path, req_decimal, req_text,
+    Ns, child, child_in, children, opt_decimal, opt_text, opt_text_or_empty, path, req_decimal,
+    req_text,
 };
 
 /// The root namespace of a UBL invoice.
@@ -298,12 +299,22 @@ fn vat_group(node: Node<'_, '_>, n: usize) -> Result<VatGroup, ReadError> {
     let bt117 = format!("BT-117 VAT amount (VAT breakdown {n})");
     let bt118 = format!("BT-118 VAT category code (VAT breakdown {n})");
     let bt119 = format!("BT-119 VAT rate (VAT breakdown {n})");
+    let bt120 = format!("BT-120 VAT exemption reason text (VAT breakdown {n})");
+    let bt121 = format!("BT-121 VAT exemption reason code (VAT breakdown {n})");
     let category = child(node, CAC, "TaxCategory", &bt118)?;
     Ok(VatGroup {
         category: req_text(child_in(category, CBC, "ID", &bt118)?, &bt118)?,
         rate: opt_decimal(child_in(category, CBC, "Percent", &bt119)?, &bt119)?,
         taxable_amount: req_decimal(child(node, CBC, "TaxableAmount", &bt116)?, &bt116)?,
         tax_amount: req_decimal(child(node, CBC, "TaxAmount", &bt117)?, &bt117)?,
+        exemption_reason: opt_text_or_empty(
+            child_in(category, CBC, "TaxExemptionReason", &bt120)?,
+            &bt120,
+        )?,
+        exemption_reason_code: opt_text_or_empty(
+            child_in(category, CBC, "TaxExemptionReasonCode", &bt121)?,
+            &bt121,
+        )?,
     })
 }
 

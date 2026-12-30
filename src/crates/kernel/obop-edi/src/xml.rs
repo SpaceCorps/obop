@@ -97,6 +97,15 @@ pub(crate) fn opt_text(
     }
 }
 
+/// [`opt_text`] for a term that a rule only asks to be there: an empty element is `Some("")`.
+pub(crate) fn opt_text_or_empty(
+    node: Option<Node<'_, '_>>,
+    term: &str,
+) -> Result<Option<String>, ReadError> {
+    node.map(|n| text(n, term).map(Option::unwrap_or_default))
+        .transpose()
+}
+
 /// The text of a required element: absent or empty is [`ReadError::Missing`].
 pub(crate) fn req_text(node: Option<Node<'_, '_>>, term: &str) -> Result<String, ReadError> {
     opt_text(node, term)?.ok_or_else(|| ReadError::missing(term))

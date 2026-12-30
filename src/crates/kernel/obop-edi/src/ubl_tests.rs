@@ -5,6 +5,8 @@ use obop_values::Decimal;
 use super::*;
 
 const S02: &str = include_str!("../../../../testdata/e-invoices/own/02-valid-ubl-consulting.xml");
+const S12: &str =
+    include_str!("../../../../testdata/e-invoices/own/12-valid-ubl-se-reverse-charge.xml");
 
 /// `src` with `from` replaced by `to`; `from` must occur exactly once.
 fn edit(src: &str, from: &str, to: &str) -> String {
@@ -96,6 +98,8 @@ fn sample_02_reads_every_term() {
             rate: Some(dec("19")),
             taxable_amount: dec("960.00"),
             tax_amount: dec("182.40"),
+            exemption_reason: None,
+            exemption_reason_code: None,
         }]
     );
     assert_eq!(
@@ -382,6 +386,35 @@ fn with_vat_currency(vat_currency: &str, amount: &str) -> String {
         "  <cac:LegalMonetaryTotal>",
         &format!("  <cac:TaxTotal>{amount}</cac:TaxTotal>\n  <cac:LegalMonetaryTotal>"),
     )
+}
+
+/// BT-120 and BT-121 say why a VAT group has no VAT. An empty element is not an absent one: CEN's
+/// rules only ask whether it is there.
+#[test]
+fn the_exemption_reason_of_a_vat_group_is_read() {
+    let text = "<cbc:TaxExemptionReason>Omvänd betalningsskyldighet</cbc:TaxExemptionReason>";
+    let code = "<cbc:TaxExemptionReasonCode>VATEX-EU-AE</cbc:TaxExemptionReasonCode>";
+    let reason = |xml: &str| {
+        let group = read_str(xml).unwrap().vat_breakdown.remove(0);
+        (group.exemption_reason, group.exemption_reason_code)
+    };
+    let some = |s: &str| Some(s.to_owned());
+    let both = (some("Omvänd betalningsskyldighet"), some("VATEX-EU-AE"));
+    assert_eq!(reason(S12), both);
+    let text_only = edit(S12, code, "");
+    assert_eq!(reason(&text_only), (both.0, None));
+    assert_eq!(reason(&edit(&text_only, text, "")), (None, None));
+    let empty = edit(&text_only, text, "<cbc:TaxExemptionReason/>");
+    assert_eq!(reason(&empty), (some(""), None));
+    let empty = "<cbc:TaxExemptionReasonCode> </cbc:TaxExemptionReasonCode>";
+    let empty = edit(&edit(S12, text, ""), code, empty);
+    assert_eq!(reason(&empty), (None, some("")));
+    // CEN: UBL-SR-32, the text at most once.
+    assert_eq!(
+        err(&edit(S12, text, &text.repeat(2))),
+        "BT-120 VAT exemption reason text (VAT breakdown 1) \"TaxExemptionReason\" is not valid: \
+         appears more than once"
+    );
 }
 
 // ---- the VAT breakdown belongs to the VAT total in the invoice currency ---------------------------
