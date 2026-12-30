@@ -1,4 +1,4 @@
-import { servers, recommended, additions } from "../../data/pricing.ts";
+import { servers, rates, additions } from "../../data/pricing.ts";
 import type { Messages } from "../../i18n/types.ts";
 import { appName, type App } from "./apps.ts";
 
@@ -101,15 +101,20 @@ export function pricingMirror(m: Messages): string {
     `### ${p.serverTitle}`,
     "",
     p.guidance,
+    p.basis,
+    p.usage,
     "",
   ];
-  servers(p).forEach((s, i) =>
+  servers(m).forEach((s) =>
     out.push(
-      `- **${s.name}**${i === recommended ? " (" + p.recommended + ")" : ""} · ${s.vcpu} vCPU · ${s.ram} RAM · ${s.storage} NVMe · ${s.tokens} ${p.tokens} · ${s.price}${period}`,
+      `- **${p.team} ${s.team}** · ${p.traffic} ${s.traffic} · ${p.perPerson} ${s.perPerson} · ${p.coverage} ≈ ${Math.floor(s.tokens / rates.regular)} · ${s.vcpu} vCPU · ${s.ram} RAM · ${s.storage} NVMe · ${s.tokens} ${p.tokens} · ${s.price}${period}`,
     ),
   );
   out.push("", p.note, "", `### ${p.aiTitle} (${p.optional})`, "", p.aiLead, "");
-  for (const a of additions) out.push(`- +${a.tokens} ${p.tokens} · $${a.usd}${period}`);
+  for (const a of additions)
+    out.push(
+      `- ≈ ${Math.floor(a.tokens / rates.regular)} ${p.more} · +${a.tokens} ${p.tokens} · $${a.usd}${period}`,
+    );
   out.push(
     "",
     `## ${p.enterprise}`,

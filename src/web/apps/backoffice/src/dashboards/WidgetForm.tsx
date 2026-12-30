@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Button,
   Dialog,
@@ -196,6 +196,8 @@ export function WidgetForm(p: {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [error, setError] = useWorded();
   const [busy, setBusy] = useState(false);
+  // Enter is not locked by the button's `busy`, and a second press can come before a draw.
+  const inflight = useRef(false);
   const tiles = useRows("dashboards_widget");
   const ix = useReportIndex();
   const recent = useMemo(() => {
@@ -290,6 +292,7 @@ export function WidgetForm(p: {
   });
 
   async function save() {
+    if (inflight.current) return;
     const errs: Record<string, string> = {};
     if (!title.trim()) errs.title = t("Give the tile a title");
     if (!model) errs.model = t("Pick what the tile reads");
@@ -310,6 +313,7 @@ export function WidgetForm(p: {
     if (filterError) errs.filter = filterError;
     setErrors(errs);
     if (Object.keys(errs).length) return;
+    inflight.current = true;
     setBusy(true);
     setError(null);
     const err = await p.onSave({
@@ -322,6 +326,7 @@ export function WidgetForm(p: {
       period: dated ? draft.period || null : null,
       filter: text.trim() || null,
     });
+    inflight.current = false;
     setBusy(false);
     if (err) setError(() => err);
   }

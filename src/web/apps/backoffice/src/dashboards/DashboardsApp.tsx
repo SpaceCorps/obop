@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   Button,
   ConfirmDialog,
@@ -113,10 +113,15 @@ function DashboardForm(p: {
   const [shared, setShared] = useState(p.initial?.shared ?? true);
   const [err, setErr] = useWorded();
   const [busy, setBusy] = useState(false);
+  // Enter is not locked by the button's `busy`, and a second press can come before a draw.
+  const inflight = useRef(false);
   async function save() {
+    if (inflight.current) return;
     if (!title.trim()) return setErr(() => t("Give the dashboard a title"));
+    inflight.current = true;
     setBusy(true);
     const e = await p.onSave({ title: title.trim(), description: description.trim(), shared });
+    inflight.current = false;
     setBusy(false);
     if (e) setErr(() => e);
   }

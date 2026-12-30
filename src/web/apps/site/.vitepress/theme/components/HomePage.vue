@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { useSite, GITHUB } from "../composables.ts";
+import { servers } from "../../../data/pricing.ts";
 import AppsGrid from "./AppsGrid.vue";
 import AssistantDemo from "./AssistantDemo.vue";
 
@@ -176,12 +177,12 @@ const ownership = [
             }}
           </p>
           <dl>
-            <div v-for="(plan, i) in m.pricing.plans.slice(1, 4)" :key="plan.name">
+            <div v-for="(server, i) in servers(m).slice(0, 3)" :key="server.team">
               <dt>
-                <span lang="en">{{ ["1–10", "10–30", "30+"][i] }} users</span
-                ><small>{{ plan.name }}</small>
+                <span>{{ m.pricing.team }} · {{ server.team }}</span>
+                <small>{{ m.pricing.traffic }} · {{ server.traffic }}</small>
               </dt>
-              <dd>{{ plan.price }}{{ locale === "en" ? " a month" : plan.period }}</dd>
+              <dd>{{ server.price }}{{ m.pricing.plans[i + 1]?.period }}</dd>
             </div>
           </dl>
           <p class="model-note">{{ m.home.pricingFine }}</p>
