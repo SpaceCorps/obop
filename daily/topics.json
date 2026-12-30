@@ -527,6 +527,13 @@
    "sources": [
     "src/packages/dashboards.toml"
    ]
-  }
- ]
+  },
+    {"id": "outbound-mail-module", "kind": "feature", "angle": "The mail module: mail servers, templates, the delivery log, retries and what it does not send yet", "sources": ["docs/spec/mail.md", "src/crates/kernel/obop-mail"]},
+    {"id": "observability-health-and-metrics", "kind": "how-to", "angle": "Monitoring an obop instance: health, readiness and metrics routes and what to watch", "sources": ["docs/OBSERVABILITY.md", "docs/DEPLOY.md"]},
+    {"id": "jobs-and-schedules", "kind": "architecture", "angle": "Background jobs and schedules: how work runs outside a request and how failures show", "sources": ["src/crates/kernel/obop-jobs", "src/crates/kernel/obop-jobs-module"]},
+    {"id": "instance-branding", "kind": "how-to", "angle": "Branding your own instance: name, logo and colours, and which surfaces use them", "sources": ["docs/spec/branding.md", "docs/DEPLOY.md"]},
+    {"id": "oauth-sign-in-for-mcp-clients", "kind": "architecture", "angle": "OAuth sign-in for chat clients that connect over MCP: consent, scopes and what is untested", "sources": ["src/crates/kernel/obop-oauth", "src/web/apps/site/content/en/docs/agents"]},
+    {"id": "updating-an-obop-instance", "kind": "how-to", "angle": "Updating a self-hosted obop: releases, the update command and backups first", "sources": ["docs/RELEASING.md", "src/crates/kernel/obop-update"]},
+    {"id": "public-site-seo-and-agents", "kind": "feature", "angle": "What the obop public site gives search engines and AI agents: sitemap, feed, robots.txt and llms.txt", "sources": ["src/crates/kernel/obop-site/src/seo.rs", "src/web/apps/site/content/en/docs/web-shop.md"]}
+  ]
 }
