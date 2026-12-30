@@ -265,43 +265,70 @@
   }
   // The estimate never submits the selection. Server fees and AI subscriptions use
   // different currencies, so the two amounts stay separate.
-  const pricing = doc.querySelector(".pricing .builder");
+  const pricing = doc.querySelector(".pricing .calculator");
   if (pricing) {
-    const radios = pricing.querySelectorAll("input[type=radio]");
+    const find = (selector) => pricing.querySelector(selector);
+    const team = find("[name=team]");
+    const visitors = find("[name=visitors]");
+    const pace = find("[name=pace]");
+    const rows = Array.from(pricing.querySelectorAll("tbody tr"));
     const packs = pricing.querySelectorAll(".pack");
+    const balance = find(".balance");
+    const reason = find(".reason");
     const updateEstimate = () => {
-      const server = pricing.querySelector("[name=server]:checked").dataset;
-      const extra = pricing.querySelector('.pack[aria-pressed="true"]')?.dataset ?? {
-        usd: 0,
-        tokens: 0,
-      };
-      pricing.querySelector(".addon-cost").hidden = !Number(extra.tokens);
-      for (const radio of radios)
-        radio.closest("label").classList.toggle("selected", radio.checked);
-      const put = (selector, value) => {
-        pricing.querySelector(selector).textContent = value;
-      };
-      put(".amount .base-price", server.price);
-      put(".amount .boost-price", Number(extra.usd) ? " + $" + extra.usd : "");
-      put(".size-name", server.name);
-      put(".size-price", server.price);
-      put(".spec", server.spec);
-      put(".base-tokens", server.tokens);
-      put(".extra-cost", Number(extra.usd) ? " ($" + extra.usd + ")" : "");
-      put(".extra-tokens", "+" + extra.tokens);
-      put(".total strong:last-child", Number(server.tokens) + Number(extra.tokens));
+      const valid = team.validity.valid && visitors.validity.valid;
+      const staff = team.valueAsNumber;
+      const traffic = visitors.valueAsNumber;
+      const coverage = (tokens) => Math.floor(tokens / Number(pace.value));
+      const fit = valid
+        ? rows.findIndex(
+            ({ dataset: s }) => staff <= Number(s.team) && traffic <= Number(s.visitors),
+          )
+        : -1;
+      find(".invalid").hidden = valid;
+      find(".estimate").hidden = fit < 0;
+      find(".addons").hidden = fit < 0;
+      find(".custom").hidden = !valid;
+      for (const [i, row] of rows.entries()) {
+        row.classList.toggle("selected", i === fit);
+        row.querySelector(".rec").hidden = i !== fit;
+        row.querySelector(".included-users").textContent = coverage(Number(row.dataset.tokens));
+      }
+      if (fit < 0) return;
+      const server = rows[fit].dataset;
+      const previous = rows[fit - 1]?.dataset;
+      const teamLarger = previous && staff > Number(previous.team);
+      const busier = previous && traffic > Number(previous.visitors);
+      const why = !previous
+        ? "fits"
+        : teamLarger && busier
+          ? "both"
+          : teamLarger
+            ? "team"
+            : "traffic";
+      reason.textContent = reason.dataset[why];
+      let usd = 0;
+      let extra = 0;
+      for (const pack of packs) {
+        const input = pack.querySelector("input");
+        const tokens = Number(input.dataset.tokens);
+        pack.querySelector("strong span").textContent = coverage(tokens);
+        if (input.checked) {
+          usd += Number(input.dataset.usd);
+          extra += tokens;
+        }
+      }
+      const users = coverage(Number(server.tokens) + extra);
+      find(".amount").textContent = server.price + (usd ? " + $" + usd : "");
+      find(".base-tokens").textContent = server.tokens;
+      find(".addon-cost").hidden = !extra;
+      find(".addon-cost strong").textContent = "+" + extra;
+      find(".total strong").textContent = "≈ " + users;
+      balance.textContent =
+        users >= staff ? balance.dataset.enough : balance.dataset.short + " · " + (staff - users);
     };
-    for (const radio of radios) radio.disabled = false;
-    for (const pack of packs) {
-      pack.disabled = false;
-      pack.addEventListener("click", () => {
-        const select = pack.getAttribute("aria-pressed") !== "true";
-        for (const other of packs)
-          other.setAttribute("aria-pressed", String(select && other === pack));
-        updateEstimate();
-      });
-    }
-    pricing.addEventListener("change", updateEstimate);
+    for (const field of pricing.querySelectorAll("input,select")) field.disabled = false;
+    pricing.addEventListener("input", updateEstimate);
     window.addEventListener("pageshow", updateEstimate);
     updateEstimate();
   }

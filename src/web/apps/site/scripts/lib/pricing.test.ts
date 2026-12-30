@@ -1,14 +1,26 @@
 import { describe, expect, test } from "vite-plus/test";
-import { servers, additions, recommended } from "../../data/pricing.ts";
+import { servers, additions, example } from "../../data/pricing.ts";
 import { LOCALES, messages } from "../../i18n/index.ts";
 import { pricingMirror } from "./mirror.ts";
 
 describe("monthly estimates", () => {
   test("six server sizes and four optional subscriptions", () => {
-    const choices = servers(messages.en.pricing);
+    const choices = servers(messages.en);
     expect(choices.map((s) => s.price)).toEqual(["€29", "€59", "€89", "€139", "€269", "€679"]);
     expect(choices.map((s) => s.tokens)).toEqual([5, 10, 20, 30, 60, 150]);
-    expect(choices[recommended]?.name).toBe("Team");
+    expect(choices.map((s) => s.team)).toEqual([5, 15, 25, 50, 100, 300]);
+    expect(choices.map((s) => s.visitors)).toEqual([5000, 20000, 50000, 100000, 250000, 500000]);
+    expect(choices.map((s) => s.perPerson)).toEqual([
+      "€5.80",
+      "€3.93",
+      "€3.56",
+      "€2.78",
+      "€2.69",
+      "€2.26",
+    ]);
+    expect(choices.findIndex((s) => s.team >= example.team && s.visitors >= example.visitors)).toBe(
+      1,
+    );
     expect(additions.map((a) => [a.usd, a.tokens])).toEqual([
       [20, 20],
       [50, 50],
@@ -20,11 +32,12 @@ describe("monthly estimates", () => {
     test(locale, () => {
       const p = messages[locale].pricing;
       const md = pricingMirror(messages[locale]);
-      const prices = servers(p);
+      const prices = servers(messages[locale]);
       for (const text of [
         p.serverTitle,
         p.aiTitle,
-        p.recommended,
+        p.basis,
+        p.usage,
         p.enterprise,
         p.custom,
         p.plannedBadge,
@@ -42,6 +55,8 @@ describe("monthly estimates", () => {
       expect(md).toContain("/docs/assistant/");
       expect(md.indexOf(p.plannedBadge)).toBeLessThan(md.indexOf(prices[0]!.price));
       for (const s of prices) {
+        expect(md).toContain(s.perPerson);
+        expect(md).toContain(s.traffic);
         expect(md).toContain(s.tokens + " " + p.tokens + " · " + s.price + p.plans[1]!.period);
         expect(md).toContain(s.storage + " NVMe");
       }
