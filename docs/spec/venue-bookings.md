@@ -90,7 +90,7 @@ The user story above, split into stories that can each be checked on their own. 
 **S5. Mark a booking as played.** As a booker, I ask my assistant to mark a confirmed booking as played after the gig, so that the record shows what happened.
 - Given a *confirmed* booking, when I ask to mark it as played, then it is *played*.
 - Given a booking that is not *confirmed*, then it cannot be marked as played.
-- *Back office:* I am asked "Mark this booking as played? It can no longer be changed afterwards." and it runs after yes. In chat obop does not make the assistant ask first; the assistant runs it when I ask.
+- *Back office:* I am asked "Mark this booking as played? Undo this action before editing the booking." and it runs after yes. In chat obop does not make the assistant ask first.
 - In the MVP it is not refused before the booking's day (see *For a later version*, 2).
 - Checked through: CLI · back office.
 
@@ -104,7 +104,7 @@ The user story above, split into stories that can each be checked on their own. 
 - Given a booking on *Main room* on a day from 20:00 to 22:00, when I ask for another booking on *Main room* that day from 21:00 to 23:00, then it is refused with "The stage is already booked at that time".
 - Given the same booking, a booking from 22:00 to 23:00 (back to back) is accepted, and so is one on another stage or another day at 21:00.
 - Given a booking whose end time equals or precedes its start time, when it is saved, then it is refused with "The booking ends before it starts".
-- Given a *played* or *cancelled* booking, when I ask to change it, then it is refused: "A played or cancelled booking cannot be changed. Book a new one instead."
+- Given a *played*, *cancelled* or *no_show* booking, when I ask to change it, then it is refused: "A played, cancelled or no-show booking cannot be changed. Use an undo action to revert it."
 - Each refusal is the same in chat, through the CLI and REST, and in the back office.
 - Checked through: CLI · REST · back office.
 
