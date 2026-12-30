@@ -9,5 +9,6 @@ import "./apps.css";
 import "./industries.css";
 import "./app-page.css";
 import "./mockup.css";
+import "./home.css";
 
 export default { Layout } satisfies Theme;

@@ -1,99 +1,151 @@
 <script setup lang="ts">
 import apps from "../../../.generated/apps.json";
+import examples from "../../../data/home-examples.json";
 import { useSite } from "../composables.ts";
-import Tile from "./Tile.vue";
-
-// The home page is the only caller and uses the grouped mode. The flat mode (with the category
-// filter and its #cat-* CSS in style.css) has no caller since the apps index became a store; it is
-// kept on purpose until the start page is redesigned, which replaces this component.
-withDefaults(defineProps<{ categories?: boolean; grouped?: boolean }>(), {
-  categories: false,
-  grouped: false,
-});
 const { m, href } = useSite();
-const cats = Object.keys(m.value.apps.categories) as (keyof typeof m.value.apps.categories)[];
-const liveApps = apps.filter((a) => a.builtin);
-const marketApps = apps.filter((a) => !a.builtin);
-const live = liveApps.length;
+const groups = [
+  [["included", "Comes with obop"]],
+  [
+    ["customers", "Customers"],
+    ["finance", "Finance"],
+  ],
+  [["operations", "Operations"]],
+  [
+    ["people", "People and projects"],
+    ["custom", "Your own"],
+  ],
+  [["content", "Content and documents"]],
+] as const;
+const samples = examples.map((example) => {
+  const info = apps.find((a) => a.id === example.id);
+  if (!info && example.id !== "custom") throw new Error("Missing app " + example.id);
+  return {
+    ...example,
+    name: info?.name ?? "Build an app",
+    to: info ? "/apps/" + info.slug + "/" : "/marketplace/",
+    info,
+  };
+});
+const included = apps.filter((a) => a.builtin).length;
+const barHeight = (rows: (typeof examples)[number]["rows"], value: unknown) =>
+  (Number(value) / Math.max(1, ...rows.map((row) => Number(row[1])))) * 100 + "%";
 </script>
-
 <template>
-  <div class="apps-wrap">
-    <h2 v-if="categories" class="sr-only">{{ m.apps.title }}</h2>
-    <div class="filters">
-      <fieldset class="seg">
-        <legend class="sr-only">{{ m.apps.filterLabel }}</legend>
-        <input id="st-all" type="radio" name="st" checked />
-        <label for="st-all">{{ m.apps.all }} {{ apps.length }}</label>
-        <input id="st-live" type="radio" name="st" />
-        <label for="st-live">{{ m.apps.available }} {{ live }}</label>
-        <input id="st-market" type="radio" name="st" />
-        <label for="st-market">{{ m.apps.marketplace }} {{ apps.length - live }}</label>
-      </fieldset>
-      <fieldset v-if="categories" class="seg">
-        <legend class="sr-only">{{ m.apps.filterLabel }}</legend>
-        <input id="cat-all" type="radio" name="cat" checked />
-        <label for="cat-all">{{ m.apps.all }}</label>
-        <template v-for="c in cats" :key="c">
-          <input :id="`cat-${c}`" type="radio" name="cat" />
-          <label :for="`cat-${c}`">{{ m.apps.categories[c] }}</label>
-        </template>
-      </fieldset>
-    </div>
-    <ul v-if="!grouped" class="apps">
-      <li
-        v-for="a in apps"
-        :key="a.id"
-        class="app"
-        :class="a.builtin ? 'live' : 'market'"
-        :data-cat="a.category"
+  <div class="picker">
+    <fieldset>
+      <legend class="sr-only">{{ m.apps.filterLabel }}</legend>
+      <template
+        v-for="[key, label] in [
+          ['all', m.apps.all],
+          ['live', m.apps.available],
+          ['market', m.apps.marketplace],
+        ]"
+        :key="key"
       >
-        <div class="app-top">
-          <Tile :id="a.id" :name="a.name" :size="44" />
-          <span class="status">{{
-            a.builtin ? m.apps.status.available : m.apps.status.marketplace
-          }}</span>
+        <input :id="'st-' + key" type="radio" name="st" :checked="key === 'all'" />
+        <label :for="'st-' + key"
+          >{{ label }}
+          {{
+            key === "all" ? apps.length : key === "live" ? included : apps.length - included
+          }}</label
+        >
+      </template>
+    </fieldset>
+    <div class="picker-columns" lang="en">
+      <div v-for="column in groups" :key="column[0][0]">
+        <div
+          v-for="[group, label] in column"
+          :key="group"
+          :class="['picker-group', group === 'included' ? 'builtin' : 'optional']"
+        >
+          <h3>{{ label }}</h3>
+          <a
+            v-for="sample in samples.filter((item) => item.group === group)"
+            :key="sample.id"
+            :class="sample.info ? ['app', sample.info.builtin ? 'live' : 'market'] : 'build-app'"
+            :href="href(sample.to)"
+            :data-sample="sample.id"
+          >
+            <svg
+              viewBox="0 0 24 24"
+              width="21"
+              height="21"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.45"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path :d="sample.icon" />
+            </svg>
+            <span>{{ sample.name }}</span>
+          </a>
         </div>
-        <h3>
-          <a :href="href(`/apps/${a.slug}/`)">{{ a.name }}</a>
-        </h3>
-        <small>{{ m.apps.taglines[a.id] ?? a.tagline }}</small>
-      </li>
-    </ul>
-    <template v-else>
-      <!-- Two tiers in two labelled groups: the group label says the status once, so the cards carry no pill. -->
-      <div class="apps-group live" role="group" aria-labelledby="apps-g-live">
-        <p id="apps-g-live" class="apps-group-title">
-          {{ m.apps.available }} <em>{{ liveApps.length }}</em>
-        </p>
-        <ul class="apps featured">
-          <li v-for="a in liveApps" :key="a.id" class="app live" :data-cat="a.category">
-            <Tile :id="a.id" :name="a.name" :size="48" />
-            <div class="app-body">
-              <h3>
-                <a :href="href(`/apps/${a.slug}/`)">{{ a.name }}</a>
-              </h3>
-              <small>{{ m.apps.taglines[a.id] ?? a.tagline }}</small>
-            </div>
-          </li>
-        </ul>
       </div>
-      <div class="apps-group market" role="group" aria-labelledby="apps-g-market">
-        <p id="apps-g-market" class="apps-group-title">
-          {{ m.apps.marketplace }} <em>{{ marketApps.length }}</em>
-        </p>
-        <ul class="apps compact">
-          <li v-for="a in marketApps" :key="a.id" class="app market" :data-cat="a.category">
-            <Tile :id="a.id" :name="a.name" :size="36" />
-            <div class="app-body">
-              <h3>
-                <a :href="href(`/apps/${a.slug}/`)">{{ a.name }}</a>
-              </h3>
-              <small>{{ m.apps.taglines[a.id] ?? a.tagline }}</small>
+    </div>
+    <div id="examples" aria-live="polite" lang="en">
+      <div
+        v-for="item in samples"
+        :key="item.id"
+        class="sample"
+        :data-group="item.group"
+        :data-example="item.id"
+        :hidden="item.id !== 'crm'"
+      >
+        <div class="sample-description">
+          <svg
+            viewBox="0 0 24 24"
+            width="40"
+            height="40"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.1"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path :d="item.icon" />
+          </svg>
+          <h3>{{ item.name }}</h3>
+          <p>{{ item.info?.tagline ?? "Describe it in one file and upload it from Customize." }}</p>
+          <p>
+            {{
+              !item.info
+                ? "Add it from Customize"
+                : item.info.builtin
+                  ? "Comes with obop"
+                  : "Add it from the marketplace"
+            }}
+          </p>
+          <a :href="href(item.to)">Explore {{ item.info?.name ?? "the marketplace" }} →</a>
+        </div>
+        <div class="sample-window">
+          <div class="sample-title">
+            <span>{{ item.title }}</span
+            ><small>Sample data</small>
+          </div>
+          <div :class="'preview-' + item.kind">
+            <div v-for="(row, i) in item.rows" :key="i">
+              <template v-if="item.kind === 'board'">
+                <span>{{ row[0] }}</span>
+                <div v-for="(card, j) in row.slice(1)" :key="j">
+                  {{ card[0] }}<small>{{ card[1] }}</small>
+                </div>
+              </template>
+              <template v-else-if="item.kind === 'bars'">
+                <span>{{ row[1] }}</span
+                ><i :style="{ blockSize: barHeight(item.rows, row[1]) }"></i
+                ><span>{{ row[0] }}</span>
+              </template>
+              <pre v-else-if="item.kind === 'code'">{{ row[0] }}</pre>
+              <template v-else
+                ><span v-for="(value, j) in row" :key="j">{{ value }}</span></template
+              >
             </div>
-          </li>
-        </ul>
+          </div>
+        </div>
       </div>
-    </template>
+    </div>
   </div>
 </template>

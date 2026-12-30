@@ -8,6 +8,7 @@ import SearchBox from "./SearchBox.vue";
 
 const { m, href, locale, fm, signUp } = useSite();
 
+const navLabel = (to: string) => m.value.nav.find((n) => n.href === to)?.label;
 interface Alt {
   lang: string;
   url: string;
@@ -24,11 +25,23 @@ function switchUrl(l: (typeof LOCALES)[number]): string {
 </script>
 
 <template>
-  <header class="site-header">
+  <header
+    class="site-header"
+    :class="{ 'studio-header': fm.layout === 'home', 'catalog-header': fm.layout === 'industry' }"
+  >
     <div class="wrap bar">
-      <a class="logo-link" :href="href('/')" :aria-label="m.ui.home"><Logo :size="26" /></a>
+      <a class="logo-link" :href="href('/')" :aria-label="m.ui.home"
+        ><Logo :size="fm.layout === 'home' ? 28 : 26"
+      /></a>
       <nav class="main-nav" :aria-label="m.ui.mainNav">
-        <template v-for="n in m.nav" :key="n.href">
+        <template v-if="fm.layout === 'home'">
+          <a href="#apps">{{ navLabel("/apps/") }}</a>
+          <IndustryMenu />
+          <a href="#assistant">{{ navLabel("/assistant/") }}</a>
+          <a href="#pricing">{{ navLabel("/pricing/") }}</a>
+          <a :href="href('/docs/')">{{ navLabel("/docs/") }}</a>
+        </template>
+        <template v-for="n in fm.layout === 'home' ? [] : m.nav" :key="n.href">
           <a :href="href(n.href)">{{ n.label }}</a>
           <IndustryMenu v-if="n.href === '/apps/'" />
         </template>

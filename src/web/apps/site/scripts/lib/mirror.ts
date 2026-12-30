@@ -11,6 +11,7 @@ export function homeMirror(m: Messages, prefix: string, apps: App[], signUp: boo
     ...(signUp ? [`- [${m.ui.tryFree}](/app/)`] : []),
     `- [${h.ctaPrimary}](${prefix}/docs/getting-started/)`,
     `- [${h.ctaSecondary}](${prefix}/apps/)`,
+    "- [Industries](/industries/)",
     "",
   );
   out.push(`## ${h.appsTitle}`, "", h.appsSub, "");

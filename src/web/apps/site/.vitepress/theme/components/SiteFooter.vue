@@ -15,7 +15,7 @@ const md = computed(() => {
 </script>
 
 <template>
-  <footer class="site-footer">
+  <footer class="site-footer" :class="{ 'studio-footer': fm.layout === 'home' }">
     <div class="wrap">
       <div class="foot-top">
         <div class="foot-brand">
@@ -24,6 +24,9 @@ const md = computed(() => {
           <p class="fine">{{ m.ui.allRightsNote }}</p>
           <p class="fine">
             {{ m.ui.madeBy }} <a href="https://spacecorps.tech/">SpaceCorps Technology AB</a>
+          </p>
+          <p v-if="fm.layout === 'home'">
+            <span class="pill"><i></i>{{ m.home.badge }}</span>
           </p>
         </div>
         <nav class="foot-groups" :aria-label="m.ui.footerNav">
