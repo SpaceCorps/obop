@@ -52,7 +52,7 @@ stateDiagram-v2
    ```
 3. **`ignore_states`** on `no_overlap` becomes `["cancelled", "no_show"]` — a no-show frees the slot.
 4. **Guard message** becomes: "A played, cancelled or no-show booking cannot be changed. Use an undo action to revert it."
-5. **Version** bumps to `0.3.0`; changelog adds the new state and the four actions.
+5. **Version** bumps to `0.4.0`; changelog: "0.4.0: mark a booking as a no-show or undo a no-show, a performance or a cancellation (machine-drafted translations)."
 
 ## Stories
 
