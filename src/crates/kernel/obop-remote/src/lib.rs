@@ -17,7 +17,7 @@ use serde_json::{Map, Value as J};
 use std::io::{BufRead, IsTerminal, Write};
 
 pub const USAGE: &str = "usage:
-  obop login --url https://HOST [--user NAME] [--as-me] [--token-stdin]
+  obop login --url https://HOST [--user NAME] [--as-me | --token-stdin | --chat-access read|continue]
   obop logout
   obop whoami
   obop remote commands [TEXT]
@@ -80,15 +80,26 @@ pub fn run(
 
 fn login(args: &[&str], dir: &std::path::Path, prompt: &mut dyn Prompt) -> Result<String, String> {
     let (mut url, mut user, mut as_me, mut token_stdin) = (None, None, false, false);
+    let mut chat_access = None;
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match *a {
+            "--chat-access" if chat_access.is_none() => {
+                chat_access = Some(match it.next().copied() {
+                    Some("read") => false,
+                    Some("continue") => true,
+                    _ => return Err(USAGE.into()),
+                });
+            }
             "--url" => url = it.next().copied(),
             "--user" => user = it.next().copied(),
             "--as-me" => as_me = true,
             "--token-stdin" => token_stdin = true,
             _ => return Err(USAGE.into()),
         }
+    }
+    if chat_access.is_some() && (as_me || token_stdin) {
+        return Err(USAGE.into());
     }
     let url = instance_url(url.ok_or(USAGE)?)?;
     let client = Client::new(&url);
@@ -114,6 +125,8 @@ fn login(args: &[&str], dir: &std::path::Path, prompt: &mut dyn Prompt) -> Resul
         let own = client.sign_in(&user, &password, prompt)?;
         let (token, kind) = if as_me {
             (own, "session")
+        } else if let Some(write) = chat_access {
+            (client.chat_token(&own, write)?, "agent")
         } else {
             (client.agent_token(&own)?, "agent")
         };
@@ -134,6 +147,10 @@ fn login(args: &[&str], dir: &std::path::Path, prompt: &mut dyn Prompt) -> Resul
             format!(" as {}", session.user)
         },
         match session.kind.as_str() {
+            "agent" if chat_access == Some(true) =>
+                "Stored an agent token to read all your chats and continue existing conversations without tools.",
+            "agent" if chat_access == Some(false) =>
+                "Stored an agent token to read all your chats.",
             "agent" =>
                 "Stored an agent token with your groups: changes that need approval are only proposed.",
             "session" => "Stored your own session, which ends within 12 hours.",

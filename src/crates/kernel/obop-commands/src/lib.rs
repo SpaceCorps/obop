@@ -11,14 +11,14 @@ use shared::{Pending, Plans, Receipts};
 
 pub use obop_command_api::{
     ADMIN_GROUP, AGENT_OF, ANY_GROUP, ASSISTANT_OF, AccountsApi, Actor, AgentTokenInfo, AnonGroup,
-    AnonLine, Authenticator, CallError, FakeView, GoogleSsoChange, GoogleSsoIdentity, GoogleSsoLeg,
-    GoogleSsoProvider, HookReply, LoginOutcome, MfaApi, MfaError, NewKey, NewUser, OAuthTokens,
-    PasskeyApi, PaymentHooks, PaymentPort, PaymentView, Principal, PrincipalKind, Reauth,
-    RestoreError, ServiceApi, ServiceError, ServiceLimits, ServiceUse, SetupApi, SetupError,
-    SetupRequest, SetupStatus, SsoApi, SsoEndpoints, SsoError, SsoFlowSignIn, SsoGrantRow,
-    SsoIdentity, SsoLeg, SsoOpenChange, SsoProfile, SsoProvider, StartPayment, Started, Surface,
-    Value, Vault, WebauthnCtx, account_of, accounts, audit, csv, devices, document, json, names,
-    pay, service, setup, shapes, sso,
+    AnonLine, Authenticator, CHAT_CONTINUE, CHAT_READ, CallError, FakeView, GoogleSsoChange,
+    GoogleSsoIdentity, GoogleSsoLeg, GoogleSsoProvider, HookReply, LoginOutcome, MfaApi, MfaError,
+    NewKey, NewUser, OAuthTokens, PasskeyApi, PaymentHooks, PaymentPort, PaymentView, Principal,
+    PrincipalKind, Reauth, RestoreError, ServiceApi, ServiceError, ServiceLimits, ServiceUse,
+    SetupApi, SetupError, SetupRequest, SetupStatus, SsoApi, SsoEndpoints, SsoError, SsoFlowSignIn,
+    SsoGrantRow, SsoIdentity, SsoLeg, SsoOpenChange, SsoProfile, SsoProvider, StartPayment,
+    Started, Surface, Value, Vault, WebauthnCtx, account_of, accounts, audit, csv, devices,
+    document, json, names, pay, service, setup, shapes, sso,
 };
 use obop_masking::Restored;
 /// What a principal of a kind is shown of a field (D40): the one rule, for a module that shows a
@@ -211,8 +211,10 @@ struct Registered {
 }
 
 impl Registered {
-    fn is_person_only(&self) -> bool {
-        self.person_only.load(std::sync::atomic::Ordering::Relaxed)
+    fn visible_to(&self, p: &Principal) -> bool {
+        (!p.chat_only() && !self.person_only.load(std::sync::atomic::Ordering::Relaxed))
+            || p.is_person()
+            || p.delegated_chat(&self.id)
     }
 
     /// Whether `p` may call the command: its group, and for a command that writes a read-only
@@ -721,7 +723,7 @@ impl Dispatcher {
         let visible = |c: &Registered| {
             on_surface(c.surfaces, surface)
                 && c.permits(p)
-                && (!c.is_person_only() || p.is_person())
+                && c.visible_to(p)
                 && self.agent_sees(&ruled, c)
         };
         // A command of group `*` that the kind of token can never use is left out, as from the
@@ -769,7 +771,7 @@ impl Dispatcher {
         let visible = |c: &Registered| {
             on_surface(c.surfaces, surface)
                 && c.permits(p)
-                && (!c.is_person_only() || p.is_person())
+                && c.visible_to(p)
                 && self.agent_sees(&ruled, c)
         };
         // Whether the caller may see the target of a `shows_option_of` (K27).
@@ -1439,10 +1441,9 @@ impl Dispatcher {
         self.around_inner(id, wrapper);
     }
 
-    /// Make command `id` exist for a person at the keyboard only: any other principal (an agent,
-    /// a narrowed token, a phone app) is answered as for a command that does not exist, and the
-    /// REST, MCP and CLI catalogues do not show it to them. Survives the command being
-    /// registered again.
+    /// Restrict a command to a person at the keyboard, with only the explicit exceptions
+    /// in `Principal::delegated_chat`. Everyone else gets the same answer and catalogue
+    /// as for a command that does not exist. Survives registration again.
     pub fn person_only(&self, id: &str) {
         self.persons.write().unwrap().insert(id.to_string());
         if let Some(c) = self.commands.read().unwrap().get(id) {
@@ -1949,7 +1950,7 @@ impl Dispatcher {
             .filter(|(id, c)| {
                 on_surface(c.surfaces, surface)
                     && c.permits(p)
-                    && (!c.is_person_only() || p.is_person())
+                    && c.visible_to(p)
                     && devices::usable(id, p)
                     && self.agent_sees(&ruled, c)
             })
@@ -2028,7 +2029,7 @@ impl Dispatcher {
             return Err(CallError::NotOnSurface(id.into()));
         }
         // Only a person decides (D97): to anyone else these commands do not exist.
-        if c.is_person_only() && !p.is_person() {
+        if !c.visible_to(p) {
             return Err(CallError::UnknownCommand(id.into()));
         }
         // Same answer for "no such group" and "scope too narrow": do not leak which. A command a
@@ -2078,7 +2079,9 @@ impl Dispatcher {
         // A token stands for its value only in a call that writes. Put back in a read, the value
         // would tell itself by the rows that come back.
         let as_sent = input;
-        let mut input = match c.writes {
+        // A delegated prompt is transcript text. Never expand a token from the
+        // caller's separate command vault into a chat or a model request.
+        let mut input = match c.writes && !p.delegated_chat(&c.id) {
             true => self.restore_call(p, vault, as_sent, restored)?,
             false => as_sent.clone(),
         };
@@ -2432,10 +2435,7 @@ impl Dispatcher {
             // `search`: shape the rows, keep the envelope.
             Value::Map(mut m) if c.envelope => {
                 if let Some(rows) = m.remove("rows") {
-                    m.insert(
-                        "rows".into(),
-                        self.shape(c.model, p, vault, rows, &mut denied),
-                    );
+                    m.insert("rows".into(), self.shape(c, p, vault, rows, &mut denied));
                 }
                 Value::Map(m)
             }
@@ -2453,7 +2453,7 @@ impl Dispatcher {
             {
                 out
             }
-            out => self.shape(c.model, p, vault, out, &mut denied),
+            out => self.shape(c, p, vault, out, &mut denied),
         };
         // A list shapes every row; name each withheld field once.
         let mut seen = HashSet::new();
@@ -2724,17 +2724,18 @@ impl Dispatcher {
 
     fn shape(
         &self,
-        model: &str,
+        command: &Registered,
         p: &Principal,
         vault: &mut Vault,
         out: Value,
         denied: &mut Vec<String>,
     ) -> Value {
+        let model = command.model;
         match out {
             Value::List(items) => Value::List(
                 items
                     .into_iter()
-                    .map(|i| self.shape(model, p, vault, i, denied))
+                    .map(|i| self.shape(command, p, vault, i, denied))
                     .collect(),
             ),
             Value::Map(m) => {
@@ -2777,6 +2778,19 @@ impl Dispatcher {
                     let class = def.class.unwrap_or(obop_types::DataClass::Secret);
                     match mode_for(p.kind, class, def.personal_data) {
                         MaskMode::Allow => {
+                            shaped.insert(k, v);
+                        }
+                        // Delegated chat handlers return the stored transcript, never values
+                        // restored from the owner's vault. Do not mask the transcript a second time.
+                        MaskMode::Mask
+                            if p.delegated_chat(&command.id)
+                                && matches!(
+                                    (model, k.as_str()),
+                                    ("ai_session", "title" | "preview")
+                                        | ("ai_message", "content" | "questions")
+                                        | ("ai", "display" | "messages")
+                                ) =>
+                        {
                             shaped.insert(k, v);
                         }
                         MaskMode::Mask => {

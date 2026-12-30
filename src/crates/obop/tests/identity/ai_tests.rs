@@ -4542,6 +4542,130 @@ async fn the_chat_commands_are_on_every_surface_for_a_person_and_for_no_other_ca
     }
 }
 
+#[tokio::test]
+async fn delegated_chat_is_explicit_owner_scoped_and_never_uses_the_owners_tools() {
+    let w = world();
+    w.level(3);
+    w.lead("l1", "Acme renewal", "Erika Example");
+    let llm = FakeLlm::replies(vec![
+        LlmReply::tools(&[("c1", "lead__list", json!({}))]),
+        LlmReply::text("The contact is CONTACT_NAME_1."),
+        LlmReply::text("Still CONTACT_NAME_1."),
+        LlmReply::tools(&[("c2", "lead__create", json!({"title":"Unwanted"}))]),
+    ]);
+    w.model(&llm);
+    let r = &w.r;
+    let ada = token(r, "ada").await;
+    let root = token(r, "root").await;
+    let (_, first) = w.say("ada", "Who is on the Acme renewal?", None).await;
+    assert_eq!(
+        first["value"]["display"], "The contact is Erika Example.",
+        "{first}"
+    );
+    let session = &first["value"]["session"];
+    let read = agent_token_with(r, &ada, &["chat:read"]).await;
+    let write = agent_token_with(r, &ada, &["chat:read", "chat:continue"]).await;
+    let other = agent_token_with(r, &root, &["platform.admin", "chat:read", "chat:continue"]).await;
+    let call = async |t: &str, id: &str, data: J| post(r, Some(t), &rest_path(id), data).await;
+    assert_ne!(
+        post(
+            r,
+            Some(&ada),
+            "/api/auth/agent-token",
+            json!({"scopes":["chat:continue"]})
+        )
+        .await
+        .0,
+        200
+    );
+    assert_ne!(
+        post(
+            r,
+            Some(&read),
+            "/api/auth/agent-token",
+            json!({"scopes":["chat:read","chat:continue"]})
+        )
+        .await
+        .0,
+        200
+    );
+    let (_, b) = call(&read, "ai_session.get", json!({"id":session})).await;
+    assert_eq!(b["value"]["title"], "Who is on the Acme renewal?", "{b}");
+    for id in [
+        "ai_session.list",
+        "ai_session.search",
+        "ai_message.list",
+        "ai_message.search",
+    ] {
+        let (_, b) = call(&read, id, json!({})).await;
+        assert!(b.to_string().contains("Acme"), "{id}: {b}");
+        assert!(!b.to_string().contains("Erika Example"), "{id}: {b}");
+    }
+    let (_, found) = call(&read, "ai_session.search", json!({"q":"contact"})).await;
+    assert_eq!(found["value"]["rows"][0]["id"], *session, "{found}");
+    let (_, rows) = call(&read, "ai_message.list", json!({"session":session})).await;
+    let msg = &rows["value"][0]["id"];
+    let (_, one) = call(&read, "ai_message.get", json!({"id":msg})).await;
+    assert_eq!(one["value"]["content"], "Who is on the Acme renewal?");
+    for (id, data) in [
+        ("ai_message.get", json!({"id":msg})),
+        ("ai_session.get", json!({"id":session})),
+        (
+            "ai.send",
+            json!({"session":session,"text":"steal","_actor":"ada"}),
+        ),
+    ] {
+        assert_ne!(call(&other, id, data).await.0, 200, "{id}");
+    }
+    let (_, rows) = call(&other, "ai_message.list", json!({"session":session})).await;
+    assert_eq!(rows["value"], json!([]));
+    let ask = json!({"session":session,"text":"And now?"});
+    assert_eq!(call(&read, "ai.send", ask.clone()).await.0, 404);
+    for id in [
+        "ai_session.update",
+        "ai_session.delete",
+        "ai_session.create",
+        "ai.configure",
+        "ai.stop",
+    ] {
+        assert_eq!(call(&write, id, json!({"id":session})).await.0, 404);
+    }
+    assert_ne!(call(&write, "ai.send", json!({"text":"new"})).await.0, 200);
+    assert_ne!(
+        call(
+            &write,
+            "ai.send",
+            json!({"session":session,"model":"other","text":"switch"})
+        )
+        .await
+        .0,
+        200
+    );
+    w.ai_settings(json!({"allowed_groups":["crm.user"]}));
+    let (_, reply) = call(&write, "ai.send", ask.clone()).await;
+    assert_eq!(
+        reply["value"]["display"], "Still CONTACT_NAME_1.",
+        "{reply}"
+    );
+    assert!(!reply.to_string().contains("Erika Example"));
+    let requests = llm.requests();
+    assert!(requests[2].tools.is_empty());
+    assert!(all_the_model_got(&requests[2]).contains("The contact is CONTACT_NAME_1."));
+    let (_, rows) = call(&ada, "ai_message.list", json!({"session":session})).await;
+    assert!(
+        rows.to_string().contains("[Agent] And now?")
+            && rows.to_string().contains("Still Erika Example."),
+        "{rows}"
+    );
+    let (_, reply) = call(&write, "ai.send", ask.clone()).await;
+    assert_eq!(reply["value"]["status"], "failed", "{reply}");
+    assert_eq!(w.leads(), 1);
+    w.ai_settings(json!({"external_level":"off"}));
+    assert_ne!(call(&read, "ai_session.list", json!({})).await.0, 200);
+    assert_ne!(call(&write, "ai.send", ask).await.0, 200);
+    assert_eq!(llm.requests().len(), 4);
+}
+
 /// A token a person made for an agent, narrowed to `scopes`.
 async fn agent_token_with(r: &axum::Router, person: &str, scopes: &[&str]) -> String {
     let (s, b) = post(

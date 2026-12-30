@@ -177,6 +177,18 @@ pub fn build(d: &Dispatcher, person: &Principal, level: u8, disabled: &[String])
 /// Build the catalogue of `person` under `rules`: the level of the instance and what each app
 /// allows on top of it.
 pub fn build_with(d: &Dispatcher, person: &Principal, rules: Rules) -> Catalogue {
+    // A follow-up delegated to an outside agent has context only. Never construct
+    // an assistant principal with the owner's groups for this turn.
+    if !person.is_person() {
+        return Catalogue {
+            agent: person.clone(),
+            offered: BTreeMap::new(),
+            tools: Vec::new(),
+            two_step: false,
+            rules,
+            modules: Vec::new(),
+        };
+    }
     let disabled: Vec<String> = rules.apps_off.iter().cloned().collect();
     let mut by_name: BTreeMap<String, Offered> = BTreeMap::new();
     let mut said: BTreeMap<String, (&'static str, bool, bool)> = BTreeMap::new();

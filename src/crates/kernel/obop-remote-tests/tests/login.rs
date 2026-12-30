@@ -84,6 +84,45 @@ fn temp(name: &str) -> std::path::PathBuf {
 }
 
 #[test]
+fn chat_access_is_explicit_and_never_asks_for_business_groups() {
+    for (mode, grants) in [
+        ("read", json!(["chat:read"])),
+        ("continue", json!(["chat:read", "chat:continue"])),
+    ] {
+        let (url, seen) = instance();
+        let dir = temp(mode);
+        let mut answers = Answers(vec!["right", "123456"]);
+        run(
+            &[
+                "login",
+                "--url",
+                &url,
+                "--user",
+                "ada",
+                "--chat-access",
+                mode,
+            ],
+            &dir,
+            &mut answers,
+        )
+        .unwrap();
+        let log = seen.lock().unwrap().join("\n");
+        assert!(log.contains(&format!(r#""scopes":{grants}"#)), "{log}");
+        assert!(!log.contains("/api/auth/agent-tokens") && !log.contains("base.user"));
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+    for flags in [
+        &["--chat-access", "continue", "--as-me"][..],
+        &["--chat-access", "read", "--token-stdin"],
+        &["--chat-access", "all"],
+    ] {
+        let mut args = vec!["login", "--url", "http://localhost"];
+        args.extend_from_slice(flags);
+        assert!(run(&args, &temp("bad-flags"), &mut Answers(vec![])).is_err());
+    }
+}
+
+#[test]
 fn signs_in_stores_an_agent_token_and_calls_with_it() {
     let (url, seen) = instance();
     let dir = temp("agent");

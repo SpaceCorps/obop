@@ -818,6 +818,8 @@ fn agent_tokens_blocking(s: Arc<HttpState>, h: HeaderMap) -> Response {
     if p.groups.contains(obop_commands::ADMIN_GROUP) {
         delegable.extend(s.dispatcher.known_groups());
     }
+    delegable.remove(obop_commands::CHAT_READ);
+    delegable.remove(obop_commands::CHAT_CONTINUE);
     let tokens: Vec<J> = tokens
         .iter()
         .map(|t| {

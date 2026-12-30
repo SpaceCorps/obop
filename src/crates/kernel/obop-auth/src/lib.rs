@@ -512,7 +512,21 @@ impl Auth {
             Some("agent") => {
                 p.id = format!("{owner}{}", obop_commands::AGENT_OF);
                 p.kind = PrincipalKind::Agent;
-                p.scopes = Some(str_list(&t["scopes"]).into_iter().collect());
+                // OAuth clients never receive the private chat grants, even if a group
+                // of the same name was added to an account.
+                let oauth = t.contains_key("audience");
+                p.scopes = Some(
+                    str_list(&t["scopes"])
+                        .into_iter()
+                        .filter(|s| {
+                            !oauth
+                                || !matches!(
+                                    s.as_str(),
+                                    obop_commands::CHAT_READ | obop_commands::CHAT_CONTINUE
+                                )
+                        })
+                        .collect(),
+                );
             }
             _ => p.mfa_limited = t["limited"].as_bool() == Some(true),
         }
@@ -544,7 +558,7 @@ impl Auth {
         label: &str,
         registered: &[String],
     ) -> Result<String, String> {
-        if !owner.is_person() {
+        if !owner.is_person() || owner.mfa_limited {
             return Err("only a human user can issue agent tokens".into());
         }
         if scopes.is_empty() {
@@ -564,6 +578,17 @@ impl Auth {
         let admin = owner.groups.contains(obop_commands::ADMIN_GROUP) && !owner.mfa_limited;
         let mut through_admin = Vec::new();
         for s in scopes {
+            if s == obop_commands::CHAT_CONTINUE
+                && !scopes.iter().any(|g| g == obop_commands::CHAT_READ)
+            {
+                return Err("chat:continue requires chat:read".into());
+            }
+            if matches!(
+                s.as_str(),
+                obop_commands::CHAT_READ | obop_commands::CHAT_CONTINUE
+            ) {
+                continue;
+            }
             if s == obop_commands::ANY_GROUP {
                 return Err(
                     "`*` names no group and gives a token nothing: list the groups the agent may use"

@@ -40,6 +40,10 @@ pub const ADMIN_GROUP: &str = "platform.admin";
 /// A command group that every authenticated principal satisfies.
 pub const ANY_GROUP: &str = "*";
 
+/// Explicit agent-token grants, never permission groups or part of default sign-in.
+pub const CHAT_READ: &str = "chat:read";
+pub const CHAT_CONTINUE: &str = "chat:continue";
+
 /// What follows the account's name in the principal of a person's agent tokens, all of them one
 /// principal (`ada/agent`), and in the principal of the assistant inside obop when it works for that
 /// person (`ada/assistant`, D110 and D118). Two principals: what is counted, kept or answered per
@@ -146,6 +150,35 @@ impl Principal {
     /// itself: no password, no second factor, no passkey, no agent token, no approval.
     pub fn is_person(&self) -> bool {
         self.kind == PrincipalKind::User && self.scopes.is_none()
+    }
+
+    /// A CLI chat login requests no groups. Do not let it inherit unrelated commands
+    /// that would otherwise be available to any signed-in agent.
+    pub fn chat_only(&self) -> bool {
+        self.kind == PrincipalKind::Agent
+            && self.scopes.as_ref().is_some_and(|s| {
+                s.contains(CHAT_READ)
+                    && s.iter()
+                        .all(|g| matches!(g.as_str(), CHAT_READ | CHAT_CONTINUE))
+            })
+    }
+
+    /// Only personal agent tokens can carry these grants. Neither a group (including
+    /// administrator) nor a narrowed user, the in-app assistant or a service qualifies.
+    pub fn delegated_chat(&self, id: &str) -> bool {
+        if self.mfa_limited || self.kind != PrincipalKind::Agent || !self.id.ends_with(AGENT_OF) {
+            return false;
+        }
+        let Some(scopes) = &self.scopes else {
+            return false;
+        };
+        scopes.contains(CHAT_READ)
+            && match id {
+                "ai_session.list" | "ai_session.search" | "ai_session.get" | "ai_message.list"
+                | "ai_message.search" | "ai_message.get" => true,
+                "ai.send" => scopes.contains(CHAT_CONTINUE),
+                _ => false,
+            }
     }
 
     /// Effective permission: the group is held (`platform.admin` holds every group, so modules

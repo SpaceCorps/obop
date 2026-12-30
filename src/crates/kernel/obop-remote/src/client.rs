@@ -91,7 +91,29 @@ impl Client {
         if scopes.as_array().is_none_or(Vec::is_empty) {
             return Err("this account has no group to put on an agent token".into());
         }
-        let body = json!({"scopes": scopes, "label": "obop-cli"});
+        self.issue_token(session, scopes, "obop-cli")
+    }
+
+    /// Keep a chat grant separate from the user's business permission groups.
+    pub fn chat_token(&self, session: &str, write: bool) -> Result<String, String> {
+        let scopes = if write {
+            json!(["chat:read", "chat:continue"])
+        } else {
+            json!(["chat:read"])
+        };
+        self.issue_token(
+            session,
+            scopes,
+            if write {
+                "obop-cli chat continue"
+            } else {
+                "obop-cli chat read"
+            },
+        )
+    }
+
+    fn issue_token(&self, session: &str, scopes: J, label: &str) -> Result<String, String> {
+        let body = json!({"scopes": scopes, "label": label});
         let answer = self.post("/api/auth/agent-token", Some(session), &body)?;
         answer["token"]
             .as_str()
