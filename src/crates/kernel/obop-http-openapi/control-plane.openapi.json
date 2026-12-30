@@ -671,17 +671,22 @@
                       }
                     ]
                   },
+                  "industry": {
+                    "description": "Optional industry key from /industries/ for a trial, for example book-store. Installs the listed apps and their dependencies once.",
+                    "type": "string"
+                  },
                   "name": {
                     "maxLength": 30,
                     "minLength": 3,
                     "type": "string"
                   },
                   "plan": {
-                    "default": "solo",
+                    "description": "Defaults to trial on a trial-only server and solo otherwise.",
                     "enum": [
                       "solo",
                       "team",
-                      "business"
+                      "business",
+                      "trial"
                     ],
                     "type": "string"
                   }

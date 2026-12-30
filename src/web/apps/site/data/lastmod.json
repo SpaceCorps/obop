@@ -1311,6 +1311,426 @@
     "hash": "14c8d65d1d91dd86",
     "date": "2026-12-25"
   },
+  "/industries/": {
+    "hash": "4cb24d18454bb5bc",
+    "date": "2026-12-30"
+  },
+  "/industries/accounting-firm/": {
+    "hash": "a6d9800ba0b97bd2",
+    "date": "2026-12-30"
+  },
+  "/industries/agriculture-store/": {
+    "hash": "8de5b035890541f5",
+    "date": "2026-12-30"
+  },
+  "/industries/architecture-firm/": {
+    "hash": "36ddf9537adc063e",
+    "date": "2026-12-30"
+  },
+  "/industries/art-gallery/": {
+    "hash": "f6356d7890c74022",
+    "date": "2026-12-30"
+  },
+  "/industries/arts-and-crafts/": {
+    "hash": "249da68feaf5ec67",
+    "date": "2026-12-30"
+  },
+  "/industries/audit-and-certification/": {
+    "hash": "d3bab501ec66b9c7",
+    "date": "2026-12-30"
+  },
+  "/industries/auto-repair/": {
+    "hash": "3d5edaf2c33d5788",
+    "date": "2026-12-30"
+  },
+  "/industries/bakery/": {
+    "hash": "2fdbaec7d56eed77",
+    "date": "2026-12-30"
+  },
+  "/industries/bar-and-pub/": {
+    "hash": "8c1207bf825227fa",
+    "date": "2026-12-30"
+  },
+  "/industries/beauty-salon/": {
+    "hash": "90f694b3f86c6e02",
+    "date": "2026-12-30"
+  },
+  "/industries/beverage-distributor/": {
+    "hash": "411f26c13005544a",
+    "date": "2026-12-30"
+  },
+  "/industries/bike-shop/": {
+    "hash": "34718679265a134d",
+    "date": "2026-12-30"
+  },
+  "/industries/billboard-rental/": {
+    "hash": "46ed3e9f08a3626f",
+    "date": "2026-12-30"
+  },
+  "/industries/book-store/": {
+    "hash": "c3d611ab10097c74",
+    "date": "2026-12-30"
+  },
+  "/industries/bowling-alley/": {
+    "hash": "7e06f2608febd4a0",
+    "date": "2026-12-30"
+  },
+  "/industries/brewery/": {
+    "hash": "0639422e1835c520",
+    "date": "2026-12-30"
+  },
+  "/industries/campsite/": {
+    "hash": "d215f9fd82d5e237",
+    "date": "2026-12-30"
+  },
+  "/industries/car-dealership/": {
+    "hash": "0bbef3ac71020408",
+    "date": "2026-12-30"
+  },
+  "/industries/carpentry/": {
+    "hash": "e63114ef4fa32d1b",
+    "date": "2026-12-30"
+  },
+  "/industries/catering/": {
+    "hash": "fd5090c909dc1bd1",
+    "date": "2026-12-30"
+  },
+  "/industries/cleaning-services/": {
+    "hash": "09653a775c149df0",
+    "date": "2026-12-30"
+  },
+  "/industries/clothing-store/": {
+    "hash": "0ad0ea8826909909",
+    "date": "2026-12-30"
+  },
+  "/industries/community-care/": {
+    "hash": "a07d74dbceaa396d",
+    "date": "2026-12-30"
+  },
+  "/industries/concert-hall/": {
+    "hash": "25cb49c1c5ce6602",
+    "date": "2026-12-30"
+  },
+  "/industries/construction/": {
+    "hash": "ba60d373a4a4f3c7",
+    "date": "2026-12-30"
+  },
+  "/industries/corporate-gifts/": {
+    "hash": "5b2570de246967dc",
+    "date": "2026-12-30"
+  },
+  "/industries/cosmetics-store/": {
+    "hash": "b657f2710e633834",
+    "date": "2026-12-30"
+  },
+  "/industries/coworking-space/": {
+    "hash": "5b80cbf95e193d4b",
+    "date": "2026-12-30"
+  },
+  "/industries/diy-workshops/": {
+    "hash": "94402e9e1ea6b995",
+    "date": "2026-12-30"
+  },
+  "/industries/driving-school/": {
+    "hash": "723c9d3c47eccc8f",
+    "date": "2026-12-30"
+  },
+  "/industries/dropshipping/": {
+    "hash": "bd37c647aff3d0e2",
+    "date": "2026-12-30"
+  },
+  "/industries/electrician/": {
+    "hash": "5a8e53b1e79a42c6",
+    "date": "2026-12-30"
+  },
+  "/industries/electronics-refurbishment/": {
+    "hash": "e89d6dac050ef357",
+    "date": "2026-12-30"
+  },
+  "/industries/electronics-store/": {
+    "hash": "2008692d50e122be",
+    "date": "2026-12-30"
+  },
+  "/industries/environmental-agency/": {
+    "hash": "c58a93fd6bc19579",
+    "date": "2026-12-30"
+  },
+  "/industries/escape-room/": {
+    "hash": "3279c9532896e5d5",
+    "date": "2026-12-30"
+  },
+  "/industries/event-management/": {
+    "hash": "ed40bca2e91086d6",
+    "date": "2026-12-30"
+  },
+  "/industries/eyewear-store/": {
+    "hash": "4894f0253ff9aa9b",
+    "date": "2026-12-30"
+  },
+  "/industries/farm-equipment-rental/": {
+    "hash": "82dc98ba766d8146",
+    "date": "2026-12-30"
+  },
+  "/industries/fast-food/": {
+    "hash": "5f67a77e9d59770e",
+    "date": "2026-12-30"
+  },
+  "/industries/fitness-center/": {
+    "hash": "4a184df18c18522c",
+    "date": "2026-12-30"
+  },
+  "/industries/florist/": {
+    "hash": "2243f790ad0b8961",
+    "date": "2026-12-30"
+  },
+  "/industries/food-distribution/": {
+    "hash": "f40c3881a93a13af",
+    "date": "2026-12-30"
+  },
+  "/industries/food-truck/": {
+    "hash": "ed30d400698f33eb",
+    "date": "2026-12-30"
+  },
+  "/industries/furniture-manufacturing/": {
+    "hash": "89737cff1d9e0a12",
+    "date": "2026-12-30"
+  },
+  "/industries/furniture-store/": {
+    "hash": "a32eb9413fabcab0",
+    "date": "2026-12-30"
+  },
+  "/industries/gardening/": {
+    "hash": "0c0aec29f8405418",
+    "date": "2026-12-30"
+  },
+  "/industries/grocery-store/": {
+    "hash": "300799b4583a3515",
+    "date": "2026-12-30"
+  },
+  "/industries/guest-house/": {
+    "hash": "ac90581b8be26721",
+    "date": "2026-12-30"
+  },
+  "/industries/guided-tours/": {
+    "hash": "fcdbdb30b546eba8",
+    "date": "2026-12-30"
+  },
+  "/industries/hair-salon/": {
+    "hash": "698849aff4d576c7",
+    "date": "2026-12-30"
+  },
+  "/industries/handyman/": {
+    "hash": "4330af934c153e42",
+    "date": "2026-12-30"
+  },
+  "/industries/hardware-store/": {
+    "hash": "9c57db73d567b0ae",
+    "date": "2026-12-30"
+  },
+  "/industries/holiday-rental/": {
+    "hash": "94b96583a2aca6fc",
+    "date": "2026-12-30"
+  },
+  "/industries/hotel/": {
+    "hash": "abc2e24ca027c426",
+    "date": "2026-12-30"
+  },
+  "/industries/hvac-services/": {
+    "hash": "6488e29746509749",
+    "date": "2026-12-30"
+  },
+  "/industries/implementation-partner/": {
+    "hash": "83a6d88f02eb3987",
+    "date": "2026-12-30"
+  },
+  "/industries/industrial-equipment/": {
+    "hash": "bd6365ea3cfcedd6",
+    "date": "2026-12-30"
+  },
+  "/industries/interior-design/": {
+    "hash": "3f51b3f513b5e33d",
+    "date": "2026-12-30"
+  },
+  "/industries/it-hardware-and-support/": {
+    "hash": "510b8ba292f7e62e",
+    "date": "2026-12-30"
+  },
+  "/industries/law-firm/": {
+    "hash": "7bd9273e5112e798",
+    "date": "2026-12-30"
+  },
+  "/industries/library/": {
+    "hash": "b6783ccee0409661",
+    "date": "2026-12-30"
+  },
+  "/industries/machine-tool-rental/": {
+    "hash": "699cd15ae4b7cdc4",
+    "date": "2026-12-30"
+  },
+  "/industries/marketing-agency/": {
+    "hash": "895b53c761573572",
+    "date": "2026-12-30"
+  },
+  "/industries/members-club/": {
+    "hash": "6a7230734a81007c",
+    "date": "2026-12-30"
+  },
+  "/industries/metal-fabrication/": {
+    "hash": "a302da1567c14b2d",
+    "date": "2026-12-30"
+  },
+  "/industries/museum/": {
+    "hash": "7f58a7f2bfa2089e",
+    "date": "2026-12-30"
+  },
+  "/industries/nightclub/": {
+    "hash": "21237d5ae5c180c5",
+    "date": "2026-12-30"
+  },
+  "/industries/nonprofit-organization/": {
+    "hash": "467fcce81e6cb835",
+    "date": "2026-12-30"
+  },
+  "/industries/online-learning/": {
+    "hash": "c6ca6631339e4112",
+    "date": "2026-12-30"
+  },
+  "/industries/outdoor-activities/": {
+    "hash": "6243114c386c94f4",
+    "date": "2026-12-30"
+  },
+  "/industries/personal-trainer/": {
+    "hash": "600c3a4f5cfddabd",
+    "date": "2026-12-30"
+  },
+  "/industries/pet-groomer/": {
+    "hash": "6cc90b6edf4cdf31",
+    "date": "2026-12-30"
+  },
+  "/industries/pharmacy/": {
+    "hash": "851d9f164cda4dbf",
+    "date": "2026-12-30"
+  },
+  "/industries/photography/": {
+    "hash": "225d0b7d88edc3c2",
+    "date": "2026-12-30"
+  },
+  "/industries/physical-therapy/": {
+    "hash": "32b7a9aaddfe3e45",
+    "date": "2026-12-30"
+  },
+  "/industries/property-developer/": {
+    "hash": "4670f4c99dba18ce",
+    "date": "2026-12-30"
+  },
+  "/industries/property-management/": {
+    "hash": "068ba10219d196fd",
+    "date": "2026-12-30"
+  },
+  "/industries/property-owner-association/": {
+    "hash": "0ee41206b28053db",
+    "date": "2026-12-30"
+  },
+  "/industries/public-institution/": {
+    "hash": "3d611c409e8823c3",
+    "date": "2026-12-30"
+  },
+  "/industries/real-estate-agency/": {
+    "hash": "6b102ee4c2d43704",
+    "date": "2026-12-30"
+  },
+  "/industries/restaurant/": {
+    "hash": "643c424994674104",
+    "date": "2026-12-30"
+  },
+  "/industries/software-reseller/": {
+    "hash": "b90ac9029624bac1",
+    "date": "2026-12-30"
+  },
+  "/industries/solar-energy-systems/": {
+    "hash": "ae49e20bb7472c9c",
+    "date": "2026-12-30"
+  },
+  "/industries/spa-resort/": {
+    "hash": "3597d77a2b24ef47",
+    "date": "2026-12-30"
+  },
+  "/industries/sports-facilities/": {
+    "hash": "91b0983c4afd6a20",
+    "date": "2026-12-30"
+  },
+  "/industries/student-organization/": {
+    "hash": "c9e3bfb21c3bfe04",
+    "date": "2026-12-30"
+  },
+  "/industries/summer-camp/": {
+    "hash": "69964237edeb695c",
+    "date": "2026-12-30"
+  },
+  "/industries/surveying/": {
+    "hash": "52d34267f7b9e5ef",
+    "date": "2026-12-30"
+  },
+  "/industries/takeaway-restaurant/": {
+    "hash": "8345d6529439fc01",
+    "date": "2026-12-30"
+  },
+  "/industries/talent-acquisition/": {
+    "hash": "86403cd851a42b3e",
+    "date": "2026-12-30"
+  },
+  "/industries/tattoo-studio/": {
+    "hash": "498ca0db3d1bb5f9",
+    "date": "2026-12-30"
+  },
+  "/industries/team-sports-club/": {
+    "hash": "2daa0f69b82f5855",
+    "date": "2026-12-30"
+  },
+  "/industries/textile-manufacturing/": {
+    "hash": "8365f69ad71c4142",
+    "date": "2026-12-30"
+  },
+  "/industries/theatre/": {
+    "hash": "999a926dcaec12e9",
+    "date": "2026-12-30"
+  },
+  "/industries/therapy-practice/": {
+    "hash": "428df22cf40034eb",
+    "date": "2026-12-30"
+  },
+  "/industries/third-party-logistics/": {
+    "hash": "d2939248bf71a9ef",
+    "date": "2026-12-30"
+  },
+  "/industries/thrift-store/": {
+    "hash": "4187ee6d5464edda",
+    "date": "2026-12-30"
+  },
+  "/industries/toy-store/": {
+    "hash": "ecd07fa4e4d40a63",
+    "date": "2026-12-30"
+  },
+  "/industries/veterinary-clinic/": {
+    "hash": "2158f090984d818b",
+    "date": "2026-12-30"
+  },
+  "/industries/vineyard/": {
+    "hash": "06d9177ad0e40835",
+    "date": "2026-12-30"
+  },
+  "/industries/wedding-planner/": {
+    "hash": "0c659405cdc06b15",
+    "date": "2026-12-30"
+  },
+  "/industries/wine-merchant/": {
+    "hash": "500171439314ab7e",
+    "date": "2026-12-30"
+  },
+  "/industries/yoga-and-pilates/": {
+    "hash": "3bd23550fd1ed5ac",
+    "date": "2026-12-30"
+  },
   "/marketplace/": {
     "hash": "766f1c7b8724ab45",
     "date": "2026-12-29"

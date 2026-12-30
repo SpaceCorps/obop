@@ -755,7 +755,7 @@ impl Platform {
         // The free trial is a thing of its own (`trial`): no price, no subscription, no key.
         if plan_id == plans::TRIAL {
             return self
-                .create_trial(token, name, autonomy, admin_password)
+                .create_trial(token, name, autonomy, admin_password, None)
                 .map(|i| (i, None));
         }
         // A control plane that offers the trial and has no Stripe has nothing to sell: an
@@ -1792,14 +1792,21 @@ impl obop_http::PlatformApi for Api {
             .ok_or("autonomy must be 0 (read only), 1 (draft), 2 (assistant) or 3 (full)")?;
         // The password for the instance's administrator, sent by an account that has none of its
         // own (it signs in with Google). An account with a password has no use for it.
-        let (i, checkout) = self.0.create_instance_as(
-            token,
-            name,
-            plan,
-            autonomy,
-            true,
-            body["admin_password"].as_str(),
-        )?;
+        let password = body["admin_password"].as_str();
+        let (i, checkout) = if let Some(value) = body.get("industry") {
+            if plan != plans::TRIAL {
+                return Err("industry presets require a trial".into());
+            }
+            let slug = value.as_str().ok_or("invalid industry")?;
+            (
+                self.0
+                    .create_trial(token, name, autonomy, password, Some(slug))?,
+                None,
+            )
+        } else {
+            self.0
+                .create_instance_as(token, name, plan, autonomy, true, password)?
+        };
         // The instance fields stay at the top level for the clients that predate the plans;
         // `instance` and `checkout_url` are the D110 shape.
         let mut j = i.to_json();

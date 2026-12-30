@@ -1,0 +1,1770 @@
+{
+  "book-store": {
+    "title": "The last copy on the shelf",
+    "steps": [
+      {
+        "app": "inventory",
+        "text": "A teacher needs twelve copies of a novel by Friday. Check the stockroom and the shop floor separately before promising a date."
+      },
+      {
+        "app": "purchase",
+        "text": "Order the missing copies from the distributor. Compare the delivery with the order and validate the receipt before shelving the books."
+      },
+      {
+        "app": "pos",
+        "text": "Ring up the class set in one sale. Keep the receipt number so a colleague can find the order if a student returns a copy."
+      }
+    ]
+  },
+  "clothing-store": {
+    "title": "A jacket in the right size",
+    "steps": [
+      {
+        "app": "inventory",
+        "text": "Give each size and colour its own product code. Look up the navy medium in both the stockroom and the front display."
+      },
+      {
+        "app": "pos",
+        "text": "Sell the jacket and a belt on one receipt. If the fit is wrong, use the original order to record the refund."
+      },
+      {
+        "app": "purchase",
+        "text": "Review the remaining sizes before reordering. Send the supplier an order for the missing sizes without buying another full run."
+      }
+    ]
+  },
+  "furniture-store": {
+    "title": "A dining set for Saturday",
+    "steps": [
+      {
+        "app": "purchase",
+        "text": "A customer wants six matching chairs. Raise a purchase order for the pair missing from the display set."
+      },
+      {
+        "app": "inventory",
+        "text": "Check the finish before validating the delivery. Record the move from the receiving bay to the collection area."
+      },
+      {
+        "app": "pos",
+        "text": "Put the table and all six chairs on one receipt so the customer can check the set at pickup."
+      }
+    ]
+  },
+  "grocery-store": {
+    "title": "The morning produce delivery",
+    "steps": [
+      {
+        "app": "purchase",
+        "text": "Compare the crates at the door with the supplier order before accepting the delivery. Keep a short shipment visible for follow-up."
+      },
+      {
+        "app": "inventory",
+        "text": "Move the accepted produce from receiving to the sales floor. Check the balance before sending out a second crate."
+      },
+      {
+        "app": "pos",
+        "text": "Open a till for the morning shift. Record payments as shoppers leave and compare the closing count with expected cash."
+      }
+    ]
+  },
+  "hardware-store": {
+    "title": "A contractor needs 40 hinges",
+    "steps": [
+      {
+        "app": "inventory",
+        "text": "Look up the exact hinge finish and count the stock in the aisle and warehouse. Keep brushed steel separate from chrome."
+      },
+      {
+        "app": "purchase",
+        "text": "Order the shortfall by product code. Check pack quantities against the supplier paperwork before receiving the boxes."
+      },
+      {
+        "app": "pos",
+        "text": "Ring up the hinges and matching screws together. The warehouse can check the draft delivery against what actually left."
+      }
+    ]
+  },
+  "toy-store": {
+    "title": "A launch before the holidays",
+    "steps": [
+      {
+        "app": "purchase",
+        "text": "Split a new board game order across two suppliers. Track which shipment has arrived before advertising stock."
+      },
+      {
+        "app": "inventory",
+        "text": "Check quantities at the front display and in reserve. Move boxes to the floor as the first stack sells down."
+      },
+      {
+        "app": "pos",
+        "text": "Sell the game and expansion together. Use the receipt to find the sale if two relatives bought the same gift."
+      }
+    ]
+  },
+  "bar-and-pub": {
+    "title": "From opening float to last call",
+    "steps": [
+      {
+        "app": "planning",
+        "text": "Schedule extra bar staff for the match and check who covers the closing shift before confirming the rota."
+      },
+      {
+        "app": "pos",
+        "text": "Open the till with the counted float. Keep cash and card payments separate and record any cash taken out during service."
+      },
+      {
+        "app": "inventory",
+        "text": "Check the draft stock moves against bottles sold before validating them. Use the remaining balance to plan the next delivery."
+      }
+    ]
+  },
+  "restaurant": {
+    "title": "A full house on Friday",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Set up tables as bookable resources. Check free times for a party of four and enter the agreed dinner slot."
+      },
+      {
+        "app": "planning",
+        "text": "Add an extra server for the busiest sitting. Check the week for overlapping shifts before confirming coverage."
+      },
+      {
+        "app": "pos",
+        "text": "Ring up dishes and drinks on the till. Record the payment methods, then compare the cash drawer with the session total after service."
+      }
+    ]
+  },
+  "fast-food": {
+    "title": "Keep the lunch queue moving",
+    "steps": [
+      {
+        "app": "planning",
+        "text": "Use a weekday shift template to schedule the counter team. Check coverage for the hour immediately after school closes."
+      },
+      {
+        "app": "pos",
+        "text": "Add each meal and side to the order before taking payment. Give the customer the receipt number for collection."
+      },
+      {
+        "app": "inventory",
+        "text": "Check outgoing moves for packaged drinks and sides. Validate the quantities before deciding what to bring up from storage."
+      }
+    ]
+  },
+  "guest-house": {
+    "title": "One room between two stays",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Give each room a resource and check the requested stay against the calendar before confirming the booking."
+      },
+      {
+        "app": "planning",
+        "text": "Put housekeeping on the rota between checkout and the next arrival. Give reception a separate shift for key collection."
+      },
+      {
+        "app": "knowledge",
+        "text": "Publish the late arrival instructions as a staff article. Keep key handover and breakfast details in the same place."
+      }
+    ]
+  },
+  "beverage-distributor": {
+    "title": "A café restocks before the weekend",
+    "steps": [
+      {
+        "app": "purchase",
+        "text": "Raise an order for the sparkling water and juice the café buys by the case. Verify quantities on arrival at the depot."
+      },
+      {
+        "app": "inventory",
+        "text": "Set aside the cases for dispatch. Validate the move out of the depot when the driver loads the van."
+      },
+      {
+        "app": "fleet",
+        "text": "Check the van’s service history before assigning it to the Friday round. Record the next service while the mileage is fresh."
+      }
+    ]
+  },
+  "hotel": {
+    "title": "A wedding party arrives at three",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Record each room against the dates agreed with the organiser. Check free rooms before adding a late guest."
+      },
+      {
+        "app": "planning",
+        "text": "Cover the gap between morning departures and the group arrival with extra housekeeping and reception shifts."
+      },
+      {
+        "app": "field_service",
+        "text": "Open a job for the faulty light in the bridal suite. Assign a technician and record completion before handing over the keys."
+      }
+    ]
+  },
+  "real-estate-agency": {
+    "title": "From first viewing to handover",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "A buyer asks to see two flats after work. Check the agent’s free times and reserve a slot for each address."
+      },
+      {
+        "app": "projects",
+        "text": "Give the sale a project. Assign the valuation, seller follow-up and contract review to the people responsible for each step."
+      },
+      {
+        "app": "timesheets",
+        "text": "Record time spent on the viewings and handover. Review the effort against the agreed fee before closing the file."
+      }
+    ]
+  },
+  "architecture-firm": {
+    "title": "A kitchen extension through design review",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Break the commission into survey, concept drawings and revisions. Give the client review its own milestone."
+      },
+      {
+        "app": "appointments",
+        "text": "Book the design room and a review slot with the owners. Keep the next revision open until they agree on the layout."
+      },
+      {
+        "app": "timesheets",
+        "text": "Record drawing and meeting hours separately. Review approved entries before preparing the next invoice."
+      }
+    ]
+  },
+  "construction": {
+    "title": "The roof goes on before it rains",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Plan deliveries, scaffolding and roof installation as separate tasks. Give the site lead responsibility for the weather check."
+      },
+      {
+        "app": "purchase",
+        "text": "Order the specified membrane and fixings. Compare the quantities unloaded with the purchase order before accepting them."
+      },
+      {
+        "app": "field_service",
+        "text": "Send a supervisor to inspect the installed roof. Record outstanding work and collect a signature at handover."
+      }
+    ]
+  },
+  "property-management": {
+    "title": "A leaking tap in unit 14",
+    "steps": [
+      {
+        "app": "field_service",
+        "text": "Log the unit, access instructions and leak as a service job. Assign a plumber and check the visit in the day view."
+      },
+      {
+        "app": "inventory",
+        "text": "Record a replacement cartridge leaving the maintenance cupboard. Check how many remain for the rest of the building."
+      },
+      {
+        "app": "expenses",
+        "text": "Add the emergency parking charge to an expense claim. Review the amount and receipt before reimbursement."
+      }
+    ]
+  },
+  "gardening": {
+    "title": "A garden ready for the first frost",
+    "steps": [
+      {
+        "app": "planning",
+        "text": "Schedule two gardeners for the hedge cut and leave a second slot for clearing the beds."
+      },
+      {
+        "app": "field_service",
+        "text": "Put gate access and pruning instructions on the visit. Record the finished work with the customer before leaving."
+      },
+      {
+        "app": "purchase",
+        "text": "Order mulch for the next round and check the bags against the delivery before receiving them into stock."
+      }
+    ]
+  },
+  "property-owner-association": {
+    "title": "A shared courtyard repair",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Turn the meeting decision into tasks for quotes, approval and repair. Keep the inspection date as a milestone."
+      },
+      {
+        "app": "accounting",
+        "text": "Enter the contractor bill in the appropriate journal and review the accounts before posting the entry."
+      },
+      {
+        "app": "knowledge",
+        "text": "Publish the agreed maintenance schedule so the next committee can find the decision and the inspection routine."
+      }
+    ]
+  },
+  "accounting-firm": {
+    "title": "Closing a client’s quarter",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Assign reconciliation, adjustments and review to different team members. Keep missing statements on the task board until they arrive."
+      },
+      {
+        "app": "accounting",
+        "text": "Check the draft journal lines for the adjusting entry. Review the debit and credit before posting to the ledger."
+      },
+      {
+        "app": "timesheets",
+        "text": "Record preparation and review hours against the engagement. Approve billable time before drafting the client invoice."
+      }
+    ]
+  },
+  "implementation-partner": {
+    "title": "A new customer goes live",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Set milestones for data import, training and launch. Give each open question an owner before the rehearsal."
+      },
+      {
+        "app": "timesheets",
+        "text": "Separate configuration time from support hours. Review entries with the project lead before billing the first phase."
+      },
+      {
+        "app": "knowledge",
+        "text": "Turn the final import checklist into a shared article so the next consultant can repeat the successful run."
+      }
+    ]
+  },
+  "marketing-agency": {
+    "title": "A campaign with a hard launch date",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Split the brief into copy, artwork and final approval. Track the launch date as a milestone visible to the whole team."
+      },
+      {
+        "app": "timesheets",
+        "text": "Record studio time against each task. Compare the effort spent on revisions with the client’s allowance."
+      },
+      {
+        "app": "expenses",
+        "text": "Submit the photographer’s travel costs for approval while the shoot is still fresh."
+      }
+    ]
+  },
+  "law-firm": {
+    "title": "Preparing a contract review",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Reserve time for the first client call and a separate partner review. Use a matter reference for the appointment."
+      },
+      {
+        "app": "projects",
+        "text": "Assign the first draft, amendments and final check as tasks under the same matter reference."
+      },
+      {
+        "app": "timesheets",
+        "text": "Enter research and drafting time separately. Have the responsible partner review the entries before billing."
+      }
+    ]
+  },
+  "talent-acquisition": {
+    "title": "A shortlist by Thursday",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Create a project for the open role. Give sourcing, shortlisting and feedback deadlines to named recruiters."
+      },
+      {
+        "app": "appointments",
+        "text": "Check interviewer availability before offering a time. Reserve the room for the agreed slot."
+      },
+      {
+        "app": "knowledge",
+        "text": "Keep the interview guide and scoring rubric in a shared article so each panel uses the same questions."
+      }
+    ]
+  },
+  "audit-and-certification": {
+    "title": "An inspection with one open finding",
+    "steps": [
+      {
+        "app": "field_service",
+        "text": "Assign the site visit to an inspector. Record the checks completed and collect the site representative’s signature."
+      },
+      {
+        "app": "projects",
+        "text": "Create a corrective action for the missing evidence. Give it a deadline and keep the review open until the evidence arrives."
+      },
+      {
+        "app": "timesheets",
+        "text": "Record the inspection and follow-up separately so the reviewer can check time spent on the second visit."
+      }
+    ]
+  },
+  "textile-manufacturing": {
+    "title": "A short run of linen shirts",
+    "steps": [
+      {
+        "app": "manufacturing",
+        "text": "List fabric, thread and buttons per shirt in the bill of materials. Set the order quantity for the first size run."
+      },
+      {
+        "app": "inventory",
+        "text": "Check the cutting room balance against the fabric needed. Validate the transfer from the roll store before production."
+      },
+      {
+        "app": "purchase",
+        "text": "Order the missing buttons by finish and size. Check the supplier delivery before releasing the batch."
+      }
+    ]
+  },
+  "metal-fabrication": {
+    "title": "A repeat order for steel brackets",
+    "steps": [
+      {
+        "app": "manufacturing",
+        "text": "Keep the plate and fasteners on the bracket’s bill of materials. Open a production order for the repeat quantity."
+      },
+      {
+        "app": "inventory",
+        "text": "Check available steel before cutting and compare recorded component moves with what left the rack."
+      },
+      {
+        "app": "purchase",
+        "text": "Raise an order for the next length of plate while the workshop finishes the current batch."
+      }
+    ]
+  },
+  "furniture-manufacturing": {
+    "title": "An oak desk built to order",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Give the drawing, finish sample and delivery their own tasks. Wait for the customer’s decision on the sample before cutting."
+      },
+      {
+        "app": "manufacturing",
+        "text": "Set out the oak panels, legs and hardware in a bill of materials. Start a production order for the agreed desk."
+      },
+      {
+        "app": "inventory",
+        "text": "Check the hardware bins for shortages. Confirm the finished desk is in dispatch before arranging collection."
+      }
+    ]
+  },
+  "food-distribution": {
+    "title": "A fresh delivery for three kitchens",
+    "steps": [
+      {
+        "app": "purchase",
+        "text": "Check the morning wholesale order against what arrives. Record only the quantities accepted at the depot."
+      },
+      {
+        "app": "inventory",
+        "text": "Separate each kitchen’s outgoing goods by location. Validate the stock movements as the cases leave."
+      },
+      {
+        "app": "fleet",
+        "text": "Review the refrigerated van’s service record and driver assignment before the next delivery round."
+      }
+    ]
+  },
+  "brewery": {
+    "title": "A pale ale from grain to tap",
+    "steps": [
+      {
+        "app": "purchase",
+        "text": "Raise the malt and hops order for the next brew. Check the supplier’s delivery against the quantities ordered."
+      },
+      {
+        "app": "manufacturing",
+        "text": "Put the ingredients on a bill of materials and open a production order. Check for shortages before the mash starts."
+      },
+      {
+        "app": "inventory",
+        "text": "Compare the finished stock with the cases ready for dispatch. Validate the delivery when the taproom takes its share."
+      }
+    ]
+  },
+  "corporate-gifts": {
+    "title": "Two hundred welcome boxes",
+    "steps": [
+      {
+        "app": "purchase",
+        "text": "Buy the mugs, notebooks and packaging against the client’s approved quantities. Check the delivery before assembly."
+      },
+      {
+        "app": "manufacturing",
+        "text": "Define the contents of one box and open an order for two hundred. Check that the component quantities cover the run."
+      },
+      {
+        "app": "projects",
+        "text": "Give artwork approval and dispatch separate deadlines. Close the order project after the client confirms receipt."
+      }
+    ]
+  },
+  "sports-facilities": {
+    "title": "An evening court booking",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Set up each court as a resource. Check the evening calendar before committing to a weekly group session."
+      },
+      {
+        "app": "planning",
+        "text": "Cover reception and the last court check with separate shifts. Review the rota for the late finish."
+      },
+      {
+        "app": "subscriptions",
+        "text": "Record the club’s monthly membership plan and check which subscriptions need attention before renewal."
+      }
+    ]
+  },
+  "eyewear-store": {
+    "title": "Frames to collect after a fitting",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Set aside a fitting slot and a later collection appointment. Keep clinical details outside the trial."
+      },
+      {
+        "app": "inventory",
+        "text": "Locate the requested frame colour and size before the customer arrives. Check the balance in the display case."
+      },
+      {
+        "app": "pos",
+        "text": "Add the frame and case to the sale and record payment. Keep the receipt for any exchange."
+      }
+    ]
+  },
+  "fitness-center": {
+    "title": "A new member’s first week",
+    "steps": [
+      {
+        "app": "subscriptions",
+        "text": "Set up the monthly membership and record its start date. Review the board for plans coming up for renewal."
+      },
+      {
+        "app": "appointments",
+        "text": "Book an induction with a trainer and check the available times for a follow-up session."
+      },
+      {
+        "app": "planning",
+        "text": "Plan instructor coverage for the evening rush and confirm the closing shift."
+      }
+    ]
+  },
+  "personal-trainer": {
+    "title": "A six-week coaching block",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Compare the client’s preferred mornings with your calendar. Reserve the initial session and next check-in."
+      },
+      {
+        "app": "subscriptions",
+        "text": "Set up the recurring coaching plan. Review the subscription status before agreeing on the next block."
+      },
+      {
+        "app": "expenses",
+        "text": "Record travel to off-site sessions and submit the week’s costs for review."
+      }
+    ]
+  },
+  "pharmacy": {
+    "title": "Restocking the front counter",
+    "steps": [
+      {
+        "app": "purchase",
+        "text": "Order non-prescription shelf goods from the wholesaler. Compare the delivery with the order before receiving it."
+      },
+      {
+        "app": "inventory",
+        "text": "Check the balance of first aid kits in storage and move the display quantity to the counter."
+      },
+      {
+        "app": "pos",
+        "text": "Record the retail sale and payment. Keep prescriptions and patient information out of this retail example."
+      }
+    ]
+  },
+  "hair-salon": {
+    "title": "A colour appointment and a trim",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Check the stylist’s free slots before agreeing on a colour appointment. Allow enough time for the trim."
+      },
+      {
+        "app": "planning",
+        "text": "Make sure a second stylist covers walk-ins while the long appointment is under way."
+      },
+      {
+        "app": "pos",
+        "text": "Add the colour, trim and take-home shampoo to the same sale. Record the payment and give the client a receipt."
+      }
+    ]
+  },
+  "handyman": {
+    "title": "Three small repairs in one visit",
+    "steps": [
+      {
+        "app": "field_service",
+        "text": "Put the sticking door, loose rail and broken latch on the visit brief. Check the day’s jobs before setting out."
+      },
+      {
+        "app": "inventory",
+        "text": "Take a replacement latch from the van stock and record the move. Check the balance before the next call."
+      },
+      {
+        "app": "expenses",
+        "text": "Submit the extra fixings bought on the way to the customer and attach the receipt for review."
+      }
+    ]
+  },
+  "it-hardware-and-support": {
+    "title": "Replacing a failed office switch",
+    "steps": [
+      {
+        "app": "inventory",
+        "text": "Check the spares cupboard for a compatible switch. Record which unit leaves for the office."
+      },
+      {
+        "app": "field_service",
+        "text": "Assign the replacement visit to a technician. Test the connection and record the customer’s handover."
+      },
+      {
+        "app": "knowledge",
+        "text": "Document the port layout and the checks that restored service for the next technician."
+      }
+    ]
+  },
+  "solar-energy-systems": {
+    "title": "A rooftop installation in two visits",
+    "steps": [
+      {
+        "app": "field_service",
+        "text": "Assign a roof survey and record access details. Confirm the available space before ordering the panels."
+      },
+      {
+        "app": "purchase",
+        "text": "Order the panels and mounting hardware from the survey list. Verify the delivery before loading the van."
+      },
+      {
+        "app": "projects",
+        "text": "Track installation, testing and customer handover separately. Close the project once the final check is complete."
+      }
+    ]
+  },
+  "electronics-store": {
+    "title": "A laptop with the right accessories",
+    "steps": [
+      {
+        "app": "inventory",
+        "text": "Check stock of the laptop and compatible chargers before offering a bundle. Bring the accessories to the counter."
+      },
+      {
+        "app": "pos",
+        "text": "Sell the laptop, charger and sleeve on one receipt. Record separate payments if the customer splits the total."
+      },
+      {
+        "app": "purchase",
+        "text": "Replenish the charger model that sold out and verify the connector type when the delivery arrives."
+      }
+    ]
+  },
+  "cleaning-services": {
+    "title": "An office clean before nine",
+    "steps": [
+      {
+        "app": "planning",
+        "text": "Schedule the early team and check who has the keys. Confirm the shift before leaving the office for the night."
+      },
+      {
+        "app": "field_service",
+        "text": "Assign the floor and kitchen checks to the site visit. Record completion with the building contact."
+      },
+      {
+        "app": "inventory",
+        "text": "Check the supply cupboard after the visit and record detergent taken from the depot."
+      }
+    ]
+  },
+  "hvac-services": {
+    "title": "A noisy air handler",
+    "steps": [
+      {
+        "app": "field_service",
+        "text": "Record the reported noise and access details. Assign the call to an engineer and check the day’s route."
+      },
+      {
+        "app": "purchase",
+        "text": "Order the replacement belt identified during inspection. Match the size against the order before accepting delivery."
+      },
+      {
+        "app": "planning",
+        "text": "Schedule the return visit with a second engineer and confirm coverage before the shutdown."
+      }
+    ]
+  },
+  "nonprofit-organization": {
+    "title": "A Saturday fundraiser",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Assign venue setup, donations and the final count. Give each volunteer lead a deadline before the doors open."
+      },
+      {
+        "app": "planning",
+        "text": "Plan the welcome desk and pack-down shifts. Check that both have enough people before confirming."
+      },
+      {
+        "app": "expenses",
+        "text": "Collect supply receipts from the organisers and approve costs before reimbursing them."
+      }
+    ]
+  },
+  "environmental-agency": {
+    "title": "A river survey after heavy rain",
+    "steps": [
+      {
+        "app": "field_service",
+        "text": "Give the field team a visit for each sampling point. Record site access and completion while still on location."
+      },
+      {
+        "app": "projects",
+        "text": "Track lab results, analysis and the final report as separate tasks. Leave the review open until the last result arrives."
+      },
+      {
+        "app": "expenses",
+        "text": "Submit mileage-related costs and field supplies for review after the survey."
+      }
+    ]
+  },
+  "billboard-rental": {
+    "title": "A four-week campaign on the ring road",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Track artwork approval and the installation deadline for each billboard. Give removal its own due date."
+      },
+      {
+        "app": "field_service",
+        "text": "Send the installer the location and access instructions. Record the completed visit before reporting back to the advertiser."
+      },
+      {
+        "app": "subscriptions",
+        "text": "Keep recurring display agreements on the subscription board and check which campaigns are due for renewal."
+      }
+    ]
+  },
+  "photography": {
+    "title": "A portrait session through delivery",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Reserve the studio for the sitting and leave a separate slot for the client to choose prints."
+      },
+      {
+        "app": "projects",
+        "text": "Track selection, retouching and final export as tasks so a second photographer can pick up the edit."
+      },
+      {
+        "app": "expenses",
+        "text": "Submit the backdrop and location costs with receipts before closing the assignment."
+      }
+    ]
+  },
+  "bike-shop": {
+    "title": "A commuter bike back on the road",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Book a bench slot for the repair and a pickup time with the rider. Check the calendar before promising a same-day return."
+      },
+      {
+        "app": "inventory",
+        "text": "Check the tube size and brake pads in stock. Record any parts used during the service."
+      },
+      {
+        "app": "pos",
+        "text": "Ring up the service and replacement parts together. Record payment when the rider collects the bike."
+      }
+    ]
+  },
+  "software-reseller": {
+    "title": "A renewal for twenty more seats",
+    "steps": [
+      {
+        "app": "subscriptions",
+        "text": "Find the customer’s current plan and renewal date. Record the revised subscription when the buyer confirms the extra seats."
+      },
+      {
+        "app": "projects",
+        "text": "Assign the licence change and onboarding call to the account team. Keep confirmation from the customer as the last task."
+      },
+      {
+        "app": "knowledge",
+        "text": "Publish the activation steps so support can guide new users through the same setup."
+      }
+    ]
+  },
+  "arts-and-crafts": {
+    "title": "A limited print run",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Give the sketch, proof and edition separate deadlines. Wait for the artist to approve the proof."
+      },
+      {
+        "app": "inventory",
+        "text": "Count the archival sheets on hand before cutting the first stack."
+      },
+      {
+        "app": "pos",
+        "text": "Ring up each numbered print at the fair. Compare receipts with the remaining edition afterwards."
+      }
+    ]
+  },
+  "tattoo-studio": {
+    "title": "From sketch to sitting",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Reserve a consultation before the longer studio session. Leave a gap between appointments for setup."
+      },
+      {
+        "app": "projects",
+        "text": "Track the draft, client changes and final artwork as separate tasks."
+      },
+      {
+        "app": "pos",
+        "text": "Record the finished session and aftercare products on a single receipt."
+      }
+    ]
+  },
+  "event-management": {
+    "title": "A conference opens at nine",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Track speakers, catering and stage checks against the opening date."
+      },
+      {
+        "app": "planning",
+        "text": "Put the registration team on staggered shifts so the desk stays staffed through lunch."
+      },
+      {
+        "app": "expenses",
+        "text": "Collect last-minute equipment receipts from the crew. Review claims before closing the event."
+      }
+    ]
+  },
+  "wedding-planner": {
+    "title": "An outdoor reception with a rain plan",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Assign the tent decision a deadline ahead of setup. Track flowers and catering alongside it."
+      },
+      {
+        "app": "appointments",
+        "text": "Book the final walkthrough with the couple and venue lead."
+      },
+      {
+        "app": "expenses",
+        "text": "Submit the additional lighting costs and check the receipt against the agreed budget."
+      }
+    ]
+  },
+  "bakery": {
+    "title": "Saturday’s first tray of rolls",
+    "steps": [
+      {
+        "app": "manufacturing",
+        "text": "Set flour and yeast quantities for one batch. Open the production order before the early shift."
+      },
+      {
+        "app": "inventory",
+        "text": "Check the flour balance after the first run before mixing another batch."
+      },
+      {
+        "app": "pos",
+        "text": "Sell the rolls by quantity and record payments as customers collect their orders."
+      }
+    ]
+  },
+  "food-truck": {
+    "title": "Lunch in a new location",
+    "steps": [
+      {
+        "app": "inventory",
+        "text": "Move the day’s drinks and packaged sides from the depot to the truck."
+      },
+      {
+        "app": "pos",
+        "text": "Open a till session for the pitch. Compare cash takings with the closing count."
+      },
+      {
+        "app": "fleet",
+        "text": "Record the truck’s service and mileage before the next festival run."
+      }
+    ]
+  },
+  "yoga-and-pilates": {
+    "title": "An evening mat class",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Reserve the studio for the class and check availability before adding a second session."
+      },
+      {
+        "app": "planning",
+        "text": "Schedule the instructor and a substitute for the holiday week."
+      },
+      {
+        "app": "subscriptions",
+        "text": "Review monthly memberships and follow up on renewals before the new term."
+      }
+    ]
+  },
+  "property-developer": {
+    "title": "A plot becomes six homes",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Set milestones for permits, groundwork and inspection. Assign a lead to each phase."
+      },
+      {
+        "app": "purchase",
+        "text": "Raise separate orders for site fencing and drainage materials. Check each delivery."
+      },
+      {
+        "app": "field_service",
+        "text": "Schedule the final walkthrough for each unit and record outstanding repairs."
+      }
+    ]
+  },
+  "agriculture-store": {
+    "title": "Seed orders before spring",
+    "steps": [
+      {
+        "app": "purchase",
+        "text": "Order seed varieties separately and verify pack sizes on delivery."
+      },
+      {
+        "app": "inventory",
+        "text": "Count the bags in the warehouse before bringing the early varieties to the display."
+      },
+      {
+        "app": "pos",
+        "text": "Record the grower’s seed and tool purchase on one receipt."
+      }
+    ]
+  },
+  "dropshipping": {
+    "title": "A desk shipped by the supplier",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Track the customer order, supplier confirmation and delivery check as separate tasks."
+      },
+      {
+        "app": "purchase",
+        "text": "Send the supplier an order for the selected finish. Confirm the delivery address directly with them."
+      },
+      {
+        "app": "knowledge",
+        "text": "Keep the supplier’s return procedure in a staff article for the next order."
+      }
+    ]
+  },
+  "florist": {
+    "title": "A bouquet for the morning train",
+    "steps": [
+      {
+        "app": "purchase",
+        "text": "Order stems and ribbon for the early collection. Check the flower varieties when they arrive."
+      },
+      {
+        "app": "inventory",
+        "text": "Count usable stems before preparing the bouquets and record the quantities taken from storage."
+      },
+      {
+        "app": "pos",
+        "text": "Add the bouquet and card to the same sale at collection."
+      }
+    ]
+  },
+  "electrician": {
+    "title": "A new circuit for a workshop",
+    "steps": [
+      {
+        "app": "field_service",
+        "text": "Record the site survey and assign the installation visit to an electrician."
+      },
+      {
+        "app": "purchase",
+        "text": "Order the specified cable and breakers. Match the delivery to the survey list."
+      },
+      {
+        "app": "projects",
+        "text": "Give the test report and handover their own tasks before closing the job."
+      }
+    ]
+  },
+  "concert-hall": {
+    "title": "A sold-out evening",
+    "steps": [
+      {
+        "app": "planning",
+        "text": "Cover the ticket desk and interval with separate shifts."
+      },
+      {
+        "app": "projects",
+        "text": "Assign the sound check and stage change to the production crew. Check both before doors open."
+      },
+      {
+        "app": "pos",
+        "text": "Open a merchandise till and reconcile it after the encore."
+      }
+    ]
+  },
+  "art-gallery": {
+    "title": "A group exhibition opens",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Give each artist a delivery deadline and assign the hanging plan to the curator."
+      },
+      {
+        "app": "inventory",
+        "text": "Check incoming works against the exhibition list and record their move into the gallery."
+      },
+      {
+        "app": "appointments",
+        "text": "Reserve private viewing slots with the curator during opening week."
+      }
+    ]
+  },
+  "library": {
+    "title": "A new reading room",
+    "steps": [
+      {
+        "app": "purchase",
+        "text": "Order the opening collection by title. Check each carton against the supplier order."
+      },
+      {
+        "app": "inventory",
+        "text": "Count copies by shelf location before moving them to the new room."
+      },
+      {
+        "app": "appointments",
+        "text": "Open study desk slots and check the calendar for conflicting reservations."
+      }
+    ]
+  },
+  "museum": {
+    "title": "A school group arrives",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Reserve the education room before confirming the school visit."
+      },
+      {
+        "app": "planning",
+        "text": "Schedule a guide for the galleries and another for the hands-on session."
+      },
+      {
+        "app": "knowledge",
+        "text": "Publish the route and handling instructions for the guides to use on the day."
+      }
+    ]
+  },
+  "theatre": {
+    "title": "Opening night backstage",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Assign costume checks, lighting cues and final rehearsal to the production team."
+      },
+      {
+        "app": "planning",
+        "text": "Confirm front-of-house shifts for the full performance including the interval."
+      },
+      {
+        "app": "expenses",
+        "text": "Record last-minute prop purchases and review the receipts after the show."
+      }
+    ]
+  },
+  "diy-workshops": {
+    "title": "A class builds birdhouses",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Reserve the workshop benches for the afternoon session."
+      },
+      {
+        "app": "manufacturing",
+        "text": "List pre-cut panels, screws and dowels for each kit. Prepare the required number of sets."
+      },
+      {
+        "app": "inventory",
+        "text": "Count spare components before the class and record the quantities issued."
+      }
+    ]
+  },
+  "driving-school": {
+    "title": "A first lesson in traffic",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Check the instructor’s calendar and reserve a lesson before the road test."
+      },
+      {
+        "app": "fleet",
+        "text": "Review the training car’s service record and assigned driver."
+      },
+      {
+        "app": "knowledge",
+        "text": "Share a lesson checklist covering the route and practice exercises."
+      }
+    ]
+  },
+  "online-learning": {
+    "title": "A course gets a new chapter",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Assign scripting, recording and review dates for the next lesson."
+      },
+      {
+        "app": "knowledge",
+        "text": "Publish the supporting reading as a reference for tutors."
+      },
+      {
+        "app": "subscriptions",
+        "text": "Check recurring course subscriptions before the next billing cycle."
+      }
+    ]
+  },
+  "student-organization": {
+    "title": "A welcome week on campus",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Divide room bookings and speaker invitations between committee members."
+      },
+      {
+        "app": "planning",
+        "text": "Confirm shifts for registration and the evening welcome desk."
+      },
+      {
+        "app": "expenses",
+        "text": "Collect receipts for name badges and refreshments before the committee handover."
+      }
+    ]
+  },
+  "community-care": {
+    "title": "A volunteer visiting rota",
+    "steps": [
+      {
+        "app": "planning",
+        "text": "Confirm morning and afternoon coverage for the neighbourhood team."
+      },
+      {
+        "app": "field_service",
+        "text": "Assign each visit with a reference number and record completion on site. Use fictional details in the trial."
+      },
+      {
+        "app": "expenses",
+        "text": "Submit travel costs after the round for coordinator approval."
+      }
+    ]
+  },
+  "coworking-space": {
+    "title": "A team needs a meeting room",
+    "steps": [
+      {
+        "app": "subscriptions",
+        "text": "Review the team’s monthly workspace agreement before arranging additional services."
+      },
+      {
+        "app": "appointments",
+        "text": "Check room availability and reserve the agreed afternoon slot."
+      },
+      {
+        "app": "field_service",
+        "text": "Assign a follow-up visit for the faulty projector before the next booking."
+      }
+    ]
+  },
+  "members-club": {
+    "title": "Renewal week at the clubhouse",
+    "steps": [
+      {
+        "app": "subscriptions",
+        "text": "Check the membership board for plans ending this month."
+      },
+      {
+        "app": "appointments",
+        "text": "Reserve the meeting room for induction sessions with new members."
+      },
+      {
+        "app": "planning",
+        "text": "Assign a host to each session and confirm the reception rota."
+      }
+    ]
+  },
+  "public-institution": {
+    "title": "A public information day",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Assign preparation of the visitor materials and room layout to separate teams."
+      },
+      {
+        "app": "appointments",
+        "text": "Offer appointments at the information desk and record each time slot."
+      },
+      {
+        "app": "knowledge",
+        "text": "Keep the staff answers to common questions in a shared article."
+      }
+    ]
+  },
+  "summer-camp": {
+    "title": "A week by the lake",
+    "steps": [
+      {
+        "app": "planning",
+        "text": "Assign leaders to activity groups and check evening coverage."
+      },
+      {
+        "app": "inventory",
+        "text": "Count life jackets before issuing equipment to each group."
+      },
+      {
+        "app": "expenses",
+        "text": "Review travel and supply receipts when the leaders return."
+      }
+    ]
+  },
+  "team-sports-club": {
+    "title": "An away fixture on Saturday",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Reserve the training ground for the last practice before departure."
+      },
+      {
+        "app": "planning",
+        "text": "Assign coaches and match volunteers to the game-day rota."
+      },
+      {
+        "app": "expenses",
+        "text": "Record transport expenses and submit the coach hire receipt for approval."
+      }
+    ]
+  },
+  "catering": {
+    "title": "Lunch for eighty guests",
+    "steps": [
+      {
+        "app": "purchase",
+        "text": "Order ingredients from the agreed menu and check them at delivery."
+      },
+      {
+        "app": "planning",
+        "text": "Schedule kitchen preparation and the delivery crew around the serving time."
+      },
+      {
+        "app": "field_service",
+        "text": "Put unloading instructions on the venue visit and record the handover."
+      }
+    ]
+  },
+  "takeaway-restaurant": {
+    "title": "The evening pickup rush",
+    "steps": [
+      {
+        "app": "planning",
+        "text": "Schedule extra counter coverage for the dinner peak."
+      },
+      {
+        "app": "pos",
+        "text": "Enter the order and record payment when the customer collects it."
+      },
+      {
+        "app": "inventory",
+        "text": "Check the outgoing drink quantities and refill the fridge from storage."
+      }
+    ]
+  },
+  "beauty-salon": {
+    "title": "A treatment before an event",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Book the treatment room and check the requested finish time."
+      },
+      {
+        "app": "planning",
+        "text": "Schedule an assistant for preparation between clients."
+      },
+      {
+        "app": "pos",
+        "text": "Record the treatment and take-home products on the same receipt."
+      }
+    ]
+  },
+  "therapy-practice": {
+    "title": "An office hour becomes available",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Check the room calendar for an open hour. Use sample references without client details."
+      },
+      {
+        "app": "planning",
+        "text": "Adjust reception coverage for the new opening hours."
+      },
+      {
+        "app": "expenses",
+        "text": "Submit shared office costs for approval without adding any clinical information."
+      }
+    ]
+  },
+  "pet-groomer": {
+    "title": "A wash and a trim",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Allow a longer grooming slot for a large dog and agree a pickup time."
+      },
+      {
+        "app": "inventory",
+        "text": "Check the shampoo supply before the morning appointments."
+      },
+      {
+        "app": "pos",
+        "text": "Ring up the wash and trim together when the owner returns."
+      }
+    ]
+  },
+  "physical-therapy": {
+    "title": "A rehabilitation studio timetable",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Reserve the exercise room for a supervised session using a fictional reference."
+      },
+      {
+        "app": "planning",
+        "text": "Confirm practitioner coverage for the afternoon timetable."
+      },
+      {
+        "app": "inventory",
+        "text": "Check resistance bands and mats before the first appointment."
+      }
+    ]
+  },
+  "veterinary-clinic": {
+    "title": "A morning at reception",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Reserve a consultation room and leave a buffer for urgent visits."
+      },
+      {
+        "app": "planning",
+        "text": "Schedule reception and nursing coverage around the morning appointments."
+      },
+      {
+        "app": "purchase",
+        "text": "Restock disposable supplies and check quantities at delivery."
+      }
+    ]
+  },
+  "bowling-alley": {
+    "title": "A league evening",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Block the lanes needed for the league before accepting casual bookings."
+      },
+      {
+        "app": "planning",
+        "text": "Confirm desk and equipment coverage through the last game."
+      },
+      {
+        "app": "pos",
+        "text": "Record shoe hire and drinks on the till at the counter."
+      }
+    ]
+  },
+  "campsite": {
+    "title": "A late arrival with a caravan",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Check pitch availability for the requested dates and reserve the selected space."
+      },
+      {
+        "app": "field_service",
+        "text": "Assign an electrical hookup check before the guest arrives."
+      },
+      {
+        "app": "knowledge",
+        "text": "Publish late check-in directions for the evening team."
+      }
+    ]
+  },
+  "escape-room": {
+    "title": "A full afternoon of teams",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Reserve a room for each group and leave time to reset the clues."
+      },
+      {
+        "app": "planning",
+        "text": "Assign a game host to each shift and check the evening handoff."
+      },
+      {
+        "app": "knowledge",
+        "text": "Give staff a reset checklist with the correct location for every prop."
+      }
+    ]
+  },
+  "guided-tours": {
+    "title": "A walking tour after lunch",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Reserve a guide for the route and check the start time with the group."
+      },
+      {
+        "app": "planning",
+        "text": "Review the guide rota before adding another departure."
+      },
+      {
+        "app": "expenses",
+        "text": "Record entrance fees paid on the group’s behalf for review."
+      }
+    ]
+  },
+  "holiday-rental": {
+    "title": "A Friday changeover",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Check the property calendar for the gap between guests."
+      },
+      {
+        "app": "field_service",
+        "text": "Schedule cleaning and a key check before the next arrival."
+      },
+      {
+        "app": "inventory",
+        "text": "Count spare linen and record replacements taken from the store."
+      }
+    ]
+  },
+  "nightclub": {
+    "title": "Doors open at ten",
+    "steps": [
+      {
+        "app": "planning",
+        "text": "Confirm door, cloakroom and bar shifts through closing time."
+      },
+      {
+        "app": "pos",
+        "text": "Open separate till sessions for the bars and record the opening floats."
+      },
+      {
+        "app": "inventory",
+        "text": "Check outgoing bottles against recorded sales before validating stock moves."
+      }
+    ]
+  },
+  "outdoor-activities": {
+    "title": "A morning on the water",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Reserve the equipment collection slot for the group."
+      },
+      {
+        "app": "inventory",
+        "text": "Count paddles and buoyancy aids before issuing them to the guide."
+      },
+      {
+        "app": "field_service",
+        "text": "Assign a safety equipment inspection after the group returns."
+      }
+    ]
+  },
+  "spa-resort": {
+    "title": "A weekend spa booking",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Check treatment room availability before agreeing on the guest’s schedule."
+      },
+      {
+        "app": "planning",
+        "text": "Confirm therapist coverage and time for preparing each room."
+      },
+      {
+        "app": "pos",
+        "text": "Record the treatment and skincare purchases at departure."
+      }
+    ]
+  },
+  "third-party-logistics": {
+    "title": "An inbound pallet changes hands",
+    "steps": [
+      {
+        "app": "inventory",
+        "text": "Check incoming pallets against the delivery sheet. Record each move to its assigned bay."
+      },
+      {
+        "app": "fleet",
+        "text": "Match the outbound load to an available van and driver."
+      },
+      {
+        "app": "planning",
+        "text": "Confirm loading dock coverage for the collection window."
+      }
+    ]
+  },
+  "farm-equipment-rental": {
+    "title": "A tractor for harvest week",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Check the requested dates and reserve the tractor as a resource."
+      },
+      {
+        "app": "field_service",
+        "text": "Assign a handover inspection and record the condition of the equipment."
+      },
+      {
+        "app": "fleet",
+        "text": "Enter the service work needed before the next hire."
+      }
+    ]
+  },
+  "carpentry": {
+    "title": "Shelves for an alcove",
+    "steps": [
+      {
+        "app": "field_service",
+        "text": "Schedule a visit to measure the opening before cutting timber."
+      },
+      {
+        "app": "manufacturing",
+        "text": "Set out board lengths and fittings for one shelving unit. Open the production order."
+      },
+      {
+        "app": "inventory",
+        "text": "Check the timber rack and record materials taken for the job."
+      }
+    ]
+  },
+  "industrial-equipment": {
+    "title": "A conveyor built to spec",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Set design approval and acceptance testing as milestones."
+      },
+      {
+        "app": "manufacturing",
+        "text": "List rollers, frame and drive components on the bill of materials."
+      },
+      {
+        "app": "purchase",
+        "text": "Order the missing motor and verify its specification on delivery."
+      }
+    ]
+  },
+  "vineyard": {
+    "title": "A vintage ready to bottle",
+    "steps": [
+      {
+        "app": "purchase",
+        "text": "Order closures, labels and empty bottles for the bottling run."
+      },
+      {
+        "app": "manufacturing",
+        "text": "Set the quantities for one case and open the production order."
+      },
+      {
+        "app": "inventory",
+        "text": "Record finished cases in the cellar before preparing the first shipment."
+      }
+    ]
+  },
+  "auto-repair": {
+    "title": "A van needs new brakes",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Reserve a workshop bay for inspection and allow time for a road test."
+      },
+      {
+        "app": "purchase",
+        "text": "Order pads to match the vehicle and verify the part number at delivery."
+      },
+      {
+        "app": "field_service",
+        "text": "Record the repair and final check before handing the keys back."
+      }
+    ]
+  },
+  "interior-design": {
+    "title": "A living room refresh",
+    "steps": [
+      {
+        "app": "projects",
+        "text": "Assign concept drawings, sample approval and installation dates."
+      },
+      {
+        "app": "appointments",
+        "text": "Book a showroom visit so the client can compare finishes."
+      },
+      {
+        "app": "purchase",
+        "text": "Order the selected fabric and verify the colour on arrival."
+      }
+    ]
+  },
+  "machine-tool-rental": {
+    "title": "A weekend with a tile saw",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Reserve the saw across the pickup and return dates."
+      },
+      {
+        "app": "field_service",
+        "text": "Record the blade check and handover with the hirer."
+      },
+      {
+        "app": "inventory",
+        "text": "Count spare blades before releasing the kit and record replacements."
+      }
+    ]
+  },
+  "car-dealership": {
+    "title": "A test drive on Saturday",
+    "steps": [
+      {
+        "app": "appointments",
+        "text": "Reserve the demonstration car for the requested time."
+      },
+      {
+        "app": "fleet",
+        "text": "Review the vehicle’s service record before the customer arrives."
+      },
+      {
+        "app": "projects",
+        "text": "Assign the trade-in appraisal and follow-up quote to the sales team."
+      }
+    ]
+  },
+  "cosmetics-store": {
+    "title": "A new shade reaches the shelf",
+    "steps": [
+      {
+        "app": "purchase",
+        "text": "Order the new range by shade and verify the delivery."
+      },
+      {
+        "app": "inventory",
+        "text": "Move display stock to the shop floor and check reserve quantities."
+      },
+      {
+        "app": "pos",
+        "text": "Add the selected shade and brush to the same receipt."
+      }
+    ]
+  },
+  "electronics-refurbishment": {
+    "title": "A laptop gets a second life",
+    "steps": [
+      {
+        "app": "field_service",
+        "text": "Assign a bench inspection and record the battery condition."
+      },
+      {
+        "app": "inventory",
+        "text": "Check spare batteries and record the unit taken for repair."
+      },
+      {
+        "app": "pos",
+        "text": "Sell the refurbished laptop and charger together after testing."
+      }
+    ]
+  },
+  "thrift-store": {
+    "title": "A donated collection goes on sale",
+    "steps": [
+      {
+        "app": "inventory",
+        "text": "Count accepted donations and record the move from sorting to the floor."
+      },
+      {
+        "app": "planning",
+        "text": "Schedule volunteers for pricing and checkout on sale day."
+      },
+      {
+        "app": "pos",
+        "text": "Open a till for the sale and reconcile the float before closing."
+      }
+    ]
+  },
+  "wine-merchant": {
+    "title": "A mixed case for a regular",
+    "steps": [
+      {
+        "app": "inventory",
+        "text": "Check the available vintages before promising a twelve-bottle selection."
+      },
+      {
+        "app": "pos",
+        "text": "Enter the chosen bottles individually so the receipt shows the mix."
+      },
+      {
+        "app": "purchase",
+        "text": "Reorder the wines that sold through and check the new vintage on delivery."
+      }
+    ]
+  },
+  "surveying": {
+    "title": "A boundary survey and report",
+    "steps": [
+      {
+        "app": "field_service",
+        "text": "Assign the site visit and note the agreed access point."
+      },
+      {
+        "app": "projects",
+        "text": "Give the drawing and independent check separate deadlines."
+      },
+      {
+        "app": "timesheets",
+        "text": "Record site and drafting hours separately before billing."
+      }
+    ]
+  }
+}

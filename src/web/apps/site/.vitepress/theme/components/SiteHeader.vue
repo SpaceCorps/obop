@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { LOCALES, messages } from "../../../i18n/index.ts";
 import { useSite } from "../composables.ts";
+import IndustryMenu from "./IndustryMenu.vue";
 import Icon from "./Icon.vue";
 import Logo from "./Logo.vue";
 import SearchBox from "./SearchBox.vue";
@@ -27,7 +28,10 @@ function switchUrl(l: (typeof LOCALES)[number]): string {
     <div class="wrap bar">
       <a class="logo-link" :href="href('/')" :aria-label="m.ui.home"><Logo :size="26" /></a>
       <nav class="main-nav" :aria-label="m.ui.mainNav">
-        <a v-for="n in m.nav" :key="n.href" :href="href(n.href)">{{ n.label }}</a>
+        <template v-for="n in m.nav" :key="n.href">
+          <a :href="href(n.href)">{{ n.label }}</a>
+          <IndustryMenu v-if="n.href === '/apps/'" />
+        </template>
       </nav>
       <SearchBox class="header-search" />
       <a class="icon-btn search-link" :href="href('/search/')" :aria-label="m.ui.search"
@@ -64,7 +68,10 @@ function switchUrl(l: (typeof LOCALES)[number]): string {
         <div class="menu-panel">
           <SearchBox id="q-menu" />
           <div class="menu-links">
-            <a v-for="n in m.nav" :key="n.href" :href="href(n.href)">{{ n.label }}</a>
+            <template v-for="n in m.nav" :key="n.href">
+              <a :href="href(n.href)">{{ n.label }}</a>
+              <a v-if="n.href === '/apps/'" lang="en" href="/industries/">Industries</a>
+            </template>
           </div>
           <!-- A narrow screen has no room for the two in the bar, so they are here. -->
           <div v-if="signUp" class="menu-cta">

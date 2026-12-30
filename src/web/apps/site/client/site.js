@@ -15,6 +15,47 @@
     return null;
   }
 
+  var industries = doc.querySelector(".industry-menu");
+  if (industries) {
+    var dismiss = function (event) {
+      if (!industries.contains(event.target)) industries.open = false;
+    };
+    doc.addEventListener("click", dismiss);
+    doc.addEventListener("focusin", dismiss);
+    doc.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && industries.open) {
+        industries.open = false;
+        industries.querySelector("summary").focus();
+      }
+    });
+  }
+  var filter = doc.querySelector("#industry-filter");
+  if (filter) {
+    filter.hidden = false;
+    var search = filter.querySelector("input");
+    var update = function () {
+      var query = search.value.toLowerCase().trim();
+      var count = 0;
+      doc.querySelectorAll(".industry-directory section").forEach(function (section) {
+        var matches = 0;
+        var category = section.querySelector("h2").textContent;
+        section.querySelectorAll("li").forEach(function (row) {
+          row.hidden = !(category + " " + row.textContent + " " + row.dataset.apps)
+            .toLowerCase()
+            .includes(query);
+          if (!row.hidden) matches++;
+        });
+        section.hidden = !matches;
+        count += matches;
+      });
+      filter.querySelector("output").textContent = count
+        ? count + (count === 1 ? " industry" : " industries")
+        : "No results. Try another name or app.";
+    };
+    search.addEventListener("input", update);
+    update();
+  }
+
   // ---- Theme toggle ----
   var toggle = doc.querySelector(".theme-toggle");
   if (toggle) {

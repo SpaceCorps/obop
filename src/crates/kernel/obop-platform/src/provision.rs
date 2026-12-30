@@ -490,6 +490,7 @@ impl Local {
             "OBOP_AI_MODELS",
             "OBOP_AI_PLAN",
             "OBOP_AI_AUTONOMY",
+            crate::trial::INDUSTRY_ENV,
             obop_connectors::net::OUTBOUND_ENV,
         ] {
             cmd.env_remove(own);

@@ -180,6 +180,19 @@ describe("before there is an account", () => {
 describe("with no payment provider, the trial is the only thing offered", () => {
   beforeEach(() => sessionStorage.setItem(TOKEN_KEY, "session"));
 
+  it("sends the displayed industry once and clears it after success", async () => {
+    history.replaceState(null, "", "/app/?industry=book-store");
+    await mount();
+    expect(text()).toContain("Book Store trial");
+    expect(text()).toContain("Point of Sale");
+    expect(text()).not.toContain("every module");
+    await type(container.querySelector<HTMLInputElement>('input[name="name"]')!, "Paperbacks");
+    await click(button("Start free trial"));
+    expect(posted()[0]!.body).toMatchObject({ plan: "trial", industry: "book-store" });
+    expect(location.search).toBe("");
+    expect(sessionStorage.getItem("obop-industry")).toBeNull();
+  });
+
   it("shows the trial and no plan, no choice and no autonomy slider", async () => {
     await mount();
     expect(text()).toContain("Free trial");

@@ -30,6 +30,7 @@ import {
   type Post,
 } from "./lib/blog.ts";
 import { changelogMarkdown, loadChangelog } from "./lib/changelog.ts";
+import { industries } from "./lib/industries.ts";
 import { isMain } from "./lib/main.ts";
 import { appsIndexMirror, homeMirror, pricingMirror } from "./lib/mirror.ts";
 import { mockupMirror } from "./lib/mockup.ts";
@@ -478,6 +479,39 @@ export function assemble(): PageRecord[] {
       });
     }
   }
+
+  const catalog = industries(apps);
+  const industryPage = {
+    layout: "industry",
+    section: "industries",
+    body: "",
+    editPath: "src/web/apps/site/data/industry-stories.json",
+  };
+  add("en", "/industries/", {
+    ...industryPage,
+    title: "Industries",
+    description: "Find your industry and explore the apps for a typical working day.",
+    mirror: catalog.map((i) => `- [${i.name}](${i.href}) — ${i.title}`).join("\n"),
+  });
+  for (const entry of catalog) {
+    add("en", entry.href, {
+      ...industryPage,
+      title: entry.name,
+      seoTitle: "Business software for " + entry.name,
+      description: entry.title + ". " + entry.steps[0]!.text,
+      extra: { industry: entry.slug },
+      mirror: [
+        entry.title,
+        ...entry.steps.map(
+          (step) => `## ${step.title}\n\n${step.text}\n\n![${step.name}](${step.path})`,
+        ),
+        "## Included apps",
+        ...entry.modules.map((a) => `- [${a.name}](${a.href}) — ${a.tagline}`),
+        SIGN_UP ? `[Start free trial](/app/?industry=${entry.slug})` : "",
+      ].join("\n\n"),
+    });
+  }
+  write(join(GEN, "industries.json"), JSON.stringify(catalog));
 
   // 4. Alternates: translated (non-fallback) variants only, plus x-default for English.
   const byPath = new Map<string, PageRecord[]>();

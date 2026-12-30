@@ -15,6 +15,7 @@ mod modules_cmd;
 use modules_cmd::*;
 mod admin_cmd;
 use admin_cmd::*;
+mod industry;
 mod serve_cmd;
 use serve_cmd::*;
 mod site_cmd;

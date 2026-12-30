@@ -103,10 +103,10 @@ export function usePlans(): PlansState {
 }
 
 /** What the free trial is, as a list: the same lines on its card and where it stands alone. */
-function TrialDetails({ trial, id }: { trial: TrialOffer; id: string }) {
+function TrialDetails({ trial, id, preset }: { trial: TrialOffer; id: string; preset: boolean }) {
   return (
     <ul id={id}>
-      <li>{t("One instance, with every module")}</li>
+      <li>{preset ? t("One instance") : t("One instance, with every module")}</li>
       <li>
         {t(
           "{days, plural, one {The instance and everything in it is deleted after # day} other {The instance and everything in it is deleted after # days}}",
@@ -130,11 +130,13 @@ export function TrialCard({
   chosen = false,
   onChoose,
   alone = false,
+  preset = false,
 }: {
   trial: TrialOffer;
   chosen?: boolean;
   onChoose?: () => void;
   alone?: boolean;
+  preset?: boolean;
 }) {
   const id = useId();
   const full = !trial.open;
@@ -157,7 +159,7 @@ export function TrialCard({
       {full && (
         <Notice tone="warning" title={t("Free trials are full right now. Try again later.")} />
       )}
-      <TrialDetails trial={trial} id={`${id}-details`} />
+      <TrialDetails preset={preset} trial={trial} id={`${id}-details`} />
     </>
   );
   if (alone)
@@ -252,6 +254,7 @@ export function PlanPicker({
   onChange,
   trial = null,
   plansOpen = true,
+  preset = false,
 }: {
   list: Plan[] | null;
   /** The plans could not be fetched: say so, and offer `onRetry`. */
@@ -263,6 +266,7 @@ export function PlanPicker({
   trial?: TrialOffer | null;
   /** The plans can be bought. */
   plansOpen?: boolean;
+  preset?: boolean;
 }) {
   if (list === null && failed)
     return (
@@ -276,7 +280,7 @@ export function PlanPicker({
       </div>
     );
   if (list === null) return <p className="hint">{t("Loading plans…")}</p>;
-  if (!plansOpen && trial) return <TrialCard trial={trial} alone />;
+  if (!plansOpen && trial) return <TrialCard preset={preset} trial={trial} alone />;
   const offered = list.filter(isOffered);
   if (offered.length === 0 && !trial)
     return <Notice tone="warning" title={t("Plans are not available.")} />;
@@ -285,7 +289,12 @@ export function PlanPicker({
       <legend>{t("Choose a plan")}</legend>
       <div className="plan-cards">
         {trial && (
-          <TrialCard trial={trial} chosen={value === "trial"} onChoose={() => onChange("trial")} />
+          <TrialCard
+            preset={preset}
+            trial={trial}
+            chosen={value === "trial"}
+            onChoose={() => onChange("trial")}
+          />
         )}
         {offered.map((p) => (
           <PlanCard key={p.id} p={p} chosen={p.id === value} onChoose={() => onChange(p.id)} />
