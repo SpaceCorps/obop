@@ -13,9 +13,11 @@
 // - Pay an open item: the transaction first records the item it settles (`settles_line_id`,
 //   unique, so the server refuses a second payment of the same item), then it is booked as above.
 //   An item that a transaction settles is not offered again.
+// When it could not be read which entries are used, nothing is proposed: the screen says so and
+// offers to try again. Booking to an account by hand goes on.
 // Keyboard: j and k (or the arrow keys) move between transactions, Enter runs the first proposal.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Icon, Select, fmt, getCurrency, t } from "@obop/ui";
+import { Button, Icon, Notice, Select, fmt, getCurrency, t } from "@obop/ui";
 import { notifySent } from "../../approvals/sent.ts";
 import { aggregate, call, search, type Row, type ServerFilter } from "../../api.ts";
 import { useData } from "../../data.tsx";
@@ -66,7 +68,8 @@ const ITEMS = 20;
 
 /**
  * The open items of this amount on these accounts: read page by page past those another
- * transaction is matched to or pays already, so that they never hide an open one.
+ * transaction is matched to or pays already, so that they never hide an open one. An error when it
+ * cannot be read which those are.
  */
 async function openItems(
   token: string,
@@ -99,9 +102,11 @@ async function openItems(
         limit: 50,
       }),
     ]);
+    if ("error" in taken) return taken;
+    if ("error" in paid) return paid;
     const used = new Set([
-      ...("error" in taken ? [] : taken.rows.map((r) => String(r.move_line_id))),
-      ...("error" in paid ? [] : paid.rows.map((r) => String(r.settles_line_id))),
+      ...taken.rows.map((r) => String(r.move_line_id)),
+      ...paid.rows.map((r) => String(r.settles_line_id)),
     ]);
     open.push(...page.rows.filter((i) => !used.has(i.id)));
     if (offset + page.rows.length >= page.total) break;
@@ -461,6 +466,8 @@ function LineDetail(p: {
   const { line } = p;
   const amount = Number(line.amount) || 0;
   const [proposals, setProposals] = useState<Loaded<Proposal[]>>({ state: "loading" });
+  const [tries, setTries] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
   const accountById = useMemo(() => new Map(p.accounts.map((a) => [a.id, a])), [p.accounts]);
   // A closed account is not booked to any more; an open item on it can still be paid.
   const bookable = useMemo(() => p.accounts.filter((a) => a.deprecated !== true), [p.accounts]);
@@ -551,7 +558,14 @@ function LineDetail(p: {
     return () => {
       live = false;
     };
-  }, [d.token, line.id, amount, p.journal, p.accounts, p.journals, otherCurrency]);
+  }, [d.token, line.id, amount, p.journal, p.accounts, p.journals, otherCurrency, tries]);
+
+  const tryAgain = () => {
+    // The button that was pressed goes away.
+    heading.current?.focus();
+    setProposals({ state: "loading" });
+    setTries((n) => n + 1);
+  };
 
   const list = proposals.state === "ok" ? proposals.value : [];
   const first = list[0];
@@ -603,7 +617,7 @@ function LineDetail(p: {
       </header>
 
       <section className="acc-rec-props" aria-labelledby="acc-rec-props-h">
-        <h3 id="acc-rec-props-h" className="overline">
+        <h3 id="acc-rec-props-h" className="overline" ref={heading} tabIndex={-1}>
           {t("Proposals")}
         </h3>
         {otherCurrency ? (
@@ -619,7 +633,13 @@ function LineDetail(p: {
             <span className="skel short" />
           </div>
         ) : proposals.state === "error" ? (
-          <p className="hint">{proposals.message}</p>
+          <Notice
+            tone="danger"
+            title={t("Could not load records")}
+            action={<Button onClick={tryAgain}>{t("Try again")}</Button>}
+          >
+            {serverMessage(proposals.message)}
+          </Notice>
         ) : list.length === 0 ? (
           <p className="hint">{t("No open item has this amount. Book it to an account below.")}</p>
         ) : (
