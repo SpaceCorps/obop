@@ -191,6 +191,18 @@
   "subscriptions-recurring": {
    "date": "2026-12-29",
    "slug": "subscriptions-in-obop"
+  },
+  "venue-bookings": {
+   "date": "2026-12-30",
+   "slug": "venue-bookings-in-obop"
+  },
+  "website-builder-package": {
+   "date": "2026-12-30",
+   "slug": "obop-website-package"
+  },
+  "email-marketing": {
+   "date": "2026-12-30",
+   "slug": "email-marketing-in-obop"
   }
  }
 }
