@@ -8,7 +8,8 @@ use crate::error::ReadError;
 use crate::model::{Date, EInvoice, Format, Line, Party, Syntax, Totals, VatGroup};
 use crate::vat_totals::vat_totals;
 use crate::xml::{
-    Ns, child, child_in, children, opt_decimal, opt_text, path, req_decimal, req_text, text,
+    Ns, child, child_in, children, opt_decimal, opt_text, opt_text_or_empty, path, req_decimal,
+    req_text, text,
 };
 
 /// `rsm`: the root and its first-level parts.
@@ -199,11 +200,18 @@ fn vat_group(node: Node<'_, '_>, n: usize) -> Result<VatGroup, ReadError> {
     let bt119 = format!("BT-119 VAT rate (VAT breakdown {n})");
     let bt116 = format!("BT-116 taxable amount (VAT breakdown {n})");
     let bt117 = format!("BT-117 VAT amount (VAT breakdown {n})");
+    let bt120 = format!("BT-120 VAT exemption reason text (VAT breakdown {n})");
+    let bt121 = format!("BT-121 VAT exemption reason code (VAT breakdown {n})");
     Ok(VatGroup {
         category: req_text(child(node, RAM, "CategoryCode", &bt118)?, &bt118)?,
         rate: opt_decimal(child(node, RAM, "RateApplicablePercent", &bt119)?, &bt119)?,
         taxable_amount: req_decimal(child(node, RAM, "BasisAmount", &bt116)?, &bt116)?,
         tax_amount: req_decimal(child(node, RAM, "CalculatedAmount", &bt117)?, &bt117)?,
+        exemption_reason: opt_text_or_empty(child(node, RAM, "ExemptionReason", &bt120)?, &bt120)?,
+        exemption_reason_code: opt_text_or_empty(
+            child(node, RAM, "ExemptionReasonCode", &bt121)?,
+            &bt121,
+        )?,
     })
 }
 

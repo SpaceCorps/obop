@@ -183,6 +183,13 @@ pub struct VatGroup {
     pub taxable_amount: Decimal,
     /// BT-117 VAT amount of the group.
     pub tax_amount: Decimal,
+    /// BT-120 why the group has no VAT, as text. An empty element is `Some("")`, not `None`: the
+    /// rules that ask for a reason (BR-E-10 and the same rule of the other categories) only ask
+    /// whether the element is there.
+    pub exemption_reason: Option<String>,
+    /// BT-121 the same as a code of the VATEX list, for example `VATEX-EU-AE`; `Some("")` as for
+    /// BT-120.
+    pub exemption_reason_code: Option<String>,
 }
 
 /// BG-22 document totals, in the invoice currency (BT-5) unless said otherwise.

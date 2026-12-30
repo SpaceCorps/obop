@@ -51,6 +51,14 @@ fn cii_01_with_every_term() -> String {
         "<ram:TaxTotalAmount currencyID=\"EUR\">190.00</ram:TaxTotalAmount>",
         "<ram:TaxTotalAmount currencyID=\"EUR\">190.00</ram:TaxTotalAmount>\n        <ram:TaxTotalAmount currencyID=\"SEK\">2090.00</ram:TaxTotalAmount>\n        <ram:RoundingAmount>0.04</ram:RoundingAmount>",
     );
+    let group = "<ram:BasisAmount>1000.00</ram:BasisAmount><ram:CategoryCode>S</ram:CategoryCode>";
+    let s = edit(
+        &s,
+        group,
+        &format!(
+            "<ram:ExemptionReason>Grund</ram:ExemptionReason>{group}<ram:ExemptionReasonCode>VATEX-EU-O</ram:ExemptionReasonCode>"
+        ),
+    );
     let s = edit(
         &s,
         "<ram:GrandTotalAmount>1190.00</ram:GrandTotalAmount>",
@@ -93,7 +101,7 @@ const UBL_01_WITH_EVERY_TERM: &str = r#"<?xml version="1.0" encoding="UTF-8"?>
   <cac:PaymentTerms><cbc:Note>Zahlbar innerhalb 30 Tagen ohne Abzug</cbc:Note></cac:PaymentTerms>
   <cac:TaxTotal>
     <cbc:TaxAmount currencyID="EUR">190.00</cbc:TaxAmount>
-    <cac:TaxSubtotal><cbc:TaxableAmount currencyID="EUR">1000.00</cbc:TaxableAmount><cbc:TaxAmount currencyID="EUR">190.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal>
+    <cac:TaxSubtotal><cbc:TaxableAmount currencyID="EUR">1000.00</cbc:TaxableAmount><cbc:TaxAmount currencyID="EUR">190.00</cbc:TaxAmount><cac:TaxCategory><cbc:ID>S</cbc:ID><cbc:Percent>19</cbc:Percent><cbc:TaxExemptionReasonCode>VATEX-EU-O</cbc:TaxExemptionReasonCode><cbc:TaxExemptionReason>Grund</cbc:TaxExemptionReason><cac:TaxScheme><cbc:ID>VAT</cbc:ID></cac:TaxScheme></cac:TaxCategory></cac:TaxSubtotal>
   </cac:TaxTotal>
   <cac:TaxTotal><cbc:TaxAmount currencyID="SEK">2090.00</cbc:TaxAmount></cac:TaxTotal>
   <cac:LegalMonetaryTotal>
@@ -170,6 +178,7 @@ fn cii_and_ubl_fill_every_term_the_same() {
     // Every optional term is filled, so the comparison covers all of them.
     let t = &cii.totals;
     let line = &cii.lines[0];
+    let group = &cii.vat_breakdown[0];
     let filled = [
         ("BT-9 due date", cii.due_date.is_some()),
         ("BT-10 buyer reference", cii.buyer_reference.is_some()),
@@ -191,7 +200,9 @@ fn cii_and_ubl_fill_every_term_the_same() {
             line.price_base_quantity.is_some(),
         ),
         ("BT-152 line VAT rate", line.vat_rate.is_some()),
-        ("BT-119 group VAT rate", cii.vat_breakdown[0].rate.is_some()),
+        ("BT-119 group VAT rate", group.rate.is_some()),
+        ("BT-120 reason text", group.exemption_reason.is_some()),
+        ("BT-121 reason code", group.exemption_reason_code.is_some()),
     ];
     let empty: Vec<&str> = filled.iter().filter(|(_, f)| !f).map(|(n, _)| *n).collect();
     assert!(empty.is_empty(), "not covered: {empty:?}");
