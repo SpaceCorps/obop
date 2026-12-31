@@ -909,6 +909,62 @@ description = "Remove flow logs and runs older than their retention"
 approval = true
 
 [[model]]
+name = "personal_google"
+description = "Your own read-only Gmail inbox and primary Google Calendar"
+read_group = "*"
+write_group = "*"
+
+[[model.field]]
+name = "query"
+description = "Gmail search expression"
+class = "none"
+
+[[model.field]]
+name = "after"
+description = "Page token from the previous result"
+class = "none"
+
+[[model.field]]
+name = "limit"
+description = "Page size from one to ten"
+class = "none"
+kind = "number"
+
+[[model.field]]
+name = "start"
+description = "Start time with offset"
+class = "none"
+
+[[model.field]]
+name = "end"
+description = "End time with offset"
+class = "none"
+
+[[model.action]]
+name = "status"
+description = "Check your own Google connection"
+
+[[model.action]]
+name = "connect"
+description = "Start Google consent for this account"
+
+[[model.action]]
+name = "disconnect"
+description = "Forget your Google grant and pending connections"
+
+[[model.action]]
+name = "gmail_search"
+description = "Search my email inbox for Gmail messages. Defaults to supplier invoices, receipts, faktura and PDFs. Use Gmail syntax in query and send next as after."
+
+[[model.action]]
+name = "gmail_read"
+description = "Read one Gmail message by id including invoice and receipt PDF text. Flag unreadable or truncated evidence."
+
+[[model.action]]
+name = "calendar_events"
+description = "List events in my primary Google Calendar between RFC 3339 start and end. Send next as after."
+
+[[model]]
 name = "privacy_preview"
 description = "What a sample outbound record looks like after the policy: the exact payload and the treatment of each field"
 read_group = "connectors.user"
