@@ -1,7 +1,5 @@
 {
   " Show records.": " Visa poster.",
-  "Approved for F-tax": "Godkänd för F-skatt",
-  "Organisation number {id}": "Organisationsnummer {id}",
   "Payment details": "Betalningsuppgifter",
   "Total excluding VAT": "Summa exklusive moms",
   "VAT {rate} %": "Moms {rate} %",
@@ -4135,5 +4133,10 @@
   "No time recorded this month yet. Add a line to start.": "Ingen tid registrerad den här månaden. Lägg till en rad för att börja.",
   "Days of the month": "Månadens dagar",
   "Review visible time entries for all workers from {from} through {to}. Check each worker separately for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Granska varje persons synliga tidposter från {from} till och med {to}. Kontrollera överlappningar, dubbletter, saknade tider och ovanliga summor. Ange om uppgifter saknas. Rapportera endast. Ändra eller godkänn inget.",
-  "Review my time entries from {from} through {to} for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Granska mina tidposter från {from} till och med {to}. Kontrollera överlappningar, dubbletter, saknade tider och ovanliga summor. Ange om uppgifter saknas. Rapportera endast. Ändra eller godkänn inget."
+  "Review my time entries from {from} through {to} for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Granska mina tidposter från {from} till och med {to}. Kontrollera överlappningar, dubbletter, saknade tider och ovanliga summor. Ange om uppgifter saknas. Rapportera endast. Ändra eller godkänn inget.",
+  "Recommended for everyday tasks": "Rekommenderas för vardagliga uppgifter",
+  "Recommended for changes you review before approval": "Rekommenderas för ändringar som du granskar före godkännande",
+  "Recommended for quick questions": "Rekommenderas för snabba frågor",
+  "Recommended for read-only analysis": "Rekommenderas för analys med läsbehörighet",
+  "You can choose a different model for each chat.": "Du kan välja en annan modell för varje chatt."
 }

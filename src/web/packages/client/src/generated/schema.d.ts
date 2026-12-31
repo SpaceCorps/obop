@@ -7012,6 +7012,8 @@ export interface components {
             product_id?: string;
             /** @description Quantity invoiced */
             quantity?: number;
+            /** @description Unit of the quantity as printed, such as h or st */
+            unit?: string;
             /** @description Price of one unit in minor currency units */
             unit_price_minor?: number;
         };
@@ -18064,6 +18066,8 @@ export interface operations {
                         product_id?: string;
                         /** @description Quantity invoiced */
                         quantity: number;
+                        /** @description Unit of the quantity as printed, such as h or st */
+                        unit?: string;
                         /** @description Price of one unit in minor currency units */
                         unit_price_minor: number;
                     }[];
@@ -18284,6 +18288,8 @@ export interface operations {
                         product_id?: string;
                         /** @description Quantity invoiced */
                         quantity?: number;
+                        /** @description Unit of the quantity as printed, such as h or st */
+                        unit?: string;
                         /** @description Price of one unit in minor currency units */
                         unit_price_minor?: number;
                     }[];
@@ -18397,6 +18403,8 @@ export interface operations {
                     product_id?: string;
                     /** @description Quantity invoiced */
                     quantity: number;
+                    /** @description Unit of the quantity as printed, such as h or st */
+                    unit?: string;
                     /** @description Price of one unit in minor currency units */
                     unit_price_minor: number;
                 };
@@ -18857,6 +18865,8 @@ export interface operations {
                     product_id?: string;
                     /** @description Quantity invoiced */
                     quantity?: number;
+                    /** @description Unit of the quantity as printed, such as h or st */
+                    unit?: string;
                     /** @description Price of one unit in minor currency units */
                     unit_price_minor?: number;
                 };

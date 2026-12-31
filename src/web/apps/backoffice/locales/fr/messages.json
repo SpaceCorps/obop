@@ -1,7 +1,5 @@
 {
   " Show records.": " Afficher les enregistrements.",
-  "Approved for F-tax": "Agréé pour l’impôt F",
-  "Organisation number {id}": "Numéro d’organisation {id}",
   "Payment details": "Modalités de paiement",
   "Total excluding VAT": "Total hors TVA",
   "VAT {rate} %": "TVA {rate} %",
@@ -4135,5 +4133,10 @@
   "No time recorded this month yet. Add a line to start.": "Aucune heure enregistrée ce mois-ci. Ajoutez une ligne pour commencer.",
   "Days of the month": "Jours du mois",
   "Review visible time entries for all workers from {from} through {to}. Check each worker separately for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Vérifie les heures visibles par personne du {from} au {to} inclus. Signale les chevauchements, doublons, horaires manquants, totaux inhabituels et données incomplètes. Ne modifie et n’approuve rien.",
-  "Review my time entries from {from} through {to} for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Vérifie mes heures du {from} au {to} inclus. Signale les chevauchements, doublons, horaires manquants, totaux inhabituels et données incomplètes. Ne modifie et n’approuve rien."
+  "Review my time entries from {from} through {to} for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Vérifie mes heures du {from} au {to} inclus. Signale les chevauchements, doublons, horaires manquants, totaux inhabituels et données incomplètes. Ne modifie et n’approuve rien.",
+  "Recommended for everyday tasks": "Recommandé pour les tâches courantes",
+  "Recommended for changes you review before approval": "Recommandé pour les modifications que vous vérifiez avant de les approuver",
+  "Recommended for quick questions": "Recommandé pour les questions rapides",
+  "Recommended for read-only analysis": "Recommandé pour les analyses en lecture seule",
+  "You can choose a different model for each chat.": "Vous pouvez choisir un modèle différent pour chaque discussion."
 }

@@ -74,6 +74,7 @@ const ANCHORS: Record<SectionId, [id: string, label: string][]> = {
 function liveTheme(): ThemeSettings {
   const root = document.documentElement;
   return {
+    palette: root.dataset.palette ?? "",
     accent: getComputedStyle(root).getPropertyValue("--accent").trim() || ACCENTS[0]!.value,
     mode: (root.dataset.theme as ThemeSettings["mode"]) ?? "system",
     density: (root.dataset.density as ThemeSettings["density"]) ?? "comfortable",

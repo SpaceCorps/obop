@@ -131,3 +131,7 @@ description = "Dirección postal impresa en la factura"
 [labels.es.model.invoice.field.payment_info]
 label = "Datos de pago"
 description = "Cómo pagar, impreso en la factura"
+
+[labels.es.model.invoice_line.field.unit]
+label = "Unidad"
+description = "Unidad de la cantidad tal como se imprime, por ejemplo h o st"

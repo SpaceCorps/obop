@@ -5447,6 +5447,19 @@ fn the_instance_is_described_by_name_and_a_model_on_demand() {
     }
 }
 
+#[test]
+fn read_only_tools_do_not_add_null_properties_to_open_schemas() {
+    let w = world();
+    let root = Principal::user("root", &["platform.admin"]);
+    let cat = catalogue::build(&w.app.dispatcher, &root, 0, &[]);
+    assert!(cat.tools.iter().any(|t| t["name"] == "setting__get"));
+    for tool in &cat.tools {
+        let input = &tool["input_schema"];
+        assert!(input.is_object(), "{tool}");
+        assert!(input.get("properties").is_none_or(J::is_object), "{tool}");
+    }
+}
+
 /// D118: what the short definitions leave out changes nothing that a command takes: every field that
 /// the full definition of a write names is in the short one, with the same type and options, and
 /// nothing is required that was not.

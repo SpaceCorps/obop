@@ -4,7 +4,7 @@
 # time, are a cached layer of their own (cargo-chef): `planner` writes a recipe of every
 # dependency from the manifests alone, `build` cooks the recipe (cached until a manifest or the
 # lockfile changes) and then compiles the workspace.
-FROM rust:1.99.0-slim AS chef
+FROM rust:1.101.0-slim AS chef
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential && rm -rf /var/lib/apt/lists/*
 RUN cargo install cargo-chef --locked --version 0.1.78
 WORKDIR /src

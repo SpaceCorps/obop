@@ -1,7 +1,5 @@
 {
   " Show records.": " Datensätze anzeigen.",
-  "Approved for F-tax": "Für F-Steuer zugelassen",
-  "Organisation number {id}": "Handelsregisternummer {id}",
   "Payment details": "Zahlungsangaben",
   "Total excluding VAT": "Summe ohne MwSt.",
   "VAT {rate} %": "MwSt. {rate} %",
@@ -4135,5 +4133,10 @@
   "No time recorded this month yet. Add a line to start.": "Diesen Monat noch keine Zeit erfasst. Fügen Sie eine Zeile hinzu.",
   "Days of the month": "Tage des Monats",
   "Review visible time entries for all workers from {from} through {to}. Check each worker separately for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Prüfen Sie die sichtbaren Zeiten pro Person von {from} bis einschließlich {to} auf Überschneidungen, Duplikate, fehlende Zeiten und ungewöhnliche Summen. Unvollständige Angaben nennen. Nur berichten, nichts ändern oder genehmigen.",
-  "Review my time entries from {from} through {to} for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Prüfen Sie meine Zeiten von {from} bis einschließlich {to} auf Überschneidungen, Duplikate, fehlende Zeiten und ungewöhnliche Summen. Unvollständige Angaben nennen. Nur berichten, nichts ändern oder genehmigen."
+  "Review my time entries from {from} through {to} for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Prüfen Sie meine Zeiten von {from} bis einschließlich {to} auf Überschneidungen, Duplikate, fehlende Zeiten und ungewöhnliche Summen. Unvollständige Angaben nennen. Nur berichten, nichts ändern oder genehmigen.",
+  "Recommended for everyday tasks": "Für alltägliche Aufgaben empfohlen",
+  "Recommended for changes you review before approval": "Für Änderungen empfohlen, die Sie vor der Genehmigung prüfen",
+  "Recommended for quick questions": "Für kurze Fragen empfohlen",
+  "Recommended for read-only analysis": "Für schreibgeschützte Analysen empfohlen",
+  "You can choose a different model for each chat.": "Sie können für jeden Chat ein anderes Modell wählen."
 }

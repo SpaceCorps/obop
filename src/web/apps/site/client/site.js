@@ -313,45 +313,27 @@
   const pricing = doc.querySelector(".pricing .calculator");
   if (pricing) {
     const find = (selector) => pricing.querySelector(selector);
-    const team = find("[name=team]");
-    const visitors = find("[name=visitors]");
     const pace = find("[name=pace]");
     const rows = Array.from(pricing.querySelectorAll("tbody tr"));
     const packs = pricing.querySelectorAll(".pack");
     const balance = find(".balance");
-    const reason = find(".reason");
+    for (const row of rows) {
+      row.addEventListener("click", (event) => {
+        if (!event.target.closest("input,label")) row.querySelector("input").click();
+      });
+    }
     const updateEstimate = () => {
-      const valid = team.validity.valid && visitors.validity.valid;
-      const staff = team.valueAsNumber;
-      const traffic = visitors.valueAsNumber;
+      const active = find("input[name=server]:checked")?.closest("tr");
+      if (!active) return;
+      const server = active.dataset;
+      const staff = Number(server.team);
       const coverage = (tokens) => Math.floor(tokens / Number(pace.value));
-      const fit = valid
-        ? rows.findIndex(
-            ({ dataset: s }) => staff <= Number(s.team) && traffic <= Number(s.visitors),
-          )
-        : -1;
-      find(".invalid").hidden = valid;
-      find(".estimate").hidden = fit < 0;
-      find(".addons").hidden = fit < 0;
-      find(".custom").hidden = !valid;
-      for (const [i, row] of rows.entries()) {
-        row.classList.toggle("selected", i === fit);
-        row.querySelector(".rec").hidden = i !== fit;
+      for (const row of rows) {
+        row.classList.toggle("selected", row === active);
         row.querySelector(".included-users").textContent = coverage(Number(row.dataset.tokens));
       }
-      if (fit < 0) return;
-      const server = rows[fit].dataset;
-      const previous = rows[fit - 1]?.dataset;
-      const teamLarger = previous && staff > Number(previous.team);
-      const busier = previous && traffic > Number(previous.visitors);
-      const why = !previous
-        ? "fits"
-        : teamLarger && busier
-          ? "both"
-          : teamLarger
-            ? "team"
-            : "traffic";
-      reason.textContent = reason.dataset[why];
+      find(".team-size").textContent = server.team;
+      find(".traffic").textContent = server.visitors;
       let usd = 0;
       let extra = 0;
       for (const pack of packs) {

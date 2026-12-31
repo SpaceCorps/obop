@@ -76,7 +76,15 @@ const ownership = [
     </section>
     <section id="platform" class="journey" lang="en">
       <div class="packing">
-        <img src="/home/packing.jpg" loading="lazy" alt="" />
+        <img
+          src="/home/packing.webp"
+          srcset="/home/packing-small.webp 1000w, /home/packing.webp 1962w"
+          sizes="(max-width: 40rem) 40rem, (min-width: 96rem) 96rem, 100vw"
+          width="1962"
+          height="801"
+          loading="lazy"
+          alt=""
+        />
         <div>
           <h2>Write it once.<br />Let it flow.</h2>
         </div>
@@ -208,6 +216,15 @@ const ownership = [
       </div>
     </section>
     <section class="dusk">
+      <img
+        src="/home/dusk.webp"
+        srcset="/home/dusk-small.webp 1000w, /home/dusk.webp 1962w"
+        sizes="(max-width: 47.5rem) 55rem, (min-width: 96rem) 96rem, 100vw"
+        width="1962"
+        height="801"
+        loading="lazy"
+        alt=""
+      />
       <div class="front-wrap">
         <h2 v-if="locale === 'en'">Take a breath.<br />Then take a look.</h2>
         <h2 v-else>{{ m.home.ctaTitle }}</h2>

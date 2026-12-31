@@ -11,6 +11,7 @@ import { useData } from "../../data.tsx";
 import { formatDate, optionLabel } from "../../format.ts";
 import { fieldTitle } from "../../labels.ts";
 import { href, type Go } from "../../route.ts";
+import { SwedishSheet } from "./SwedishSheet.tsx";
 import { invoiceTotals, vatOf } from "./totals.ts";
 import "./invoicing.css";
 
@@ -176,11 +177,22 @@ function Sheet(p: {
   const totals = invoiceTotals(lines);
   const net = Number(invoice.total_minor ?? totals.total);
   const tax = vatOf(net, invoice.vat_percent);
-  const seller = p.seller;
   const number = typeof invoice.number === "string" && invoice.number ? invoice.number : "";
   const state = String(invoice.state ?? "");
   const brand = pageBrand();
   const orderName = p.order ? d.recordLabel("sale_order", p.order) : "";
+  if (p.seller) {
+    return (
+      <SwedishSheet
+        invoice={invoice}
+        lines={lines}
+        seller={p.seller}
+        customer={customer}
+        credit={isCredit(invoice)}
+        credited={p.credited}
+      />
+    );
+  }
   return (
     <article className="inv-sheet" aria-label={number || t("Draft invoice")}>
       {state !== "posted" && (
@@ -307,19 +319,6 @@ function Sheet(p: {
         <section>
           <h2 className="inv-label">{t("Payment details")}</h2>
           <p className="inv-lined">{text(invoice.payment_info)}</p>
-        </section>
-      )}
-
-      {seller && (
-        <section className="inv-seller">
-          <p className="inv-party-name">{text(seller.name)}</p>
-          <p className="inv-lined">{text(seller.address)}</p>
-          {!!text(seller.org_number) && (
-            <p>{t("Organisation number {id}", { id: text(seller.org_number) })}</p>
-          )}
-          {!!text(seller.vat_number) && <p>{t("VAT ID {id}", { id: text(seller.vat_number) })}</p>}
-          {seller.f_skatt === true && <p>{t("Approved for F-tax")}</p>}
-          {!!text(seller.contact_email) && <p>{text(seller.contact_email)}</p>}
         </section>
       )}
 

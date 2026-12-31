@@ -131,3 +131,7 @@ description = "Adresse postale imprimée sur la facture"
 [labels.fr.model.invoice.field.payment_info]
 label = "Modalités de paiement"
 description = "Comment payer, imprimé sur la facture"
+
+[labels.fr.model.invoice_line.field.unit]
+label = "Unité"
+description = "Unité de la quantité telle qu’imprimée, par exemple h ou st"

@@ -54,7 +54,7 @@ pub struct Config {
     pub off: bool,
     pub base_url: Option<String>,
     pub key: Option<String>,
-    /// The default model: `OBOP_AI_MODEL`, else the first of `OBOP_AI_MODELS`, else
+    /// The default model: `OBOP_AI_MODEL`, else a recommended or first entry of `OBOP_AI_MODELS`, else
     /// [`DEFAULT_MODEL`]. It is the one used when no allowed model is chosen.
     pub model: String,
     /// The models this instance may use (`OBOP_AI_MODELS`, a comma list; the hosted plans set it
@@ -105,7 +105,7 @@ impl Default for Config {
     }
 }
 
-fn env(name: &str) -> Option<String> {
+pub(crate) fn env(name: &str) -> Option<String> {
     std::env::var(name)
         .ok()
         .map(|s| s.trim().to_string())
@@ -118,7 +118,7 @@ const MAX_MODELS: usize = 16;
 const MAX_MODEL_CHARS: usize = 80;
 
 /// A model name as the settings keep it: trimmed, with only the characters a model id has.
-fn model_name(raw: &str) -> Option<String> {
+pub(crate) fn model_name(raw: &str) -> Option<String> {
     let name = raw.trim();
     let ok = !name.is_empty()
         && name.chars().count() <= MAX_MODEL_CHARS
@@ -129,7 +129,7 @@ fn model_name(raw: &str) -> Option<String> {
 }
 
 /// The default model and the allowed list from the two variables: `single` is `OBOP_AI_MODEL`,
-/// `list` is `OBOP_AI_MODELS`. The default is `single` when it is set, else the first of the list,
+/// `list` is `OBOP_AI_MODELS`. The default is `single` when it is set, else a recommended id or the first of the list,
 /// else [`DEFAULT_MODEL`]; the list is the names given (a name that is no model id and a repeat are
 /// left out, at most 16 are kept) with the default always in it, first. Pure, so a test can try
 /// every case.
@@ -145,6 +145,7 @@ pub fn models_from(single: Option<&str>, list: Option<&str>) -> (String, Vec<Str
     }
     let default = single
         .and_then(model_name)
+        .or_else(|| crate::recommendations::best(&listed).map(|(id, _)| id.to_owned()))
         .or_else(|| listed.first().cloned())
         .unwrap_or_else(|| DEFAULT_MODEL.to_string());
     let mut models = vec![default.clone()];

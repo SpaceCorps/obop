@@ -419,7 +419,7 @@ test.describe("website without JavaScript", () => {
     // What it works with is a count (the names are the "Works with" section below the strip).
     await expect(page.locator(".app-facts dd")).toHaveText([
       "Stable",
-      "0.2.5",
+      "0.2.6",
       "2 apps",
       "AGPL-3.0-only",
     ]);
@@ -527,7 +527,7 @@ test.describe("website without JavaScript", () => {
     await expect(page.locator(".app-info")).not.toContainText("^0.2");
     // A built-in app's version moves with obop itself, said so without the word "core".
     await expect(page.locator(".app-info")).toContainText(
-      s.sameAsObop.replace("{version}", "0.2.5"),
+      s.sameAsObop.replace("{version}", "0.2.6"),
     );
     await expect(page.locator(".app-info")).not.toContainText(/core/i);
     await expect(page.locator(".app-info dt", { hasText: s.source })).toBeVisible();
@@ -1753,7 +1753,7 @@ test.describe("website without JavaScript", () => {
       await page.goto(base() + (lang === "en" ? "" : "/" + lang) + "/pricing/");
       await expect(page.locator(".pricing .pricing-status")).toContainText(m.pricing.plannedBadge);
       await expect(page.locator(".servers tbody tr")).toHaveCount(6);
-      await expect(page.locator(".servers .selected")).toContainText(m.pricing.recommended);
+      await expect(page.locator(".servers .selected input")).toBeChecked();
       await expect(page.locator(".packs .pack")).toHaveCount(4);
       await expect(page.locator(".estimate")).toContainText(m.pricing.plans[2]!.price);
       await expect(page.locator(".pricing")).not.toContainText(/sliplane|haiku|sonnet|US\$/i);
@@ -1894,26 +1894,30 @@ test.describe("website without JavaScript", () => {
 });
 
 test.describe("website behaviour with JavaScript", () => {
-  test("pricing uses the smallest matching example and a separate shared AI budget", async ({
-    page,
-  }) => {
+  test("pricing uses the chosen team size and a separate shared AI budget", async ({ page }) => {
     await page.goto(base() + "/pricing/");
-    const team = page.getByLabel("Team members");
-    const traffic = page.getByLabel("Clients or visitors per month");
+    await expect(page.locator('.calculator input[type="number"]')).toHaveCount(0);
+    const rows = page.locator(".servers tbody tr");
     const price = page.locator(".amount");
     const total = page.locator(".total strong");
     const packs = page.locator(".pack input");
     await expect(price).toHaveText("€59");
     await expect(total).toHaveText("≈ 5");
-    await traffic.fill("5000");
-    await team.fill("5");
-    await expect(price).toHaveText("€29");
-    await traffic.fill("5001");
-    await expect(price).toHaveText("€59");
-    await expect(page.locator(".reason")).toHaveText(messages.en.pricing.byTraffic);
-    await team.fill("26");
+    for (const [size, fee] of [
+      [5, 29],
+      [15, 59],
+      [50, 139],
+      [100, 269],
+      [300, 679],
+      [25, 89],
+    ] as const) {
+      const row = rows.locator("td:last-child").nth([5, 15, 25, 50, 100, 300].indexOf(size));
+      await row.click();
+      await expect(page.locator(".servers .selected input")).toHaveValue(String(size));
+      await expect(price).toHaveText("€" + fee);
+    }
+    await page.locator(".servers input:checked").press("ArrowDown");
     await expect(price).toHaveText("€139");
-    await expect(page.locator(".reason")).toHaveText(messages.en.pricing.byTeam);
     await page.getByLabel("AI use per person").selectOption("5");
     await expect(total).toHaveText("≈ 6");
     await expect(page.locator(".pack strong").last()).toHaveText("≈ 100");
@@ -1933,19 +1937,7 @@ test.describe("website behaviour with JavaScript", () => {
       "€2.69",
       "€2.26",
     ]);
-    await team.fill("300");
-    await traffic.fill("500000");
-    await expect(price).toHaveText("€679");
-    await traffic.fill("500001");
-    await expect(price).toBeHidden();
     await expect(page.locator(".custom")).toBeVisible();
-    await expect(page.locator(".servers .selected")).toHaveCount(0);
-    await team.fill("0");
-    await expect(page.locator(".invalid")).toBeVisible();
-    await team.fill("1");
-    await traffic.fill("0");
-    await expect(price).toHaveText("€29");
-    await expect(page.locator(".balance")).toHaveText(messages.en.pricing.enough);
   });
   test("blog archive search includes older posts and clears back to the page", async ({ page }) => {
     await page.goto(base() + "/blog/");

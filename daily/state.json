@@ -203,6 +203,18 @@
   "email-marketing": {
    "date": "2026-12-30",
    "slug": "email-marketing-in-obop"
+  },
+  "dashboards-package": {
+   "date": "2026-12-31",
+   "slug": "dashboards-in-obop"
+  },
+  "outbound-mail-module": {
+   "date": "2026-12-31",
+   "slug": "obop-outbound-mail"
+  },
+  "observability-health-and-metrics": {
+   "date": "2026-12-31",
+   "slug": "monitoring-an-obop-instance"
   }
  }
 }

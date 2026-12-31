@@ -49,16 +49,23 @@ const dateOfDay = (day: string) =>
 /** Bars a day of the month shows before "+n more". */
 const LANES = 3;
 
+/** How long nothing is said of a wait, in ms: most answers come sooner, and a sign would only flicker. */
+const QUIET = 300;
+
+/** An answer and what it is the answer to: the search, and the first and the last day. */
 type Fetched = {
+  search: string;
+  from: string;
+  to: string;
   rows: Row[];
   /** Records in the visible range, which may be more than `rows` (the load limit). */
   inRange: number;
   undated: number;
-  loaded: boolean;
   error?: string;
   /** Why the records that started before the range are not among `rows`, when they should be. */
   missing?: string;
 };
+const NOTHING: Fetched = { search: "", from: "", to: "", rows: [], inRange: 0, undated: 0 };
 
 /**
  * The records of the visible days from the server (D4): the search narrowed to the records that
@@ -67,23 +74,24 @@ type Fetched = {
  * another month or after any write. When only the earlier ones fail, the others are kept: they are
  * right, and `missing` says that they are not all. A failed count of the records without a date is
  * not said: no day shown is wrong without it.
+ *
+ * What is said belongs to the days it was read for: `ready` tells whether all records of these days
+ * are here, and `slow` that they are not and that the wait is worth a sign.
  */
-function useVisibleRecords(
-  p: ViewProps,
-  spec: CalSpec,
-  from: string,
-  to: string,
-): Fetched & { retry: () => void } {
+function useVisibleRecords(p: ViewProps, spec: CalSpec, from: string, to: string) {
   const d = useData();
   const server = p.server;
-  const [st, setSt] = useState<Fetched>({ rows: [], inRange: 0, undated: 0, loaded: false });
+  const [st, setSt] = useState(NOTHING);
   const [attempt, setAttempt] = useState(0);
   const field = spec.start.name;
   const end = spec.end?.name;
-  const key = JSON.stringify([p.model.name, server?.filter, field, end, from, to]);
+  const asked = JSON.stringify([p.model.name, server?.filter, field, end]);
+  const isFor = (s: Fetched) => s.search === asked && s.from === from && s.to === to;
   useEffect(() => {
     if (!server) return;
     let live = true;
+    // The failure of other days is over: coming back to them asks again.
+    setSt((s) => (s.error !== undefined && !isFor(s) ? NOTHING : s));
     const base = server.filter;
     // An instant is compared with the instants that begin the first day and end the last one on
     // the instance's clock.
@@ -117,27 +125,60 @@ function useVisibleRecords(
     ]).then(([inRange, before, undated]) => {
       if (!live) return;
       if ("error" in inRange) {
-        setSt((s) => ({ ...s, loaded: true, error: inRange.error }));
+        setSt({ ...NOTHING, search: asked, from, to, error: inRange.error });
         return;
       }
       const missing = before && "error" in before ? before.error : undefined;
       const extra = before && !("error" in before) ? before.rows : [];
       const seen = new Set(inRange.rows.map((r) => r.id));
       setSt({
+        search: asked,
+        from,
+        to,
         rows: [...extra.filter((r) => !seen.has(r.id)), ...inRange.rows],
         inRange: inRange.total + (before && !("error" in before) ? before.total : 0),
         undated: "error" in undated ? 0 : undated.total,
-        loaded: true,
         missing,
       });
     });
     return () => {
       live = false;
     };
-    // key stands for the model, search, date fields and range
+    // asked stands for the model, search and date fields
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, d.token, d.mutations, attempt]);
-  return { ...st, retry: () => setAttempt((n) => n + 1) };
+  }, [asked, from, to, d.token, d.mutations, attempt]);
+
+  const same = isFor(st);
+  // The whole answer for a month has the records of its weeks too.
+  const within = st.search === asked && st.from <= from && to <= st.to;
+  const whole = st.missing === undefined && st.inRange <= st.rows.length;
+  const ready = !server || (st.error === undefined && (same || (within && whole)));
+  const error = same ? st.error : undefined;
+  const waiting = !ready && error === undefined;
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!waiting) return;
+    const id = setTimeout(() => setLate(true), QUIET);
+    return () => {
+      clearTimeout(id);
+      setLate(false);
+    };
+  }, [waiting]);
+  const slow = waiting && late;
+  return {
+    ready,
+    slow,
+    error,
+    // The records of another search stay for the moment that a quick answer takes.
+    rows: st.search === asked || !slow ? st.rows : NOTHING.rows,
+    inRange: same ? st.inRange : 0,
+    undated: st.search === asked ? st.undated : 0,
+    missing: same ? st.missing : undefined,
+    retry: () => {
+      setSt((s) => (s.error === undefined ? s : NOTHING));
+      setAttempt((n) => n + 1);
+    },
+  };
 }
 
 /**
@@ -179,7 +220,7 @@ export function CalendarView(p: ViewProps) {
   const days = Array.from({ length: mode === "month" ? 42 : 7 }, (_, i) => addDays(start, i));
   const isoDays = days.map(isoDate);
   const visible = useVisibleRecords(p, spec, isoDays[0]!, isoDays[isoDays.length - 1]!);
-  const missing = p.server ? visible.missing : undefined;
+  const { ready, slow, missing } = visible;
   // A moved event stays where it was dropped until the next answer of the server has it.
   const [moved, setMoved] = useState<Record<string, Record<string, unknown>>>({});
   const loadedRows = p.server ? visible.rows : p.rows;
@@ -203,6 +244,7 @@ export function CalendarView(p: ViewProps) {
   );
   const gone = inView.filter((e) => isGone(model, e.row));
   const goneCount = gone.length;
+  const goneSaid = ready ? goneCount : "…";
   // What the box brings back, in words, when it is not only what was cancelled (D19).
   const stateField = stateFieldOf(model);
   const goneStates = stateField
@@ -281,29 +323,38 @@ export function CalendarView(p: ViewProps) {
         : addDays(cursor, 7 * dir),
     );
 
-  const create = (day: string) => p.canCreate && p.newWith(newOnDay(spec, day, getTime().zone));
+  // Until its records are here a day may not be free: nothing is made or moved there.
+  const canMake = p.canCreate && ready;
+  const create = (day: string) => p.newWith(newOnDay(spec, day, getTime().zone));
+  const wait = slow && (
+    <span className="cal-wait sk-row" aria-hidden="true">
+      <span />
+    </span>
+  );
   // The day of a phone month that was tapped: its week opens and it is brought into view.
   const [jump, setJump] = useState("");
   const box = useRef<HTMLDivElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (!jump || mode !== "week") return;
+    if (!jump || mode !== "week" || !ready) return;
     box.current?.querySelector(`[data-day="${jump}"]`)?.scrollIntoView?.({ block: "nearest" });
     setJump("");
-  }, [jump, mode]);
+  }, [jump, mode, ready]);
   // A phone lists a week from its first day, so today can be far below. Once the records of the
   // week that holds today are there, the list is brought to today, once for each week shown.
   const week = phone && mode === "week" ? isoDays[0]! : "";
-  const arrived = !p.server || visible.loaded;
   const settled = useRef("");
+  const tapped = isoDays.includes(jump);
   useEffect(() => {
-    if (!week || !arrived || settled.current === week) return;
+    if (!week || settled.current === week) return;
+    settled.current = "";
+    if (!ready) return;
     settled.current = week;
     // A tapped day is brought into view instead, and the first day is at the top already. What says
     // that records are missing is at the top too, and would cover today.
-    if (jump || week === today || missing) return;
+    if (tapped || week === today || missing) return;
     box.current?.querySelector(`[data-day="${today}"]`)?.scrollIntoView?.({ block: "start" });
-  }, [week, arrived, jump, today, missing]);
+  }, [week, ready, tapped, today, missing]);
   const canMove = p.canUpdate && movable(spec);
   // A drag writes these fields; a frozen record that keeps any of them is not dragged (U187).
   const dragged = [spec.start, spec.startMinute, spec.endMinute, spec.duration].flatMap((f) =>
@@ -372,14 +423,11 @@ export function CalendarView(p: ViewProps) {
     </button>
   );
 
-  if (p.server && visible.error)
-    return (
-      <EmptyState
-        title={t("Could not load the calendar")}
-        hint={serverMessage(visible.error)}
-        action={{ label: t("Try again"), onClick: visible.retry }}
-      />
-    );
+  const tryAgain = () => {
+    // The button that was pressed goes away.
+    head.current?.focus();
+    visible.retry();
+  };
 
   const month = () => (
     // Up to tablet width only this box scrolls sideways, not the bar above it (calendar.css).
@@ -388,6 +436,7 @@ export function CalendarView(p: ViewProps) {
         className={`monthgrid${phone ? " compact" : ""}`}
         role="grid"
         aria-label={heading}
+        aria-busy={!ready || undefined}
         style={{ gridTemplateRows: `auto repeat(6, minmax(5.75rem, 1fr))` }}
       >
         <div role="row" className="dayhead-row">
@@ -419,7 +468,12 @@ export function CalendarView(p: ViewProps) {
                       <button
                         type="button"
                         className="daybtn"
-                        aria-label={`${fmt.dateOf(day, { dateStyle: "full" })}, ${t("{count, plural, one {# record} other {# records}}", { count: evs.length })}`}
+                        aria-label={
+                          fmt.dateOf(day, { dateStyle: "full" }) +
+                          (ready
+                            ? `, ${t("{count, plural, one {# record} other {# records}}", { count: evs.length })}`
+                            : "")
+                        }
                         onClick={() => {
                           setCursor(day);
                           setMode("week");
@@ -431,7 +485,10 @@ export function CalendarView(p: ViewProps) {
                           {evs.slice(0, 3).map((e) => (
                             <span key={e.row.id} className={`evdot ${tone(e)}`} />
                           ))}
-                          {evs.length > 3 && <span className="daycount">{evs.length}</span>}
+                          {wait}
+                          {evs.length > 3 && ready && (
+                            <span className="daycount">{evs.length}</span>
+                          )}
                         </span>
                       </button>
                     </div>
@@ -447,7 +504,7 @@ export function CalendarView(p: ViewProps) {
                     <button
                       className="daynum"
                       onClick={() => create(iso)}
-                      disabled={!p.canCreate}
+                      disabled={!canMake}
                       aria-label={
                         p.canCreate
                           ? t("New record on {date}", {
@@ -471,7 +528,8 @@ export function CalendarView(p: ViewProps) {
                         s.head,
                       );
                     })}
-                    {hidden > 0 && (
+                    {wait}
+                    {hidden > 0 && ready && (
                       <button
                         className="more"
                         onClick={() => {
@@ -493,7 +551,7 @@ export function CalendarView(p: ViewProps) {
   );
 
   const agenda = () => (
-    <ul className="weeklist">
+    <ul className="weeklist" aria-busy={!ready || undefined}>
       {days.map((day, i) => {
         const iso = isoDays[i]!;
         // All-day first, then by the clock; a night that began the day before is on from midnight.
@@ -512,7 +570,8 @@ export function CalendarView(p: ViewProps) {
               {evs.map((e) =>
                 chip(e, e.start < iso ? " cont-start" : "", undefined, true, second(e)),
               )}
-              {evs.length === 0 && missing === undefined && (
+              {wait}
+              {evs.length === 0 && ready && missing === undefined && (
                 <span className="dim">{t("Nothing planned")}</span>
               )}
             </div>
@@ -520,6 +579,7 @@ export function CalendarView(p: ViewProps) {
               <button
                 className="icon-btn"
                 aria-label={t("New record on {date}", { date: fmt.date(iso) })}
+                disabled={!ready}
                 onClick={() => create(iso)}
               >
                 <Icon name="plus" size={14} />
@@ -537,16 +597,18 @@ export function CalendarView(p: ViewProps) {
       days={isoDays}
       events={shown}
       today={today}
+      busy={!ready}
+      wait={wait}
       selectedId={p.selectedId}
       label={label}
       tone={tone}
       second={second}
       over={over}
       onOpen={p.onOpen}
-      onMove={canMove ? (e, day, s, end) => void drop(e, day, s, end) : undefined}
+      onMove={canMove && ready ? (e, day, s, end) => void drop(e, day, s, end) : undefined}
       locked={locked}
       onCreate={
-        p.canCreate
+        canMake
           ? (day, s, end) => p.newWith(movePatch(spec, day, s, end, getTime().zone))
           : undefined
       }
@@ -554,7 +616,7 @@ export function CalendarView(p: ViewProps) {
   );
 
   return (
-    <div ref={box} className="calendar" aria-busy={p.server && !visible.loaded ? true : undefined}>
+    <div ref={box} className="calendar">
       <div className="viewbar">
         <div className="calnav" role="group" aria-label={t("Navigate")}>
           <button className="icon-btn" aria-label={t("Previous")} onClick={() => step(-1)}>
@@ -570,9 +632,12 @@ export function CalendarView(p: ViewProps) {
         <h2 className="calhead" aria-live="polite" ref={head} tabIndex={-1}>
           {heading}
         </h2>
+        <span className="sr-only" role="status">
+          {slow && t("Loading")}
+        </span>
         {otherZone && <span className="hint">{t("Times in {zone}.", { zone: otherZone })}</span>}
         <span className="grow" />
-        {(goneCount > 0 || showGone) && (
+        {((ready && goneCount > 0) || showGone) && (
           <label className="check cal-gone">
             <input
               type="checkbox"
@@ -581,10 +646,10 @@ export function CalendarView(p: ViewProps) {
             />
             <span>
               {goneStates.every((s) => /^cancell?ed$/i.test(s))
-                ? t("Show cancelled ({count})", { count: goneCount })
+                ? t("Show cancelled ({count})", { count: goneSaid })
                 : t("Show {states} ({count})", {
                     states: fmt.list(goneStates.map((s) => inSentence(optionLabel(s, stateField)))),
-                    count: goneCount,
+                    count: goneSaid,
                   })}
             </span>
           </label>
@@ -613,17 +678,7 @@ export function CalendarView(p: ViewProps) {
         <Notice
           tone="danger"
           title={t("Could not load records")}
-          action={
-            <Button
-              onClick={() => {
-                // The button that was pressed goes away.
-                head.current?.focus();
-                visible.retry();
-              }}
-            >
-              {t("Try again")}
-            </Button>
-          }
+          action={<Button onClick={tryAgain}>{t("Try again")}</Button>}
         >
           {serverMessage(missing)}
         </Notice>
@@ -638,7 +693,22 @@ export function CalendarView(p: ViewProps) {
           ))}
         </ul>
       )}
-      {mode === "month" ? month() : timed(spec) && !phone ? grid() : agenda()}
+      {/* No days beside a failure: an empty one would look free. */}
+      {visible.error !== undefined ? (
+        <div className="cal-failed" role="alert">
+          <EmptyState
+            title={t("Could not load the calendar")}
+            hint={serverMessage(visible.error)}
+            action={{ label: t("Try again"), onClick: tryAgain }}
+          />
+        </div>
+      ) : mode === "month" ? (
+        month()
+      ) : timed(spec) && !phone ? (
+        grid()
+      ) : (
+        agenda()
+      )}
       {p.server && visible.inRange > rows.length && (
         <p className="hint pad" role="status">
           {t("Showing the first {shown} of {total} records in this period.", {

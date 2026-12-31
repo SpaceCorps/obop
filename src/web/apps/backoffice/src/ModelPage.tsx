@@ -865,7 +865,8 @@ export function ModelPage({
                 },
               }}
             />
-          ) : error ? (
+          ) : error && !(aggMode && view === "grid") ? (
+            // The time grid reads its period itself, and says so when that fails.
             <EmptyState title={t("Could not load records")} hint={serverMessage(error)} />
           ) : !loaded ? (
             <Skeleton rows={8} cols={Math.min(fields.length, 5)} />

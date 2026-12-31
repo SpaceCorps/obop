@@ -276,3 +276,7 @@ description = "Lo que un mensaje del asistente preguntó a la persona con ask_us
 [labels.es.model.ai.field.running]
 label = "En curso"
 description = "status: los identificadores de los chats de la persona que tienen un turno en curso"
+
+[labels.es.model.ai.field.recommendation]
+label = "Modelo recomendado"
+description = "Modelo sugerido entre los que tienes disponibles y uso recomendado, si se conoce"

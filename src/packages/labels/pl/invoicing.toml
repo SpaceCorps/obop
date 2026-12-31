@@ -131,3 +131,7 @@ description = "Adres pocztowy drukowany na fakturze"
 [labels.pl.model.invoice.field.payment_info]
 label = "Dane do płatności"
 description = "Jak zapłacić, drukowane na fakturze"
+
+[labels.pl.model.invoice_line.field.unit]
+label = "Jednostka"
+description = "Jednostka ilości tak jak na wydruku, na przykład h lub st"

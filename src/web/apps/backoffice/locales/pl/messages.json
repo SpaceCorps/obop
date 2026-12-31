@@ -1,7 +1,5 @@
 {
   " Show records.": " Pokaż rekordy.",
-  "Approved for F-tax": "Zatwierdzony do podatku F",
-  "Organisation number {id}": "Numer organizacji {id}",
   "Payment details": "Dane do płatności",
   "Total excluding VAT": "Suma bez VAT",
   "VAT {rate} %": "Podatek VAT {rate} %",
@@ -4135,5 +4133,10 @@
   "No time recorded this month yet. Add a line to start.": "Brak godzin w tym miesiącu. Dodaj wiersz, aby rozpocząć.",
   "Days of the month": "Dni miesiąca",
   "Review visible time entries for all workers from {from} through {to}. Check each worker separately for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Sprawdź widoczne godziny każdej osoby od {from} do {to} włącznie. Zgłoś nakładanie się wpisów, duplikaty, brakujące godziny, nietypowe sumy i niepełne dane. Niczego nie zmieniaj ani nie zatwierdzaj.",
-  "Review my time entries from {from} through {to} for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Sprawdź moje godziny od {from} do {to} włącznie. Zgłoś nakładanie się wpisów, duplikaty, brakujące godziny, nietypowe sumy i niepełne dane. Niczego nie zmieniaj ani nie zatwierdzaj."
+  "Review my time entries from {from} through {to} for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Sprawdź moje godziny od {from} do {to} włącznie. Zgłoś nakładanie się wpisów, duplikaty, brakujące godziny, nietypowe sumy i niepełne dane. Niczego nie zmieniaj ani nie zatwierdzaj.",
+  "Recommended for everyday tasks": "Zalecany do codziennych zadań",
+  "Recommended for changes you review before approval": "Zalecany do zmian sprawdzanych przed zatwierdzeniem",
+  "Recommended for quick questions": "Zalecany do krótkich pytań",
+  "Recommended for read-only analysis": "Zalecany do analiz w trybie tylko do odczytu",
+  "You can choose a different model for each chat.": "W każdym czacie możesz wybrać inny model."
 }

@@ -40,3 +40,6 @@ label = "Customer address"
 
 [labels.en.model.invoice.field.payment_info]
 label = "Payment details"
+
+[labels.en.model.invoice_line.field.unit]
+label = "Unit"

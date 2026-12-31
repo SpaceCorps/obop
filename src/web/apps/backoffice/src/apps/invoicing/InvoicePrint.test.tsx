@@ -128,7 +128,7 @@ it("names a credit note and the invoice it credits", async () => {
   expect(text).toContain("Credits invoiceINV-2026-00001");
 });
 
-it("prints the VAT on top, the address, how to pay and who the invoice is from", async () => {
+it("prints the invoice of a Swedish company in Swedish, seller first and VAT on top", async () => {
   rows.invoice = [
     {
       id: "v1",
@@ -137,19 +137,37 @@ it("prints the VAT on top, the address, how to pay and who the invoice is from",
       currency: "SEK",
       total_minor: 700000,
       vat_percent: "25",
+      issue_date: "2026-12-31",
+      due_date: "2027-01-14",
+      our_reference: "Anna Berg",
       customer_address: "Gatan 1\n111 11 Stockholm",
       payment_info: "IBAN SE00 1234",
     },
   ];
-  rows.invoice_line = [line("a", "v1", 700000)];
+  rows.invoice_line = [{ ...line("a", "v1", 700000), unit: "st" }];
   rows.accounting_se_company = [
     { id: "c1", name: "Seller AB", org_number: "556000-0000", vat_number: "SE1", f_skatt: true },
   ];
   const text = (await printed("v1")).replace(/\s/g, " ");
-  for (const part of ["7,000", "VAT 25 %", "1,750", "8,750", "Gatan 1", "IBAN SE00 1234"]) {
-    expect(text).toContain(part);
-  }
-  expect(text).toContain("Seller AB");
-  expect(text).toContain("556000-0000");
-  expect(text).toContain("Approved for F-tax");
+  const order = [
+    "Seller AB",
+    "FAKTURA",
+    "Kundadress",
+    "Acme Holding AB",
+    "Gatan 1",
+    "Fakturadatum:26-12-31",
+    "Förfallodag:27-01-14",
+    "14 dagar netto",
+    "Vår referens:Anna Berg",
+    "Beskrivning",
+    "Summa:7 000,00",
+    "Mervärdeskatt 25%1 750,00",
+    "Total SUMMA:8 750,00 SEK",
+    "Iban:SE00 1234",
+    "Org.nr 556000-0000",
+    "Godkänd för F-skatt",
+  ];
+  const at = order.map((part) => text.indexOf(part));
+  expect(at.filter((i) => i < 0)).toEqual([]);
+  expect(at).toEqual([...at].sort((a, b) => a - b));
 });

@@ -25,6 +25,33 @@
   background: var(--surface);
   box-shadow: var(--shadow-3);
 }
+/* The disclosure remains native, including keyboard handling and the no-JS path. */
+@media (prefers-reduced-motion: no-preference) {
+  .site-header details::details-content {
+    transition: content-visibility var(--dur-1) allow-discrete;
+  }
+  .site-header details > :is(.industry-panel, .menu-panel, ul) {
+    opacity: 0;
+    transform: translateY(-6px);
+    interactivity: inert;
+    transition:
+      opacity var(--dur-1) ease,
+      transform var(--dur-1) ease;
+  }
+  .site-header details[open] > :is(.industry-panel, .menu-panel, ul) {
+    opacity: 1;
+    transform: none;
+    interactivity: auto;
+    animation: header-reveal var(--dur-2) var(--ease-out);
+    transition: none;
+  }
+  @keyframes header-reveal {
+    from {
+      opacity: 0;
+      transform: translateY(-6px);
+    }
+  }
+}
 .industry-columns {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));

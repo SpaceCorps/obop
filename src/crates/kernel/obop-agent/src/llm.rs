@@ -127,6 +127,11 @@ pub enum LlmError {
 pub trait Llm: Send + Sync {
     fn complete(&self, req: &LlmRequest) -> Result<LlmReply, LlmError>;
 
+    /// Model ids available to this key, if the service provides discovery.
+    fn advertised_models(&self) -> Option<Vec<String>> {
+        None
+    }
+
     /// [`Llm::complete`], given up as soon as `stopped` says that the person stopped the turn: then
     /// the error is [`LlmError::Stopped`] and an answer that still comes is not used. As it stands
     /// it asks before and after the call; a model that takes long asks during it too.
@@ -612,6 +617,38 @@ fn mark_for_the_cache(body: &mut J) {
 }
 
 impl Llm for AnthropicLlm {
+    fn advertised_models(&self) -> Option<Vec<String>> {
+        let url = format!("{}/v1/models", self.base);
+        let response = self
+            .client
+            .send_within(
+                Request {
+                    method: "GET",
+                    url: &url,
+                    headers: vec![
+                        ("authorization".into(), format!("Bearer {}", self.key)),
+                        ("x-api-key".into(), self.key.clone()),
+                        ("anthropic-version".into(), ANTHROPIC_VERSION.into()),
+                    ],
+                    body: None,
+                    allowed_hosts: std::slice::from_ref(&self.host),
+                },
+                Duration::from_secs(5),
+            )
+            .ok()?;
+        if response.status != 200 {
+            return None;
+        }
+        let data: J = serde_json::from_slice(&response.body).ok()?;
+        Some(
+            data["data"]
+                .as_array()?
+                .iter()
+                .filter_map(|m| m["id"].as_str().map(String::from))
+                .collect(),
+        )
+    }
+
     fn complete(&self, req: &LlmRequest) -> Result<LlmReply, LlmError> {
         let mut body = json!({
             "model": req.model,

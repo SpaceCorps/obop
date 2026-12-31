@@ -131,3 +131,7 @@ description = "Postadressen som skrivs på fakturan"
 [labels.sv.model.invoice.field.payment_info]
 label = "Betalningsuppgifter"
 description = "Hur fakturan betalas, skrivs på fakturan"
+
+[labels.sv.model.invoice_line.field.unit]
+label = "Enhet"
+description = "Mängdens enhet som den skrivs, till exempel h eller st"

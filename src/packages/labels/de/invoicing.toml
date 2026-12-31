@@ -131,3 +131,7 @@ description = "Postanschrift, die auf der Rechnung steht"
 [labels.de.model.invoice.field.payment_info]
 label = "Zahlungsangaben"
 description = "Wie zu zahlen ist, steht auf der Rechnung"
+
+[labels.de.model.invoice_line.field.unit]
+label = "Einheit"
+description = "Einheit der Menge wie gedruckt, etwa h oder st"

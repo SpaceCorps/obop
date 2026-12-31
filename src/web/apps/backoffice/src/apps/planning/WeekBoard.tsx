@@ -4,12 +4,14 @@
 // click on a shift opens it. On a phone the week is a list by day. "Publish week" runs
 // `planning_shift.publish` on each shift of the week that is not published yet, one call per shift,
 // as an agent or the command line would (OR-4). The data: `planning_shift.search` for the week and
-// `hr_employee.search` for the rows.
-import { useEffect, useMemo, useState } from "react";
+// `hr_employee.search` for the rows. When one of them fails, it says what is missing and offers to try
+// again; a person who may not list employees gets the rows of the shifts, which is no failure.
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Button,
   Dialog,
   IconButton,
+  Notice,
   Segmented,
   compareText,
   fmt,
@@ -24,6 +26,7 @@ import { companyDay, formatDate, optionLabel } from "../../format.ts";
 import { clockText } from "../../inputs/display.ts";
 import { modelTitle } from "../../labels.ts";
 import { useMedia } from "../../media.ts";
+import { pluralTitle } from "../../nav.ts";
 import { serverMessage } from "../../serverMessage.ts";
 import {
   EMPLOYEE,
@@ -43,6 +46,10 @@ const isDay = (v: string) =>
   /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(`${v}T12:00:00Z`));
 const OPEN_ROW = "";
 
+/** What was read, how many there are on the server, and why it could not be read. */
+type Read = { rows: Row[]; total: number; error?: string };
+const NOBODY: Read = { rows: [], total: 0 };
+
 export function WeekBoard(p: ModelPageProps) {
   const d = useData();
   const { locale } = useI18n();
@@ -61,19 +68,27 @@ export function WeekBoard(p: ModelPageProps) {
     else p.go({ ...p.route, week: monday }, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [asked]);
-  const [asking, setAsking] = useState(false);
+  /** The shifts the publish question was opened for. */
+  const [asking, setAsking] = useState<Row[] | null>(null);
   const days = useMemo(() => weekDays(monday), [monday]);
-  const [shifts, setShifts] = useState<Row[] | null>(null);
-  const [people, setPeople] = useState<Row[]>([]);
-  const [error, setError] = useState("");
+  const [read, setRead] = useState<(Read & { of: string }) | null>(null);
+  const [people, setPeople] = useState(NOBODY);
+  const [peopleAsk, setPeopleAsk] = useState(0);
+  const heading = useRef<HTMLHeadingElement>(null);
   const [publishing, setPublishing] = useState(false);
   const stateField = p.model.fields.find((f) => f.name === "state");
   const canCreate = p.model.can_create;
   const publishCmd = p.model.actions.find((c) => c.id === `${SHIFT}.publish`);
+  // Shifts that were read for another week are not the ones asked for. `shifts` is null while they
+  // load and when they could not be read: nothing is said about how many there are then.
+  const week = read?.of === monday ? read : null;
+  const shifts = week && week.error === undefined ? week.rows : null;
+  /** The week has more shifts than were read: a day without one here may have one. */
+  const more = !!shifts && week!.total > shifts.length;
 
   useEffect(() => {
     let live = true;
-    setShifts(null);
+    setRead(null);
     void search(d.token, SHIFT, {
       filter: [
         { field: "work_date", op: "gte", value: days[0]! },
@@ -86,33 +101,45 @@ export function WeekBoard(p: ModelPageProps) {
       limit: 2000,
     }).then((r) => {
       if (!live) return;
-      setError("error" in r ? r.error : "");
-      setShifts("error" in r ? [] : r.rows);
+      setRead({ of: monday, ...("error" in r ? { ...NOBODY, error: r.error } : r) });
     });
     return () => {
       live = false;
     };
-  }, [d.token, days, d.mutations]);
+  }, [d.token, monday, days, d.mutations]);
 
+  // The employees are read once, and with everything else as long as they could not be read.
   useEffect(() => {
-    if (!d.models.has(EMPLOYEE)) return;
+    if (people.error !== undefined) setPeopleAsk(d.mutations);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [d.mutations]);
+  useEffect(() => {
+    // The server names the model only to a person who may list it.
+    if (!d.models.has(EMPLOYEE)) {
+      setPeople(NOBODY);
+      return;
+    }
     let live = true;
     void search(d.token, EMPLOYEE, {
       filter: [{ field: "state", op: "ne", value: "offboarded" }],
       limit: 500,
     }).then((r) => {
-      if (live && !("error" in r)) setPeople(r.rows);
+      if (!live) return;
+      if (!("error" in r)) setPeople({ rows: r.rows, total: r.total });
+      // The right was taken away since the page was opened: asking again never helps.
+      else if (r.status === 403 || r.status === 404) setPeople(NOBODY);
+      else setPeople((was) => ({ ...was, error: r.error }));
     });
     return () => {
       live = false;
     };
-  }, [d.token, d.models]);
+  }, [d.token, d.models, peopleAsk]);
 
   // Rows: the open shifts, then every employee who has not left, plus anyone with a shift this week
   // the employee search did not return (a person who left, or one the reader may not list).
   const rows = useMemo(() => {
     const named = new Map<string, string>();
-    for (const e of people) named.set(e.id, d.recordLabel(EMPLOYEE, e));
+    for (const e of people.rows) named.set(e.id, d.recordLabel(EMPLOYEE, e));
     for (const s of shifts ?? []) {
       const id = str(s.employee_id);
       if (id && !named.has(id)) named.set(id, d.refText(EMPLOYEE, id));
@@ -134,7 +161,23 @@ export function WeekBoard(p: ModelPageProps) {
 
   const unpublished = (shifts ?? []).filter((s) => s.state === "open");
   const openCount = (shifts ?? []).filter((s) => !s.employee_id).length;
-  const empty = shifts?.length === 0 && !error;
+  // The week can be read again behind the question: until it is there, or when it can't be read, the
+  // question stays about the shifts it was opened for.
+  const toPublish = shifts ? unpublished : (asking ?? []);
+  const empty = shifts?.length === 0;
+
+  const employees = d.models.get(EMPLOYEE);
+  const employeesTitle = employees ? pluralTitle(employees.model, employees.module.id) : "";
+  // A phone lists the shifts only, so nobody is missing there without the employees.
+  const missing = [
+    ...(week?.error !== undefined ? [[pluralTitle(p.model, p.app.id), week.error] as const] : []),
+    ...(people.error !== undefined && !narrow ? [[employeesTitle, people.error] as const] : []),
+  ];
+  const tryAgain = () => {
+    // The button that was pressed goes away.
+    heading.current?.focus();
+    d.refreshAll();
+  };
 
   const openShift = (s: Row) => p.go({ app: p.app.id, model: SHIFT, id: s.id, full: "1" });
   const newShift = (employee: string, day: string) => {
@@ -143,8 +186,8 @@ export function WeekBoard(p: ModelPageProps) {
   };
 
   const publishWeek = async () => {
-    setAsking(false);
-    const todo = unpublished;
+    setAsking(null);
+    const todo = toPublish;
     if (!todo.length) return;
     setPublishing(true);
     let done = 0;
@@ -211,15 +254,24 @@ export function WeekBoard(p: ModelPageProps) {
       <div className="content">
         <header className="pl-head">
           <div className="pl-title">
-            <h1 id="pl-week-title">{t("Week plan")}</h1>
-            <p className="hint">
-              {shifts === null
-                ? t("Loading")
-                : t(
-                    "{count, plural, one {# shift} other {# shifts}} · {open} open · {draft} not published",
-                    { count: shifts.length, open: openCount, draft: unpublished.length },
-                  )}
-            </p>
+            <h1 id="pl-week-title" ref={heading} tabIndex={-1}>
+              {t("Week plan")}
+            </h1>
+            {week?.error === undefined && (
+              <p className="hint">
+                {shifts === null
+                  ? t("Loading")
+                  : more
+                    ? t("Showing the first {shown} of {total} records in this period.", {
+                        shown: shifts.length,
+                        total: week!.total,
+                      })
+                    : t(
+                        "{count, plural, one {# shift} other {# shifts}} · {open} open · {draft} not published",
+                        { count: shifts.length, open: openCount, draft: unpublished.length },
+                      )}
+              </p>
+            )}
           </div>
           <Segmented
             label={t("View")}
@@ -266,10 +318,10 @@ export function WeekBoard(p: ModelPageProps) {
               icon="check"
               loading={publishing}
               disabled={!unpublished.length || publishing}
-              onClick={() => setAsking(true)}
+              onClick={() => setAsking(unpublished)}
             >
-              {/* Each publish reloads the week: "published" is only said of a week that is loaded. */}
-              {shifts === null || publishing || error || shifts.length === 0
+              {/* Each publish reloads the week: "published" is only said of a whole week that is loaded. */}
+              {!shifts?.length || publishing || (more && !unpublished.length)
                 ? t("Publish week")
                 : unpublished.length
                   ? t("Publish week ({count})", { count: unpublished.length })
@@ -277,7 +329,30 @@ export function WeekBoard(p: ModelPageProps) {
             </Button>
           )}
         </div>
-        {error && <p className="hint">{serverMessage(error)}</p>}
+        {missing.length > 0 && (
+          <Notice
+            tone="danger"
+            title={t("Could not load records")}
+            action={<Button onClick={tryAgain}>{t("Try again")}</Button>}
+          >
+            {missing.map(([what, why]) => (
+              <span key={what} className="pl-missing">
+                {t("{label}: {value}", { label: what, value: serverMessage(why) })}
+              </span>
+            ))}
+          </Notice>
+        )}
+        {!narrow && week?.error === undefined && people.total > people.rows.length && (
+          <p className="hint">
+            {t("{label}: {value}", {
+              label: employeesTitle,
+              value: t("Showing {shown} of {total}.", {
+                shown: people.rows.length,
+                total: people.total,
+              }),
+            })}
+          </p>
+        )}
         {empty && !narrow && canCreate && (
           <p className="hint">
             {t("No shifts this week yet. Click a cell to add one for that person and day.")}
@@ -290,10 +365,10 @@ export function WeekBoard(p: ModelPageProps) {
             title={t("Publish week")}
             className="confirm"
             describedBy="pl-publish-msg"
-            onClose={() => setAsking(false)}
+            onClose={() => setAsking(null)}
             footer={
               <>
-                <Button data-autofocus onClick={() => setAsking(false)}>
+                <Button data-autofocus onClick={() => setAsking(null)}>
                   {t("Cancel")}
                 </Button>
                 <Button variant="primary" onClick={() => void publishWeek()}>
@@ -305,13 +380,14 @@ export function WeekBoard(p: ModelPageProps) {
             <p id="pl-publish-msg" className="confirm-msg">
               {t(
                 "Publish {count, plural, one {# shift} other {# shifts}} of this week? The employees see them and can confirm.",
-                { count: unpublished.length },
+                { count: toPublish.length },
               )}
             </p>
           </Dialog>
         )}
 
-        {narrow ? (
+        {/* Without the shifts every cell and day would look free, and invite to plan somebody twice. */}
+        {week?.error !== undefined ? null : narrow ? (
           <ol className="pl-days">
             {days.map((day) => {
               const list = (shifts ?? []).filter((s) => s.work_date === day);
@@ -332,7 +408,7 @@ export function WeekBoard(p: ModelPageProps) {
                   {list.length ? (
                     <div className="pl-day-list">{list.map(chip)}</div>
                   ) : (
-                    <p className="hint pl-none">{t("No shifts")}</p>
+                    shifts && !more && <p className="hint pl-none">{t("No shifts")}</p>
                   )}
                 </li>
               );

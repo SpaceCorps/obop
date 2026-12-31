@@ -903,6 +903,8 @@ button.avatar {
 }
 
 .switcher {
+  position: relative;
+  isolation: isolate;
   display: inline-flex;
   gap: 2px;
   padding: 2px;
@@ -936,6 +938,27 @@ button.avatar {
   background: var(--surface);
   color: var(--text);
   box-shadow: var(--shadow-1);
+}
+/* Server-rendered, unmeasured and forced-colour controls keep the button fill. */
+@media (forced-colors: none) {
+  .switcher[data-indicator]::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset-block: 2px;
+    inset-inline: 0;
+    clip-path: inset(
+      0 calc(100% - var(--choice-x) - var(--choice-width)) 0 var(--choice-x) round
+        calc(var(--radius-md) - 2px)
+    );
+    background: var(--surface);
+    box-shadow: var(--shadow-1);
+    transition: clip-path var(--dur-2) var(--ease-out);
+  }
+  .switcher[data-indicator] button:is([aria-pressed="true"], [aria-checked="true"]) {
+    background: transparent;
+    box-shadow: none;
+  }
 }
 /* On a phone a choice in a form (Mode, Density, Corners) fills its row instead of leaving an empty
    track beside it. The view switchers are not in a .stack and keep their size. */

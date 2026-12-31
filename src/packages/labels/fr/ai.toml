@@ -276,3 +276,7 @@ description = "Ce qu’un message de l’assistant a demandé à la personne ave
 [labels.fr.model.ai.field.running]
 label = "En cours"
 description = "status : les identifiants des conversations de la personne dont un tour est en cours"
+
+[labels.fr.model.ai.field.recommendation]
+label = "Modèle recommandé"
+description = "Modèle suggéré parmi ceux qui vous sont accessibles et usage conseillé, si une recommandation existe"

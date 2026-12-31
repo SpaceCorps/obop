@@ -276,3 +276,7 @@ description = "O co wiadomość asystenta zapytała osobę narzędziem ask_user:
 [labels.pl.model.ai.field.running]
 label = "W toku"
 description = "status: identyfikatory czatów osoby, w których trwa teraz tura"
+
+[labels.pl.model.ai.field.recommendation]
+label = "Zalecany model"
+description = "Proponowany model spośród dostępnych modeli i jego zastosowanie, jeśli istnieje rekomendacja"
