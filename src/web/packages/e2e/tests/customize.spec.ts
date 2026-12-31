@@ -150,10 +150,16 @@ test.describe("Customize: marketplace, module builder and theme", () => {
   }) => {
     await signIn("root", "/customize/theme?tab=theme");
     const html = page.locator("html");
+    await page.emulateMedia({ colorScheme: "dark" });
+    const surface = () =>
+      html.evaluate((el) => getComputedStyle(el).getPropertyValue("--surface").trim());
+    const automatic = await surface();
     await page.getByRole("button", { name: "Teal" }).click();
+    await expect(html).toHaveAttribute("data-custom-accent", "");
     await expect(html).toHaveAttribute("style", /--accent: #0b8a8f/);
     await page.getByRole("radio", { name: "Dark" }).click();
     await expect(html).toHaveAttribute("data-theme", "dark");
+    expect(await surface()).toBe(automatic);
     await page.getByRole("radio", { name: "Round" }).click();
     await expect(html).toHaveAttribute("style", /--radius: 20px/);
     await page.getByRole("radio", { name: "Compact" }).click();
@@ -172,6 +178,7 @@ test.describe("Customize: marketplace, module builder and theme", () => {
     await page.reload();
     await expect(html).not.toHaveAttribute("data-theme", "dark");
     await expect(html).toHaveAttribute("style", /--accent: #2c4039/);
+    await expect(html).not.toHaveAttribute("data-custom-accent");
   });
 
   test("'Set for everyone' as admin changes the theme a different user gets after signing in", async ({

@@ -1,6 +1,7 @@
 /* Web surfaces share the public site's palette. The theme picker still owns
    the calculated fill, ink and foreground when an accent has been chosen. */
-:root,
+/* Match the base tokens' specificity also when the OS chooses dark mode. */
+:root:not([data-theme]),
 :root[data-theme] {
   --bg: var(--studio-bg);
   --surface: var(--studio-card);
