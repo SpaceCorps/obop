@@ -10,7 +10,7 @@ $p=$null;Push-Location $dir
 try {
  foreach($provider in @('discord','telegram','whatsapp','instagram')){$db="sqlite://$provider.db";& $cli modules install "$root/src/packages/${provider}_connector.toml" --db $db;if($LASTEXITCODE){throw "Standalone install failed: $provider"}}
  $db='sqlite://extensions.db';foreach($provider in @('discord','telegram','whatsapp','instagram')){& $cli modules install "$root/src/packages/${provider}_connector.toml" --db $db;if($LASTEXITCODE){throw "Combined install failed: $provider"}}
- $groups='platform.admin,base.user,connectors.admin,connectors.user';foreach($provider in @('discord','telegram','whatsapp','instagram')){foreach($role in @('reader','manager','operator','ingest')){$groups+=",${provider}_connector.$role"}}
+ $groups='platform.admin,base.user,connectors.admin,connectors.user';if($env:OBOP_FIXTURE_OBSERVABILITY -eq 'true'){$groups+=',observability.user,observability.manager'};foreach($provider in @('discord','telegram','whatsapp','instagram')){foreach($role in @('reader','manager','operator','ingest','receipt_publisher')){$groups+=",${provider}_connector.$role"}}
  'OBOP-test-only-LongPass-2026'|& $cli admin create fixture-admin --groups $groups --db $db;if($LASTEXITCODE){throw 'Fixture admin failed'}
  'OBOP-test-only-LongPass-2026'|& $cli admin create fixture-reader --groups 'discord_connector.reader,telegram_connector.reader,whatsapp_connector.reader,instagram_connector.reader' --db $db;if($LASTEXITCODE){throw 'Fixture reader failed'}
  $env:OBOP_SECRET_KEY='synthetic-obop-test-key-please-never-use-in-production-2026';$env:OBOP_PUBLIC_URL="http://127.0.0.1:$port";$env:OBOP_FIXTURE_PORT=$port

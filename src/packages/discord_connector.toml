@@ -449,3 +449,166 @@ read_only = true
   required = true
   min_length = 1
   max_length = 2000
+
+
+[[model]]
+name = "discord_connector_handoff"
+description = "Explicit staff-approved handoff from a selected message to an existing native Helpdesk or CRM module."
+read_group = "discord_connector.reader"
+write_group = "discord_connector.operator"
+
+  [model.ui]
+  title = "{number}"
+  list = ["number", "source_message", "target_module", "target_record", "state"]
+  menu = "main"
+
+  [model.guard]
+  immutable_when = ["approved", "cancelled"]
+  message = "Approved or cancelled handoffs are immutable."
+
+  [[model.field]]
+  name = "number"
+  description = "Stable handoff number."
+  class = "none"
+  kind = "sequence"
+  format = "HANDOFF-{seq:08}"
+
+  [[model.field]]
+  name = "source_message"
+  description = "Selected existing message; one handoff per target module."
+  class = "none"
+  kind = "ref"
+  to = "discord_connector_message"
+  required = true
+  unique = true
+  unique_with = ["target_module"]
+
+  [[model.field]]
+  name = "target_module"
+  description = "Optional native target module; installation is not automatic."
+  class = "none"
+  kind = "select"
+  required = true
+  options = ["helpdesk", "crm"]
+
+  [[model.field]]
+  name = "target_record"
+  description = "Existing CRM lead ID for association; leave empty for a new Helpdesk ticket."
+  class = "internal"
+  kind = "text"
+  max_length = 128
+
+  [[model.field]]
+  name = "subject"
+  description = "Manually reviewed Helpdesk subject; no automatic chat copy."
+  class = "internal"
+  personal_data = true
+  kind = "text"
+  max_length = 200
+
+  [[model.field]]
+  name = "summary"
+  description = "Minimal manually approved support context; not raw message content."
+  class = "internal"
+  personal_data = true
+  kind = "longtext"
+  max_length = 2000
+
+  [[model.field]]
+  name = "priority"
+  description = "Priority for a new Helpdesk ticket."
+  class = "none"
+  kind = "select"
+  options = ["low", "normal", "high", "urgent"]
+  default = "normal"
+
+  [[model.field]]
+  name = "state"
+  description = "Approval state"
+  class = "none"
+  kind = "select"
+  required = true
+  options = ["draft", "approved", "cancelled"]
+
+  [[model.action]]
+  name = "approve"
+  description = "Approve this exact native module handoff."
+  field = "state"
+  from = "draft"
+  to = "approved"
+  group = "discord_connector.manager"
+  approval = true
+
+  [[model.action]]
+  name = "cancel"
+  description = "Discard an unapproved handoff."
+  field = "state"
+  from = "draft"
+  to = "cancelled"
+  group = "discord_connector.manager"
+
+[[model]]
+name = "discord_connector_handoff_receipt"
+description = "Immutable receipt linking a source message to the actual authorized native target record. No chat body is copied."
+read_group = "discord_connector.manager"
+write_group = "discord_connector.receipt_publisher"
+read_only = true
+
+  [model.ui]
+  title = "{handoff_number}"
+  list = ["handoff_number", "source_message", "target_module", "target_record", "target_reference"]
+  menu = "main"
+
+  [model.guard]
+  append_only = true
+
+  [[model.field]]
+  name = "receipt_key"
+  description = "Stable unique handoff receipt key."
+  class = "none"
+  kind = "text"
+  required = true
+  unique = true
+  max_length = 160
+
+  [[model.field]]
+  name = "handoff_number"
+  description = "Stable handoff number."
+  class = "none"
+  kind = "text"
+  required = true
+  max_length = 128
+
+  [[model.field]]
+  name = "source_message"
+  description = "Selected existing message; one handoff per target module."
+  class = "none"
+  kind = "ref"
+  to = "discord_connector_message"
+  required = true
+  unique = true
+  unique_with = ["target_module"]
+
+  [[model.field]]
+  name = "target_module"
+  description = "Native module that actually owns the target record."
+  class = "none"
+  kind = "select"
+  required = true
+  options = ["helpdesk", "crm"]
+
+  [[model.field]]
+  name = "target_record"
+  description = "Actual native Helpdesk ticket or CRM lead identifier."
+  class = "internal"
+  kind = "text"
+  required = true
+  max_length = 128
+
+  [[model.field]]
+  name = "target_reference"
+  description = "Native ticket number or lead identifier, not customer data."
+  class = "internal"
+  kind = "text"
+  required = true
+  max_length = 128

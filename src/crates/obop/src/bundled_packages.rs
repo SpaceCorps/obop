@@ -12,6 +12,10 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 /// Where the greedy walk over each model's actions (first action leading to a state not
 /// seen yet) must end, starting from the first option of `state`.
 const FINAL_STATE: &[(&str, &str)] = &[
+    ("discord_connector_handoff", "approved"),
+    ("telegram_connector_handoff", "approved"),
+    ("whatsapp_connector_handoff", "approved"),
+    ("instagram_connector_handoff", "approved"),
     ("discord_connector_outbound", "approved"),
     ("telegram_connector_outbound", "approved"),
     ("whatsapp_connector_outbound", "approved"),
@@ -204,6 +208,19 @@ impl Maker<'_> {
             // secret. The optional connection reference is exercised by the messaging native
             // HTTP fixture rather than manufacturing an unapproved fake provider here.
             if model.ends_with("_connector_channel") && f.name == "connection_id" {
+                continue;
+            }
+            // A handoff is unique per source message and target module. Fresh synthetic messages
+            // let the generic workflow test walk both approvals without violating that rule.
+            if (model.ends_with("_connector_handoff")
+                || model.ends_with("_connector_handoff_receipt"))
+                && f.name == "source_message"
+            {
+                let to = f.to.expect("handoff source is a reference");
+                open.push(to.to_string());
+                let input = self.input(to, None, open);
+                open.pop();
+                m.insert(f.name.to_string(), Value::text(self.create(to, input)));
                 continue;
             }
             // Computed values, numbers and read-only fields (D95) are the system's to give.

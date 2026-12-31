@@ -9,7 +9,7 @@ impl Ledger {
     pub fn new(path: PathBuf) -> rusqlite::Result<Self> {
         let this = Self { path };
         let c = this.open()?;
-        c.execute_batch("CREATE TABLE IF NOT EXISTS deliveries(id TEXT PRIMARY KEY,digest TEXT NOT NULL,state TEXT NOT NULL,retry_at INTEGER NOT NULL DEFAULT 0,attempts INTEGER NOT NULL DEFAULT 1); CREATE TABLE IF NOT EXISTS inbox(id TEXT PRIMARY KEY,digest TEXT NOT NULL,payload TEXT,state TEXT NOT NULL DEFAULT 'pending',attempts INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS windows(peer TEXT PRIMARY KEY,last_at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS config(provider TEXT,account TEXT); CREATE TABLE IF NOT EXISTS cursors(peer TEXT PRIMARY KEY,cursor TEXT NOT NULL);")?;
+        c.execute_batch("CREATE TABLE IF NOT EXISTS deliveries(id TEXT PRIMARY KEY,digest TEXT NOT NULL,state TEXT NOT NULL,retry_at INTEGER NOT NULL DEFAULT 0,attempts INTEGER NOT NULL DEFAULT 1); CREATE TABLE IF NOT EXISTS inbox(id TEXT PRIMARY KEY,digest TEXT NOT NULL,payload TEXT,state TEXT NOT NULL DEFAULT 'pending',attempts INTEGER NOT NULL DEFAULT 0); CREATE TABLE IF NOT EXISTS windows(peer TEXT PRIMARY KEY,last_at INTEGER NOT NULL); CREATE TABLE IF NOT EXISTS config(provider TEXT,account TEXT); CREATE TABLE IF NOT EXISTS handoffs(id TEXT PRIMARY KEY,digest TEXT NOT NULL,state TEXT NOT NULL,target_record TEXT,target_reference TEXT); CREATE TABLE IF NOT EXISTS cursors(peer TEXT PRIMARY KEY,cursor TEXT NOT NULL);")?;
         Ok(this)
     }
     fn open(&self) -> rusqlite::Result<Connection> {
@@ -155,6 +155,56 @@ impl Ledger {
     }
     pub fn save_cursor(&self, peer: &str, id: &str) -> rusqlite::Result<()> {
         self.open()?.execute("INSERT INTO cursors VALUES(?1,?2) ON CONFLICT(peer) DO UPDATE SET cursor=excluded.cursor",params![peer,id])?;
+        Ok(())
+    }
+    pub fn claim_handoff(
+        &self,
+        id: &str,
+        digest: &str,
+    ) -> rusqlite::Result<(String, String, String)> {
+        let mut c = self.open()?;
+        let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let row = tx
+            .query_row(
+                "SELECT digest,state,target_record,target_reference FROM handoffs WHERE id=?1",
+                [id],
+                |r| {
+                    Ok((
+                        r.get::<_, String>(0)?,
+                        r.get::<_, String>(1)?,
+                        r.get::<_, Option<String>>(2)?.unwrap_or_default(),
+                        r.get::<_, Option<String>>(3)?.unwrap_or_default(),
+                    ))
+                },
+            )
+            .optional()?;
+        let result = match row {
+            None => {
+                tx.execute(
+                    "INSERT INTO handoffs(id,digest,state) VALUES(?1,?2,'creating')",
+                    params![id, digest],
+                )?;
+                ("create".into(), String::new(), String::new())
+            }
+            Some((got, _, _, _)) if got != digest => {
+                ("conflict".into(), String::new(), String::new())
+            }
+            Some((_, state, _, _)) if state == "creating" => {
+                ("review".into(), String::new(), String::new())
+            }
+            Some((_, state, record, reference)) => (state, record, reference),
+        };
+        tx.commit()?;
+        Ok(result)
+    }
+    pub fn finish_handoff(
+        &self,
+        id: &str,
+        state: &str,
+        record: &str,
+        reference: &str,
+    ) -> rusqlite::Result<()> {
+        self.open()?.execute("UPDATE handoffs SET state=?1,target_record=?2,target_reference=?3 WHERE id=?4 AND state='creating'",params![state,record,reference,id])?;
         Ok(())
     }
 }

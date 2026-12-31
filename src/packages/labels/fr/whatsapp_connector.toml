@@ -216,3 +216,99 @@ description = "Identifiant exact de destination chez le fournisseur ; aucun iden
 [labels.fr.model.whatsapp_connector_route.field.enabled]
 label = "Activé"
 description = "Route approuvée par l’opérateur, désactivée par défaut."
+
+[labels.fr.model.whatsapp_connector_handoff]
+name = "Transfert"
+description = "Transfert explicite, approuvé par le personnel, d’un message sélectionné vers un module Helpdesk ou CRM natif existant."
+plural = "Transferts"
+
+[labels.fr.model.whatsapp_connector_handoff.guard]
+message = "Les transferts approuvés ou annulés sont immuables."
+
+[labels.fr.model.whatsapp_connector_handoff.field.number]
+label = "Numéro"
+description = "Numéro de transfert stable."
+
+[labels.fr.model.whatsapp_connector_handoff.field.source_message]
+label = "Message source"
+description = "Message existant sélectionné ; un transfert par module cible."
+
+[labels.fr.model.whatsapp_connector_handoff.field.target_module]
+label = "Module cible"
+description = "Module cible natif facultatif ; installation non automatique."
+
+[labels.fr.model.whatsapp_connector_handoff.field.target_module.options]
+helpdesk = "Assistance client"
+crm = "CRM"
+
+[labels.fr.model.whatsapp_connector_handoff.field.target_record]
+label = "Enregistrement cible"
+description = "Identifiant d’un prospect CRM existant pour l’association ; laisser vide pour un nouveau ticket Helpdesk."
+
+[labels.fr.model.whatsapp_connector_handoff.field.subject]
+label = "Objet"
+description = "Objet Helpdesk vérifié manuellement ; aucune copie automatique du chat."
+
+[labels.fr.model.whatsapp_connector_handoff.field.summary]
+label = "Résumé"
+description = "Contexte d’assistance minimal approuvé manuellement ; pas de contenu brut du message."
+
+[labels.fr.model.whatsapp_connector_handoff.field.priority]
+label = "Priorité"
+description = "Priorité d’un nouveau ticket Helpdesk."
+
+[labels.fr.model.whatsapp_connector_handoff.field.priority.options]
+low = "Faible"
+normal = "Normale"
+high = "Élevée"
+urgent = "Urgente"
+
+[labels.fr.model.whatsapp_connector_handoff.field.state]
+label = "État"
+description = "État d’approbation"
+
+[labels.fr.model.whatsapp_connector_handoff.field.state.options]
+draft = "Brouillon"
+approved = "Approuvé"
+cancelled = "Annulé"
+
+[labels.fr.model.whatsapp_connector_handoff.action.approve]
+label = "Approuver"
+description = "Approuver ce transfert précis vers le module natif."
+
+[labels.fr.model.whatsapp_connector_handoff.action.cancel]
+label = "Annuler"
+description = "Abandonner un transfert non approuvé."
+
+[labels.fr.model.whatsapp_connector_handoff_receipt]
+name = "Reçu de transfert"
+description = "Reçu immuable liant le message source à l’enregistrement natif réellement autorisé. Aucun contenu de conversation n’est copié."
+plural = "Reçus de transfert"
+
+[labels.fr.model.whatsapp_connector_handoff_receipt.field.receipt_key]
+label = "Clé de reçu"
+description = "Clé unique et stable du reçu de transfert."
+
+[labels.fr.model.whatsapp_connector_handoff_receipt.field.handoff_number]
+label = "Numéro de transfert"
+description = "Numéro de transfert stable."
+
+[labels.fr.model.whatsapp_connector_handoff_receipt.field.source_message]
+label = "Message source"
+description = "Message existant sélectionné ; un transfert par module cible."
+
+[labels.fr.model.whatsapp_connector_handoff_receipt.field.target_module]
+label = "Module cible"
+description = "Module natif auquel appartient réellement l’enregistrement cible."
+
+[labels.fr.model.whatsapp_connector_handoff_receipt.field.target_module.options]
+helpdesk = "Assistance client"
+crm = "CRM"
+
+[labels.fr.model.whatsapp_connector_handoff_receipt.field.target_record]
+label = "Enregistrement cible"
+description = "Identifiant réel du ticket Helpdesk natif ou du prospect CRM."
+
+[labels.fr.model.whatsapp_connector_handoff_receipt.field.target_reference]
+label = "Référence cible"
+description = "Numéro natif du ticket ou identifiant du prospect, pas des données client."

@@ -7,7 +7,9 @@ use axum::{
     routing::post,
 };
 use obop_messaging_bridge::{
-    Event, LIMIT, Provider, challenge, envelope, hash,
+    Event, LIMIT, Provider, challenge, envelope,
+    handoff::{self, Handoff},
+    hash,
     inbound::{self, Incoming, Sources},
     key, metric, now, provider, provider_ok, standard, standard_ok,
     state::Ledger,
@@ -40,6 +42,10 @@ struct App {
     in_secret: String,
     participant: Option<(String, String)>,
     observation: Option<(String, String)>,
+    helpdesk_token: Option<String>,
+    crm_token: Option<String>,
+    handoff_secret: Option<String>,
+    handoff_receipt: Option<(String, String)>,
     out_secret: String,
     ledger: Ledger,
     net: Client,
@@ -150,6 +156,32 @@ impl App {
             }
             Err(_) => None,
         };
+        let helpdesk_token = env::var("OBOP_HELPDESK_HANDOFF_TOKEN").ok();
+        let crm_token = env::var("OBOP_CRM_LINK_READ_TOKEN").ok();
+        let (handoff_secret, handoff_receipt) = if helpdesk_token.is_some() || crm_token.is_some() {
+            let secret = env_required("OBOP_HANDOFF_SIGNING_SECRET")?;
+            let url = env_required("OBOP_HANDOFF_RECEIPT_WEBHOOK_URL")?;
+            let receipt_secret = env_required("OBOP_HANDOFF_RECEIPT_SIGNING_SECRET")?;
+            let parsed = https(&url)?;
+            if parsed.origin() != u.origin()
+                || url == in_url
+                || secret == out_secret
+                || receipt_secret == in_secret
+                || receipt_secret == secret
+                || !parsed.path().strip_prefix("/hooks/in/").is_some_and(key)
+                || standard(&secret, "test", 1, b"").is_none()
+                || standard(&receipt_secret, "test", 1, b"").is_none()
+                || [&helpdesk_token, &crm_token]
+                    .into_iter()
+                    .flatten()
+                    .any(|t| t.is_empty() || t.chars().any(|c| c.is_whitespace() || c.is_control()))
+            {
+                return Err("dedicated native handoff and receipt credentials required".into());
+            }
+            (Some(secret), Some((url, receipt_secret)))
+        } else {
+            (None, None)
+        };
         let ledger = Ledger::new(PathBuf::from(env_required("OBOP_MESSAGING_STATE_DB")?))
             .map_err(|_| "cannot open private bridge state")?;
         ledger
@@ -178,6 +210,10 @@ impl App {
             in_secret,
             participant,
             observation,
+            helpdesk_token,
+            crm_token,
+            handoff_secret,
+            handoff_receipt,
             out_secret,
             ledger,
             net,
@@ -224,6 +260,126 @@ impl App {
             return Err(());
         }
         Ok(d["value"].clone())
+    }
+    fn native_call(&self, token: &str, model: &str, method: &str, data: J) -> Result<Response, ()> {
+        let url = format!("{}/api/{model}/{method}", self.base.trim_end_matches('/'));
+        self.call(
+            &url,
+            vec![
+                ("Content-Type".into(), "application/json".into()),
+                ("Authorization".into(), format!("Bearer {token}")),
+            ],
+            Some(data.to_string().into_bytes()),
+            &self.host,
+            "POST",
+        )
+    }
+    fn native_available(&self, token: &str, model: &str, create: bool) -> bool {
+        let url = format!("{}/api/meta", self.base.trim_end_matches('/'));
+        self.call(
+            &url,
+            vec![("Authorization".into(), format!("Bearer {token}"))],
+            None,
+            &self.host,
+            "GET",
+        )
+        .ok()
+        .filter(|r| r.status == 200)
+        .and_then(|r| serde_json::from_slice::<J>(&r.body).ok())
+        .is_some_and(|doc| handoff::model_available(&doc, model, create))
+    }
+    fn accept_handoff(&self, h: &Handoff) -> Result<(u16, &'static str), ()> {
+        if self.handoff_receipt.is_none() {
+            return Ok((409, "handoff_not_configured"));
+        }
+        let target = if h.target == "helpdesk" {
+            "helpdesk_ticket"
+        } else {
+            "lead"
+        };
+        let Some(token) = (if h.target == "helpdesk" {
+            self.helpdesk_token.as_deref()
+        } else {
+            self.crm_token.as_deref()
+        }) else {
+            return Ok((409, "optional_module_not_configured"));
+        };
+        if !self.native_available(token, target, h.target == "helpdesk") {
+            return Ok((409, "optional_module_unavailable_or_forbidden"));
+        }
+        let id = h.stable(self.p, &self.account);
+        let digest = h.digest();
+        let (state, mut record, mut reference) =
+            self.ledger.claim_handoff(&id, &digest).map_err(|_| ())?;
+        match state.as_str() {
+            "linked" => {}
+            "conflict" => return Ok((409, "handoff_conflict")),
+            "review" => return Ok((202, "handoff_needs_review")),
+            "failed" => return Ok((422, "handoff_rejected")),
+            "create" => {
+                if let Some(payload) = h.helpdesk_payload() {
+                    let result = self.native_call(token, target, "create", payload);
+                    match result {
+                        Ok(r) if matches!(r.status, 200 | 201) => {
+                            let doc: J = serde_json::from_slice(&r.body).unwrap_or_default();
+                            record = doc["value"]["id"].as_str().unwrap_or("").into();
+                            reference = doc["value"]["number"].as_str().unwrap_or("").into();
+                            if !key(&record) || !key(&reference) {
+                                self.ledger
+                                    .finish_handoff(&id, "review", "", "")
+                                    .map_err(|_| ())?;
+                                return Ok((202, "handoff_needs_review"));
+                            }
+                        }
+                        Ok(r) if matches!(r.status, 400 | 401 | 403 | 404 | 409) => {
+                            self.ledger
+                                .finish_handoff(&id, "failed", "", "")
+                                .map_err(|_| ())?;
+                            return Ok((422, "handoff_rejected"));
+                        }
+                        _ => {
+                            self.ledger
+                                .finish_handoff(&id, "review", "", "")
+                                .map_err(|_| ())?;
+                            return Ok((202, "handoff_needs_review"));
+                        }
+                    }
+                } else if let Some(lead) = h.crm_record() {
+                    // Typed scoped lookup only: no lead update, contact creation or CRM data copied.
+                    let result = self.native_call(token, target, "get", json!({"id":lead}));
+                    let verified = result
+                        .ok()
+                        .filter(|r| r.status == 200)
+                        .and_then(|r| serde_json::from_slice::<J>(&r.body).ok())
+                        .is_some_and(|r| r["value"]["id"].as_str() == Some(lead));
+                    if !verified {
+                        self.ledger
+                            .finish_handoff(&id, "failed", "", "")
+                            .map_err(|_| ())?;
+                        return Ok((403, "crm_lead_unavailable_or_forbidden"));
+                    }
+                    record = lead.into();
+                    reference = lead.into();
+                } else {
+                    return Ok((400, "invalid_handoff"));
+                }
+                self.ledger
+                    .finish_handoff(&id, "linked", &record, &reference)
+                    .map_err(|_| ())?;
+            }
+            _ => return Ok((202, "handoff_needs_review")),
+        }
+        let receipt = h
+            .receipt(self.p, &self.account, &record, &reference)
+            .ok_or(())?;
+        if !self
+            .ledger
+            .insert(&id, &hash(&[&receipt.to_string()]), &receipt)
+            .map_err(|_| ())?
+        {
+            return Ok((503, "receipt_queue_unavailable"));
+        }
+        Ok((200, "native_record_linked"))
     }
     fn observe(&self, outcome: &str) {
         if let Some((endpoint, secret)) = &self.observation
@@ -408,10 +564,16 @@ impl App {
     }
     fn drain(&self) {
         if let Ok(Some((id, payload))) = self.ledger.next() {
-            let (endpoint, secret) = if serde_json::from_str::<J>(&payload)
-                .ok()
-                .is_some_and(|r| r.get("identity_key").is_some())
-            {
+            let body_kind = serde_json::from_str::<J>(&payload).unwrap_or_default();
+            let (endpoint, secret) = if body_kind.get("receipt_key").is_some() {
+                match &self.handoff_receipt {
+                    Some((url, secret)) => (url.as_str(), secret.as_str()),
+                    None => {
+                        let _ = self.ledger.inbox_finish(&id, "review");
+                        return;
+                    }
+                }
+            } else if body_kind.get("identity_key").is_some() {
                 match &self.participant {
                     Some((url, secret)) => (url.as_str(), secret.as_str()),
                     None => {
@@ -542,6 +704,25 @@ async fn egress(State(app): State<Arc<App>>, h: HeaderMap, b: Bytes) -> impl Int
         .unwrap_or((503, "unavailable"));
     reply(code, msg)
 }
+async fn native_handoff(State(app): State<Arc<App>>, h: HeaderMap, b: Bytes) -> impl IntoResponse {
+    let Some(secret) = app.handoff_secret.as_deref() else {
+        return reply(409, "handoff_not_configured");
+    };
+    let id = hdr(&h, "webhook-id");
+    let ts = hdr(&h, "webhook-timestamp").parse().unwrap_or_default();
+    if !standard_ok(secret, &id, ts, &hdr(&h, "webhook-signature"), &b, now()) {
+        return reply(401, "unauthorized");
+    }
+    let Some(event) = handoff::envelope(app.p, &id, &b) else {
+        return reply(400, "invalid_handoff");
+    };
+    let (code, msg) = tokio::task::spawn_blocking(move || app.accept_handoff(&event))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .unwrap_or((503, "unavailable"));
+    reply(code, msg)
+}
 async fn incoming(State(app): State<Arc<App>>, h: HeaderMap, b: Bytes) -> impl IntoResponse {
     let sig = if app.p == Provider::Telegram {
         hdr(&h, "x-telegram-bot-api-secret-token")
@@ -604,6 +785,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     let listener = tokio::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, port)).await?;
     let router = Router::new()
         .route("/obop/out", post(egress))
+        .route("/obop/handoff", post(native_handoff))
         .route("/provider/in", post(incoming).get(verify))
         .layer(DefaultBodyLimit::max(LIMIT))
         .with_state(app);

@@ -250,3 +250,99 @@ description = "Godkänt offentligt visningsnamn, aldrig privat identitetskopplin
 [labels.sv.model.telegram_connector_public_message.field.content]
 label = "Innehåll"
 description = "Endast godkänt meddelande från offentlig kanal."
+
+[labels.sv.model.telegram_connector_handoff]
+name = "Överlämning"
+description = "Uttryckligen personalgodkänd överlämning av valt meddelande till befintlig inbyggd Helpdesk- eller CRM-modul."
+plural = "Överlämningar"
+
+[labels.sv.model.telegram_connector_handoff.guard]
+message = "Godkända eller avbrutna överlämningar är oföränderliga."
+
+[labels.sv.model.telegram_connector_handoff.field.number]
+label = "Nummer"
+description = "Stabilt överlämningsnummer."
+
+[labels.sv.model.telegram_connector_handoff.field.source_message]
+label = "Källmeddelande"
+description = "Valt befintligt meddelande; en överlämning per målmodul."
+
+[labels.sv.model.telegram_connector_handoff.field.target_module]
+label = "Målmodul"
+description = "Valfri inbyggd målmodul; ingen automatisk installation."
+
+[labels.sv.model.telegram_connector_handoff.field.target_module.options]
+helpdesk = "Kundtjänst"
+crm = "CRM"
+
+[labels.sv.model.telegram_connector_handoff.field.target_record]
+label = "Målpost"
+description = "ID för befintligt CRM-lead vid koppling; lämna tomt för nytt Helpdesk-ärende."
+
+[labels.sv.model.telegram_connector_handoff.field.subject]
+label = "Ämne"
+description = "Manuellt granskat Helpdesk-ämne; ingen automatisk chattkopia."
+
+[labels.sv.model.telegram_connector_handoff.field.summary]
+label = "Sammanfattning"
+description = "Minimalt manuellt godkänt supportunderlag; ingen rå meddelandetext."
+
+[labels.sv.model.telegram_connector_handoff.field.priority]
+label = "Prioritet"
+description = "Prioritet för nytt Helpdesk-ärende."
+
+[labels.sv.model.telegram_connector_handoff.field.priority.options]
+low = "Låg"
+normal = "Normal"
+high = "Hög"
+urgent = "Brådskande"
+
+[labels.sv.model.telegram_connector_handoff.field.state]
+label = "Status"
+description = "Godkännandestatus"
+
+[labels.sv.model.telegram_connector_handoff.field.state.options]
+draft = "Utkast"
+approved = "Godkänt"
+cancelled = "Avbrutet"
+
+[labels.sv.model.telegram_connector_handoff.action.approve]
+label = "Godkänn"
+description = "Godkänn just denna överlämning till den inbyggda modulen."
+
+[labels.sv.model.telegram_connector_handoff.action.cancel]
+label = "Avbryt"
+description = "Kasta ej godkänd överlämning."
+
+[labels.sv.model.telegram_connector_handoff_receipt]
+name = "Överlämningskvitto"
+description = "Oföränderligt kvitto som länkar källmeddelandet till faktiskt godkänd inbyggd målpost. Ingen chatttext kopieras."
+plural = "Överlämningskvitton"
+
+[labels.sv.model.telegram_connector_handoff_receipt.field.receipt_key]
+label = "Kvittonyckel"
+description = "Stabil unik nyckel för överlämningskvitto."
+
+[labels.sv.model.telegram_connector_handoff_receipt.field.handoff_number]
+label = "Överlämningsnummer"
+description = "Stabilt överlämningsnummer."
+
+[labels.sv.model.telegram_connector_handoff_receipt.field.source_message]
+label = "Källmeddelande"
+description = "Valt befintligt meddelande; en överlämning per målmodul."
+
+[labels.sv.model.telegram_connector_handoff_receipt.field.target_module]
+label = "Målmodul"
+description = "Inbyggd modul som faktiskt äger målposten."
+
+[labels.sv.model.telegram_connector_handoff_receipt.field.target_module.options]
+helpdesk = "Kundtjänst"
+crm = "CRM"
+
+[labels.sv.model.telegram_connector_handoff_receipt.field.target_record]
+label = "Målpost"
+description = "Identifierare för faktiskt inbyggt Helpdesk-ärende eller CRM-lead."
+
+[labels.sv.model.telegram_connector_handoff_receipt.field.target_reference]
+label = "Målreferens"
+description = "Inbyggt ärendenummer eller lead-ID, inte kunduppgifter."

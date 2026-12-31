@@ -216,3 +216,99 @@ description = "Exakte Zielkennung beim Anbieter; keine Zugangsdaten."
 [labels.de.model.whatsapp_connector_route.field.enabled]
 label = "Aktiviert"
 description = "Vom Betreiber genehmigte Route, standardmäßig deaktiviert."
+
+[labels.de.model.whatsapp_connector_handoff]
+name = "Übergabe"
+description = "Explizit vom Personal genehmigte Übergabe einer ausgewählten Nachricht an ein vorhandenes natives Helpdesk- oder CRM-Modul."
+plural = "Übergaben"
+
+[labels.de.model.whatsapp_connector_handoff.guard]
+message = "Genehmigte oder stornierte Übergaben sind unveränderlich."
+
+[labels.de.model.whatsapp_connector_handoff.field.number]
+label = "Nummer"
+description = "Stabile Übergabenummer."
+
+[labels.de.model.whatsapp_connector_handoff.field.source_message]
+label = "Quellnachricht"
+description = "Ausgewählte vorhandene Nachricht; eine Übergabe je Zielmodul."
+
+[labels.de.model.whatsapp_connector_handoff.field.target_module]
+label = "Zielmodul"
+description = "Optionales natives Zielmodul; keine automatische Installation."
+
+[labels.de.model.whatsapp_connector_handoff.field.target_module.options]
+helpdesk = "Kundendienst"
+crm = "CRM"
+
+[labels.de.model.whatsapp_connector_handoff.field.target_record]
+label = "Zieldatensatz"
+description = "Kennung eines vorhandenen CRM-Interessenten zur Zuordnung; für ein neues Helpdesk-Ticket leer lassen."
+
+[labels.de.model.whatsapp_connector_handoff.field.subject]
+label = "Betreff"
+description = "Manuell geprüfter Helpdesk-Betreff; keine automatische Chatkopie."
+
+[labels.de.model.whatsapp_connector_handoff.field.summary]
+label = "Zusammenfassung"
+description = "Minimaler manuell genehmigter Supportkontext; kein unbearbeiteter Nachrichteninhalt."
+
+[labels.de.model.whatsapp_connector_handoff.field.priority]
+label = "Priorität"
+description = "Priorität für ein neues Helpdesk-Ticket."
+
+[labels.de.model.whatsapp_connector_handoff.field.priority.options]
+low = "Niedrig"
+normal = "Normalwert"
+high = "Hoch"
+urgent = "Dringend"
+
+[labels.de.model.whatsapp_connector_handoff.field.state]
+label = "Status"
+description = "Genehmigungsstatus"
+
+[labels.de.model.whatsapp_connector_handoff.field.state.options]
+draft = "Entwurf"
+approved = "Genehmigt"
+cancelled = "Storniert"
+
+[labels.de.model.whatsapp_connector_handoff.action.approve]
+label = "Genehmigen"
+description = "Genau diese Übergabe an das native Modul genehmigen."
+
+[labels.de.model.whatsapp_connector_handoff.action.cancel]
+label = "Abbrechen"
+description = "Nicht genehmigte Übergabe verwerfen."
+
+[labels.de.model.whatsapp_connector_handoff_receipt]
+name = "Übergabebeleg"
+description = "Unveränderlicher Beleg, der eine Quellnachricht mit dem tatsächlichen autorisierten nativen Datensatz verknüpft. Kein Chatinhalt wird kopiert."
+plural = "Übergabebelege"
+
+[labels.de.model.whatsapp_connector_handoff_receipt.field.receipt_key]
+label = "Belegschlüssel"
+description = "Stabiler eindeutiger Übergabebelegschlüssel."
+
+[labels.de.model.whatsapp_connector_handoff_receipt.field.handoff_number]
+label = "Übergabenummer"
+description = "Stabile Übergabenummer."
+
+[labels.de.model.whatsapp_connector_handoff_receipt.field.source_message]
+label = "Quellnachricht"
+description = "Ausgewählte vorhandene Nachricht; eine Übergabe je Zielmodul."
+
+[labels.de.model.whatsapp_connector_handoff_receipt.field.target_module]
+label = "Zielmodul"
+description = "Natives Modul, dem der Zieldatensatz tatsächlich gehört."
+
+[labels.de.model.whatsapp_connector_handoff_receipt.field.target_module.options]
+helpdesk = "Kundendienst"
+crm = "CRM"
+
+[labels.de.model.whatsapp_connector_handoff_receipt.field.target_record]
+label = "Zieldatensatz"
+description = "Kennung des tatsächlichen nativen Helpdesk-Tickets oder CRM-Interessenten."
+
+[labels.de.model.whatsapp_connector_handoff_receipt.field.target_reference]
+label = "Zielreferenz"
+description = "Native Ticketnummer oder Interessentenkennung, keine Kundendaten."

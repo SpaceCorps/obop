@@ -216,3 +216,99 @@ description = "Identificador exacto de destino del proveedor; sin credenciales."
 [labels.es.model.instagram_connector_route.field.enabled]
 label = "Habilitado"
 description = "Ruta autorizada por el operador, deshabilitada por defecto."
+
+[labels.es.model.instagram_connector_handoff]
+name = "Transferencia"
+description = "Transferencia explícita aprobada por el personal de un mensaje seleccionado a un módulo Helpdesk o CRM nativo existente."
+plural = "Transferencias"
+
+[labels.es.model.instagram_connector_handoff.guard]
+message = "Las transferencias aprobadas o canceladas son inmutables."
+
+[labels.es.model.instagram_connector_handoff.field.number]
+label = "Número"
+description = "Número de transferencia estable."
+
+[labels.es.model.instagram_connector_handoff.field.source_message]
+label = "Mensaje de origen"
+description = "Mensaje existente seleccionado; una transferencia por módulo de destino."
+
+[labels.es.model.instagram_connector_handoff.field.target_module]
+label = "Módulo de destino"
+description = "Módulo de destino nativo opcional; sin instalación automática."
+
+[labels.es.model.instagram_connector_handoff.field.target_module.options]
+helpdesk = "Servicio de asistencia"
+crm = "CRM"
+
+[labels.es.model.instagram_connector_handoff.field.target_record]
+label = "Registro de destino"
+description = "Identificador de un prospecto CRM existente para asociarlo; dejar vacío para un nuevo ticket Helpdesk."
+
+[labels.es.model.instagram_connector_handoff.field.subject]
+label = "Asunto"
+description = "Asunto Helpdesk revisado manualmente; sin copia automática del chat."
+
+[labels.es.model.instagram_connector_handoff.field.summary]
+label = "Resumen"
+description = "Contexto mínimo de soporte aprobado manualmente; no contenido bruto del mensaje."
+
+[labels.es.model.instagram_connector_handoff.field.priority]
+label = "Prioridad"
+description = "Prioridad de un nuevo ticket Helpdesk."
+
+[labels.es.model.instagram_connector_handoff.field.priority.options]
+low = "Baja"
+normal = "Normal"
+high = "Alta"
+urgent = "Urgente"
+
+[labels.es.model.instagram_connector_handoff.field.state]
+label = "Estado"
+description = "Estado de aprobación"
+
+[labels.es.model.instagram_connector_handoff.field.state.options]
+draft = "Borrador"
+approved = "Aprobado"
+cancelled = "Cancelado"
+
+[labels.es.model.instagram_connector_handoff.action.approve]
+label = "Aprobar"
+description = "Aprobar esta transferencia exacta al módulo nativo."
+
+[labels.es.model.instagram_connector_handoff.action.cancel]
+label = "Cancelar"
+description = "Descartar una transferencia no aprobada."
+
+[labels.es.model.instagram_connector_handoff_receipt]
+name = "Recibo de transferencia"
+description = "Recibo inmutable que vincula el mensaje de origen al registro nativo autorizado real. No copia contenido del chat."
+plural = "Recibos de transferencia"
+
+[labels.es.model.instagram_connector_handoff_receipt.field.receipt_key]
+label = "Clave del recibo"
+description = "Clave única y estable del recibo de transferencia."
+
+[labels.es.model.instagram_connector_handoff_receipt.field.handoff_number]
+label = "Número de transferencia"
+description = "Número de transferencia estable."
+
+[labels.es.model.instagram_connector_handoff_receipt.field.source_message]
+label = "Mensaje de origen"
+description = "Mensaje existente seleccionado; una transferencia por módulo de destino."
+
+[labels.es.model.instagram_connector_handoff_receipt.field.target_module]
+label = "Módulo de destino"
+description = "Módulo nativo al que pertenece realmente el registro de destino."
+
+[labels.es.model.instagram_connector_handoff_receipt.field.target_module.options]
+helpdesk = "Servicio de asistencia"
+crm = "CRM"
+
+[labels.es.model.instagram_connector_handoff_receipt.field.target_record]
+label = "Registro de destino"
+description = "Identificador real del ticket Helpdesk nativo o del prospecto CRM."
+
+[labels.es.model.instagram_connector_handoff_receipt.field.target_reference]
+label = "Referencia de destino"
+description = "Número de ticket nativo o identificador del prospecto, no datos del cliente."

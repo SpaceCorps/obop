@@ -302,3 +302,5 @@ pub fn strict_json(bytes: &[u8]) -> Option<J> {
     }
     serde_json::from_slice::<Strict>(bytes).ok().map(|x| x.0)
 }
+
+pub mod handoff;

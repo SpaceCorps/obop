@@ -21,3 +21,11 @@ plural = "Routes"
 [labels.en.model.discord_connector_public_message]
 name = "Public message"
 plural = "Public messages"
+
+[labels.en.model.discord_connector_handoff]
+name = "Module handoff"
+plural = "Module handoffs"
+
+[labels.en.model.discord_connector_handoff_receipt]
+name = "Handoff receipt"
+plural = "Handoff receipts"

@@ -17,3 +17,11 @@ plural = "Approved messages"
 [labels.en.model.whatsapp_connector_route]
 name = "Route"
 plural = "Routes"
+
+[labels.en.model.whatsapp_connector_handoff]
+name = "Module handoff"
+plural = "Module handoffs"
+
+[labels.en.model.whatsapp_connector_handoff_receipt]
+name = "Handoff receipt"
+plural = "Handoff receipts"
