@@ -20,6 +20,7 @@ pub const USAGE: &str = "usage:
   obop login --url https://HOST [--user NAME] [--as-me | --token-stdin | --chat-access read|continue]
   obop logout
   obop whoami
+  obop remote upload FILE... [--field MODEL.FIELD [--record ID]] [--content-type TYPE]
   obop remote commands [TEXT]
   obop remote call MODEL COMMAND [KEY=TEXT | KEY:=JSON | KEY=@FILE | KEY:=@FILE]... [--data JSON]";
 

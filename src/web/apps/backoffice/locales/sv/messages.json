@@ -327,7 +327,6 @@
   "Custom: {groups} only. Choose a level above to fix it.": "Anpassad: endast {groups}. Välj en nivå ovan för att rätta till det.",
   "Decide later": "Bestäm senare",
   "Delete this chat?": "Radera den här chatten?",
-  "Enter sends, Shift+Enter adds a line": "Enter skickar, Skift+Enter lägger till en rad",
   "Everything": "Allt",
   "All approved, billable time is billed already.": "All godkänd, debiterbar tid är redan fakturerad.",
   "Full": "Fullständig",
@@ -4178,5 +4177,8 @@
   "Models: {list}": "Modeller: {list}",
   "none": "inga",
   "Models: any": "Modeller: alla",
-  "Connect a model service below and switch a model on.": "Anslut en modelltjänst nedan och slå på en modell."
+  "Connect a model service below and switch a model on.": "Anslut en modelltjänst nedan och slå på en modell.",
+  "Attach files": "Bifoga filer",
+  "Attached files, saved in Documents:": "Bifogade filer, sparade i Dokument:",
+  "Remove {name}": "Ta bort {name}"
 }
