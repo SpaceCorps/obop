@@ -25,7 +25,7 @@ export function PersonalGoogle({ token }: { token: string }) {
     const r = await call(token, connect ? "personal_google.connect" : "personal_google.disconnect");
     setBusy(false);
     if (r.kind !== "ok") {
-      setError(r.kind === "error" ? r.message : t("Try again."));
+      setError(r.kind === "error" ? r.message : t("Could not start Google consent. Try again."));
       return;
     }
     if (!connect) {
@@ -35,7 +35,7 @@ export function PersonalGoogle({ token }: { token: string }) {
     const url = new URL((r.value as { url: string }).url);
     const state = url.searchParams.get("state");
     if (!state || !/^[a-f0-9]{48}$/.test(state)) {
-      setError(t("Try again."));
+      setError(t("Could not start Google consent. Try again."));
       return;
     }
     // The Google callback needs a top-level, same-browser navigation.
@@ -47,40 +47,49 @@ export function PersonalGoogle({ token }: { token: string }) {
     window.location.assign(url.href);
   }
   return (
-    <section className="stack" lang="en" aria-labelledby="personal-google">
+    <section className="stack" aria-labelledby="personal-google">
       <h3 id="personal-google" className="overline">
-        Gmail and Google Calendar
+        {t("Gmail and Google Calendar")}
       </h3>
       <p>
         {status.connected
-          ? [status.gmail && "Gmail", status.calendar && "Primary calendar"]
+          ? [
+              status.gmail && t("Gmail connected"),
+              status.calendar && t("Primary calendar connected"),
+            ]
               .filter(Boolean)
-              .join(" · ") + " connected for your account."
-          : "Connect your own Google account to search invoices and check your schedule in chat."}
+              .join(" · ")
+          : t(
+              "Connect your own Google account to search invoices and check your schedule in chat.",
+            )}
       </p>
       <p className="muted">
-        Read-only access. When you ask the assistant, it sends message text, readable attachments or
-        event titles and times to your configured AI service. Answers can remain in chat history.
+        {t(
+          "Read-only access. The assistant sends requested emails, attachment text and event details to the configured AI service. Answers can remain in chat history.",
+        )}
       </p>
-      {status.setup && <p className="muted">{status.setup}</p>}
+      {status.setup && (
+        <p lang="en" className="muted">
+          {status.setup}
+        </p>
+      )}
       {error && <Notice tone="danger">{error}</Notice>}
       <div className="row">
         {!status.setup && (
           <Button disabled={busy} onClick={() => void change(true)}>
-            {status.connected ? "Reconnect Google" : "Connect Google"}
+            {status.connected ? t("Reconnect Google") : t("Connect Google")}
           </Button>
         )}
         {status.connected && (
           <Button disabled={busy} onClick={() => void change(false)}>
-            Disconnect Google
+            {t("Disconnect Google")}
           </Button>
         )}
       </div>
       {status.connected && (
         <p className="muted">
-          Disconnecting removes the saved grant here. You can also{" "}
           <a href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">
-            remove access at Google
+            {t("Remove access at Google")}
           </a>
           .
         </p>
