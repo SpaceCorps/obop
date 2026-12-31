@@ -2674,7 +2674,15 @@ impl Installer {
                         .iter()
                         .map(|(a, b)| (a.clone(), b.clone()))
                         .collect(),
-                    ui: Default::default(),
+                    supported_modules: l
+                        .supported_modules
+                        .iter()
+                        .map(|(a, b)| (a.clone(), b.clone()))
+                        .collect(),
+                    ui: obop_registry::ModuleUi {
+                        home: None,
+                        launcher: l.launcher,
+                    },
                     origin: Default::default(),
                 };
                 // For a listing, "update available" compares the installed version to the

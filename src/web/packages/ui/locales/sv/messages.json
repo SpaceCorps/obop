@@ -1,4 +1,7 @@
 {
+  "Extension": "Tillägg",
+  "Optional integrations": "Valfria integrationer",
+  "Optional integrations do not install or require another module.": "Valfria integrationer installerar eller kräver inte någon annan modul.",
   "{count, plural, one {# recovery code left.} other {# recovery codes left.}}": "{count, plural, one {# återställningskod kvar.} other {# återställningskoder kvar.}}",
   "{from}–{to} of {total}": "{from}–{to} av {total}",
   "{lang} example": "Exempel på {lang}",
@@ -90,6 +93,7 @@
   "Use an authenticator code": "Använd en kod från appen",
   "Verify": "Verifiera",
   "Violet": "Violett",
+  "Works with {modules}": "Fungerar med {modules}",
   "You are running low on recovery codes": "Du har nästan slut på återställningskoder",
   "Enter the 6-digit code from your authenticator app, or use a passkey.": "Ange den sexsiffriga koden från din autentiseringsapp eller använd en passkey.",
   "Use a passkey": "Använd en passkey",

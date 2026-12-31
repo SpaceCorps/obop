@@ -1,4 +1,7 @@
 {
+  "Extension": "Laajennus",
+  "Optional integrations": "Valinnaiset integraatiot",
+  "Optional integrations do not install or require another module.": "Valinnaiset integraatiot eivät asenna tai edellytä muita moduuleja.",
   "{count, plural, one {# recovery code left.} other {# recovery codes left.}}": "{count, plural, one {# palautuskoodi jäljellä.} other {# palautuskoodia jäljellä.}}",
   "{from}–{to} of {total}": "{from}–{to} / {total}",
   "{lang} example": "Esimerkki: {lang}",
@@ -90,6 +93,7 @@
   "Use an authenticator code": "Käytä todennussovelluksen koodia",
   "Verify": "Vahvista",
   "Violet": "Violetti",
+  "Works with {modules}": "Toimii seuraavien kanssa: {modules}",
   "You are running low on recovery codes": "Palautuskoodit alkavat loppua",
   "Enter the 6-digit code from your authenticator app, or use a passkey.": "Anna todennussovelluksen 6-numeroinen koodi tai käytä pääsyavainta.",
   "Use a passkey": "Käytä pääsyavainta",

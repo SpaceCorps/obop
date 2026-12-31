@@ -38,6 +38,19 @@ const dep = (o: Partial<Dep> & { id: string }): Dep => ({
 const row = (id: string, o: Partial<Row> = {}): Row =>
   normalize({ id, name: id, version: "0.2.0", ...o });
 
+it("optional support is separate from required dependencies and cannot block a module", () => {
+  const x = row("connector_example", {
+    launcher: false,
+    dependencies: [],
+    supported_modules: [dep({ id: "crm", optional: true, requirement: "^0.2" })],
+  });
+  expect(x.launcher).toBe(false);
+  expect(x.supported_modules?.map((d) => d.id)).toEqual(["crm"]);
+  expect(dependencyLine(x, (id) => id)).not.toContain("crm");
+  expect(normalize({ id: "old" }).supported_modules).toEqual([]);
+  expect(normalize({ id: "old" }).launcher).toBe(true);
+});
+
 describe("dependency status", () => {
   it("a satisfied package is satisfied and a satisfied built-in is built in", () => {
     expect(dependencyStatus(dep({ id: "a", installed_version: "0.3.0", satisfied: true }))).toBe(
