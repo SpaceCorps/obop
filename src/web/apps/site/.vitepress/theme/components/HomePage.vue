@@ -76,15 +76,13 @@ const ownership = [
     </section>
     <section id="platform" class="journey" lang="en">
       <div class="packing">
-        <img
-          src="/home/packing.webp"
-          srcset="/home/packing-small.webp 1000w, /home/packing.webp 1962w"
-          sizes="(max-width: 40rem) 40rem, (min-width: 96rem) 96rem, 100vw"
-          width="1962"
-          height="801"
-          loading="lazy"
-          alt=""
-        />
+        <picture>
+          <source
+            media="(max-width: 47.5rem) and (max-resolution: 1dppx)"
+            srcset="/home/packing-small.webp"
+          />
+          <img src="/home/packing.webp" width="1962" height="801" loading="lazy" alt="" />
+        </picture>
         <div>
           <h2>Write it once.<br />Let it flow.</h2>
         </div>

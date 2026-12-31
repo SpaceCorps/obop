@@ -1299,6 +1299,13 @@ div[class*="language-"] button.copy.copied {
   min-inline-size: 0;
   max-inline-size: 50rem;
 }
+.doc-markdown {
+  margin-block-start: var(--space-4);
+  font-size: var(--text-sm);
+}
+.doc-markdown [hidden] {
+  display: none;
+}
 .docs-menu summary {
   padding: 0.6rem 0.9rem;
   border: 1px solid var(--border-control);
@@ -1307,6 +1314,8 @@ div[class*="language-"] button.copy.copied {
   cursor: pointer;
 }
 .docs-menu .docs-menu-body {
+  max-block-size: 55dvh;
+  overflow-y: auto;
   padding: var(--space-2) var(--space-3) var(--space-4);
 }
 .doc-foot {

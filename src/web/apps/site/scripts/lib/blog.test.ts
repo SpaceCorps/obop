@@ -5,6 +5,7 @@ import {
   FEED_PATH,
   isPost,
   localPosts,
+  postScreenshot,
   postDate,
   postEyebrow,
   rfc822,
@@ -17,6 +18,14 @@ describe("blog", () => {
     expect(isPost("/blog/")).toBe(false);
     expect(isPost("/blog/a/b/")).toBe(false);
     expect(isPost("/docs/a/")).toBe(false);
+  });
+
+  test("archive cards prefer the named screenshot, then the first screenshot without diagrams", () => {
+    const body =
+      '<img src="/blog/a/diagram-flow.png"><img src="/blog/a/form.png"><img src="/blog/a/other.png">';
+    expect(postScreenshot(body)).toBe("/blog/a/form.png");
+    expect(postScreenshot(body, "/pictures/apps/crm.png")).toBe("/pictures/apps/crm.png");
+    expect(postScreenshot("Text only")).toBeUndefined();
   });
 
   test("a post needs a real date", () => {

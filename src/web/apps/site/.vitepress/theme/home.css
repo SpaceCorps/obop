@@ -415,17 +415,21 @@ main:has(.industry-story, .industry-directory) {
 .packing {
   position: relative;
   overflow: hidden;
-  max-inline-size: 96rem;
+  max-inline-size: 1160px;
   margin-inline: auto;
-  block-size: clamp(20rem, 40.825vw, 39.2rem);
+  block-size: clamp(320px, 40.825vw, 400px);
 }
 .packing img {
+  /* Keep the 1962 × 801 photo at two source pixels per CSS pixel on large screens. */
+  inset-inline-start: auto;
+  max-inline-size: 980px;
+  max-block-size: 400px;
   object-position: 100% 30%;
 }
 .packing::after {
   background: linear-gradient(
     90deg,
-    color-mix(in srgb, var(--studio-bg) 85%, transparent),
+    var(--studio-bg) 18%,
     color-mix(in srgb, var(--studio-bg) 62%, transparent) 30%,
     transparent 60%
   );
@@ -771,11 +775,12 @@ main:has(.industry-story, .industry-directory) {
   object-position: right center;
   mask-image: linear-gradient(to bottom, var(--studio-ink) 60%, transparent);
 }
-@media (min-width: 96rem) {
-  .dusk img,
+@media (min-width: 1160px) {
   .packing img {
-    mask-image: linear-gradient(to right, transparent, black 8%, black 97%, transparent);
+    mask-image: linear-gradient(to right, black 97%, transparent);
   }
+}
+@media (min-width: 96rem) {
   .dusk img {
     mask-image:
       linear-gradient(to right, transparent, black 8%, black 97%, transparent),

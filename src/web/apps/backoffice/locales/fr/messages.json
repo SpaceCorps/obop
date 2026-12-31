@@ -3335,6 +3335,7 @@
   "The version must look like 1.2.3": "La version doit avoir la forme 1.2.3",
   "The versions of the core and of other modules {name} supports": "Les versions du noyau et des autres modules prises en charge par {name}",
   "Theme": "Thème",
+  "Themes": "Thèmes",
   "Theme, apps and modules": "Thème, applications et modules",
   "There is no approved, billable time to bill in this period.": "Il n’y a aucun temps approuvé et facturable à facturer sur cette période.",
   "There is no record to show yet: create one and look again.": "Il n’y a encore aucun enregistrement à afficher : créez-en un puis regardez à nouveau.",
