@@ -74,7 +74,7 @@ export function PersonalGoogle({ token }: { token: string }) {
         </p>
       )}
       {error && <Notice tone="danger">{error}</Notice>}
-      <div className="row">
+      <div className="row" style={{ flexWrap: "wrap" }}>
         {!status.setup && (
           <Button disabled={busy} onClick={() => void change(true)}>
             {status.connected ? t("Reconnect Google") : t("Connect Google")}
