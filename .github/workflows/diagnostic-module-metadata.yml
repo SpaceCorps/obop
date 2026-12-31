@@ -1,0 +1,50 @@
+# Temporary one-branch targeted diagnostic; does not run on main, deploy, PRs or tags.
+name: Targeted module metadata contract generation
+on:
+  push:
+    branches: [diagnostics/optional-metadata-contracts-20261231]
+permissions:
+  contents: read
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: src
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          persist-credentials: false
+      - run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+        with:
+          workspaces: src
+          save-if: false
+      - name: Retained exact dispatcher regression
+        run: cargo test --locked -p obop-pkg --lib dependency_tests::extension_no_app_and_optional_support_are_real_catalogue_metadata -- --exact
+      - name: Official OpenAPI generator and the three exact failed regressions
+        run: |
+          set -euo pipefail
+          OBOP_UPDATE_OPENAPI=1 cargo test --locked -p obop --lib openapi_tests::the_committed_openapi_document_is_current -- --exact
+          cargo test --locked -p obop --lib openapi_tests::the_committed_openapi_document_is_current -- --exact
+          cargo test --locked -p obop --lib bundled_packages::every_bundled_package_and_builtin_module_is_translated_in_all_six_languages -- --exact
+          cargo test --locked -p obop --lib bundled_packages::every_label_file_passes_the_check_command -- --exact
+      - uses: voidzero-dev/setup-vp@250f29ce396baf5e8f24498e17c0dfdebabc26eb # v1.21.2
+        with:
+          working-directory: src
+      - name: Official generated client types, no app build or E2E
+        run: |
+          vp install --frozen-lockfile
+          cd web/packages/client
+          vp run generate:types
+          git diff --check -- openapi.json src/generated/schema.d.ts
+          git diff --stat -- openapi.json src/generated/schema.d.ts
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: exact-generated-metadata-contracts
+          path: |
+            src/web/packages/client/openapi.json
+            src/web/packages/client/src/generated/schema.d.ts
+          if-no-files-found: error
+          retention-days: 3
