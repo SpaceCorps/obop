@@ -139,14 +139,18 @@ fn a_local_upload_is_refused_like_the_rest_route_refuses_it() {
     let text = write(&dir, "notes.png", b"not a picture at all");
 
     // The command line itself.
-    let no_field = upload(
+    // Without --field the file is filed in Documents, so there is no record to name.
+    let record_alone = upload(
         &o,
         &Args {
             field: None,
+            record: Some("abc"),
             ..args(&png, "")
         },
     );
-    assert!(matches!(no_field, Err(Refused::Line(l, 2)) if l.starts_with("usage: obop upload")));
+    assert!(
+        matches!(record_alone, Err(Refused::Line(l, 2)) if l.starts_with("usage: obop upload"))
+    );
     for bad in ["product", "product.image.x", "Product.image", "../x.y", "."] {
         let l = line(upload(&o, &args(&png, bad)));
         assert!(l.contains("model.field"), "{bad}: {l}");

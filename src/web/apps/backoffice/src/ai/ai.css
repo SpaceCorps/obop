@@ -822,13 +822,22 @@ button.ai-option:hover:not([aria-checked="true"]) {
 .ai-composer {
   padding: 0 var(--space-4) var(--space-4);
 }
-.ai-composer .composer-bar .dropdown {
+/* The chip sits near the right end, so its panel hangs from the whole row: from the chip it would
+   run off the left edge of a phone. */
+.ai-composer .composer-bar {
   position: relative;
+}
+.ai-composer .composer-bar .dropdown {
+  position: static;
 }
 .ai-composer .composer-bar .dd-panel {
   inset-block-start: auto;
   inset-block-end: calc(100% + var(--space-1));
   inset-inline: auto 0;
+}
+/* It ends where the row ends, inside the card's padding, so it has that much less room. */
+.ai-composer .ai-chip-panel {
+  inline-size: min(26rem, calc(100vw - 3.5rem));
 }
 /* Stop carries its name, so it is as wide as that. */
 .btn.ai-send.composer-round:not(.composer-send) {
