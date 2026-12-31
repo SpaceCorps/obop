@@ -22,6 +22,32 @@
   z-index: 5;
   margin: 0 1.25rem var(--space-3);
 }
+/* The message stands where the days were. */
+.cal-failed {
+  display: flex;
+  flex: 1;
+}
+/* Where records will be, while they are slow. It fades in, so one that goes at once is hardly seen. */
+.cal-wait {
+  animation: ui-fade var(--dur-4);
+}
+.cal-wait span {
+  inline-size: 70%;
+}
+.compact .cal-wait span {
+  inline-size: 1rem;
+  block-size: 0.45rem;
+}
+/* A quick answer does not make the buttons of the days flicker. */
+.weeklist:not(:has(.cal-wait)) .icon-btn:disabled {
+  opacity: 1;
+}
+/* In sight wherever the hours are scrolled to. */
+.tg-day > .cal-wait {
+  position: sticky;
+  inset-block-start: var(--space-4);
+  padding: var(--space-2);
+}
 /* The month grid's own box, its sideways scroller up to 60rem (below). */
 .cal-scroll {
   display: flex;
