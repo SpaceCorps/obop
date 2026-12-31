@@ -433,7 +433,7 @@ function ThemeTab(props: Props) {
                     <i key={c} style={{ background: c }} />
                   ))}
                 </span>
-                {a.value === SITE_ACCENT ? "obop.dev" : t(a.name)}
+                {a.value === SITE_ACCENT && productDocsVisible() ? "obop.dev" : t(a.name)}
               </button>
             ))}
           </div>

@@ -24,8 +24,11 @@ function storedTheme(): Theme {
  */
 export function rememberTheme(choice: Theme | null) {
   try {
-    if (choice) localStorage.setItem("obop-theme", JSON.stringify({ ...storedTheme(), ...choice }));
-    else localStorage.removeItem("obop-theme");
+    if (choice) {
+      const personal = { ...storedTheme(), ...choice };
+      if (!personal.palette) delete personal.palette;
+      localStorage.setItem("obop-theme", JSON.stringify(personal));
+    } else localStorage.removeItem("obop-theme");
   } catch {
     /* storage unavailable: the theme lasts until reload */
   }
