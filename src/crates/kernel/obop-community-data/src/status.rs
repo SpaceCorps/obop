@@ -116,7 +116,7 @@ impl Day {
 
     /// Share of checks that found the component available; degraded counts as available.
     pub fn pct(&self) -> Option<f64> {
-        (self.total() > 0).then(|| (self.up + self.degraded) as f64 * 100.0 / self.total() as f64)
+        available_pct(self.up + self.degraded, self.total())
     }
 
     pub fn state(&self) -> DayState {
@@ -140,6 +140,14 @@ pub enum DayState {
     NoData,
 }
 
+fn available_pct(available: u64, total: u64) -> Option<f64> {
+    if total == 0 {
+        None
+    } else {
+        Some(available as f64 * 100.0 / total as f64)
+    }
+}
+
 /// Uptime over several days: available checks over all checks.
 pub fn uptime_pct<'a>(days: impl Iterator<Item = &'a Day>) -> Option<f64> {
     let (mut avail, mut total) = (0u64, 0u64);
@@ -147,7 +155,7 @@ pub fn uptime_pct<'a>(days: impl Iterator<Item = &'a Day>) -> Option<f64> {
         avail += d.up + d.degraded;
         total += d.total();
     }
-    (total > 0).then(|| avail as f64 * 100.0 / total as f64)
+    available_pct(avail, total)
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -987,7 +995,7 @@ impl Status {
                         }
                     }
                 }
-                (tot > 0).then(|| ok as f64 * 100.0 / tot as f64)
+                available_pct(ok, tot)
             };
             let latest = g.latest.get(id);
             comps.push(CompView {
