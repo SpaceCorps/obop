@@ -14,6 +14,7 @@
 import {
   useCallback,
   useEffect,
+  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -641,12 +642,32 @@ export function AiPanel({
     s.title || !titles[s.id] ? s : { ...s, title: titles[s.id]! },
   );
   const working = { ...remote, ...turns };
-  // Keep the current chat and a way back to background work in the compact panel.
-  const priority = (id: string) => (id === active ? 0 : id in working ? 1 : id in unseen ? 2 : 3);
-  const recent =
-    archived || query.trim()
-      ? []
-      : [...named].sort((a, b) => priority(a.id) - priority(b.id)).slice(0, 3);
+  const historyId = useId();
+  const toggle = useRef<HTMLButtonElement>(null);
+  const side = useRef<HTMLElement>(null);
+  const expanded = view === "history";
+  useEffect(() => {
+    if (!expanded) return;
+    const panel = side.current!;
+    const trigger = toggle.current!;
+    // Keep the keyboard off a touch screen until the person asks to search.
+    if (!touch()) panel.querySelector<HTMLInputElement>("input[type=search]")?.focus();
+    else panel.focus();
+    const outside = (e: Event) => {
+      const target = e.target;
+      if (!(target instanceof Element) || trigger.contains(target) || panel.contains(target))
+        return;
+      // The confirmation is portalled above the sheet. Cancelling it returns to this list.
+      if (target.closest(".overlay") !== panel.closest(".overlay")) return;
+      setView("chat");
+    };
+    document.addEventListener("pointerdown", outside, true);
+    document.addEventListener("focusin", outside);
+    return () => {
+      document.removeEventListener("pointerdown", outside, true);
+      document.removeEventListener("focusin", outside);
+    };
+  }, [expanded]);
   const selectChat = (id: string) => {
     void open(id);
     land();
@@ -699,11 +720,40 @@ export function AiPanel({
   }
 
   return (
-    <div className={`ai-panel ai-${layout}`} data-view={view}>
+    <div
+      className={`ai-panel ai-${layout}`}
+      data-view={view}
+      onKeyDown={(e) => {
+        if (expanded && e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          setView("chat");
+          toggle.current?.focus();
+        }
+      }}
+    >
       <header className="ai-head">
-        <h2>
-          <Icon name="sparkle" size={18} /> <span>{t("AI assistant")}</span>
-        </h2>
+        <h2>{t("Chats")}</h2>
+        <button
+          ref={toggle}
+          type="button"
+          className="btn ai-history-btn"
+          aria-label={t("Chats")}
+          aria-controls={historyId}
+          aria-expanded={expanded}
+          data-owns-escape={expanded || undefined}
+          onClick={() => {
+            if (!expanded) void reload();
+            setView(expanded ? "chat" : "history");
+          }}
+        >
+          {t("Chats")}
+          <ChatState
+            working={Object.keys(working).length > 0}
+            unread={Object.keys(unseen).length > 0}
+          />
+          <Icon name={expanded ? "chevron-up" : "chevron-down"} size={16} />
+        </button>
         {model && (
           <ModelPicker
             models={offered}
@@ -733,36 +783,14 @@ export function AiPanel({
         )}
         {onClose && <IconButton icon="close" label={t("Close")} onClick={onClose} />}
       </header>
-      <nav className="ai-switch" aria-label={t("Chat history")}>
-        <button
-          type="button"
-          className="btn ai-history-btn"
-          aria-pressed={view === "history"}
-          onClick={() => {
-            if (view === "chat") void reload();
-            setView(view === "history" ? "chat" : "history");
-          }}
-        >
-          <Icon name={view === "history" ? "chevron-left" : "clock"} size={16} />
-          {view === "history" ? t("Back to the chat") : t("Chat history")}
-        </button>
-        {view === "chat" &&
-          recent.map((s) => (
-            <button
-              type="button"
-              key={s.id}
-              className="ai-session ai-recent"
-              aria-current={s.id === active || undefined}
-              title={s.title}
-              onClick={() => (s.id === active ? land() : selectChat(s.id))}
-            >
-              <span className="ai-session-title">{s.title || t("New chat")}</span>
-              <ChatState working={s.id in working} unread={s.id in unseen} />
-            </button>
-          ))}
-      </nav>
       <div className="ai-body">
-        <aside className="ai-side" aria-label={t("Chat history")}>
+        <aside
+          ref={side}
+          id={historyId}
+          className="ai-side"
+          aria-label={t("Chat history")}
+          tabIndex={-1}
+        >
           {history}
         </aside>
         <section className="ai-chat" aria-label={t("Conversation")}>

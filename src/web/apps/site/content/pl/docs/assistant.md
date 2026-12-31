@@ -29,7 +29,7 @@ Te same prośby są na stronie _Zatwierdzenia_, pod przyciskiem ze znakiem wybor
 
 ## Twoje czaty
 
-_Historia czatów_ zawiera listę Twoich czatów. Możesz je przeszukiwać, archiwizować, usuwać i zmieniać ich nazwy.
+Otwórz _Czaty_ u góry panelu, aby wyszukać czat, zmienić jego nazwę lub go zarchiwizować. Aby usunąć czat, wybierz ikonę kosza obok niego i potwierdź.
 
 - W obop tylko Ty możesz otworzyć swoje czaty.
 - _Usuń_ na stałe usuwa czat i jego wiadomości z bazy danych. Kopia zapasowa zrobiona wcześniej nadal je zawiera.

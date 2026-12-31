@@ -64,7 +64,7 @@ test("close the browser during a turn, reopen history and continue from the CLI"
     await page.goto("/");
     await page.locator("button.ai-entry").click();
     const dialog = page.getByRole("dialog", { name: "AI assistant" });
-    await dialog.getByRole("button", { name: "Chat history" }).click();
+    await dialog.getByRole("button", { name: "Chats" }).click();
     await dialog.locator(".ai-session", { hasText: question }).click();
     await expect(dialog.getByRole("log")).toContainText(answer);
 
@@ -127,7 +127,7 @@ test("close the browser during a turn, reopen history and continue from the CLI"
     }
     await page.reload();
     await page.locator("button.ai-entry").click();
-    await dialog.getByRole("button", { name: "Chat history" }).click();
+    await dialog.getByRole("button", { name: "Chats" }).click();
     await dialog.locator(".ai-session", { hasText: question }).click();
     await expect(dialog.getByRole("log")).toContainText("[Agent] Another question");
   } finally {

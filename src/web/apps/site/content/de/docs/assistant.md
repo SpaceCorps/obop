@@ -29,7 +29,7 @@ Dieselben Anfragen finden Sie auf der Seite _Genehmigungen_, hinter der Schaltfl
 
 ## Ihre Chats
 
-Der _Chatverlauf_ listet Ihre Chats auf. Sie können sie durchsuchen, umbenennen, archivieren und löschen.
+Öffnen Sie oben im Bereich _Chats_, um Unterhaltungen zu suchen, umzubenennen oder zu archivieren. Zum Löschen wählen Sie den Papierkorb neben dem Chat und bestätigen die Auswahl.
 
 - In obop können nur Sie Ihre Chats öffnen.
 - _Löschen_ entfernt einen Chat und seine Nachrichten endgültig aus der Datenbank. In einem Backup, das vorher angelegt wurde, sind sie noch enthalten.

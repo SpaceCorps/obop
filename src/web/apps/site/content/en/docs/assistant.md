@@ -29,7 +29,7 @@ The same requests are on the page _Approvals_, behind the button with the check 
 
 ## Your chats
 
-_Chat history_ lists your chats. You can search, rename, archive and delete them.
+Open _Chats_ at the top of the panel to search, rename or archive conversations. To delete one, choose the trash icon beside it and confirm.
 
 - Only you can open your chats in obop.
 - _Delete_ removes a chat and its messages from the database for good. A backup that was made earlier still holds them.

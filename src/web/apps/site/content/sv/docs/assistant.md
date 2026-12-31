@@ -29,7 +29,7 @@ Samma begäranden finns på sidan _Godkännanden_, bakom knappen med bocken i de
 
 ## Dina chattar
 
-_Chatthistorik_ listar dina chattar. Du kan söka i dem, byta namn på dem, arkivera dem och ta bort dem.
+Öppna _Chattar_ högst upp i panelen för att söka, byta namn på eller arkivera chattar. Om du vill ta bort en chatt väljer du papperskorgen bredvid den och bekräftar.
 
 - I obop kan bara du öppna dina chattar.
 - _Ta bort_ tar bort en chatt och dess meddelanden ur databasen för gott. En säkerhetskopia som gjordes tidigare innehåller dem fortfarande.

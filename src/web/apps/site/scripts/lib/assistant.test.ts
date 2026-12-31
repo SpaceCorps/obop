@@ -114,7 +114,7 @@ describe("the pages use the words of the back office", () => {
         "Approve and delete",
         "Reject",
         "Approvals",
-        "Chat history",
+        "Chats",
         "Delete",
         "Save",
         "Turn the AI assistant on",

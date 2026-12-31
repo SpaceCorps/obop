@@ -29,7 +29,7 @@ Les mêmes demandes se trouvent sur la page _Approbations_, derrière le bouton 
 
 ## Vos conversations
 
-_Historique des conversations_ liste vos conversations. Vous pouvez y chercher, les renommer, les archiver et les supprimer.
+Ouvrez _Conversations_ en haut du panneau pour rechercher, renommer ou archiver une conversation. Pour la supprimer, sélectionnez la corbeille à côté de son nom et confirmez.
 
 - Dans obop, vous seul pouvez ouvrir vos conversations.
 - _Supprimer_ retire définitivement une conversation et ses messages de la base de données. Une sauvegarde faite auparavant les contient encore.
