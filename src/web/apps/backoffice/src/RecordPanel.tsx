@@ -4,6 +4,7 @@
 // from presentation.ts, actions that save first and ask what they need, sections, the full page,
 // the pager and the trail, locks and read-only values.
 import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { fmt, getCurrency, inSentence, t, useFocusTrap, useI18n } from "@obop/ui";
 import { notifySent } from "./approvals/sent.ts";
 import { search, type Command, type FieldMeta, type ModelMeta, type Row } from "./api.ts";
@@ -104,6 +105,10 @@ type Props = {
 const without = <V,>(m: Record<string, V>, name: string): Record<string, V> =>
   Object.fromEntries(Object.entries(m).filter(([k]) => k !== name));
 
+/** Whether `now` holds a value that `then` does not. */
+const differs = (now: Record<string, unknown>, then: Record<string, unknown>) =>
+  Object.keys(now).some((name) => now[name] !== then[name]);
+
 const NO_ACTIONS: NextActions = { secondary: [], danger: [] };
 
 /**
@@ -135,7 +140,7 @@ export function useMissingRecord(found: Row | null | undefined, id: string, clos
 export function RecordPanel({
   model,
   fields,
-  row,
+  row: read,
   defaults: given,
   withheld,
   title: modelName,
@@ -159,6 +164,10 @@ export function RecordPanel({
     ...data,
     notify: (text, tone, opts) => data.notify(text, tone, { ...opts, about }),
   };
+  // What the server stored with the last save stands in until the record is read again: what is
+  // typed is compared with it, and an older row would make a box put back to it look unchanged.
+  const [landed, setLanded] = useState<{ row: Row; over: Row | null } | null>(null);
+  const row = landed && landed.over === read ? landed.row : read;
   const creating = row === null;
   const [draft, setDraft] = useState<Record<string, Edit>>({});
   // A number typed before a change of language or region is written again with the new
@@ -285,7 +294,10 @@ export function RecordPanel({
     (f.name in draft &&
       (draft[f.name] !== baseline(f) ||
         (!!row && f.kind === "bool" && !sameAsStored(f, row[f.name], draft[f.name]!))));
-  const dirty = fields.some(changed) || Object.keys(held).length > 0;
+  // The save that is on its way: leaving waits for it instead of asking about it (`nav.saving`).
+  const saving = useRef<Promise<void> | null>(null);
+  // While it is, a box put back as it was differs from what is about to be stored.
+  const dirty = fields.some(changed) || Object.keys(held).length > 0 || !!saving.current;
   // Unsaved line edits count as unsaved changes: leaving asks first, and Save saves them too.
   const lines = useRef(newLinesRegistry()).current;
   const dirtyRef = useRef(dirty);
@@ -293,8 +305,6 @@ export function RecordPanel({
   // A deleted record has nothing left to save: closing it asks nothing.
   const gone = useRef(false);
   const unsaved = () => !gone.current && (dirtyRef.current || linesDirty(lines));
-  // The save that is on its way: leaving waits for it instead of asking about it (`nav.saving`).
-  const saving = useRef<Promise<void> | null>(null);
   const saveAll = useRef<() => Promise<boolean>>(async () => false);
 
   // A frozen record (meta `guard`) keeps only its mutable fields; the server says the same. A field
@@ -428,11 +438,32 @@ export function RecordPanel({
     };
   }, []);
 
-  const saveRef = useRef<() => void>(() => {});
-  saveRef.current = () => void save();
+  // The form as it was last drawn, for what goes on after a save was answered. `sendable`: a save
+  // has something to send, and not only what was typed in a field that is locked by now.
+  const sendable = !creating && fields.some((f) => writable(f) && (changed(f) || f.name in held));
+  const now = { save, read, draft, held, value, changed, currency, sendable };
+  const latest = useRef(now);
+  latest.current = now;
+  /** What the last save that was sent held, and the record's id once the server stored it. */
+  const last = useRef({ draft, held, id: null as string | null });
+  /** Something is not in the last save. `dirtyRef` cannot say it for a form that is gone: it is
+   * never drawn again, so that stays true whatever was stored. */
+  const typedSince = () =>
+    differs(latest.current.draft, last.current.draft) ||
+    differs(latest.current.held, last.current.held);
+  /** Save, and once more what was typed meanwhile. What is typed after that stays, not saved:
+   * saving until nothing is left has no end while somebody types on. */
+  const saveTyped = async () => {
+    if (!dirtyRef.current) return true;
+    if ((await latest.current.save()) === null) return false;
+    const { sendable, save: again } = latest.current;
+    return !(typedSince() && sendable) || (await again()) !== null;
+  };
   saveAll.current = async () => {
-    if (linesDirty(lines) && !(await flushLines(lines))) return false;
-    return !dirtyRef.current || (await save()) !== null;
+    if ((linesDirty(lines) && !(await flushLines(lines))) || !(await saveTyped())) return false;
+    if (!dirtyRef.current || !typedSince()) return true;
+    d.notify(t("You have unsaved changes. Save or discard them first."), "info");
+    return false;
   };
   useEffect(() => {
     const me = {};
@@ -446,7 +477,7 @@ export function RecordPanel({
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
         e.preventDefault();
         if (linesDirty(lines)) void flushLines(lines);
-        if (dirtyRef.current || creating) saveRef.current();
+        if (dirtyRef.current || creating) void latest.current.save();
       } else if (e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) {
         // A select, a text or a picker keeps its own arrow keys (images reorder with them too).
         if (target instanceof Element && target.closest(OWNS_KEYS)) return;
@@ -519,7 +550,14 @@ export function RecordPanel({
    */
   async function save(more = false): Promise<string | null> {
     // A second Ctrl+S or Create while a new record is on its way makes no second record.
-    if (creating && saving.current) return null;
+    if (creating && (saving.current || last.current.id !== null)) return null;
+    if (row && saving.current) {
+      // One save at a time, so that nothing older is stored last. This one goes when the other is
+      // answered, with the form as it is then, if that has something the other did not send.
+      while (saving.current) await saving.current;
+      const { sendable, save: again } = latest.current;
+      return typedSince() && sendable ? again(more) : last.current.id;
+    }
     setError(null);
     const editable = fields.filter(writable);
     const errs = validate(
@@ -572,6 +610,7 @@ export function RecordPanel({
       if (saving.current === sent) saving.current = null;
     };
     saving.current = sent;
+    last.current = { draft, held, id: null };
     try {
       const r = creating
         ? await d.run(`${model.name}.create`, body)
@@ -579,15 +618,30 @@ export function RecordPanel({
       let id: string | null = null;
       if (r.kind === "ok") {
         d.notify(creating ? t("{model} created", { model: title }) : t("Saved"));
-        setDraft({});
-        dirtyRef.current = false;
-        id = String((r.value as Row).id ?? row?.id);
-        // The lines of a copy are part of saving it: Create stays off and a way out waits until
-        // they are made (U195).
-        if (creating && copyOf) await copyLines(copyOf, id);
+        id = last.current.id = String((r.value as Row).id ?? row?.id);
+        if (creating) {
+          // The lines of a copy are part of saving it: Create stays off and a way out waits until
+          // they are made (U195).
+          if (copyOf) await copyLines(copyOf, id);
+          await saveLate(id, body);
+        }
       }
       answered();
-      setBusy(false);
+      // Drawn at once: who waited for this save (a way out, the next save) finds what is unsaved
+      // now. What was sent leaves the draft, and what was typed since stays in it.
+      flushSync(() => {
+        setBusy(false);
+        if (r.kind !== "ok") return;
+        if (creating) {
+          setDraft({});
+          return setHeld({});
+        }
+        const over = latest.current.read;
+        setLanded({ row: { ...over, ...body, ...(r.value as Row) }, over });
+        setDraft((x) =>
+          Object.fromEntries(Object.entries(x).filter(([name, v]) => draft[name] !== v)),
+        );
+      });
       if (id !== null) {
         if (more && onKept) onKept(id);
         else onSaved(id);
@@ -598,6 +652,36 @@ export function RecordPanel({
     } finally {
       answered();
       over();
+    }
+  }
+
+  /**
+   * What was typed while the new record `id` was being made (with `stored`) is saved in it: this
+   * form closes or becomes that record, and would take it along. What cannot be saved is said.
+   */
+  async function saveLate(id: string, stored: Record<string, unknown>) {
+    // A round takes what was typed during the one before: five, and somebody who types on is told.
+    for (let round = 1; ; round++) {
+      const now = latest.current;
+      last.current = { draft: now.draft, held: now.held, id };
+      const wrong = Object.values(now.held).map(notChosen);
+      const body: Record<string, unknown> = {};
+      for (const f of fields) {
+        // After Discard a box is empty and not in the draft: that empties nothing in the record.
+        if (!writable(f) || governed(f) || !(f.name in now.draft || now.changed(f))) continue;
+        const r = fromEdit(f, now.value(f), now.currency);
+        const was = stored[f.name] ?? (f.kind === "bool" ? false : null);
+        if ("error" in r) wrong.push(r.error);
+        else if (JSON.stringify(r.value) !== JSON.stringify(was)) body[f.name] = r.value;
+      }
+      const left = Object.keys(body).length > 0;
+      if (left && round > 5) wrong.push(t("Your changes are not saved yet."));
+      if (wrong.length && (!left || round > 5)) d.notify(wrong.join(" · "), "error");
+      if (!left || round > 5) return;
+      stored = { ...stored, ...body };
+      const r = await d.run(`${model.name}.update`, { id, ...body });
+      if (r.kind === "approval") notifySent(d.notify, r.planId);
+      else if (r.kind === "error") return d.notify(serverMessage(r.message), "error");
     }
   }
 
@@ -694,7 +778,7 @@ export function RecordPanel({
   async function runAction(a: Command, extra: Record<string, unknown>) {
     if (!row) return;
     setRefusal(null);
-    if (dirtyRef.current && (await save()) === null) return setAsking(null);
+    if (!(await saveTyped())) return setAsking(null);
     setBusy(true);
     setError(null);
     setMade([]);
@@ -739,7 +823,7 @@ export function RecordPanel({
   async function moveField(f: FieldMeta, to: string) {
     if (!row || busy) return;
     if (askedFirst(f, to)) return;
-    if (dirtyRef.current && (await save()) === null) return;
+    if (!(await saveTyped())) return;
     setBusy(true);
     setError(null);
     const out = await moveRecord(d.run, model, f, row, to, title);
@@ -790,7 +874,7 @@ export function RecordPanel({
           setStatus={(s) => void setStatus(s)}
           actions={actions}
           runAction={requestAction}
-          saveFirst={async () => !dirtyRef.current || (await save()) !== null}
+          saveFirst={saveTyped}
           extensions={ext}
           onDelete={mayDelete ? () => setDeleting(true) : undefined}
           onDuplicate={
