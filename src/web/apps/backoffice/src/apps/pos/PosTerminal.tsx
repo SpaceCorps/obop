@@ -201,22 +201,36 @@ function OpenRegister(p: {
   const chosen = tills.find((c) => c.id === till);
   const cur = str(chosen?.currency) || undefined;
   const foreign = foreignCurrency(chosen);
-  const [cash, setCash] = useState<string>("");
   const [busy, setBusy] = useState(false);
+  // What the person typed, also when it was emptied again; null until then. No answer replaces it.
+  const [typed, setTyped] = useState<string | null>(null);
   // The server proposes what the drawer holds: what was counted when the till last closed, the
-  // till's default only when it never closed (pos_opening.propose, the default of create too).
+  // till's usual amount only when that is not known (pos_opening.propose, the default of create
+  // too). Until it answered, and when it can't, the box is empty: the usual amount would pass for
+  // the last count.
+  const [read, setRead] = useState<{ of: string; reply: Reply } | null>(null);
+  const [reload, setReload] = useState(0);
+  const wanted = `${till} ${reload}`;
+  const reply = read?.of === wanted ? read.reply : null;
+  // `chosen` is a new object when the tills are read again, and the last count may be newer then.
   useEffect(() => {
+    if (!chosen) return;
     let live = true;
-    setCash(chosen ? majorString(num(chosen.default_opening_cash), cur) : "");
-    if (chosen)
-      void call(d.token, "pos_opening.propose", { config: chosen.id }).then((r) => {
-        const v = r.kind === "ok" ? (r.value as Row).opening_cash : undefined;
-        if (live && typeof v === "number") setCash(majorString(v, cur));
-      });
+    void call(d.token, "pos_opening.propose", { config: chosen.id }).then((r) => {
+      if (live) setRead({ of: wanted, reply: r });
+    });
     return () => {
       live = false;
     };
-  }, [chosen, cur, d.token]);
+  }, [chosen, d.token, wanted]);
+  const proposed = reply && rowOf(reply);
+  const cash = typed ?? (proposed ? majorString(num(proposed.opening_cash), cur) : "");
+  const loading = !!chosen && !reply;
+  const tryAgain = (e: React.MouseEvent) => {
+    // The button that was pressed goes away.
+    e.currentTarget.closest<HTMLElement>(".pos-open")?.focus({ preventScroll: true });
+    setReload((n) => n + 1);
+  };
   const minor = parseMoney(cash, cur);
 
   const openIt = async () => {
@@ -246,7 +260,7 @@ function OpenRegister(p: {
 
   return (
     <section className="main panel pos pos-center" aria-label={t("Register")}>
-      <section className="pos-open" aria-labelledby="pos-open-title">
+      <section className="pos-open" aria-labelledby="pos-open-title" tabIndex={-1}>
         <div className="pos-open-art" aria-hidden="true">
           <Icon name="pos" size={28} />
         </div>
@@ -287,7 +301,11 @@ function OpenRegister(p: {
                     role="radio"
                     aria-checked={c.id === till}
                     className="pos-choice"
-                    onClick={() => setTill(c.id)}
+                    onClick={() => {
+                      if (c.id === till) return;
+                      setTill(c.id);
+                      setTyped(null);
+                    }}
                   >
                     <span className="pos-choice-main">
                       <strong>{str(c.name)}</strong>
@@ -302,10 +320,23 @@ function OpenRegister(p: {
               label={t("Cash in the drawer")}
               inputMode="decimal"
               value={cash}
-              onChange={(e) => setCash(e.target.value)}
+              placeholder={loading && typed === null ? t("Loading…") : undefined}
+              onChange={(e) => setTyped(e.target.value)}
               error={cash && minor === null ? t("Enter an amount") : undefined}
               hint={t("Count the drawer before the first sale.")}
             />
+            <span className="sr-only" role="status">
+              {loading && t("Loading")}
+            </span>
+            {reply && !proposed && (
+              <Notice
+                tone="danger"
+                title={t("Could not load records")}
+                action={<Button onClick={tryAgain}>{t("Try again")}</Button>}
+              >
+                {failure(reply)}
+              </Notice>
+            )}
             {foreign && <ForeignTill till={foreign} />}
             <Button
               variant="primary"
