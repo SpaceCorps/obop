@@ -419,7 +419,7 @@ test.describe("website without JavaScript", () => {
     // What it works with is a count (the names are the "Works with" section below the strip).
     await expect(page.locator(".app-facts dd")).toHaveText([
       "Stable",
-      "0.2.6",
+      "0.2.7",
       "2 apps",
       "AGPL-3.0-only",
     ]);
@@ -527,7 +527,7 @@ test.describe("website without JavaScript", () => {
     await expect(page.locator(".app-info")).not.toContainText("^0.2");
     // A built-in app's version moves with obop itself, said so without the word "core".
     await expect(page.locator(".app-info")).toContainText(
-      s.sameAsObop.replace("{version}", "0.2.6"),
+      s.sameAsObop.replace("{version}", "0.2.7"),
     );
     await expect(page.locator(".app-info")).not.toContainText(/core/i);
     await expect(page.locator(".app-info dt", { hasText: s.source })).toBeVisible();
@@ -1769,6 +1769,7 @@ test.describe("website without JavaScript", () => {
   test("blog archive pages work without scripts", async ({ page }) => {
     await page.goto(base() + "/blog/");
     await expect(page.locator(".articles article")).toHaveCount(7);
+    await expect(page.locator(".articles img.preview[src]")).toHaveCount(7);
     const first = await page.locator(".articles h3").first().innerText();
     await page.locator(".archive [rel=next]").click();
     await expect(page.locator(".articles")).not.toContainText(first);
@@ -1894,6 +1895,58 @@ test.describe("website without JavaScript", () => {
 });
 
 test.describe("website behaviour with JavaScript", () => {
+  test("the packing photo has enough pixels for a high-density desktop", async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await page.goto(base() + "/");
+    const photo = page.locator(".packing img");
+    await photo.scrollIntoViewIfNeeded();
+    const scale = await photo.evaluate(async (img: HTMLImageElement) => {
+      await img.decode();
+      return Math.min(img.naturalWidth / img.clientWidth, img.naturalHeight / img.clientHeight);
+    });
+    expect(scale).toBeGreaterThanOrEqual(2);
+  });
+
+  test("docs keep the selected article in place in the sidebar", async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await page.goto(base() + "/docs/");
+    const side = page.locator(".docs-side");
+    const link = side.locator("a").last();
+    await link.scrollIntoViewIfNeeded();
+    const before = await side.evaluate((el) => el.scrollTop);
+    expect(before).toBeGreaterThan(0);
+    await link.click();
+    await expect(link).toHaveAttribute("aria-current", "page");
+    await expect.poll(() => side.evaluate((el) => el.scrollTop)).toBeCloseTo(before, 0);
+    expect(await page.evaluate(() => window.scrollY)).toBe(0);
+  });
+
+  test("docs copy the Markdown mirror and offer a link if copying fails", async ({
+    page,
+    request,
+  }) => {
+    await page.addInitScript(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          writeText: async (value: string) => {
+            if (sessionStorage.getItem("copied")) throw new Error("Denied");
+            sessionStorage.setItem("copied", value);
+          },
+        },
+      });
+    });
+    await page.goto(base() + "/docs/agents/mcp/");
+    const button = page.getByRole("button", { name: "Copy as Markdown" });
+    await button.click();
+    await expect(page.locator(".doc-markdown button")).toHaveText("Copied");
+    const md = await (await request.get(base() + "/docs/agents/mcp.md")).text();
+    expect(await page.evaluate(() => sessionStorage.getItem("copied"))).toBe(md);
+    await page.reload();
+    await button.click();
+    await expect(page.locator(".doc-markdown a")).toBeVisible();
+    await expect(page.locator(".doc-markdown a")).toHaveAttribute("href", "/docs/agents/mcp.md");
+  });
+
   test("pricing uses the chosen team size and a separate shared AI budget", async ({ page }) => {
     await page.goto(base() + "/pricing/");
     await expect(page.locator('.calculator input[type="number"]')).toHaveCount(0);
@@ -1946,6 +1999,9 @@ test.describe("website behaviour with JavaScript", () => {
     await expect(
       page.locator('.articles a[href="/blog/e-invoicing-for-germany-and-sweden/"]'),
     ).toBeVisible();
+    await expect(
+      page.locator('.articles a[href="/blog/e-invoicing-for-germany-and-sweden/"] img'),
+    ).toHaveAttribute("src", "/pictures/apps/invoicing.png");
     await box.fill("zznomatches999");
     await expect(page.locator(".archive [role=status]")).toBeVisible();
     await box.clear();
@@ -1990,8 +2046,10 @@ test.describe("website behaviour with JavaScript", () => {
         path,
       ).toEqual([]);
     }
+    await expect(page.locator(".doc-markdown a")).toHaveAttribute("href", "/docs/reference/faq.md");
     // A translated page keeps the language.
     await page.goto(`${base()}/de/docs/agents/`);
+    await expect(page.locator(".doc-markdown a")).toHaveAttribute("href", "/de/docs/agents.md");
     await expect(page.locator('a[href="/de/docs/agents/mcp/"]').first()).toBeAttached();
     const search = await (await request.get(`${base()}/search/`)).text();
     expect(search).toContain('<meta name="robots" content="noindex">');

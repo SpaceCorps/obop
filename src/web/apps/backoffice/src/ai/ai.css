@@ -75,11 +75,11 @@
 }
 /* Up to 60rem the document scrolls, not the page's panel (style.css). A conversation scrolls in its own
    box there too, so that the message field stays in reach under a long one: the panel is as tall as
-   what the bar (3.5rem), and on a tablet the page's margin and frame, leave of the screen. */
+   what the bar (3.5rem), and on a tablet both workspace gutters and the frame, leave of the screen. */
 @media (max-width: 60rem) {
   .ai-page .ai-panel {
     flex: none;
-    block-size: calc(100dvh - 4.25rem - 2px);
+    block-size: calc(100dvh - 3.5rem - 2 * var(--workspace-gutter) - 2px);
   }
 }
 @media (max-width: 40rem) {
@@ -1123,4 +1123,52 @@ button.ai-option:hover:not([aria-checked="true"]) {
 }
 .signin.setup .ai-step-intro {
   margin: 0;
+}
+
+/* The connected service and its models (ModelAccess.tsx). */
+.ai-connect {
+  display: grid;
+  gap: var(--space-3);
+  max-inline-size: 36rem;
+}
+.ai-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.ai-models {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  border-block-start: 1px solid var(--border);
+}
+.ai-models li {
+  display: grid;
+  gap: var(--space-2);
+  padding-block: var(--space-3);
+  border-block-end: 1px solid var(--border);
+}
+.ai-model-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2) var(--space-3);
+}
+.ai-model-row code {
+  overflow-wrap: anywhere;
+}
+.ai-models summary,
+.ai-app-models summary {
+  cursor: pointer;
+}
+.ai-app-models {
+  flex-basis: 100%;
+  order: 1;
+}
+.ai-app-models > div,
+.ai-models details > div {
+  display: grid;
+  gap: var(--space-2);
+  padding-block-start: var(--space-2);
 }

@@ -10,6 +10,7 @@ import { groupWord, humanise, levelWord, otherLabel } from "../accessText.ts";
 import type { ModuleMeta } from "../api.ts";
 import type { App } from "../Chrome.tsx";
 import { appTitle } from "../labels.ts";
+import { modelName } from "./model.ts";
 import { aiReach, type AiChange, type AiReach, type AiStatus, type Kinds } from "./aiApi.ts";
 import { stops } from "./words.ts";
 
@@ -19,6 +20,70 @@ type Save = (change: AiChange) => Promise<boolean>;
 function groupLabel(ladder: Ladder, group: string): string {
   if (group === ladder.base) return levelWord(ladder, "user");
   return prefixOf(group) === ladder.id ? groupWord(group) : otherLabel(group);
+}
+
+/** The permission groups as boxes, the groups of an app together. */
+export function GroupBoxes({
+  token,
+  apps,
+  held,
+  busy,
+  onChange,
+}: {
+  token: string;
+  apps: App[];
+  held: string[];
+  busy: boolean;
+  onChange: (groups: string[]) => void;
+}) {
+  const data = useAccessData(token);
+  const access = useAccess(data, apps, held);
+  const ticked = new Set(held);
+  const box = (group: string, label: string) => (
+    <Checkbox
+      key={group}
+      label={label}
+      hint={<code>{group}</code>}
+      checked={ticked.has(group)}
+      disabled={busy}
+      onChange={(e) => {
+        const next = new Set(ticked);
+        if (e.target.checked) next.add(group);
+        else next.delete(group);
+        onChange([...next].sort());
+      }}
+    />
+  );
+  return (
+    <>
+      {data.failed && (
+        <Notice tone="danger" title={t("Could not load the apps.")}>
+          {held.join(", ")}
+        </Notice>
+      )}
+      <div className="ai-groups">
+        {access.ladders.map((l) => (
+          <fieldset key={l.id}>
+            <legend>{l.name}</legend>
+            {l.groups.map((g) => box(g, groupLabel(l, g)))}
+          </fieldset>
+        ))}
+        {access.other.length > 0 && (
+          <fieldset>
+            <legend>{t("Other")}</legend>
+            {access.other.map((g) =>
+              box(
+                g,
+                access.stale.has(g)
+                  ? t("No longer installed: {group}", { group: g })
+                  : otherLabel(g),
+              ),
+            )}
+          </fieldset>
+        )}
+      </div>
+    </>
+  );
 }
 
 /** "Who can use AI": everyone, or those who hold one of the ticked groups (and administrators). */
@@ -36,30 +101,10 @@ export function WhoCanUse({
   busy: boolean;
   save: Save;
 }) {
-  const data = useAccessData(token);
-  const access = useAccess(data, apps, stored ?? []);
   // "Only selected groups" was chosen and no group ticked yet: nothing is saved until one is, or
   // the choice alone would shut everyone but the administrators out.
   const [choosing, setChoosing] = useState(false);
   const only = stored !== null || choosing;
-  const held = new Set(stored ?? []);
-  const tick = (group: string, on: boolean) => {
-    const next = new Set(held);
-    if (on) next.add(group);
-    else next.delete(group);
-    setChoosing(true);
-    void save({ allowed_groups: [...next].sort() });
-  };
-  const box = (group: string, label: string) => (
-    <Checkbox
-      key={group}
-      label={label}
-      hint={<code>{group}</code>}
-      checked={held.has(group)}
-      disabled={busy}
-      onChange={(e) => tick(group, e.target.checked)}
-    />
-  );
   return (
     <section className="ai-section">
       <h3>{t("Who can use AI")}</h3>
@@ -91,32 +136,16 @@ export function WhoCanUse({
           {stored?.length === 0 && (
             <Notice tone="warning" title={t("Only administrators can use AI now.")} />
           )}
-          {data.failed && (
-            <Notice tone="danger" title={t("Could not load the apps.")}>
-              {stored?.join(", ")}
-            </Notice>
-          )}
-          <div className="ai-groups">
-            {access.ladders.map((l) => (
-              <fieldset key={l.id}>
-                <legend>{l.name}</legend>
-                {l.groups.map((g) => box(g, groupLabel(l, g)))}
-              </fieldset>
-            ))}
-            {access.other.length > 0 && (
-              <fieldset>
-                <legend>{t("Other")}</legend>
-                {access.other.map((g) =>
-                  box(
-                    g,
-                    access.stale.has(g)
-                      ? t("No longer installed: {group}", { group: g })
-                      : otherLabel(g),
-                  ),
-                )}
-              </fieldset>
-            )}
-          </div>
+          <GroupBoxes
+            token={token}
+            apps={apps}
+            held={stored ?? []}
+            busy={busy}
+            onChange={(next) => {
+              setChoosing(true);
+              void save({ allowed_groups: next });
+            }}
+          />
         </>
       )}
     </section>
@@ -161,6 +190,17 @@ export function AgentApps({
   }, [token]);
 
   const off = status.disabled_modules ?? [];
+  const on = status.enabled_models ?? [];
+  const byApp = status.module_models ?? {};
+  /** Every model ticked is "any model", which also holds for one switched on later. */
+  const setModel = (id: string, model: string, allowed: boolean) => {
+    const now = byApp[id] ?? on;
+    const list = allowed ? [...now, model] : now.filter((m) => m !== model);
+    const next = { ...byApp };
+    delete next[id];
+    if (!on.every((m) => list.includes(m))) next[id] = list;
+    void save({ module_models: next });
+  };
   const levels = status.module_levels ?? {};
   const name = (id: string) => {
     const launcher = apps.find((a) => a.id === id);
@@ -214,6 +254,28 @@ export function AgentApps({
                       </span>
                     )}
                   </div>
+                  {on.length > 1 && !off.includes(row.id) && (
+                    <details className="ai-app-models">
+                      <summary>
+                        {byApp[row.id]
+                          ? t("Models: {list}", {
+                              list: byApp[row.id]!.map(modelName).join(", ") || t("none"),
+                            })
+                          : t("Models: any")}
+                      </summary>
+                      <div>
+                        {on.map((m) => (
+                          <Checkbox
+                            key={m}
+                            label={modelName(m)}
+                            checked={(byApp[row.id] ?? on).includes(m)}
+                            disabled={busy}
+                            onChange={(e) => setModel(row.id, m, e.target.checked)}
+                          />
+                        ))}
+                      </div>
+                    </details>
+                  )}
                   <Select
                     label={t("Access to {app}", { app: name(row.id) })}
                     prefixLabel={false}

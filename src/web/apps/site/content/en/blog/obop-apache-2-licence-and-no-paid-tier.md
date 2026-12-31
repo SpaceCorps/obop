@@ -1,6 +1,7 @@
 ---
 title: "What AGPLv3 means for obop users and hosts"
 description: "How to use, modify and host obop, when to share source, and what stays free."
+screenshot: "/blog/self-hosting-obop-docker-postgresql/back-office-home-local-build.png"
 date: "2026-12-28"
 author: "obop"
 ---

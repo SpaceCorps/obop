@@ -160,9 +160,13 @@ test.describe("Customize: marketplace, module builder and theme", () => {
     await page.getByRole("radio", { name: "Dark" }).click();
     await expect(html).toHaveAttribute("data-theme", "dark");
     expect(await surface()).not.toBe(automatic);
-    await page.getByRole("radio", { name: "Round" }).click();
+    const density = page.getByRole("slider", { name: "Density" });
+    const corners = page.getByRole("slider", { name: "Corners" });
+    await expect(density).toHaveValue("2");
+    await expect(corners).toHaveValue("2");
+    await corners.press("End");
     await expect(html).toHaveAttribute("style", /--radius: 20px/);
-    await page.getByRole("radio", { name: "Compact" }).click();
+    await density.press("Home");
     await expect(html).toHaveAttribute("data-density", "compact");
 
     // Kept the moment it was chosen: there is nothing to press.
@@ -171,7 +175,11 @@ test.describe("Customize: marketplace, module builder and theme", () => {
     await expect(html).toHaveAttribute("style", /--accent: #0b8a8f/);
     await expect(html).toHaveAttribute("data-theme", "dark");
 
+    await expect(density).toHaveAttribute("aria-valuetext", "Compact");
+    await expect(corners).toHaveAttribute("aria-valuetext", "Round");
     await page.getByRole("button", { name: "Reset mine" }).click();
+    await expect(density).toHaveValue("2");
+    await expect(corners).toHaveValue("2");
     await expect(
       page.locator(".toast").filter({ hasText: "Back to the instance default" }),
     ).toBeVisible();
@@ -179,12 +187,35 @@ test.describe("Customize: marketplace, module builder and theme", () => {
     await expect(html).not.toHaveAttribute("data-theme", "dark");
     await expect(html).toHaveAttribute("style", /--accent: #383838/);
     await expect(html).not.toHaveAttribute("data-custom-accent");
-    await page.locator(".presets summary").click();
-    await expect(page.locator(".presets button")).toHaveCount(35);
-    await page.getByRole("button", { name: "daisyUI nord" }).click();
+    const themes = page.locator(".presets");
+    await expect(themes.locator("summary")).toHaveText("Theme presets");
+    await expect(themes.getByRole("button")).toHaveCount(35);
+    const nord = themes.getByRole("button", { name: "nord", exact: true });
+    await expect(nord).toBeVisible();
+    await themes.locator("summary").click();
+    await expect(nord).toBeHidden();
+    await themes.locator("summary").click();
+    await themes.getByRole("button", { name: "cupcake" }).click();
+    await expect(density).toHaveAttribute("aria-valuetext", "Sparse");
+    await expect(corners).toHaveAttribute("aria-valuetext", "Round");
+    await nord.click();
+    await expect(density).toHaveValue("1");
+    await expect(corners).toHaveValue("1");
+    await expect(html).toHaveAttribute("data-density", "snug");
+    await expect(html).toHaveAttribute("data-radius", "slight");
+    await corners.press("ArrowRight");
+    await density.press("End");
     await page.reload();
+    await expect(density).toHaveValue("4");
+    await expect(corners).toHaveValue("2");
+    await expect(html).toHaveAttribute("data-density", "sparse");
+    await expect(html).toHaveAttribute("data-radius", "soft");
     await expect(html).toHaveAttribute("data-palette", "nord");
+    await expect(nord).toHaveAttribute("aria-pressed", "true");
+    await expect(nord).toBeVisible();
     await page.getByRole("button", { name: "obop.dev", exact: true }).click();
+    await expect(density).toHaveValue("2");
+    await expect(corners).toHaveValue("2");
     await expect(html).toHaveAttribute("data-site-accent", "");
     await expect(html).not.toHaveAttribute("data-palette");
     await expect(html).toHaveAttribute("style", /--accent: #2c4039/);
@@ -199,7 +230,8 @@ test.describe("Customize: marketplace, module builder and theme", () => {
     try {
       await signIn("root", "/customize/theme?tab=theme");
       await page.getByRole("button", { name: "Rose" }).click();
-      await page.getByRole("radio", { name: "Sharp" }).click();
+      await page.getByRole("slider", { name: "Corners" }).press("Home");
+      await page.getByRole("slider", { name: "Density" }).press("ArrowRight");
       await page.getByRole("button", { name: "Set for everyone" }).click();
       await expect(
         page.locator(".toast").filter({ hasText: "Set as the default for everyone" }),
@@ -216,6 +248,7 @@ test.describe("Customize: marketplace, module builder and theme", () => {
       await expect(sam.locator(".topbar")).toBeVisible();
       await expect(sam.locator("html")).toHaveAttribute("style", /--accent: #d6336c/);
       await expect(sam.locator("html")).toHaveAttribute("style", /--radius: 4px/);
+      await expect(sam.locator("html")).toHaveAttribute("data-density", "relaxed");
       // A non-admin has no Customize app and cannot change the instance default.
       await expect(sam.getByRole("link", { name: "Customize" })).toHaveCount(0);
       expect(problems).toEqual([]);

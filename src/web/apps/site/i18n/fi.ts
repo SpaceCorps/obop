@@ -58,6 +58,7 @@ export const fi: Messages = {
     prev: "Edellinen",
     next: "Seuraava",
     copy: "Kopioi",
+    copyMarkdown: "Kopioi Markdown-muodossa",
     copied: "Kopioitu",
     markdownVersion: "Tämän sivun Markdown-versio",
     notTranslatedTitle: "Tätä sivua ei ole vielä käännetty.",

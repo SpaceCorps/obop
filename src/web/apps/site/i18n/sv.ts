@@ -58,6 +58,7 @@ export const sv: Messages = {
     prev: "Föregående",
     next: "Nästa",
     copy: "Kopiera",
+    copyMarkdown: "Kopiera som Markdown",
     copied: "Kopierat",
     markdownVersion: "Markdown-version av sidan",
     notTranslatedTitle: "Den här sidan är inte översatt ännu.",

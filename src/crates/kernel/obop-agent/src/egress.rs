@@ -122,6 +122,12 @@ fn sentence(why: &Refusal) -> String {
     })
 }
 
+/// Whether the instance's data-flow policies let anything go to `service`: what is asked before
+/// an administrator's endpoint is asked for its models. `Err` is the sentence for the person.
+pub(crate) fn check(b: &dyn Backend, service: &Service) -> Result<(), String> {
+    authorise(b, service).map_err(|why| sentence(&why))
+}
+
 /// The model of one turn of a person, behind the gate and the data flow log.
 pub struct Flow<'a> {
     b: &'a dyn Backend,

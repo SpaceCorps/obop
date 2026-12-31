@@ -1,5 +1,6 @@
 // Colour and radius tokens adapted from daisyUI 5.8.3 (theme/*.css).
 // Copyright (c) 2020 Pouya Saadeghi, MIT. See daisyui-LICENSE.txt.
+import type { ThemeRadius } from "./theme.ts";
 import { oklchToHex } from "./colors.ts";
 
 // Keep the original OKLCH colours in CSS. The colour input and settings accept sRGB hex.
@@ -11,9 +12,12 @@ function primaryHex(value: string) {
   return oklchToHex({ l: l! / 100, c: c!, h: h! });
 }
 
+// The source themes specify corner sizes but no spacing. Density is an obop default
+// for each preset and can be overridden independently of the colours and corners.
 const themes = [
   {
     name: "abyss",
+    density: "snug",
     mode: "dark",
     card: "oklch(20% 0.08 209)",
     bg: "oklch(15% 0.08 209)",
@@ -32,6 +36,7 @@ const themes = [
   },
   {
     name: "acid",
+    density: "comfortable",
     mode: "light",
     card: "oklch(98% 0 0)",
     bg: "oklch(95% 0 0)",
@@ -50,6 +55,7 @@ const themes = [
   },
   {
     name: "aqua",
+    density: "relaxed",
     mode: "dark",
     card: "oklch(37% 0.146 265.522)",
     bg: "oklch(28% 0.091 267.935)",
@@ -68,6 +74,7 @@ const themes = [
   },
   {
     name: "autumn",
+    density: "comfortable",
     mode: "light",
     card: "oklch(95.814% 0 0)",
     bg: "oklch(89.107% 0 0)",
@@ -86,6 +93,7 @@ const themes = [
   },
   {
     name: "black",
+    density: "compact",
     mode: "dark",
     card: "oklch(0% 0 0)",
     bg: "oklch(19% 0 0)",
@@ -104,6 +112,7 @@ const themes = [
   },
   {
     name: "bumblebee",
+    density: "comfortable",
     mode: "light",
     card: "oklch(100% 0 0)",
     bg: "oklch(97% 0 0)",
@@ -122,6 +131,7 @@ const themes = [
   },
   {
     name: "business",
+    density: "compact",
     mode: "dark",
     card: "oklch(24.353% 0 0)",
     bg: "oklch(22.648% 0 0)",
@@ -140,6 +150,7 @@ const themes = [
   },
   {
     name: "caramellatte",
+    density: "relaxed",
     mode: "light",
     card: "oklch(98% 0.016 73.684)",
     bg: "oklch(95% 0.038 75.164)",
@@ -158,6 +169,7 @@ const themes = [
   },
   {
     name: "cmyk",
+    density: "comfortable",
     mode: "light",
     card: "oklch(100% 0 0)",
     bg: "oklch(95% 0 0)",
@@ -176,6 +188,7 @@ const themes = [
   },
   {
     name: "coffee",
+    density: "comfortable",
     mode: "dark",
     card: "oklch(24% 0.023 329.708)",
     bg: "oklch(21% 0.021 329.708)",
@@ -194,6 +207,7 @@ const themes = [
   },
   {
     name: "corporate",
+    density: "snug",
     mode: "light",
     card: "oklch(100% 0 0)",
     bg: "oklch(93% 0 0)",
@@ -212,6 +226,7 @@ const themes = [
   },
   {
     name: "cupcake",
+    density: "sparse",
     mode: "light",
     card: "oklch(97.788% 0.004 56.375)",
     bg: "oklch(93.982% 0.007 61.449)",
@@ -230,6 +245,7 @@ const themes = [
   },
   {
     name: "cyberpunk",
+    density: "snug",
     mode: "light",
     card: "oklch(94.51% 0.179 104.32)",
     bg: "oklch(91.51% 0.179 104.32)",
@@ -248,6 +264,7 @@ const themes = [
   },
   {
     name: "dark",
+    density: "comfortable",
     mode: "dark",
     card: "oklch(25.33% 0.016 252.42)",
     bg: "oklch(23.26% 0.014 253.1)",
@@ -266,6 +283,7 @@ const themes = [
   },
   {
     name: "dim",
+    density: "comfortable",
     mode: "dark",
     card: "oklch(30.857% 0.023 264.149)",
     bg: "oklch(28.036% 0.019 264.182)",
@@ -284,6 +302,7 @@ const themes = [
   },
   {
     name: "dracula",
+    density: "comfortable",
     mode: "dark",
     card: "oklch(28.822% 0.022 277.508)",
     bg: "oklch(26.805% 0.02 277.508)",
@@ -302,6 +321,7 @@ const themes = [
   },
   {
     name: "emerald",
+    density: "comfortable",
     mode: "light",
     card: "oklch(100% 0 0)",
     bg: "oklch(93% 0 0)",
@@ -320,6 +340,7 @@ const themes = [
   },
   {
     name: "fantasy",
+    density: "comfortable",
     mode: "light",
     card: "oklch(100% 0 0)",
     bg: "oklch(93% 0 0)",
@@ -338,6 +359,7 @@ const themes = [
   },
   {
     name: "forest",
+    density: "relaxed",
     mode: "dark",
     card: "oklch(20.84% 0.008 17.911)",
     bg: "oklch(18.522% 0.007 17.911)",
@@ -356,6 +378,7 @@ const themes = [
   },
   {
     name: "garden",
+    density: "relaxed",
     mode: "light",
     card: "oklch(92.951% 0.002 17.197)",
     bg: "oklch(86.445% 0.002 17.197)",
@@ -374,6 +397,7 @@ const themes = [
   },
   {
     name: "halloween",
+    density: "comfortable",
     mode: "dark",
     card: "oklch(21% 0.006 56.043)",
     bg: "oklch(14% 0.004 49.25)",
@@ -392,6 +416,7 @@ const themes = [
   },
   {
     name: "lemonade",
+    density: "relaxed",
     mode: "light",
     card: "oklch(98.71% 0.02 123.72)",
     bg: "oklch(91.8% 0.018 123.72)",
@@ -410,6 +435,7 @@ const themes = [
   },
   {
     name: "light",
+    density: "comfortable",
     mode: "light",
     card: "oklch(100% 0 0)",
     bg: "oklch(98% 0 0)",
@@ -428,6 +454,7 @@ const themes = [
   },
   {
     name: "lofi",
+    density: "snug",
     mode: "light",
     card: "oklch(100% 0 0)",
     bg: "oklch(97% 0 0)",
@@ -446,6 +473,7 @@ const themes = [
   },
   {
     name: "luxury",
+    density: "comfortable",
     mode: "dark",
     card: "oklch(14.076% 0.004 285.822)",
     bg: "oklch(20.219% 0.004 308.229)",
@@ -464,6 +492,7 @@ const themes = [
   },
   {
     name: "night",
+    density: "comfortable",
     mode: "dark",
     card: "oklch(20.768% 0.039 265.754)",
     bg: "oklch(19.314% 0.037 265.754)",
@@ -482,6 +511,7 @@ const themes = [
   },
   {
     name: "nord",
+    density: "snug",
     mode: "light",
     card: "oklch(95.127% 0.007 260.731)",
     bg: "oklch(93.299% 0.01 261.788)",
@@ -500,6 +530,7 @@ const themes = [
   },
   {
     name: "pastel",
+    density: "sparse",
     mode: "light",
     card: "oklch(100% 0 0)",
     bg: "oklch(98.462% 0.001 247.838)",
@@ -518,6 +549,7 @@ const themes = [
   },
   {
     name: "retro",
+    density: "snug",
     mode: "light",
     card: "oklch(91.637% 0.034 90.515)",
     bg: "oklch(88.272% 0.049 91.774)",
@@ -536,6 +568,7 @@ const themes = [
   },
   {
     name: "silk",
+    density: "relaxed",
     mode: "light",
     card: "oklch(97% 0.0035 67.78)",
     bg: "oklch(95% 0.0081 61.42)",
@@ -554,6 +587,7 @@ const themes = [
   },
   {
     name: "sunset",
+    density: "relaxed",
     mode: "dark",
     card: "oklch(22% 0.019 237.69)",
     bg: "oklch(20% 0.019 237.69)",
@@ -572,6 +606,7 @@ const themes = [
   },
   {
     name: "synthwave",
+    density: "comfortable",
     mode: "dark",
     card: "oklch(15% 0.09 281.288)",
     bg: "oklch(20% 0.09 281.288)",
@@ -590,6 +625,7 @@ const themes = [
   },
   {
     name: "valentine",
+    density: "sparse",
     mode: "light",
     card: "oklch(97% 0.014 343.198)",
     bg: "oklch(94% 0.028 342.258)",
@@ -608,6 +644,7 @@ const themes = [
   },
   {
     name: "winter",
+    density: "comfortable",
     mode: "light",
     card: "oklch(100% 0 0)",
     bg: "oklch(97.466% 0.011 259.822)",
@@ -626,6 +663,7 @@ const themes = [
   },
   {
     name: "wireframe",
+    density: "compact",
     mode: "light",
     card: "oklch(100% 0 0)",
     bg: "oklch(97% 0 0)",
@@ -644,4 +682,17 @@ const themes = [
   },
 ] as const;
 
-export const PALETTES = themes.map((p) => ({ ...p, hex: primaryHex(p.primary) }));
+// Group the original card/field pairs by how rounded they look.
+function presetRadius(p: (typeof themes)[number]): ThemeRadius {
+  if (p.box === "0rem" || p.box === "0.25rem") return "sharp";
+  if (p.box === "0.5rem") return "slight";
+  if (p.field === "2rem") return "round";
+  if (p.field === "1rem") return "rounded";
+  return "soft";
+}
+
+export const PALETTES = themes.map((p) => ({
+  ...p,
+  hex: primaryHex(p.primary),
+  radius: presetRadius(p),
+}));

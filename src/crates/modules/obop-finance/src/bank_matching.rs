@@ -33,7 +33,9 @@
 //! is a line of the move, are emptied) and the link row is deleted, so the invoice can be paid
 //! again. An entry that was reversed and offset is left as it is and the booking is taken back the
 //! same way. A posted move is refused (reverse it first), and so is a reconciled bank line and a
-//! draft move dated in a closed period.
+//! draft move dated in a closed period. A draft move is not cancelled under another transaction
+//! that is matched or reconciled to one of its lines, or pays one while it is matched, reconciled
+//! or booked. The checks and the write are one step under the write lock.
 
 use crate::invoice_credit::credit_stands;
 use crate::invoice_posting::{closed_period, entry_stands, foreign};
@@ -1017,6 +1019,13 @@ pub fn unbook(
     if bank_line.is_empty() {
         return Err("bank_line is required: the id of the bank statement line".into());
     }
+    // Under the write lock, as booking and matching are, so that no match or payment of a line
+    // comes between the checks and the write.
+    env.d.serialized(|| take_back(env, bank_line, dry_run))?
+}
+
+/// The checks and the write of [`unbook`].
+fn take_back(env: Env<'_>, bank_line: &str, dry_run: bool) -> Result<Unbooked, String> {
     let b = env.store.backend();
     let line = b
         .get("accounting_bank_statement_line", bank_line)
@@ -1058,6 +1067,9 @@ pub fn unbook(
         .map(|(id, _)| id)
         .collect();
     let cancel = move_state == "draft";
+    if cancel {
+        used_by_another(env, &move_lines, bank_line)?;
+    }
     let unmatch = state == "matched";
     let settled_item = text(&line, "settles_line_id");
     let out = Unbooked {
@@ -1113,6 +1125,67 @@ pub fn unbook(
     b.apply(&ops)
         .map_err(|e| format!("the booking could not be taken back (nothing was written): {e}"))?;
     Ok(out)
+}
+
+/// Refuse to cancel the draft entry with the lines `lines` under a transaction other than `own`,
+/// whose booking it is: one matched or reconciled to a line of it, or one that pays a line of it
+/// and is matched, reconciled or booked. One that is none of these only names the line.
+fn used_by_another(env: Env<'_>, lines: &[String], own: &str) -> Result<(), String> {
+    let b = env.store.backend();
+    let others = |field: &str, line: &str| -> Result<Vec<(String, Fields)>, String> {
+        let mut found = b
+            .find(LINE_MODEL, field, &J::from(line))
+            .map_err(|e| format!("cannot read {LINE_MODEL}: {e}"))?;
+        found.retain(|(id, _)| id != own);
+        Ok(found)
+    };
+    let matched = |f: &Fields| text(f, "state") != "unmatched";
+    for line in lines {
+        if others("move_line_id", line)?
+            .iter()
+            .any(|(_, f)| matched(f))
+        {
+            return Err(entry_matched());
+        }
+    }
+    for line in lines {
+        for (other, f) in others("settles_line_id", line)? {
+            if matched(&f) || booking(env, &other)?.is_some() {
+                return Err(entry_paid());
+            }
+        }
+    }
+    Ok(())
+}
+
+fn entry_matched() -> String {
+    say(
+        [
+            "A bank transaction is matched to a line of this entry: undo its booking or the match first.",
+            "Eine Banktransaktion ist einer Zeile dieser Buchung zugeordnet: Machen Sie zuerst ihre Buchung oder die Zuordnung rückgängig.",
+            "Une transaction bancaire est rapprochée d’une ligne de cette écriture : annulez d’abord sa comptabilisation ou le rapprochement.",
+            "Transakcja bankowa jest dopasowana do wiersza tego zapisu: najpierw cofnij jej księgowanie lub dopasowanie.",
+            "Pankkitapahtuma on kohdistettu tämän tositteen riviin: kumoa ensin sen kirjaus tai kohdistus.",
+            "En banktransaktion är matchad mot en rad i verifikationen: ångra först dess bokföring eller matchningen.",
+            "Un movimiento bancario está emparejado con una línea de este asiento: deshaga primero su registro contable o el emparejamiento.",
+        ],
+        &[],
+    )
+}
+
+fn entry_paid() -> String {
+    say(
+        [
+            "Another bank transaction pays a line of this entry: undo its booking or the match first.",
+            "Eine andere Banktransaktion bezahlt eine Zeile dieser Buchung: Machen Sie zuerst ihre Buchung oder die Zuordnung rückgängig.",
+            "Une autre transaction bancaire règle une ligne de cette écriture : annulez d’abord sa comptabilisation ou le rapprochement.",
+            "Inna transakcja bankowa opłaca wiersz tego zapisu: najpierw cofnij jej księgowanie lub dopasowanie.",
+            "Toinen pankkitapahtuma maksaa tämän tositteen rivin: kumoa ensin sen kirjaus tai kohdistus.",
+            "En annan banktransaktion betalar en rad i verifikationen: ångra först dess bokföring eller matchningen.",
+            "Otro movimiento bancario paga una línea de este asiento: deshaga primero su registro contable o el emparejamiento.",
+        ],
+        &[],
+    )
 }
 
 fn s(input: &Value, k: &str) -> String {
@@ -1531,18 +1604,7 @@ pub(crate) fn named_by_the_bank(env: Env<'_>, entry: &str, to: &str) -> Result<(
             _ => false,
         });
         if held && to == "cancelled" {
-            return Err(say(
-                [
-                    "A bank transaction is matched to a line of this entry: undo its booking or the match first.",
-                    "Eine Banktransaktion ist einer Zeile dieser Buchung zugeordnet: Machen Sie zuerst ihre Buchung oder die Zuordnung rückgängig.",
-                    "Une transaction bancaire est rapprochée d’une ligne de cette écriture : annulez d’abord sa comptabilisation ou le rapprochement.",
-                    "Transakcja bankowa jest dopasowana do wiersza tego zapisu: najpierw cofnij jej księgowanie lub dopasowanie.",
-                    "Pankkitapahtuma on kohdistettu tämän tositteen riviin: kumoa ensin sen kirjaus tai kohdistus.",
-                    "En banktransaktion är matchad mot en rad i verifikationen: ångra först dess bokföring eller matchningen.",
-                    "Un movimiento bancario está emparejado con una línea de este asiento: deshaga primero su registro contable o el emparejamiento.",
-                ],
-                &[],
-            ));
+            return Err(entry_matched());
         }
         if held {
             return Err(say(
