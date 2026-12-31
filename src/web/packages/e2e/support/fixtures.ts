@@ -103,6 +103,18 @@ type Fixtures = {
 
 let counter = 0;
 
+/**
+ * The id of a throwaway module. It is its model's name too, so the screens show it as words ("A new
+ * tabcd starts as New"), where the label maker writes a run of letters that is an acronym in capitals:
+ * the "ip" between two digits of "t57ip88" came out as "IP" (`keepAcronyms` in labels.ts). So the
+ * digits are written as letters, which makes the id one long word that is no acronym. None of the
+ * letters used changes how the English plural ends.
+ */
+function moduleId(): string {
+  const id = `t${Date.now().toString(36)}${++counter}`;
+  return id.replace(/[0-9]/g, (digit) => "abcdefgjkm"[Number(digit)]!);
+}
+
 export const test = base.extend<Fixtures & Options>({
   language: ["en", { option: true }],
 
@@ -133,7 +145,7 @@ export const test = base.extend<Fixtures & Options>({
   scratchModule: async ({ api }, use) => {
     const installed: string[] = [];
     await use(async (spec) => {
-      const id = spec.id ?? `t${Date.now().toString(36)}${++counter}`;
+      const id = spec.id ?? moduleId();
       await api.run("root", "module.install", { manifest: manifest({ ...spec, id }) });
       installed.push(id);
       return id;
@@ -145,7 +157,7 @@ export const test = base.extend<Fixtures & Options>({
   scratchPackage: async ({ api }, use) => {
     const installed: string[] = [];
     await use(async (build) => {
-      const id = `t${Date.now().toString(36)}${++counter}`;
+      const id = moduleId();
       await api.run("root", "module.install", { manifest: build(id) });
       installed.push(id);
       return id;

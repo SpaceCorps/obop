@@ -140,14 +140,38 @@ export function columnFilter(f: FieldMeta, key: string): ServerFilter[] {
   return [{ field: f.name, op: "eq", value: key }];
 }
 
-type ColumnState = { rows: Row[]; total: number; loading: boolean; error?: string };
+type ColumnState = {
+  rows: Row[];
+  total: number;
+  loading: boolean;
+  error?: string;
+  /** Cards of the last answer that a later answer of another column took over (`withAnswer`). */
+  gone?: number;
+};
+
+/**
+ * The columns with the answer of column `key` in. Columns answer one by one, so after a move the new
+ * column can answer while the old one still holds the card: what an answer holds is in its column and
+ * leaves every other one, which would otherwise show the card a second time.
+ */
+function withAnswer(cols: Record<string, ColumnState>, key: string, rows: Row[], total: number) {
+  const here = new Set(rows.map((r) => r.id));
+  const next: Record<string, ColumnState> = {};
+  for (const [k, col] of Object.entries(cols)) {
+    const kept = col.rows.filter((r) => !here.has(r.id));
+    const moved = col.rows.length - kept.length;
+    next[k] = moved ? { ...col, rows: kept, gone: (col.gone ?? 0) + moved } : col;
+  }
+  next[key] = { rows, total, loading: false };
+  return next;
+}
 
 /**
  * The cards of each column from `<model>.search`, one page per column (D4): a column asks for its
  * first cards and again for more when "Load more" raises its limit. Columns refetch after any
  * write, when the search changes and, when the order is one the language decides (`byLocale`),
  * when the locale changes (the server sorts them in the collation of the locale it is told); the
- * cards already shown stay until the new ones arrive.
+ * cards already shown stay until the new ones arrive, or until another column's answer shows them.
  */
 function useColumnCards(opts: {
   enabled: boolean;
@@ -199,7 +223,12 @@ function useColumnCards(opts: {
       seen.current.set(key, sig);
       setCols((c) => ({
         ...c,
-        [key]: { rows: c[key]?.rows ?? [], total: c[key]?.total ?? 0, loading: true },
+        [key]: {
+          rows: c[key]?.rows ?? [],
+          total: c[key]?.total ?? 0,
+          loading: true,
+          gone: c[key]?.gone,
+        },
       }));
       void search(token, model, {
         filter: [...base, ...columnFilter(field, key)],
@@ -207,18 +236,20 @@ function useColumnCards(opts: {
         limit,
       }).then((r) => {
         if (round !== seq.current) return;
-        setCols((c) => ({
-          ...c,
-          [key]:
-            "error" in r
-              ? {
+        setCols((c) =>
+          "error" in r
+            ? {
+                ...c,
+                [key]: {
                   rows: c[key]?.rows ?? [],
                   total: c[key]?.total ?? 0,
                   loading: false,
                   error: r.error,
-                }
-              : { rows: r.rows, total: r.total, loading: false },
-        }));
+                  gone: c[key]?.gone,
+                },
+              }
+            : withAnswer(c, key, r.rows, r.total),
+        );
       });
     }
     // baseSig stands for the search; limits and keys are listed.
@@ -701,7 +732,8 @@ export function KanbanView(p: ViewProps) {
       isFresh && fresh ? [fresh.row, ...loaded.filter((r) => r.id !== fresh.row.id)] : loaded;
     const count = server ? (totals?.get(key)?.count ?? 0) : loaded.length;
     const sums = sumsOf(key, loaded);
-    const more = server ? count - loaded.length : 0;
+    // A card that just left for another column is not one that is still to be loaded.
+    const more = server ? count - loaded.length - (cols[key]?.gone ?? 0) : 0;
     const isFolded = !solo && foldedKeys.includes(key);
     const name = groupLabel(gf, key, d.lookup);
     const done = finished(key);

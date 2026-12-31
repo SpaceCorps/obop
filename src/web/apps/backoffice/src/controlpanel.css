@@ -625,12 +625,14 @@
     display: none;
   }
   /* A long title ("Quotations & orders") takes a second line rather than losing its end beside the
-     view and ⋯. */
+     view and ⋯. One long word (a compound, a custom model's name) breaks anywhere to get there:
+     with nowhere to break it would be cut off without an ellipsis. */
   .crumbs strong {
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
     overflow: hidden;
+    overflow-wrap: anywhere;
     line-height: 1.2;
   }
   .cp-actions {
