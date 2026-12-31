@@ -36,7 +36,7 @@ Model names are the proxy's names (`claude-haiku-5-5`, `claude-sonnet-5-6`, `cla
 - Plan change: `POST /key/update`; suspension: `POST /key/block`; deletion: `POST /key/delete`. Every key change is written on the instance's record first, as the intent `ai_sync` (`update`, `unblock`, `block` or `delete`, with a generation and the time the debt began), in the same step as the status or plan that asks for it, and the proxy is asked after that, with no lock held. A call the proxy refuses writes nothing: the reconciler, a thread of the control plane (`spawn_reconciler`, once at start and then every 300 seconds, and not the job queue of D100), applies the intent at its next pass, so a failed call never leaves a key alive for good, and a debt older than an hour raises one alert.
 - The proxy's `upperbound_key_generate_params` (20 USD and 120 rpm when it was last read) must be raised for `business`; this is a change to the SpaceCorps proxy repository and is listed as an operator step, not made here (docs/DEPLOY.md, "Operator steps in the llmproxy repository").
 - `GET /api/platform/instances/{id}/ai-usage` returns `{spend_usd, cap_usd, approx_tokens_used, approx_tokens_cap, resets_at}` from `GET /key/info`.
-- Self-hosters: the same four variables point at any OpenAI/Anthropic-compatible endpoint with their own key. No tier applies.
+- Self-hosters: the same variables point at any endpoint that speaks the Anthropic Messages API, with their own key, or an administrator connects one on the screen (D128, docs/DEPLOY.md). No tier applies.
 
 ## 4. The agent inside an instance (new crate `crates/kernel/obop-agent`, routes in `obop-http/src/ai.rs`)
 

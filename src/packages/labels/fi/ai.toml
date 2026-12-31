@@ -280,3 +280,43 @@ description = "status: henkilön niiden keskustelujen tunnisteet, joissa vuoro o
 [labels.fi.model.ai.field.recommendation]
 label = "Suositeltu malli"
 description = "Käytettävissä olevista malleista suositeltu malli ja sen käyttötarkoitus, jos suositus on saatavilla"
+
+[labels.fi.model.ai.field.base_url]
+label = "Osoite"
+description = "connect: Anthropic Messages API:a puhuvan tekoälypalvelun osoite, esimerkiksi LiteLLM-välityspalvelin (joka tarjoaa myös muiden valmistajien malleja)"
+
+[labels.fi.model.ai.field.api_key]
+label = "API-avain"
+description = "connect: palvelun avain; jos se jätetään pois, tallennettu avain säilyy, kun osoite on sama. Se tallennetaan salattuna eikä mikään komento palauta sitä"
+
+[labels.fi.model.ai.field.in_eu]
+label = "Tiedot EU:ssa"
+description = "connect: ilmoitat, että tämä palvelu säilyttää tiedot EU:ssa"
+
+[labels.fi.model.ai.field.provider]
+label = "Palveluntarjoaja"
+description = "status, ylläpitäjälle: mistä mallia kysytään: source (screen, environment tai none), base_url, key_set, in_eu, palvelun viimeksi nimeämät keskustelumallit (catalogue) ja milloin (fetched_at)"
+
+[labels.fi.model.ai.field.enabled_models]
+label = "Käytössä olevat mallit"
+description = "configure: käytössä olevat mallit luettelona tai null palvelimen omalle luettelolle; status, ylläpitäjälle: käytössä olevat mallit"
+
+[labels.fi.model.ai.field.model_groups]
+label = "Mallien ryhmät"
+description = "configure: kuka saa käyttää mallia: objekti mallin tunnuksesta käyttöoikeusryhmien luetteloon tai null ilman rajoitusta (ylläpitäjät saavat aina; tyhjä luettelo: vain ylläpitäjät; nimeämätön malli: kaikki, jotka saavat käyttää tekoälyä)"
+
+[labels.fi.model.ai.field.module_models]
+label = "Sovellusten mallit"
+description = "configure: mitkä mallit saavat työskennellä sovelluksen kanssa: objekti moduulin tunnuksesta mallien tunnusten luetteloon tai null ilman rajoitusta (nimeämätön sovellus: kaikki mallit; tyhjä luettelo: ei yhtään)"
+
+[labels.fi.model.ai.action.connect]
+label = "Yhdistä"
+description = "Yhdistä tekoälypalvelu, jota tämä instanssi käyttää palvelinympäristön palvelun sijaan: anna base_url ja api_key (ja in_eu). Palvelulta kysytään ensin sen mallit; mitään ei tallenneta, jos se ei vastaa tai hylkää avaimen. Vastaa kuten status. Vaatii platform.admin-oikeuden, vain henkilöille"
+
+[labels.fi.model.ai.action.disconnect]
+label = "Katkaise yhteys"
+description = "Unohda yhdistetty tekoälypalvelu ja sen avain: instanssi käyttää taas palvelinympäristön palvelua, jos sellainen on. Vastaa kuten status. Vaatii platform.admin-oikeuden, vain henkilöille"
+
+[labels.fi.model.ai.action.refresh_models]
+label = "Päivitä mallit"
+description = "Kysy käytössä olevalta tekoälypalvelulta, mitä malleja sillä nyt on. Vastaa kuten status. Vaatii platform.admin-oikeuden, vain henkilöille"

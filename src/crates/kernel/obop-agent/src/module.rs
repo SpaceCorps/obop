@@ -13,6 +13,7 @@ use crate::chat;
 use crate::egress;
 use crate::llm::{AnthropicLlm, Llm};
 use crate::places::Places;
+use crate::provider::{self, Connected};
 use crate::settings::{self, AiSettings, Config, LEVELS, NO_ACCESS};
 use crate::stop::{self, Stoppable};
 use crate::turn::{self, Caps, NewMessage, RecordError, Status, TurnInput};
@@ -28,10 +29,11 @@ use obop_connectors::assistant::{Service, authorise};
 use obop_masking::{restore_json, restore_text};
 use obop_registry::{CommandDef, FieldDef as F, FieldKind, ModelDef, Module, ModuleMeta};
 use obop_storage::{Backend, Fields};
-use obop_types::DataClass::{Internal, None as NoClass};
+use obop_types::DataClass::{Internal, None as NoClass, Secret};
 use serde_json::{Value as J, json};
-use std::collections::BTreeMap;
-use std::sync::{Arc, RwLock};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
 
 pub const SESSION: &str = "ai_session";
 pub const MESSAGE: &str = "ai_message";
@@ -47,6 +49,11 @@ pub struct Agent {
     pub cfg: Config,
     discovery: Option<std::sync::OnceLock<Config>>,
     llm: RwLock<Option<Arc<dyn Llm>>>,
+    /// The client of the endpoint an administrator connected, kept while its address and key
+    /// stay the same (it holds the last reading of the allowance).
+    connected: Mutex<Option<(Connected, Arc<dyn Llm>)>>,
+    /// Plain http to a loopback address is allowed (tests).
+    loopback: AtomicBool,
     pub caps: Caps,
     /// The turns the whole instance runs at once (D118).
     pub places: Places,
@@ -72,17 +79,13 @@ impl Agent {
 
     fn configured(cfg: Config, caps: Caps, auto: bool) -> Arc<Agent> {
         let llm: Option<Arc<dyn Llm>> = match (&cfg.base_url, &cfg.key) {
-            (Some(b), Some(k)) if !cfg.off => {
-                let loopback =
-                    std::env::var("OBOP_CONNECTORS_ALLOW_LOOPBACK").is_ok_and(|v| v == "1");
-                match AnthropicLlm::new(b, k, loopback) {
-                    Ok(c) => Some(Arc::new(c.with_prompt_cache(cfg.prompt_cache))),
-                    Err(e) => {
-                        eprintln!("ai: {e}");
-                        None
-                    }
+            (Some(b), Some(k)) if !cfg.off => match AnthropicLlm::new(b, k, loopback_allowed()) {
+                Ok(c) => Some(Arc::new(c.with_prompt_cache(cfg.prompt_cache))),
+                Err(e) => {
+                    eprintln!("ai: {e}");
+                    None
                 }
-            }
+            },
             _ => None,
         };
         Arc::new(Agent {
@@ -90,8 +93,15 @@ impl Agent {
             places: Places::new(cfg.turns, caps.max_wait),
             cfg,
             llm: RwLock::new(llm),
+            connected: Mutex::new(None),
+            loopback: AtomicBool::new(loopback_allowed()),
             caps,
         })
+    }
+
+    /// Reach a service on a loopback address over plain http (tests).
+    pub fn allow_loopback(&self) {
+        self.loopback.store(true, Ordering::Relaxed);
     }
 
     /// Use `llm` from now on (tests, or a host with its own client).
@@ -99,23 +109,25 @@ impl Agent {
         *self.llm.write().unwrap_or_else(|e| e.into_inner()) = Some(llm);
     }
 
-    /// Only when the operator supplied an endpoint without either model variable. Ask the
+    /// The environment's models. Only when the operator supplied an endpoint without either model variable. Ask the
     /// configured host once, after the same checks as a chat, without sending any user data.
     /// A service without a model-list endpoint keeps the documented single-model fallback.
-    fn models_config(&self, b: &dyn Backend, enabled: bool) -> &Config {
+    fn env_config(&self, b: &dyn Backend, enabled: bool) -> &Config {
         let Some(cache) = &self.discovery else {
             return &self.cfg;
         };
         if let Some(cfg) = cache.get() {
             return cfg;
         }
-        if !enabled || self.cfg.off {
+        // A service connected on the screen has its own list; the environment's is not asked.
+        let connected = provider::read(b).map_or(true, |s| s.connected.is_some());
+        if !enabled || self.cfg.off || connected {
             return &self.cfg;
         }
-        let Some(llm) = self.llm() else {
+        let Some(llm) = self.env_llm() else {
             return &self.cfg;
         };
-        if authorise(b, &self.service_of(&*llm, true)).is_err() {
+        if authorise(b, &self.service_of(b, &*llm, true)).is_err() {
             return &self.cfg;
         }
         cache.get_or_init(|| {
@@ -129,24 +141,99 @@ impl Agent {
         })
     }
 
-    fn llm(&self) -> Option<Arc<dyn Llm>> {
+    fn env_llm(&self) -> Option<Arc<dyn Llm>> {
         self.llm.read().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// The model in use: the client of the endpoint connected on the screen, else the one of the
+    /// environment. `None` also when the connected endpoint's key cannot be opened: the
+    /// environment's is never used in its place.
+    fn llm(&self, b: &dyn Backend, ring: Option<&obop_keys::KeyRing>) -> Option<Arc<dyn Llm>> {
+        if self.cfg.off {
+            return None;
+        }
+        let c = match provider::read(b) {
+            Ok(s) => match s.connected {
+                Some(c) => c,
+                None => return self.env_llm(),
+            },
+            Err(e) => {
+                eprintln!("ai: the connected AI provider cannot be read: {e}");
+                return None;
+            }
+        };
+        let mut kept = self.connected.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((of, llm)) = &*kept
+            && *of == c
+        {
+            return Some(llm.clone());
+        }
+        let key = provider::open(ring?, &c.sealed_key)
+            .map_err(|e| eprintln!("ai: {e}"))
+            .ok()?;
+        let llm: Arc<dyn Llm> = Arc::new(
+            AnthropicLlm::new(&c.base_url, &key, self.loopback.load(Ordering::Relaxed))
+                .map_err(|e| eprintln!("ai: {e}"))
+                .ok()?
+                .with_prompt_cache(self.cfg.prompt_cache),
+        );
+        *kept = Some((c, llm.clone()));
+        Some(llm)
+    }
+
+    /// The models that are on when nobody switched any on: the environment's list, or none for a
+    /// connected endpoint.
+    fn default_models<'a>(&self, stored: &provider::Stored, env: &'a Config) -> &'a [String] {
+        match stored.connected {
+            Some(_) => &[],
+            None => &env.models,
+        }
+    }
+
+    /// The models that are on, the ones a person may use when `who` is one.
+    fn models_for(&self, b: &dyn Backend, s: &AiSettings, who: Option<&[&str]>) -> Vec<String> {
+        let stored = provider::read(b).unwrap_or_default();
+        let env = self.env_config(b, s.enabled);
+        let mut on = s.models_on(self.default_models(&stored, env));
+        if let Some(held) = who {
+            on.retain(|m| s.may_use_model(m, held.iter().copied()));
+        }
+        on
     }
 
     /// The model service of this server as a data flow of the instance, for the connectors'
     /// catalogue, records of processing and checklist (D117); `None` while the server is set to none.
     pub fn service(&self, b: &dyn Backend) -> Option<Service> {
         let on = !self.cfg.off && settings::read(b, &self.cfg).is_ok_and(|s| s.enabled);
-        self.llm().map(|llm| self.service_of(&*llm, on))
-    }
-
-    fn service_of(&self, llm: &dyn Llm, on: bool) -> Service {
-        Service {
+        // No key is needed to say where the data goes.
+        if let Some(c) = provider::read(b).ok()?.connected {
+            return Some(Service {
+                host: Some(provider::host_of(&c.base_url)),
+                in_eu: c.in_eu,
+                on,
+            });
+        }
+        let llm = self.llm.read().unwrap_or_else(|e| e.into_inner()).clone();
+        llm.map(|llm| Service {
             host: llm.endpoint_host(),
             in_eu: self.cfg.in_eu,
             on,
+        })
+    }
+
+    fn service_of(&self, b: &dyn Backend, llm: &dyn Llm, on: bool) -> Service {
+        let connected = provider::read(b).ok().and_then(|s| s.connected);
+        Service {
+            host: llm.endpoint_host(),
+            in_eu: connected.map_or(self.cfg.in_eu, |c| c.in_eu),
+            on,
         }
     }
+}
+
+/// Plain http to a loopback address, for tests.
+fn loopback_allowed() -> bool {
+    std::env::var("OBOP_CONNECTORS_ALLOW_LOOPBACK").is_ok_and(|v| v == "1")
 }
 
 fn t(name: &'static str, desc: &'static str) -> F {
@@ -257,6 +344,13 @@ fn ai_model() -> ModelDef {
             t("reason", "status: why the agent is not usable, when it is not"),
             t("model", "send: the model this chat uses from now on, one of models; left out, the chat keeps its own, or the instance's model is used. The answer says which one was used. configure: the model to ask, one of models, or an empty text for the default; status: the model it asks: the one the instance chose among the models it may use, else the default"),
             t("models", "status: the models this instance may use (the first is the default)").kind(FieldKind::Json).readonly(),
+            t("base_url", "connect: the address of an AI service that speaks the Anthropic Messages API, such as a LiteLLM proxy (which also serves other makers' models)"),
+            F::new("api_key", "connect: the key of that service; left out, the stored key stays when the address is the same. It is sealed and no command answers with it", Secret, false, ADMIN_GROUP),
+            t("in_eu", "connect: you state that this service keeps the data in the EU").kind(FieldKind::Bool),
+            t("provider", "status, for an administrator: where the model is asked: source (screen, environment or none), base_url, key_set, in_eu, the chat models the service last named (catalogue) and when (fetched_at)").kind(FieldKind::Json).readonly(),
+            t("enabled_models", "configure: the models that are on, a list, or null for the server's own list; status, for an administrator: the models that are on").kind(FieldKind::Json),
+            t("model_groups", "configure: who may use a model: an object of model id to a list of permission groups, or null for none (administrators always may; an empty list: administrators only; a model not named: everyone who may use AI)").kind(FieldKind::Json),
+            t("module_models", "configure: which models may work with an app: an object of module id to a list of model ids, or null for none (an app not named: every model; an empty list: none)").kind(FieldKind::Json),
             t("running", "status: the ids of the person's chats that have a turn running now").kind(FieldKind::Json).readonly(),
             t("recommendation", "status: suggested model and use case among the models available to you, if known").kind(FieldKind::Json).readonly(),
             t("model_note", "status: why the model in use is not the one that was chosen, when that is so").readonly(),
@@ -309,7 +403,25 @@ fn ai_model() -> ModelDef {
             .of_model(),
             CommandDef::new(
                 "configure",
-                "Set up AI for the instance: enabled, model, disabled_modules, allowed_groups, module_levels and external_level. What is left out stays as it is; the level has its own command, autonomy_set. Answers what status answers. Needs platform.admin, a person only; the agent cannot change its own settings",
+                "Set up AI for the instance: enabled, model, disabled_modules, allowed_groups, module_levels, external_level, enabled_models, model_groups and module_models. What is left out stays as it is; the level has its own command, autonomy_set. Answers what status answers. Needs platform.admin, a person only; the agent cannot change its own settings",
+                ADMIN_GROUP,
+            )
+            .of_model(),
+            CommandDef::new(
+                "connect",
+                "Connect the AI service this instance asks, in place of the one of the server's environment: give base_url and api_key (and in_eu). The service is asked for its models first, and nothing is kept when it does not answer or refuses the key. Answers what status answers. Needs platform.admin, a person only",
+                ADMIN_GROUP,
+            )
+            .of_model(),
+            CommandDef::new(
+                "disconnect",
+                "Forget the connected AI service and its key: the instance asks the one of the server's environment again, if it has one. Answers what status answers. Needs platform.admin, a person only",
+                ADMIN_GROUP,
+            )
+            .of_model(),
+            CommandDef::new(
+                "refresh_models",
+                "Ask the AI service in use which models it has now. Answers what status answers. Needs platform.admin, a person only",
                 ADMIN_GROUP,
             )
             .of_model(),
@@ -918,13 +1030,37 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
     }
 
     // ---- the agent -----------------------------------------------------------------------
-    let (b, a) = (backend.clone(), agent.clone());
+    let (b, a, w) = (backend.clone(), agent.clone(), Arc::downgrade(d));
     d.register_with_actor(
         &m,
         AI,
         "status",
-        Box::new(move |input| status(&*b, &a, &Actor::from_input(input))),
+        Box::new(move |input| {
+            let d = w.upgrade().ok_or("the dispatcher is gone")?;
+            status(&d, &*b, &a, &Actor::from_input(input))
+        }),
     );
+    for cmd in ["connect", "disconnect", "refresh_models"] {
+        let (b, a, w) = (backend.clone(), agent.clone(), Arc::downgrade(d));
+        d.register_with_actor(
+            &m,
+            AI,
+            cmd,
+            Box::new(move |input| {
+                let d = w.upgrade().ok_or("the dispatcher is gone")?;
+                let who = Actor::from_input(input);
+                let said = match cmd {
+                    "connect" => connect(&d, &*b, &a, map(input)?)?,
+                    "disconnect" => disconnect(&*b, &a)?,
+                    _ => refresh_models(&d, &*b, &a)?,
+                };
+                if let Some((event, detail)) = said {
+                    audit::record_event(&*b, now_secs(), "(instance)", event, &who.caller, &detail);
+                }
+                status(&d, &*b, &a, &who)
+            }),
+        );
+    }
     let w = Arc::downgrade(d);
     d.register_with_actor(
         &m,
@@ -987,8 +1123,8 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             // What can be read of the settings: a stored name that is gone from the instance may
             // stay, also while another setting is being set right.
             let now = settings::read_for_admin(&*b, &a.cfg).ok().map(|(s, _)| s);
-            let cfg = a.models_config(&*b, now.as_ref().is_some_and(|s| s.enabled));
-            let patch = asked_for(&d, cfg, now.as_ref(), map(input)?)?;
+            let may_name = may_name(&*b, &a, now.as_ref())?;
+            let patch = asked_for(&d, &may_name, now.as_ref(), map(input)?)?;
             let done = settings::update(&*b, &a.cfg, &patch)?;
             let said = done.said();
             if !said.is_empty() {
@@ -1001,7 +1137,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
                     &said,
                 );
             }
-            status(&*b, &a, &who)
+            status(&d, &*b, &a, &who)
         }),
     );
     let b = backend.clone();
@@ -1053,6 +1189,9 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
         "ai.autonomy_get",
         "ai.autonomy_set",
         "ai.configure",
+        "ai.connect",
+        "ai.disconnect",
+        "ai.refresh_models",
         "ai.reach",
         "ai.stop",
     ] {
@@ -1085,7 +1224,7 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
 /// when it cannot be read): a group or app that is stored and gone from the instance may stay.
 fn asked_for(
     d: &Dispatcher,
-    cfg: &Config,
+    may_name: &[String],
     now: Option<&AiSettings>,
     x: &M,
 ) -> Result<serde_json::Map<String, J>, String> {
@@ -1096,15 +1235,18 @@ fn asked_for(
             ("enabled", _) => return Err("enabled is true or false".into()),
             ("model", Value::Null) => J::Null,
             ("model", Value::Text(m)) if m.trim().is_empty() => J::Null,
-            ("model", Value::Text(m)) if cfg.models.iter().any(|x| x == m.trim()) => {
+            ("model", Value::Text(m)) if may_name.iter().any(|x| x == m.trim()) => {
                 J::from(m.trim())
             }
             ("model", _) => {
                 return Err(format!(
                     "model is one of the models this instance may use: {}",
-                    cfg.models.join(", ")
+                    may_name.join(", ")
                 ));
             }
+            ("enabled_models", v) => models_named(may_name, &v.to_json())?,
+            ("model_groups", v) => model_groups_named(d, may_name, now, &v.to_json())?,
+            ("module_models", v) => module_models_named(d, may_name, now, &v.to_json())?,
             ("disabled_modules", v) => {
                 let kept: Vec<&str> = now.map_or_else(Vec::new, |s| {
                     s.disabled_modules.iter().map(String::as_str).collect()
@@ -1115,18 +1257,225 @@ fn asked_for(
             ("module_levels", v) => levels_named(d, now, &v.to_json())?,
             ("external_level", v) => external_named(&v.to_json())?,
             _ => {
-                return Err("ai.configure takes enabled, model, disabled_modules, allowed_groups, module_levels and external_level; the level is set with ai.autonomy_set".into());
+                return Err("ai.configure takes enabled, model, disabled_modules, allowed_groups, module_levels, external_level, enabled_models, model_groups and module_models; the level is set with ai.autonomy_set".into());
             }
         };
         patch.insert(k.clone(), to);
     }
     if patch.is_empty() {
         return Err(
-            "say what to change: enabled, model, disabled_modules, allowed_groups, module_levels or external_level"
+            "say what to change: enabled, model, disabled_modules, allowed_groups, module_levels, external_level, enabled_models, model_groups or module_models"
                 .into(),
         );
     }
     Ok(patch)
+}
+
+/// The model names that a change may use: what the service named, what is on, what the
+/// environment lists and what is stored already.
+fn may_name(b: &dyn Backend, a: &Agent, now: Option<&AiSettings>) -> Result<Vec<String>, String> {
+    let stored = provider::read(b)?;
+    let mut all: BTreeSet<String> = stored.catalogue.iter().cloned().collect();
+    let env = a.env_config(b, now.is_some_and(|s| s.enabled));
+    all.extend(a.default_models(&stored, env).iter().cloned());
+    if let Some(s) = now {
+        all.extend(s.enabled_models.iter().flatten().cloned());
+        all.extend(s.model_groups.keys().cloned());
+        all.extend(s.module_models.values().flatten().cloned());
+    }
+    Ok(all.into_iter().collect())
+}
+
+/// A list of model ids, each once, in the order given.
+fn model_list(may_name: &[String], v: &J) -> Result<Vec<String>, String> {
+    let wrong = || "a list of models, each a model of the service (ai.status)".to_string();
+    let mut out: Vec<String> = Vec::new();
+    for m in v.as_array().ok_or_else(wrong)? {
+        let m = m.as_str().map(str::trim).ok_or_else(wrong)?;
+        if !may_name.iter().any(|x| x == m) {
+            return Err(format!("the AI service has no model {:?}", short(m)));
+        }
+        if !out.iter().any(|x| x == m) {
+            out.push(m.to_string());
+        }
+    }
+    if out.len() > settings::MAX_ENABLED {
+        return Err(format!("at most {} models", settings::MAX_ENABLED));
+    }
+    Ok(out)
+}
+
+/// `enabled_models` as given: null for the server's own list.
+fn models_named(may_name: &[String], v: &J) -> Result<J, String> {
+    match v {
+        J::Null => Ok(J::Null),
+        v => model_list(may_name, v).map(|l| json!(l)),
+    }
+}
+
+/// `model_groups` as given: model id to the groups that may use it.
+fn model_groups_named(
+    d: &Dispatcher,
+    may_name: &[String],
+    now: Option<&AiSettings>,
+    v: &J,
+) -> Result<J, String> {
+    let wrong = || "model_groups is an object of model id to a list of groups, or null".to_string();
+    let given = match v {
+        J::Null => return Ok(J::Null),
+        J::Object(o) => o,
+        _ => return Err(wrong()),
+    };
+    let there = d.known_groups();
+    let mut out = serde_json::Map::new();
+    for (model, groups) in given {
+        if !may_name.iter().any(|m| m == model) {
+            return Err(format!("the AI service has no model {:?}", short(model)));
+        }
+        let kept = now.and_then(|s| s.model_groups.get(model));
+        let mut list = BTreeSet::new();
+        for g in groups.as_array().ok_or_else(wrong)? {
+            let g = g.as_str().map(str::trim).ok_or_else(wrong)?;
+            if !there.iter().any(|x| x == g) && !kept.is_some_and(|k| k.iter().any(|x| x == g)) {
+                return Err(format!(
+                    "this instance has no permission group {:?}",
+                    short(g)
+                ));
+            }
+            list.insert(g);
+        }
+        out.insert(model.clone(), json!(list));
+    }
+    Ok(if out.is_empty() {
+        J::Null
+    } else {
+        J::Object(out)
+    })
+}
+
+/// `module_models` as given: module id to the models that may work with it.
+fn module_models_named(
+    d: &Dispatcher,
+    may_name: &[String],
+    now: Option<&AiSettings>,
+    v: &J,
+) -> Result<J, String> {
+    let wrong =
+        || "module_models is an object of module id to a list of models, or null".to_string();
+    let given = match v {
+        J::Null => return Ok(J::Null),
+        J::Object(o) => o,
+        _ => return Err(wrong()),
+    };
+    let there = d.module_ids();
+    let mut out = serde_json::Map::new();
+    for (id, models) in given {
+        if !there.iter().any(|m| m == id) && !now.is_some_and(|s| s.module_models.contains_key(id))
+        {
+            return Err(format!("this instance has no module {:?}", short(id)));
+        }
+        out.insert(id.clone(), json!(model_list(may_name, models)?));
+    }
+    Ok(if out.is_empty() {
+        J::Null
+    } else {
+        J::Object(out)
+    })
+}
+
+/// What a change of the provider says in the security log.
+type Said = Option<(&'static str, String)>;
+
+/// The endpoint may only be asked where the instance's data-flow policies let data go.
+fn flows_allow(b: &dyn Backend, base_url: &str, in_eu: bool) -> Result<(), String> {
+    let service = Service {
+        host: Some(provider::host_of(base_url)),
+        in_eu,
+        on: true,
+    };
+    egress::check(b, &service)
+}
+
+/// Keep the models of `catalogue` as what the service has, and give the settings a list of models
+/// that are on: the ones that were on (or the environment's) and are still there.
+fn keep_models(
+    b: &dyn Backend,
+    a: &Agent,
+    catalogue: &[String],
+    on_before: &[String],
+) -> Result<(), String> {
+    let on: Vec<&String> = on_before.iter().filter(|m| catalogue.contains(m)).collect();
+    let patch = serde_json::Map::from_iter([("enabled_models".to_string(), json!(on))]);
+    settings::update(b, &a.cfg, &patch)?;
+    Ok(())
+}
+
+fn connect(d: &Dispatcher, b: &dyn Backend, a: &Agent, x: &M) -> Result<Said, String> {
+    let ring = ring_of(d).ok_or("the instance has no key ring, so no key can be kept")?;
+    let base = provider::base_url(txt(x, "base_url"))?;
+    let in_eu = matches!(x.get("in_eu"), Some(Value::Bool(true)));
+    let mut stored = provider::read(b)?;
+    let given = txt(x, "api_key").trim();
+    // The stored key goes to the address it was given for and to no other.
+    let key = match &stored.connected {
+        Some(c) if given.is_empty() && c.base_url == base => provider::open(&ring, &c.sealed_key)?,
+        _ if given.is_empty() => return Err("give the key of this address".into()),
+        _ => provider::key_text(given)?.to_string(),
+    };
+    flows_allow(b, &base, in_eu)?;
+    let catalogue = provider::fetch(&base, &key, a.loopback.load(Ordering::Relaxed))?;
+    let on_before = settings::read(b, &a.cfg).ok().map_or_else(Vec::new, |s| {
+        s.models_on(a.default_models(&stored, a.env_config(b, s.enabled)))
+    });
+    let host = provider::host_of(&base);
+    stored.connected = Some(Connected {
+        sealed_key: provider::seal(&ring, &key)?,
+        base_url: base,
+        in_eu,
+    });
+    stored.catalogue = catalogue;
+    stored.fetched_at = Some(stamp());
+    // The list first: a server that stops in between has models switched off, never a model the
+    // old service had asked of the new one.
+    keep_models(b, a, &stored.catalogue, &on_before)?;
+    provider::write(b, &stored)?;
+    Ok(Some(("ai_provider_connected", format!("host {host}"))))
+}
+
+fn disconnect(b: &dyn Backend, a: &Agent) -> Result<Said, String> {
+    let mut stored = provider::read(b)?;
+    let Some(c) = stored.connected.take() else {
+        return Ok(None);
+    };
+    stored.catalogue.clear();
+    stored.fetched_at = None;
+    provider::write(b, &stored)?;
+    let patch = serde_json::Map::from_iter([("enabled_models".to_string(), J::Null)]);
+    settings::update(b, &a.cfg, &patch)?;
+    Ok(Some((
+        "ai_provider_disconnected",
+        format!("host {}", provider::host_of(&c.base_url)),
+    )))
+}
+
+fn refresh_models(d: &Dispatcher, b: &dyn Backend, a: &Agent) -> Result<Said, String> {
+    let mut stored = provider::read(b)?;
+    let (base, key, in_eu) = match &stored.connected {
+        Some(c) => {
+            let ring = ring_of(d).ok_or("the instance has no key ring")?;
+            let key = provider::open(&ring, &c.sealed_key)?;
+            (c.base_url.clone(), key, c.in_eu)
+        }
+        None => match (&a.cfg.base_url, &a.cfg.key) {
+            (Some(base), Some(key)) => (provider::base_url(base)?, key.clone(), a.cfg.in_eu),
+            _ => return Err("connect an AI service first".into()),
+        },
+    };
+    flows_allow(b, &base, in_eu)?;
+    stored.catalogue = provider::fetch(&base, &key, a.loopback.load(Ordering::Relaxed))?;
+    stored.fetched_at = Some(stamp());
+    provider::write(b, &stored)?;
+    Ok(None)
 }
 
 /// A name as it is echoed back in a refusal.
@@ -1275,20 +1624,26 @@ fn levels_json() -> J {
     )
 }
 
-fn usable(a: &Agent, s: &settings::AiSettings) -> (bool, &'static str) {
+fn usable(a: &Agent, s: &settings::AiSettings, set_up: bool) -> (bool, &'static str) {
     if a.cfg.off || !s.enabled {
         return (false, "The AI assistant is switched off on this instance.");
     }
-    if a.llm().is_none() {
+    if !set_up {
         return (
             false,
-            "AI is not set up on this instance: the operator has to give it a model endpoint and key.",
+            "AI is not set up on this instance: an administrator connects a model service in Customize, AI agents.",
         );
     }
     (true, "")
 }
 
-fn status(b: &dyn Backend, a: &Agent, who: &Actor) -> Result<Value, String> {
+/// Said when the models that are on are none, or none for this person.
+const NO_MODEL: &str =
+    "No AI model is available to your account. An administrator sets this in Customize, AI agents.";
+
+fn status(d: &Dispatcher, b: &dyn Backend, a: &Agent, who: &Actor) -> Result<Value, String> {
+    let ring = ring_of(d);
+    let llm = a.llm(b, ring.as_ref());
     let (s, unread) = if who.admin {
         settings::read_for_admin(b, &a.cfg)?
     } else {
@@ -1299,22 +1654,27 @@ fn status(b: &dyn Backend, a: &Agent, who: &Actor) -> Result<Value, String> {
         let mut v = level_json(s.level);
         v["stored"] = J::from(s.level_stored);
         v["enabled"] = J::from(false);
-        v["configured"] = J::from(a.llm().is_some());
+        v["configured"] = J::from(llm.is_some());
         v["reason"] = J::from(NO_ACCESS);
         return Ok(Value::from_json(&v));
     }
-    let (ok, reason) = usable(a, &s);
-    let cfg = a.models_config(b, ok);
-    let choice = cfg.model_in_use(s.model.as_deref());
+    let held: Vec<&str> = who.groups.iter().map(String::as_str).collect();
+    let models = a.models_for(b, &s, (!who.admin).then_some(held.as_slice()));
+    let (mut ok, mut reason) = usable(a, &s, llm.is_some());
+    if ok && models.is_empty() {
+        (ok, reason) = (false, NO_MODEL);
+    }
+    let fallback = &a.env_config(b, s.enabled).model;
+    let choice = settings::choose(&models, s.model.as_deref(), fallback);
     let mut v = level_json(s.level);
     v["stored"] = J::from(s.level_stored);
     v["enabled"] = J::from(!a.cfg.off && s.enabled);
     v["switched_on"] = J::from(s.enabled);
-    v["configured"] = J::from(a.llm().is_some() && !cfg.models.is_empty());
+    v["configured"] = J::from(llm.is_some() && !models.is_empty());
     v["reason"] = if ok { J::Null } else { J::from(reason) };
     v["model"] = J::from(choice.model.as_str());
-    v["models"] = json!(cfg.models);
-    if let Some((id, kind)) = crate::recommendations::best(&cfg.models) {
+    v["models"] = json!(models);
+    if let Some((id, kind)) = crate::recommendations::best(&models) {
         v["recommendation"] = json!({"model":id,"kind":kind});
     }
     v["model_note"] = choice.note.map_or(J::Null, J::from);
@@ -1325,6 +1685,12 @@ fn status(b: &dyn Backend, a: &Agent, who: &Actor) -> Result<Value, String> {
         v["allowed_groups"] = json!(s.allowed_groups);
         v["module_levels"] = json!(s.module_levels);
         v["external_level"] = s.external.stored().unwrap_or(J::Null);
+        let stored = provider::read(b)?;
+        v["enabled_models"] =
+            json!(s.models_on(a.default_models(&stored, a.env_config(b, s.enabled))));
+        v["model_groups"] = json!(s.model_groups);
+        v["module_models"] = json!(s.module_models);
+        v["provider"] = provider_json(a, &stored);
         // A restriction that cannot be read: no agent does anything until it is set again.
         if let Some(why) = unread {
             v["settings_error"] = J::from(why);
@@ -1333,13 +1699,36 @@ fn status(b: &dyn Backend, a: &Agent, who: &Actor) -> Result<Value, String> {
     // What the proxy says of the key's allowance. Asked only when the agent is usable and the
     // instance's data-flow policy lets a call go to the proxy; the answer is kept for a minute, and
     // a proxy that does not answer gives null, never an error (ABU5).
-    v["allowance"] = a
-        .llm()
+    v["allowance"] = llm
         .filter(|_| ok)
-        .filter(|l| authorise(b, &a.service_of(&**l, true)).is_ok())
+        .filter(|l| authorise(b, &a.service_of(b, &**l, true)).is_ok())
         .and_then(|l| l.allowance())
         .map_or(J::Null, |al| al.to_json());
     Ok(Value::from_json(&v))
+}
+
+/// Where the model is asked, for an administrator. Never the key.
+fn provider_json(a: &Agent, stored: &provider::Stored) -> J {
+    let (source, base_url, key_set, in_eu) = match &stored.connected {
+        Some(c) => ("screen", Some(c.base_url.clone()), true, c.in_eu),
+        None => match &a.cfg.base_url {
+            Some(b) => (
+                "environment",
+                Some(b.clone()),
+                a.cfg.key.is_some(),
+                a.cfg.in_eu,
+            ),
+            None => ("none", None, false, false),
+        },
+    };
+    json!({
+        "source": source,
+        "base_url": base_url,
+        "key_set": key_set,
+        "in_eu": in_eu,
+        "catalogue": stored.catalogue,
+        "fetched_at": stored.fetched_at,
+    })
 }
 
 /// What agents could do in each app (before any level or setting), for the page that sets them.
@@ -1379,6 +1768,31 @@ fn notice_answer(status: &str, notice: &str) -> Value {
     Value::from_json(&json!({
         "status": status, "notice": notice, "messages": [], "plan_ids": [], "tool_calls": [], "changed": []
     }))
+}
+
+/// The first of the apps of `closed` that a tool of the chat's earlier turns worked with.
+fn read_of(d: &Dispatcher, rows: &[(String, Fields)], closed: &[String]) -> Option<String> {
+    if closed.is_empty() {
+        return None;
+    }
+    rows.iter()
+        .filter_map(|(_, f)| f.get("tool_calls").and_then(J::as_array))
+        .flatten()
+        .filter_map(|c| {
+            let name = turn::tool_label(c["name"].as_str()?);
+            if name == crate::time_review::NAME {
+                return Some("timesheets".to_string());
+            }
+            // A tool of a command is named `model__command`.
+            d.model_owner(name.split_once("__")?.0)
+        })
+        .find(|app| closed.contains(app))
+}
+
+fn model_closed(app: &str) -> String {
+    format!(
+        "This chat has read data of the app {app}, which the chosen model may not see. Choose another model or start a new chat."
+    )
 }
 
 /// The row that says how a turn ended when it did not end in an answer: what happened, and what
@@ -1430,6 +1844,7 @@ type Ready = (AiSettings, Arc<dyn Llm>);
 fn ready(
     b: &dyn Backend,
     a: &Agent,
+    ring: Option<&obop_keys::KeyRing>,
     who: &str,
     owner_groups: &[&str],
 ) -> Result<Result<Ready, Value>, String> {
@@ -1437,8 +1852,9 @@ fn ready(
     if !s.may_use(owner_groups.iter().copied()) {
         return Ok(Err(notice_answer("disabled", NO_ACCESS)));
     }
-    let (ok, reason) = usable(a, &s);
-    let Some(llm) = a.llm().filter(|_| ok) else {
+    let llm = a.llm(b, ring);
+    let (ok, reason) = usable(a, &s, llm.is_some());
+    let Some(llm) = llm.filter(|_| ok) else {
         let status = if a.cfg.off || !s.enabled {
             "disabled"
         } else {
@@ -1449,7 +1865,10 @@ fn ready(
     // The instance's data-flow policies are read before anything is created or sent, and again
     // before each call of the turn (PRV1, D117): one that is unreadable or does not let the call go
     // answers like a switched-off agent, with the reason.
-    let gate = egress::Flow::new(b, &*llm, a.service_of(&*llm, true), who).gate();
+    if a.models_for(b, &s, Some(owner_groups)).is_empty() {
+        return Ok(Err(notice_answer("not_configured", NO_MODEL)));
+    }
+    let gate = egress::Flow::new(b, &*llm, a.service_of(b, &*llm, true), who).gate();
     Ok(match gate {
         Ok(()) => Ok((s, llm)),
         Err(why) => Err(notice_answer("disabled", &why)),
@@ -1482,22 +1901,17 @@ fn send(
     if who.agent && (txt(x, "session").is_empty() || x.contains_key("model")) {
         return Err("a delegated turn needs an existing session and keeps its model".into());
     }
-    let cfg = match ready(b, a, &who.id, &groups)? {
-        Err(answer) => return Ok(answer),
-        Ok(_) => a.models_config(b, true),
-    };
-    if cfg.models.is_empty() {
-        return Err(settings::MODEL_UNAVAILABLE.into());
-    }
-    // The model the person picks for the chat, from the instance's list only.
+    // The model the person picks for the chat, from the models that are on for them only.
+    let offered = a.models_for(b, &settings::read(b, &a.cfg)?, Some(&groups));
     let picked = match x.get("model") {
         None | Some(Value::Null) => None,
-        Some(Value::Text(m)) if cfg.models.iter().any(|x| x == m.trim()) => {
-            Some(m.trim().to_string())
-        }
+        Some(Value::Text(m)) if offered.iter().any(|x| x == m.trim()) => Some(m.trim().to_string()),
         Some(_) => return Err(settings::MODEL_UNAVAILABLE.into()),
     };
-
+    let ring_now = ring_of(d);
+    if let Err(answer) = ready(b, a, ring_now.as_ref(), &who.id, &groups)? {
+        return Ok(answer);
+    }
     // The chat's mask vault is sealed under the instance's key ring: without one there is no chat.
     let ring =
         ring_of(d).ok_or("the instance has no key ring, so a chat cannot keep its mask tokens")?;
@@ -1534,18 +1948,27 @@ fn send(
         return Ok(notice_answer("busy", words::BUSY_INSTANCE.now()));
     };
     // Read after the wait: what an administrator switched off or lowered meanwhile holds.
-    let (s, llm) = match ready(b, a, &who.id, &groups)? {
+    let (s, llm) = match ready(b, a, ring_now.as_ref(), &who.id, &groups)? {
         Ok(x) => x,
         Err(answer) => return Ok(answer),
     };
     // The model of the turn: the one picked with this message, else the one the chat has and the
     // instance may still use, else the instance's choice. Never one the text of a message names.
+    let offered = a.models_for(b, &s, Some(&groups));
     let model = picked
         .clone()
-        .or_else(|| chats_model.filter(|m| cfg.models.contains(m)))
-        .unwrap_or_else(|| cfg.model_in_use(s.model.as_deref()).model);
+        .filter(|m| offered.contains(m))
+        .or_else(|| chats_model.filter(|m| offered.contains(m)))
+        .unwrap_or_else(|| {
+            let fallback = &a.env_config(b, s.enabled).model;
+            settings::choose(&offered, s.model.as_deref(), fallback).model
+        });
+    // The apps this model may not work with are left alone, as the ones no agent reaches.
+    let closed = s.apps_closed_to(&model);
+    let mut disabled = s.disabled_modules.clone();
+    disabled.extend(closed.iter().cloned());
     // Every call of the turn passes the policies and keeps the turn's one row in the data flow log.
-    let mut flow = egress::Flow::new(b, &*llm, a.service_of(&*llm, true), &who.id);
+    let mut flow = egress::Flow::new(b, &*llm, a.service_of(b, &*llm, true), &who.id);
     let (history, earlier_plans, mut vault, said) = if is_new {
         let mut f = Fields::new();
         f.insert("title".into(), J::from(title_of(text)));
@@ -1572,6 +1995,11 @@ fn send(
         if vault::is_full(&vault) {
             return Ok(notice_answer("read_only", words::CHAT_FULL.now()));
         }
+        // What the chat already read goes with its history, so a model that may not work with one
+        // of those apps does not get the chat.
+        if let Some(app) = read_of(d, &rows, &closed) {
+            return Ok(notice_answer("model_not_allowed", &model_closed(&app)));
+        }
         if let Some(m) = &picked {
             let patch = Fields::from_iter([("model".to_string(), J::from(m.as_str()))]);
             b.update(SESSION, &session, &patch)?;
@@ -1596,8 +2024,17 @@ fn send(
     let gate = || {
         place.renew();
         // Taken away while the turn runs: no further call to the model.
-        if !settings::read(b, &a.cfg)?.may_use(groups.iter().copied()) {
+        let now = settings::read(b, &a.cfg)?;
+        if !now.may_use(groups.iter().copied()) {
             return Err(NO_ACCESS.to_string());
+        }
+        if !a.models_for(b, &now, Some(&groups)).contains(&model)
+            || now
+                .apps_closed_to(&model)
+                .iter()
+                .any(|m| !closed.contains(m))
+        {
+            return Err(settings::MODEL_UNAVAILABLE.to_string());
         }
         flow.gate()
     };
@@ -1645,7 +2082,7 @@ fn send(
             dispatcher: d,
             person: principal,
             level,
-            disabled: &s.disabled_modules,
+            disabled: &disabled,
             app_levels: Some(&s.module_levels),
             history,
             earlier_plans: &earlier_plans,

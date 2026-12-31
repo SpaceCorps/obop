@@ -282,7 +282,14 @@ export function learnModels(chats: readonly { id: string; model?: string | null 
 }
 
 /** The statuses whose turn the server refuses before it stores anything. */
-const NEVER_STORED = new Set(["not_configured", "disabled", "busy", "rate_limited", "read_only"]);
+const NEVER_STORED = new Set([
+  "not_configured",
+  "disabled",
+  "busy",
+  "rate_limited",
+  "read_only",
+  "model_not_allowed",
+]);
 
 /** The failed text goes back in front of what has been typed since, so nothing is lost. */
 function giveBack(text: string, typed = ""): string {

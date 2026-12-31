@@ -280,3 +280,43 @@ description = "status: identyfikatory czatów osoby, w których trwa teraz tura"
 [labels.pl.model.ai.field.recommendation]
 label = "Zalecany model"
 description = "Proponowany model spośród dostępnych modeli i jego zastosowanie, jeśli istnieje rekomendacja"
+
+[labels.pl.model.ai.field.base_url]
+label = "Adres"
+description = "connect: adres usługi AI obsługującej Anthropic Messages API, np. proxy LiteLLM (udostępnia też modele innych dostawców)"
+
+[labels.pl.model.ai.field.api_key]
+label = "Klucz API"
+description = "connect: klucz tej usługi; pominięty oznacza, że zapisany klucz zostaje, gdy adres się nie zmienia. Jest szyfrowany i żadne polecenie go nie zwraca"
+
+[labels.pl.model.ai.field.in_eu]
+label = "Dane w UE"
+description = "connect: oświadczasz, że ta usługa przechowuje dane w UE"
+
+[labels.pl.model.ai.field.provider]
+label = "Dostawca"
+description = "status, dla administratora: gdzie pytany jest model: source (screen, environment lub none), base_url, key_set, in_eu, modele czatu ostatnio podane przez usługę (catalogue) i kiedy (fetched_at)"
+
+[labels.pl.model.ai.field.enabled_models]
+label = "Włączone modele"
+description = "configure: włączone modele jako lista lub null dla listy serwera; status, dla administratora: włączone modele"
+
+[labels.pl.model.ai.field.model_groups]
+label = "Grupy modeli"
+description = "configure: kto może używać modelu: obiekt od identyfikatora modelu do listy grup uprawnień lub null bez ograniczeń (administratorzy zawsze mogą; pusta lista: tylko administratorzy; model niewymieniony: każdy, kto może używać AI)"
+
+[labels.pl.model.ai.field.module_models]
+label = "Modele aplikacji"
+description = "configure: które modele mogą pracować z aplikacją: obiekt od identyfikatora modułu do listy identyfikatorów modeli lub null bez ograniczeń (aplikacja niewymieniona: każdy model; pusta lista: żaden)"
+
+[labels.pl.model.ai.action.connect]
+label = "Połącz"
+description = "Połącz usługę AI, którą pyta ta instancja, zamiast tej ze środowiska serwera: podaj base_url i api_key (oraz in_eu). Najpierw pobierane są modele usługi; gdy nie odpowiada lub odrzuca klucz, nic nie jest zapisywane. Odpowiada jak status. Wymaga platform.admin, tylko dla osób"
+
+[labels.pl.model.ai.action.disconnect]
+label = "Rozłącz"
+description = "Zapomnij połączoną usługę AI i jej klucz: instancja znów pyta tę ze środowiska serwera, jeśli jest. Odpowiada jak status. Wymaga platform.admin, tylko dla osób"
+
+[labels.pl.model.ai.action.refresh_models]
+label = "Odśwież modele"
+description = "Zapytaj używaną usługę AI, jakie modele ma teraz. Odpowiada jak status. Wymaga platform.admin, tylko dla osób"
