@@ -1,6 +1,7 @@
 ---
 title: "E-Rechnung für Deutschland und Schweden: woran wir bauen"
 description: "Deutschland macht die strukturierte E-Rechnung ab 2028 zwischen Unternehmen in Deutschland zur Pflicht, und öffentliche Auftraggeber in Schweden empfangen sie schon heute. So will obop E-Rechnungen lesen, prüfen und erstellen, und das gibt es bereits."
+screenshot: "/pictures/apps/invoicing.png"
 date: "2026-12-11"
 author: "Abhinav Singh"
 ---

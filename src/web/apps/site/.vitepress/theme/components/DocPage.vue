@@ -62,7 +62,14 @@ const edit = computed(() => `${GITHUB}/edit/main/${fm.value["editPath"]}`);
       </nav>
     </div>
     <article class="docs-main">
-      <PageHeader />
+      <PageHeader>
+        <div class="doc-markdown">
+          <button type="button" class="btn" hidden>
+            <Icon name="copy" :size="16" /><span aria-live="polite">{{ m.ui.copyMarkdown }}</span>
+          </button>
+          <a :href="fm['mdUrl']" type="text/markdown">{{ m.ui.markdownVersion }}</a>
+        </div>
+      </PageHeader>
       <UntranslatedBanner />
       <div class="prose">
         <Content />
