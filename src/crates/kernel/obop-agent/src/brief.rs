@@ -181,6 +181,9 @@ pub struct Command<'a> {
 /// input_schema}`. `offered` says whether another command of the same model is offered too.
 pub fn definition(c: &Command<'_>, m: Option<&ModelInfo>, offered: &dyn Fn(&str) -> bool) -> J {
     let say = |description: String, input_schema: J| json!({"name": c.name, "description": description, "input_schema": input_schema});
+    if c.model == "personal_google" {
+        return say(c.words.into(), c.full["inputSchema"].clone());
+    }
     let Some(m) = m else {
         // Not a command of a model (`plan.get`): as it is.
         return say(

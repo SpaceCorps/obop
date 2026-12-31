@@ -20,6 +20,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 mod access;
+mod equipment;
 mod providers;
 
 #[tokio::test]
@@ -2022,7 +2023,7 @@ async fn every_command_of_every_installed_module_is_a_tool() {
                 }
             }
             for a in &m.actions {
-                if !never_for_mobile(a.permission_group) {
+                if !never_for_mobile(a.permission_group) && !d.is_person_only(&a.id) {
                     add(a.id.split_once('.').unwrap().1);
                 }
             }
@@ -2110,11 +2111,11 @@ fn install_every_package(w: &World) -> usize {
 }
 
 /// AGT6/BLG2/DOC2: exposure follows the group a command needs. On an instance with every module
-/// of the catalogue installed, no tool at any level needs an administrative or approving group
+/// of the catalogue installed, only the explicitly pinned proposal tools may need a manager group
 /// (the predicate that keeps such groups off a phone), and the models that hold the GDPR egress
 /// controls, the plans, the people and their keys are not among the tools, whoever the person is.
 #[tokio::test]
-async fn on_a_full_instance_no_tool_needs_an_administrative_or_approving_group() {
+async fn on_a_full_instance_manager_scopes_are_only_used_for_specific_proposals() {
     let w = world();
     let d = &w.app.dispatcher;
     assert!(install_every_package(&w) >= 20);
@@ -2163,6 +2164,21 @@ async fn on_a_full_instance_no_tool_needs_an_administrative_or_approving_group()
         );
         for (name, o) in &cat.offered {
             let g = group_of[&o.id];
+            if matches!(
+                o.id.as_str(),
+                "equipment_category.create"
+                    | "equipment_item.create"
+                    | "equipment_item.bulk_create"
+                    | "inventory_warehouse.create"
+                    | "inventory_location.create"
+                    | "product.create"
+                    | "inventory_move.validate"
+            ) {
+                assert!(level >= 2);
+                assert_eq!(o.effect, Effect::Commit);
+                assert!(!cat.agent.allows(g));
+                continue;
+            }
             assert!(
                 !never_for_mobile(g),
                 "level {level}: {name} needs {g}, an administrative or approving group"
@@ -4930,13 +4946,15 @@ async fn the_chat_commands_answer_as_nothing_to_every_caller_but_a_person() {
 /// -- --nocapture` and pasted here.
 const OFFERED_BASE_USER: &str = "\
     party__bulk_create party__bulk_delete party__bulk_upsert party__create party__delete
-    party__get party__list party__search party__update plan__get setting__get
+    party__get party__list party__search party__update personal_google__calendar_events personal_google__gmail_read
+    personal_google__gmail_search plan__get setting__get
 ";
 const OFFERED_CRM_USER: &str = "\
     lead__bulk_create lead__bulk_delete lead__bulk_upsert lead__create lead__delete lead__get
     lead__list lead__mark_lost lead__mark_won lead__qualify lead__reopen lead__search
     lead__update party__bulk_create party__bulk_delete party__bulk_upsert party__create
-    party__delete party__get party__list party__search party__update plan__get setting__get
+    party__delete party__get party__list party__search party__update personal_google__calendar_events personal_google__gmail_read
+    personal_google__gmail_search plan__get setting__get
 ";
 const OFFERED_SALES_AND_INVOICING: &str = "\
     invoice__bulk_create invoice__bulk_delete invoice__bulk_upsert invoice__cancel
@@ -4945,7 +4963,8 @@ const OFFERED_SALES_AND_INVOICING: &str = "\
     invoice_line__bulk_upsert invoice_line__create invoice_line__delete invoice_line__get
     invoice_line__list invoice_line__search invoice_line__update party__bulk_create
     party__bulk_delete party__bulk_upsert party__create party__delete party__get party__list
-    party__search party__update plan__get sale_order__bulk_create sale_order__bulk_delete
+    party__search party__update personal_google__calendar_events personal_google__gmail_read
+    personal_google__gmail_search plan__get sale_order__bulk_create sale_order__bulk_delete
     sale_order__bulk_upsert sale_order__cancel sale_order__confirm sale_order__create
     sale_order__delete sale_order__get sale_order__list sale_order__reset_to_draft
     sale_order__search sale_order__update sale_order_line__bulk_create
