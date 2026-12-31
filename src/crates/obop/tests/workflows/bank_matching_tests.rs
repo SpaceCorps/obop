@@ -279,7 +279,22 @@ fn it_refuses_in_words_and_posting_stays_governed() {
         .unwrap();
     // A line that is already matched is refused (a match names its journal item, accounting 0.3.1).
     let done = f.line(5, "w");
-    let item = rows(&f.app, "accounting_move_line")[0].0.clone();
+    // An entry of its own: the bank line of the booking of `l3` above is `l3`'s to match alone.
+    let entry = create(
+        &f.app,
+        "accounting_move",
+        json!({"journal_id": f.journal, "date": "2026-09-21"}),
+    );
+    let bank = rows(&f.app, "accounting_account")
+        .into_iter()
+        .find(|(_, x)| x["code"] == json!("1930"))
+        .unwrap()
+        .0;
+    let item = create(
+        &f.app,
+        "accounting_move_line",
+        json!({"move_id": entry, "account_id": bank, "debit": 5}),
+    );
     call(
         &f.app,
         &admin(),
