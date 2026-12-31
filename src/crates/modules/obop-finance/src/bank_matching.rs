@@ -1235,9 +1235,10 @@ fn fits(env: Env<'_>, input: &Value, reconcile: bool) -> Result<(), String> {
             &[("bank", &amount(wanted)), ("item", &amount(held))],
         ));
     }
-    // The booking decided which side is the bank's: that line is then this transaction's own.
-    let own_side = match booking(env, &id)? {
-        Some(link) if text(&link, "move_id") == mid => true,
+    // The booking decided which side is the bank's: that line is then this transaction's own, and
+    // any other line of its entry is an item like any other.
+    let (booked, own_side) = match booking(env, &id)? {
+        Some(link) if text(&link, "move_id") == mid => (true, bank_side(env, &bank, &line)?),
         Some(_) => {
             return Err(say(
                 [
@@ -1277,7 +1278,7 @@ fn fits(env: Env<'_>, input: &Value, reconcile: bool) -> Result<(), String> {
                     &[],
                 ));
             }
-            false
+            (false, false)
         }
     };
     // A transaction that pays the item holds it like one that is matched to it.
@@ -1288,7 +1289,7 @@ fn fits(env: Env<'_>, input: &Value, reconcile: bool) -> Result<(), String> {
     // A create is not screened, so what this one says it pays is asked for here too.
     let pays = text(&bank, "settles_line_id");
     if !pays.is_empty() && pays != item && held_by_another(env, &pays, &id)?.is_some() {
-        return Err(pays_a_held_item(own_side));
+        return Err(pays_a_held_item(booked));
     }
     Ok(())
 }
@@ -1341,38 +1342,65 @@ fn already_paid() -> String {
 }
 
 /// What a transaction says it pays is another one's. A booked transaction cannot be edited, so it
-/// is told to take its booking back instead.
+/// is told to take its booking back instead. The words name the paying transaction: the step is
+/// taken there, not on the one that holds the item.
 fn pays_a_held_item(booked: bool) -> String {
     say(
         if booked {
             [
-                "The journal item this transaction pays belongs to another bank transaction: use Undo booking on this one first.",
-                "Die Buchungszeile, die diese Transaktion bezahlt, gehört zu einer anderen Banktransaktion: Nehmen Sie diese zuerst mit „Buchung rückgängig machen“ zurück.",
-                "La ligne d’écriture réglée par cette transaction appartient à une autre transaction bancaire : retirez d’abord celle-ci avec « Annuler la comptabilisation ».",
-                "Wiersz zapisu opłacany przez tę transakcję należy do innej transakcji bankowej: najpierw wycofaj tę transakcję przez „Cofnij księgowanie”.",
-                "Tämän tapahtuman maksama tositerivi kuuluu toiselle pankkitapahtumalle: peru ensin tämä tapahtuma toiminnolla ”Kumoa kirjaus”.",
-                "Verifikationsraden som den här transaktionen betalar hör till en annan banktransaktion: ta först tillbaka den här med ”Ångra bokföringen”.",
-                "La línea del asiento que paga este movimiento pertenece a otro movimiento bancario: retire primero este con «Deshacer el registro contable».",
+                "The journal item this transaction pays belongs to another bank transaction: use Undo booking on the paying transaction first.",
+                "Die Buchungszeile, die diese Transaktion bezahlt, gehört zu einer anderen Banktransaktion: Nehmen Sie zuerst die zahlende Transaktion mit „Buchung rückgängig machen“ zurück.",
+                "La ligne d’écriture réglée par cette transaction appartient à une autre transaction bancaire : utilisez d’abord « Annuler la comptabilisation » sur la transaction qui paie.",
+                "Wiersz zapisu opłacany przez tę transakcję należy do innej transakcji bankowej: najpierw wycofaj płacącą transakcję przez „Cofnij księgowanie”.",
+                "Tämän tapahtuman maksama tositerivi kuuluu toiselle pankkitapahtumalle: peru ensin maksava tapahtuma toiminnolla ”Kumoa kirjaus”.",
+                "Verifikationsraden som den här transaktionen betalar hör till en annan banktransaktion: ta först tillbaka den betalande transaktionen med ”Ångra bokföringen”.",
+                "La línea del asiento que paga este movimiento pertenece a otro movimiento bancario: use primero «Deshacer el registro contable» en el movimiento que paga.",
             ]
         } else {
             [
-                "The journal item this transaction pays belongs to another bank transaction: remove it from this one first.",
-                "Die Buchungszeile, die diese Transaktion bezahlt, gehört zu einer anderen Banktransaktion: Entfernen Sie sie zuerst bei dieser.",
-                "La ligne d’écriture réglée par cette transaction appartient à une autre transaction bancaire : retirez-la d’abord de celle-ci.",
-                "Wiersz zapisu opłacany przez tę transakcję należy do innej transakcji bankowej: najpierw usuń go z tej transakcji.",
-                "Tämän tapahtuman maksama tositerivi kuuluu toiselle pankkitapahtumalle: poista se ensin tältä tapahtumalta.",
-                "Verifikationsraden som den här transaktionen betalar hör till en annan banktransaktion: ta först bort den härifrån.",
-                "La línea del asiento que paga este movimiento pertenece a otro movimiento bancario: quítela primero de este.",
+                "The journal item this transaction pays belongs to another bank transaction: remove it from the paying transaction first.",
+                "Die Buchungszeile, die diese Transaktion bezahlt, gehört zu einer anderen Banktransaktion: Entfernen Sie sie zuerst bei der zahlenden Transaktion.",
+                "La ligne d’écriture réglée par cette transaction appartient à une autre transaction bancaire : retirez-la d’abord de la transaction qui paie.",
+                "Wiersz zapisu opłacany przez tę transakcję należy do innej transakcji bankowej: najpierw usuń go z płacącej transakcji.",
+                "Tämän tapahtuman maksama tositerivi kuuluu toiselle pankkitapahtumalle: poista se ensin maksavalta tapahtumalta.",
+                "Verifikationsraden som den här transaktionen betalar hör till en annan banktransaktion: ta först bort den från den betalande transaktionen.",
+                "La línea del asiento que paga este movimiento pertenece a otro movimiento bancario: quítela primero del movimiento que paga.",
             ]
         },
         &[],
     )
 }
 
+/// Whether `line`, of the entry the transaction `booked` was booked as, is its bank side: a line
+/// with that transaction's own signed amount, so the other side of a transfer stays free for the
+/// other bank's transaction. Where the entry has such a line on the default account of the
+/// transaction's journal, only those are, as a split entry may take the same amount from another
+/// account. With none there (booked with another bank account, or a journal without a default
+/// one) every line of that amount is.
+fn bank_side(env: Env<'_>, booked: &Fields, line: &Fields) -> Result<bool, String> {
+    let side = |l: &Fields| int(l, "debit").saturating_sub(int(l, "credit"));
+    let wanted = int(booked, "amount");
+    if side(line) != wanted {
+        return Ok(false);
+    }
+    let own = row(env, "accounting_journal", &text(booked, "journal_id"))?
+        .map(|j| text(&j, "default_account_id"))
+        .unwrap_or_default();
+    if own.is_empty() || text(line, "account_id") == own {
+        return Ok(true);
+    }
+    let entry = J::from(text(line, "move_id"));
+    Ok(!env
+        .store
+        .backend()
+        .find("accounting_move_line", "move_id", &entry)
+        .map_err(|e| format!("cannot read accounting_move_line: {e}"))?
+        .iter()
+        .any(|(_, l)| text(l, "account_id") == own && side(l) == wanted))
+}
+
 /// Why `item` is not for the transaction `id`, to match it or to pay it: another one is matched
-/// to it or booked it as its bank side. That side is the line of the booking's entry with that
-/// transaction's own signed amount, so the other side of a transfer stays free for the other
-/// bank's transaction.
+/// to it or booked it as its bank side ([`bank_side`]).
 fn held_by_another(env: Env<'_>, item: &str, id: &str) -> Result<Option<String>, String> {
     let b = env.store.backend();
     let matched = b
@@ -1387,14 +1415,14 @@ fn held_by_another(env: Env<'_>, item: &str, id: &str) -> Result<Option<String>,
         return Ok(None);
     };
     let entry = text(&line, "move_id");
-    let side = int(&line, "debit").saturating_sub(int(&line, "credit"));
     for (_, link) in b
         .find(MODEL, "move_id", &J::from(entry.as_str()))
         .map_err(|e| format!("cannot read {MODEL}: {e}"))?
     {
         let other = text(&link, "bank_line_id");
         if other != id
-            && row(env, LINE_MODEL, &other)?.is_some_and(|t| int(&t, "amount") == side)
+            && let Some(booked) = row(env, LINE_MODEL, &other)?
+            && bank_side(env, &booked, &line)?
             && entry_stands(&*b, &entry)?
         {
             // Undoing that booking would not free the line: it cancels the entry.

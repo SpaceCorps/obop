@@ -387,6 +387,86 @@ fn the_other_side_of_a_transfer_is_the_other_banks_to_match() {
     shop.ok(&format!("{LINE}.reconcile"), json!({"id": out}));
 }
 
+/// A payment of 100.00 is booked and its draft split by hand: a cost of 200.00, of which 100.00
+/// came from the cash box `CSH` on 1910. Returns the booked transaction, the line of the entry on
+/// its bank account and the cash line.
+fn split_booking(shop: &Shop) -> (String, String, String) {
+    let cash = shop.create(
+        "accounting_account",
+        json!({"code": "1910", "name": "Test 1910", "account_type": "asset_cash"}),
+    );
+    shop.create(
+        "accounting_account",
+        json!({"code": "6000", "name": "Test 6000", "account_type": "expense"}),
+    );
+    shop.create(
+        "accounting_journal",
+        json!({"name": "Cash", "code": "CSH", "kind": "cash", "default_account_id": cash}),
+    );
+    let own = shop.bank_line("BNK", -10_000);
+    let booked = shop.ok(
+        "bank_matching.book",
+        json!({"bank_line": own, "counter_account": "6000"}),
+    );
+    let entry = booked["move_id"].as_str().unwrap();
+    shop.ok(
+        "accounting_move_line.update",
+        json!({"id": shop.item(entry, "6000"), "debit": 20_000}),
+    );
+    shop.create(
+        "accounting_move_line",
+        json!({"move_id": entry, "account_id": cash, "debit": 0, "credit": 10_000}),
+    );
+    (own, shop.item(entry, "1940"), shop.item(entry, "1910"))
+}
+
+#[test]
+fn what_a_split_entry_takes_from_cash_is_the_cash_transactions_to_match() {
+    let shop = two_banks();
+    let (own, side, from_cash) = split_booking(&shop);
+    match_to(&shop, &shop.bank_line("CSH", -10_000), &from_cash).unwrap();
+    // The line on the bank account still waits for its own transaction alone.
+    let m = words(match_to(&shop, &shop.bank_line("BNK", -10_000), &side));
+    assert!(m.contains("bank line of another"), "{m}");
+    match_to(&shop, &own, &side).unwrap();
+}
+
+#[test]
+fn a_cash_line_another_transaction_pays_is_not_the_booked_ones_to_match() {
+    let shop = two_banks();
+    let (own, side, from_cash) = split_booking(&shop);
+    let claimant = shop.bank_line("SAV", -10_000);
+    shop.ok(
+        &format!("{LINE}.update"),
+        json!({"id": claimant, "settles_line_id": from_cash}),
+    );
+    let m = words(match_to(&shop, &own, &from_cash));
+    assert!(m.contains("already pays"), "{m}");
+    match_to(&shop, &own, &side).unwrap();
+}
+
+#[test]
+fn a_booking_off_the_account_of_its_journal_keeps_its_bank_line() {
+    let shop = two_banks();
+    shop.create(
+        "accounting_journal",
+        json!({"name": "Loose", "code": "NOD", "kind": "bank"}),
+    );
+    // Booked on another bank account than the journal's, and from a journal that has none.
+    for (journal, amount) in [("BNK", -10_000), ("NOD", -20_000)] {
+        let own = shop.bank_line(journal, amount);
+        let booked = shop.ok(
+            "bank_matching.book",
+            json!({"bank_line": own, "counter_account": "3001", "bank_account": "1930"}),
+        );
+        let side = shop.item(booked["move_id"].as_str().unwrap(), "1930");
+        let other = shop.bank_line("SAV", amount);
+        let m = words(match_to(&shop, &other, &side));
+        assert!(m.contains("bank line of another"), "{m}");
+        match_to(&shop, &own, &side).unwrap();
+    }
+}
+
 #[test]
 fn money_in_transit_is_paid_in_by_the_other_banks_transaction() {
     let shop = two_banks();
@@ -550,7 +630,7 @@ fn a_transaction_that_says_it_pays_a_held_item_is_not_matched_to_another_line() 
     );
     let m = words(match_to(&shop, &second, &own));
     assert!(m.contains(PAYS_ANOTHERS), "{m}");
-    assert!(m.contains("remove it from this one"), "{m}");
+    assert!(m.contains("remove it from the paying transaction"), "{m}");
     let m = shop.refusal(
         &format!("{LINE}.update"),
         json!({"id": second, "state": "matched"}),
@@ -634,7 +714,10 @@ fn what_two_transactions_held_before_the_rule_waits_until_one_lets_go() {
     let m = words(match_to(&shop, &payer, &shop.item(payment, "1930")));
     assert!(m.contains(PAYS_ANOTHERS), "{m}");
     // and is told what a booked transaction can do about it,
-    assert!(m.contains("Undo booking"), "{m}");
+    assert!(
+        m.contains("use Undo booking on the paying transaction"),
+        "{m}"
+    );
     // and the other is not reconciled.
     shop.post(&entry);
     let m = shop.refusal(&format!("{LINE}.reconcile"), json!({"id": other}));
