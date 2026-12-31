@@ -178,6 +178,14 @@ description = "Czy działający rdzeń ma wersję, której wymaga moduł"
 label = "Zależności"
 description = "Zależności: wymagana wersja i stan każdej z nich (lista)"
 
+[labels.pl.model.module.field.supported_modules]
+label = "Integracje opcjonalne"
+description = "Opcjonalne integracje wraz z wymaganiami dotyczącymi wersji i zgodnością (lista)"
+
+[labels.pl.model.module.field.launcher]
+label = "Samodzielna aplikacja"
+description = "Czy moduł ma samodzielną aplikację w menu uruchamiania"
+
 [labels.pl.model.module.field.dependents]
 label = "Wymagany przez"
 description = "Identyfikatory zainstalowanych modułów, które potrzebują tego modułu (lista)"
@@ -273,6 +281,14 @@ description = "Czy działający rdzeń ma wersję, której wymaga moduł"
 [labels.pl.model.marketplace_listing.field.dependencies]
 label = "Zależności"
 description = "Zależności: wymagana wersja i stan każdej z nich (lista)"
+
+[labels.pl.model.marketplace_listing.field.supported_modules]
+label = "Integracje opcjonalne"
+description = "Opcjonalne integracje wraz z wymaganiami dotyczącymi wersji i zgodnością (lista)"
+
+[labels.pl.model.marketplace_listing.field.launcher]
+label = "Samodzielna aplikacja"
+description = "Czy moduł ma samodzielną aplikację w menu uruchamiania"
 
 [labels.pl.model.marketplace_listing.field.dependents]
 label = "Wymagany przez"
