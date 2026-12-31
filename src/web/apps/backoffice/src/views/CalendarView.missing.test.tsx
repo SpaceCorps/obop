@@ -553,7 +553,7 @@ describe("a month or week that is still loading", () => {
     expect(day().disabled).toBe(true);
     await act(async () => day().click());
     expect(made).not.toHaveBeenCalled();
-    await long();
+    await advance(100); // 350 in all, as long() is
     expect(signs()).toBe(42);
     expect(said()).toBe("Loading");
     expect(day().disabled).toBe(true);
@@ -660,7 +660,7 @@ describe("a month or week that is still loading", () => {
     expect(busy()).toBe(true);
     await moment();
     expect(names()).toEqual(["Anna", "Ben", "Cara"]);
-    await long();
+    await advance(100); // 350 in all, as long() is
     expect(names()).toEqual([]);
     await answerAll();
     expect(names()).toEqual(["Ben"]);
