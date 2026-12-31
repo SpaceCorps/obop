@@ -4138,5 +4138,9 @@
   "Recommended for changes you review before approval": "Recommandé pour les modifications que vous vérifiez avant de les approuver",
   "Recommended for quick questions": "Recommandé pour les questions rapides",
   "Recommended for read-only analysis": "Recommandé pour les analyses en lecture seule",
-  "You can choose a different model for each chat.": "Vous pouvez choisir un modèle différent pour chaque discussion."
+  "You can choose a different model for each chat.": "Vous pouvez choisir un modèle différent pour chaque discussion.",
+  "Extension": "Module complémentaire",
+  "Optional integrations": "Intégrations facultatives",
+  "Optional integrations do not install or require another module.": "Les intégrations facultatives n’installent ni n’exigent aucun autre module.",
+  "Works with {modules}": "Fonctionne avec {modules}"
 }

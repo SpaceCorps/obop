@@ -4138,5 +4138,9 @@
   "Recommended for changes you review before approval": "Suositellaan muutoksiin, jotka tarkistat ennen hyväksymistä",
   "Recommended for quick questions": "Suositellaan lyhyisiin kysymyksiin",
   "Recommended for read-only analysis": "Suositellaan analysointiin pelkillä lukuoikeuksilla",
-  "You can choose a different model for each chat.": "Voit valita eri mallin jokaiseen keskusteluun."
+  "You can choose a different model for each chat.": "Voit valita eri mallin jokaiseen keskusteluun.",
+  "Extension": "Laajennus",
+  "Optional integrations": "Valinnaiset integraatiot",
+  "Optional integrations do not install or require another module.": "Valinnaiset integraatiot eivät asenna tai edellytä muita moduuleja.",
+  "Works with {modules}": "Toimii seuraavien kanssa: {modules}"
 }

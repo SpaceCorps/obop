@@ -1,7 +1,4 @@
 {
-  "Extension": "Extension",
-  "Optional integrations": "Optional integrations",
-  "Optional integrations do not install or require another module.": "Optional integrations do not install or require another module.",
   "{count, plural, one {# recovery code left.} other {# recovery codes left.}}": "{count, plural, one {# recovery code left.} other {# recovery codes left.}}",
   "{from}–{to} of {total}": "{from}–{to} of {total}",
   "{lang} example": "{lang} example",
@@ -96,6 +93,5 @@
   "Use an authenticator code": "Use an authenticator code",
   "Verify": "Verify",
   "Violet": "Violet",
-  "Works with {modules}": "Works with {modules}",
   "You are running low on recovery codes": "You are running low on recovery codes"
 }

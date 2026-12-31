@@ -4138,5 +4138,9 @@
   "Recommended for changes you review before approval": "Rekommenderas för ändringar som du granskar före godkännande",
   "Recommended for quick questions": "Rekommenderas för snabba frågor",
   "Recommended for read-only analysis": "Rekommenderas för analys med läsbehörighet",
-  "You can choose a different model for each chat.": "Du kan välja en annan modell för varje chatt."
+  "You can choose a different model for each chat.": "Du kan välja en annan modell för varje chatt.",
+  "Extension": "Tillägg",
+  "Optional integrations": "Valfria integrationer",
+  "Optional integrations do not install or require another module.": "Valfria integrationer installerar eller kräver inte någon annan modul.",
+  "Works with {modules}": "Fungerar med {modules}"
 }

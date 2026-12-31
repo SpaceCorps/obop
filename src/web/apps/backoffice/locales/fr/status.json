@@ -4138,5 +4138,9 @@
   "Recommended for changes you review before approval": "machine-drafted",
   "Recommended for quick questions": "machine-drafted",
   "Recommended for read-only analysis": "machine-drafted",
-  "You can choose a different model for each chat.": "machine-drafted"
+  "You can choose a different model for each chat.": "machine-drafted",
+  "Extension": "machine-drafted",
+  "Optional integrations": "machine-drafted",
+  "Optional integrations do not install or require another module.": "machine-drafted",
+  "Works with {modules}": "machine-drafted"
 }

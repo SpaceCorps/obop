@@ -1,7 +1,4 @@
 {
-  "Extension": "Extension",
-  "Optional integrations": "Intégrations facultatives",
-  "Optional integrations do not install or require another module.": "Les intégrations facultatives n’installent ni n’exigent aucun autre module.",
   "{count, plural, one {# recovery code left.} other {# recovery codes left.}}": "{count, plural, one {# code de récupération restant.} other {# codes de récupération restants.}}",
   "{from}–{to} of {total}": "{from}–{to} sur {total}",
   "{lang} example": "Exemple {lang}",
@@ -93,7 +90,6 @@
   "Use an authenticator code": "Utiliser un code d’authentification",
   "Verify": "Vérifier",
   "Violet": "Violet",
-  "Works with {modules}": "Fonctionne avec {modules}",
   "You are running low on recovery codes": "Il vous reste peu de codes de récupération",
   "Enter the 6-digit code from your authenticator app, or use a passkey.": "Saisissez le code à 6 chiffres de votre application d’authentification, ou utilisez une clé d’accès.",
   "Use a passkey": "Utiliser une clé d’accès",
