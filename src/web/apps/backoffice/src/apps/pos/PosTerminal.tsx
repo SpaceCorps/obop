@@ -1187,6 +1187,18 @@ function CashDialog(p: { session: Row; currency?: string; onClose: () => void })
   );
 }
 
+/**
+ * What the close dialog read at the ask `of` (its `reload`). Null could not be read, so it isn't
+ * known, and `error` says why.
+ */
+type Drawer = {
+  of: number;
+  session: Row | null;
+  count: number | null;
+  unfinished: Row[] | null;
+  error: string;
+};
+
 /** Count the drawer and close the session, once none of its sales is unfinished. */
 function CloseDialog(p: {
   session: Row;
@@ -1198,16 +1210,12 @@ function CloseDialog(p: {
   // The server computes what the drawer should hold (pos_session.expected_cash: the opening cash,
   // the cash put in and taken out, and the cash payments of the paid sales); the dialog shows it
   // and sends only the count.
-  const [opening, setOpening] = useState(num(p.session.opening_cash));
-  const [moved, setMoved] = useState(0);
-  const [expected, setExpected] = useState<number | null>(null);
-  const [count, setCount] = useState(0);
+  const [read, setRead] = useState<Drawer | null>(null);
   const [counted, setCounted] = useState("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  // Sales that were never finished: the session closes only without them.
-  const [unfinished, setUnfinished] = useState<Row[]>([]);
   const [reload, setReload] = useState(0);
+  const reading = read?.of !== reload;
   useEffect(() => {
     let live = true;
     const sales = (state: string, limit: number) =>
@@ -1224,23 +1232,27 @@ function CloseDialog(p: {
         sales("paid", 1),
         sales("draft", 100),
       ]);
-      if (!live || s.kind !== "ok") return;
-      const row = s.value as Row;
-      setOpening(num(row.opening_cash));
-      setMoved(num(row.cash_moved));
-      setExpected(num(row.expected_cash));
-      setCount(paid.kind === "ok" ? num((paid.value as { total?: number }).total) : 0);
-      setUnfinished(drafts.kind === "ok" ? ((drafts.value as { rows?: Row[] }).rows ?? []) : []);
+      if (!live) return;
+      const failed = [s, drafts, paid].find((r) => r.kind !== "ok");
+      setRead({
+        of: reload,
+        session: rowOf(s),
+        count: paid.kind === "ok" ? num((paid.value as { total?: number }).total) : null,
+        unfinished: drafts.kind === "ok" ? ((drafts.value as { rows?: Row[] }).rows ?? []) : null,
+        error: failed ? failure(failed) : "",
+      });
     })();
     return () => {
       live = false;
     };
   }, [d.token, p.session.id, reload]);
 
+  // Sales that were never finished: the session closes only without them.
+  const unfinished = read?.unfinished;
   const cancelUnfinished = async () => {
     setBusy(true);
     try {
-      for (const o of unfinished) {
+      for (const o of unfinished ?? []) {
         const r = await d.run("pos_order.cancel", { id: o.id });
         if (r.kind !== "ok") {
           d.notify(failure(r), "error");
@@ -1252,7 +1264,14 @@ function CloseDialog(p: {
       setReload((n) => n + 1);
     }
   };
-  const cashSales = expected === null ? null : expected - opening - moved;
+  const opening = num(read?.session?.opening_cash);
+  const moved = num(read?.session?.cash_moved);
+  const expected = read?.session ? num(read.session.expected_cash) : null;
+  const tryAgain = (e: React.MouseEvent) => {
+    // The button that was pressed goes away.
+    e.currentTarget.closest<HTMLElement>("[role=dialog]")?.focus();
+    setReload((n) => n + 1);
+  };
   const closing = parseMoney(counted, p.currency);
   const diff = closing === null || expected === null ? null : closing - expected;
   // A difference closes only with a note that explains it (the close action asserts the same).
@@ -1290,6 +1309,7 @@ function CloseDialog(p: {
       open
       onClose={() => !busy && p.onClose()}
       title={t("Close the register")}
+      className="pos-close"
       footer={
         <>
           <Button onClick={p.onClose} disabled={busy}>
@@ -1298,7 +1318,8 @@ function CloseDialog(p: {
           <Button
             variant="primary"
             loading={busy}
-            disabled={closing === null || cashSales === null || unfinished.length > 0}
+            // The number of sales is only information: closing does not wait for it.
+            disabled={closing === null || expected === null || unfinished?.length !== 0}
             onClick={() => void closeIt()}
           >
             {t("Close register")}
@@ -1306,40 +1327,52 @@ function CloseDialog(p: {
         </>
       }
     >
-      {cashSales === null ? (
-        <Skeleton rows={3} cols={2} />
+      {expected === null ? (
+        reading && <Skeleton rows={3} cols={2} />
       ) : (
+        <dl className="pos-sum">
+          <div>
+            <dt>{t("Sales in this session")}</dt>
+            <dd className="tabular">{read?.count ?? "—"}</dd>
+          </div>
+          <div>
+            <dt>{t("Opening cash")}</dt>
+            <dd className="tabular">{money(opening, p.currency)}</dd>
+          </div>
+          <div>
+            <dt>{t("Cash taken")}</dt>
+            <dd className="tabular">{money(expected - opening - moved, p.currency)}</dd>
+          </div>
+          {moved !== 0 && (
+            <div>
+              <dt>{t("Cash in and out")}</dt>
+              <dd className="tabular">{money(moved, p.currency)}</dd>
+            </div>
+          )}
+          <div className="pos-sum-total">
+            <dt>{t("Expected in the drawer")}</dt>
+            <dd className="tabular">{money(expected, p.currency)}</dd>
+          </div>
+        </dl>
+      )}
+      {read?.error && !reading && (
+        <Notice
+          tone="danger"
+          title={t("Could not load records")}
+          action={<Button onClick={tryAgain}>{t("Try again")}</Button>}
+        >
+          {read.error}
+        </Notice>
+      )}
+      {/* Once something was answered the fields stay, with what was typed in them. */}
+      {read && (
         <>
-          <dl className="pos-sum">
-            <div>
-              <dt>{t("Sales in this session")}</dt>
-              <dd className="tabular">{count}</dd>
-            </div>
-            <div>
-              <dt>{t("Opening cash")}</dt>
-              <dd className="tabular">{money(opening, p.currency)}</dd>
-            </div>
-            <div>
-              <dt>{t("Cash taken")}</dt>
-              <dd className="tabular">{money(cashSales, p.currency)}</dd>
-            </div>
-            {moved !== 0 && (
-              <div>
-                <dt>{t("Cash in and out")}</dt>
-                <dd className="tabular">{money(moved, p.currency)}</dd>
-              </div>
-            )}
-            <div className="pos-sum-total">
-              <dt>{t("Expected in the drawer")}</dt>
-              <dd className="tabular">{money(expected ?? 0, p.currency)}</dd>
-            </div>
-          </dl>
-          {unfinished.length > 0 && (
+          {!!unfinished?.length && (
             <Notice
               tone="warning"
               title={t("Finish or cancel these sales before closing")}
               action={
-                <Button size="sm" loading={busy} onClick={() => void cancelUnfinished()}>
+                <Button size="sm" loading={busy || reading} onClick={() => void cancelUnfinished()}>
                   {t("Cancel unfinished sales")}
                 </Button>
               }
