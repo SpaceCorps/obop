@@ -35,6 +35,12 @@ async fn invoice_to_stock_needs_approvals_and_a_validated_receipt() {
     )
     .unwrap();
     let cat = catalogue::build(d, &admin, 2, &[]);
+    let token = Principal::agent("root/agent", &["platform.admin"], &["connectors.user"]);
+    assert!(
+        !d.catalog(Surface::Mcp, &token)
+            .iter()
+            .any(|c| c.id.starts_with("personal_google."))
+    );
     assert!(!cat.agent.allows("inventory.manager"));
     assert!(!cat.agent.allows("product.manager"));
     assert!(!cat.offered.contains_key("inventory_item__create"));

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Notice, t } from "@obop/ui";
+import { Button, Notice, t, useWorded } from "@obop/ui";
 import { call } from "./api.ts";
 
 type Status = { connected: boolean; gmail: boolean; calendar: boolean; setup?: string };
@@ -7,7 +7,7 @@ type Status = { connected: boolean; gmail: boolean; calendar: boolean; setup?: s
 export function PersonalGoogle({ token }: { token: string }) {
   const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useWorded();
   useEffect(() => {
     let active = true;
     setStatus(undefined);
@@ -21,11 +21,13 @@ export function PersonalGoogle({ token }: { token: string }) {
   if (!status) return null;
   async function change(connect: boolean) {
     setBusy(true);
-    setError("");
+    setError(null);
     const r = await call(token, connect ? "personal_google.connect" : "personal_google.disconnect");
     setBusy(false);
     if (r.kind !== "ok") {
-      setError(r.kind === "error" ? r.message : t("Could not start Google consent. Try again."));
+      setError(
+        r.kind === "error" ? r.message : () => t("Could not start Google consent. Try again."),
+      );
       return;
     }
     if (!connect) {
@@ -35,7 +37,7 @@ export function PersonalGoogle({ token }: { token: string }) {
     const url = new URL((r.value as { url: string }).url);
     const state = url.searchParams.get("state");
     if (!state || !/^[a-f0-9]{48}$/.test(state)) {
-      setError(t("Could not start Google consent. Try again."));
+      setError(() => t("Could not start Google consent. Try again."));
       return;
     }
     // The Google callback needs a top-level, same-browser navigation.

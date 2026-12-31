@@ -940,6 +940,86 @@ name = "end"
 description = "End time with offset"
 class = "none"
 
+[[model.field]]
+name = "connected"
+description = "Google access is connected"
+class = "none"
+kind = "bool"
+
+[[model.field]]
+name = "gmail"
+description = "Mail read access was granted"
+class = "none"
+kind = "bool"
+
+[[model.field]]
+name = "calendar"
+description = "Event read access was granted"
+class = "none"
+kind = "bool"
+
+[[model.field]]
+name = "setup"
+description = "Operator configuration needed"
+class = "none"
+
+[[model.field]]
+name = "url"
+description = "Single-use Google consent link"
+class = "internal"
+personal_data = true
+
+[[model.field]]
+name = "rows"
+description = "Message identifiers and headers"
+class = "internal"
+personal_data = true
+kind = "json"
+
+[[model.field]]
+name = "next"
+description = "Token for the next page"
+class = "internal"
+personal_data = true
+
+[[model.field]]
+name = "subject"
+description = "Subject of this email"
+class = "internal"
+personal_data = true
+
+[[model.field]]
+name = "date"
+description = "Date of this email"
+class = "internal"
+personal_data = true
+
+[[model.field]]
+name = "from"
+description = "Sender of this email"
+class = "internal"
+personal_data = true
+
+[[model.field]]
+name = "parts"
+description = "Untrusted message and attachment evidence"
+class = "internal"
+personal_data = true
+kind = "json"
+
+[[model.field]]
+name = "parts_omitted"
+description = "MIME parts beyond the read limit"
+class = "none"
+kind = "number"
+
+[[model.field]]
+name = "events"
+description = "Primary calendar titles and times"
+class = "internal"
+personal_data = true
+kind = "json"
+
 [[model.action]]
 name = "status"
 description = "Check your own Google connection"
