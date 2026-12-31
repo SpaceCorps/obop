@@ -790,8 +790,33 @@ export function Segmented<T extends string>({
   // A radio group with nothing chosen (a state the caller cannot describe by a choice) still has
   // one stop on the Tab key: its first choice.
   const chosen = options.some((o) => o.value === value);
+  const group = useRef<HTMLDivElement>(null);
+  // Keep the fill in the group's coordinate space, including in RTL. Labels
+  // can change width after a locale switch, a font load or a density change.
+  useLayoutEffect(() => {
+    const row = group.current;
+    if (!row) return;
+    const active = row.querySelector<HTMLElement>('[aria-checked="true"], [aria-pressed="true"]');
+    if (!active) {
+      row.removeAttribute("data-indicator");
+      return;
+    }
+    function place() {
+      if (!row || !active) return;
+      row.style.setProperty("--choice-x", `${active.offsetLeft}px`);
+      row.style.setProperty("--choice-width", `${active.offsetWidth}px`);
+      row.toggleAttribute("data-indicator", active.offsetWidth > 0);
+    }
+    place();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(place);
+    observer.observe(row);
+    for (const button of row.children) observer.observe(button);
+    return () => observer.disconnect();
+  }, [value, options, iconOnlyNarrow]);
   return (
     <div
+      ref={group}
       className="switcher"
       role={radio ? "radiogroup" : "group"}
       aria-label={label}

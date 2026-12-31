@@ -57,6 +57,11 @@ const ADMIN =
   "Wording for administrators on a screen only they open, which names the software they run on purpose (spec section 11).";
 
 const ALLOWED: Allowed[] = [
+  {
+    file: `${BO}/Customize.tsx`,
+    text: "obop.dev",
+    why: "Identifies the optional website palette. Instances hiding the product documentation show its colour name instead.",
+  },
   // Browser storage keys, cookies and console prefixes.
   { file: `${BO}/api.ts`, text: "obop-sso-place", why: STORAGE },
   { file: `${BO}/App.tsx`, text: "obop-recent", why: STORAGE },

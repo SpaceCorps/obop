@@ -35,6 +35,8 @@ import { MODEL_TABS, TABS } from "./customizeTabs.ts";
 import { ContrastReport } from "./brand/ContrastReport.tsx";
 import { ACCENTS, applyTheme, hasPersonalTheme, rememberTheme, resolveTheme } from "./theme.ts";
 import {
+  PALETTES,
+  SITE_ACCENT,
   Badge,
   Button,
   Chip,
@@ -394,6 +396,8 @@ function ThemeTab(props: Props) {
   const colorId = useId();
   // A choice is applied and kept at once, like the language below; "Reset mine" is the way back.
   const set = (patch: Theme, say = true) => {
+    // A named scheme has its own mode and primary. An explicit override returns to the custom palette.
+    if (!patch.palette && (patch.accent || patch.mode)) patch = { ...patch, palette: "" };
     const next = { ...theme, ...patch };
     setTheme(next);
     applyTheme(next); // live: the whole app changes as you pick
@@ -412,6 +416,51 @@ function ThemeTab(props: Props) {
   return (
     <div className="two theme-tab">
       <div className="stack">
+        <section className="stack" aria-label={t("Theme")}>
+          <div className="preset-grid">
+            {ACCENTS.slice(0, 2).map((a) => (
+              <button
+                key={a.value}
+                className="preset"
+                aria-pressed={!theme.palette && theme.accent.toLowerCase() === a.value}
+                onClick={() => set({ accent: a.value, mode: "system", radius: "soft" })}
+              >
+                <span className="preset-colors" aria-hidden="true">
+                  {(a.value === SITE_ACCENT
+                    ? ["#eef1ee", "#dbe4e2", "#dce3d5", SITE_ACCENT]
+                    : ["#f1f1f1", "#ddd", "#aaa", a.value]
+                  ).map((c) => (
+                    <i key={c} style={{ background: c }} />
+                  ))}
+                </span>
+                {a.value === SITE_ACCENT && productDocsVisible() ? "obop.dev" : t(a.name)}
+              </button>
+            ))}
+          </div>
+          <details className="presets">
+            <summary>daisyUI · {theme.palette || PALETTES.length}</summary>
+            <div className="preset-grid">
+              {PALETTES.map((p) => (
+                <button
+                  key={p.name}
+                  className="preset"
+                  aria-label={"daisyUI " + p.name}
+                  aria-pressed={theme.palette === p.name}
+                  onClick={() =>
+                    set({ palette: p.name, accent: p.hex, mode: p.mode, radius: "soft" })
+                  }
+                >
+                  <span className="preset-colors" aria-hidden="true">
+                    {[p.card, p.primary, p.secondary, p.accent].map((c, i) => (
+                      <i key={i} style={{ background: c }} />
+                    ))}
+                  </span>
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          </details>
+        </section>
         <section className="stack" aria-labelledby={`${colorId}-h`}>
           <h3 id={`${colorId}-h`} className="overline">
             {t("Colour")}
@@ -424,7 +473,7 @@ function ThemeTab(props: Props) {
                 style={{ background: a.value }}
                 aria-label={t(a.name)}
                 title={t(a.name)}
-                aria-pressed={theme.accent.toLowerCase() === a.value}
+                aria-pressed={!theme.palette && theme.accent.toLowerCase() === a.value}
                 onClick={() => set({ accent: a.value })}
               />
             ))}
@@ -543,7 +592,7 @@ function ThemeTab(props: Props) {
             </div>
           </div>
         </div>
-        <ContrastReport accent={theme.accent} />
+        {!theme.palette && <ContrastReport accent={theme.accent} />}
         {productDocsVisible() && (
           <>
             <Notice tone="info" title={t("Looking for the rules?")}>

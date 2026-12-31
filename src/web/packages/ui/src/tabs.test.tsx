@@ -4,7 +4,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
-import { Tabs } from "./primitives.tsx";
+import { Segmented, Tabs } from "./primitives.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -52,6 +52,32 @@ afterEach(() => {
   for (const name of Object.keys(sizes))
     delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
   vi.restoreAllMocks();
+});
+
+it("tracks the selected segment across different label widths and clears an unknown choice", async () => {
+  const options = [
+    { value: "you", label: "You" },
+    { value: "agent", label: "An AI agent" },
+  ];
+  const select = (value: string) =>
+    act(async () =>
+      root.render(<Segmented label="View" options={options} value={value} onChange={() => {}} />),
+    );
+  await select("you");
+  const row = container.querySelector<HTMLElement>(".switcher")!;
+  const buttons = row.querySelectorAll("button");
+  Object.defineProperties(buttons[0]!, { offsetLeft: { value: 2 }, offsetWidth: { value: 54 } });
+  Object.defineProperties(buttons[1]!, { offsetLeft: { value: 58 }, offsetWidth: { value: 112 } });
+  await select("agent");
+  expect(row.hasAttribute("data-indicator")).toBe(true);
+  expect(row.style.getPropertyValue("--choice-x")).toBe("58px");
+  expect(row.style.getPropertyValue("--choice-width")).toBe("112px");
+  await select("you");
+  expect(row.style.getPropertyValue("--choice-x")).toBe("2px");
+  expect(row.style.getPropertyValue("--choice-width")).toBe("54px");
+  await select("unavailable");
+  expect(row.hasAttribute("data-indicator")).toBe(false);
+  expect(buttons[0]!.tabIndex).toBe(0);
 });
 
 const TABS = ["a", "b", "c", "d"].map((id) => ({ id, label: id.toUpperCase() }));

@@ -1,19 +1,25 @@
 import { accentVars, hexToOklch } from "./colors.ts";
+import { PALETTES } from "./palettes.ts";
 import { msg } from "./i18n/store.ts";
+
+export { PALETTES };
 
 export type ThemeMode = "system" | "light" | "dark";
 export type ThemeDensity = "comfortable" | "compact";
 export type ThemeRadius = "sharp" | "soft" | "round";
 export type ThemeSettings = {
   accent: string;
+  palette?: string;
   mode: ThemeMode;
   density: ThemeDensity;
   radius: ThemeRadius;
 };
 
+export const SITE_ACCENT = "#2c4039";
 /** Preset accents offered in the theme picker. The default is the first. */
 export const ACCENTS = [
-  { name: msg("Forest"), value: "#2c4039" },
+  { name: msg("Neutral"), value: "#383838" },
+  { name: msg("Forest"), value: SITE_ACCENT },
   { name: msg("Violet"), value: "#6d3fd0" },
   { name: msg("Indigo"), value: "#3b5bdb" },
   { name: msg("Teal"), value: "#0b8a8f" },
@@ -24,6 +30,7 @@ export const ACCENTS = [
 ];
 
 export const DEFAULT_THEME: ThemeSettings = {
+  palette: "",
   accent: ACCENTS[0]!.value,
   mode: "system",
   density: "comfortable",
@@ -41,7 +48,38 @@ export function applyTheme(t: ThemeSettings, root: HTMLElement = document.docume
   for (const [k, v] of Object.entries(accentVars(t.accent))) root.style.setProperty(k, v);
   root.style.setProperty("--accent-h", String(Math.round(hexToOklch(t.accent).h)));
   root.style.setProperty("--radius", RADII[t.radius]);
-  root.toggleAttribute("data-custom-accent", t.accent.toLowerCase() !== DEFAULT_THEME.accent);
+
+  const accent = t.accent.toLowerCase();
+  const palette = PALETTES.find(
+    (p) => p.name === t.palette && p.mode === t.mode && p.hex === accent,
+  );
+  root.toggleAttribute("data-site-accent", !palette && accent === SITE_ACCENT);
+  root.toggleAttribute(
+    "data-custom-accent",
+    !!palette || (accent !== DEFAULT_THEME.accent && accent !== SITE_ACCENT),
+  );
+  if (palette) root.dataset.palette = palette.name;
+  else delete root.dataset.palette;
+  for (const role of [
+    "card",
+    "bg",
+    "mist",
+    "ink",
+    "primary",
+    "onPrimary",
+    "secondary",
+    "accent",
+    "info",
+    "success",
+    "warning",
+    "danger",
+    "box",
+    "field",
+  ] as const) {
+    const key = "--palette-" + role;
+    if (palette) root.style.setProperty(key, palette[role]);
+    else root.style.removeProperty(key);
+  }
   root.dataset.density = t.density;
   root.dataset.radius = t.radius;
   if (t.mode === "system") delete root.dataset.theme;

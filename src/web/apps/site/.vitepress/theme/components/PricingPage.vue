@@ -10,9 +10,7 @@ const contact = computed(
 );
 const p = computed(() => m.value.pricing);
 const choices = computed(() => servers(m.value));
-const selected = computed(() =>
-  choices.value.find((s) => s.team >= example.team && s.visitors >= example.visitors)!,
-);
+const selected = computed(() => choices.value.find((s) => s.team === example.team)!);
 </script>
 
 <template>
@@ -38,35 +36,6 @@ const selected = computed(() =>
     </div>
 
     <div class="calculator">
-      <div class="fields">
-        <label
-          >{{ p.staff }}
-          <input
-            disabled
-            name="team"
-            type="number"
-            inputmode="numeric"
-            min="1"
-            required
-            :value="example.team"
-          />
-        </label>
-        <label
-          >{{ p.clients }}
-          <input
-            disabled
-            name="visitors"
-            type="number"
-            inputmode="numeric"
-            min="0"
-            required
-            :value="example.visitors"
-            aria-describedby="visitors-hint"
-          />
-          <small id="visitors-hint">{{ p.visitorsHint }}</small>
-        </label>
-      </div>
-      <p class="invalid" role="alert" hidden>{{ p.invalid }}</p>
       <div class="builder">
         <div class="options">
           <section aria-labelledby="server-title">
@@ -103,14 +72,23 @@ const selected = computed(() =>
                     :key="s.team"
                     :class="{ selected: s === selected }"
                     :data-team="s.team"
-                    :data-visitors="s.visitors"
+                    :data-visitors="s.traffic"
                     :data-price="s.price"
                     :data-tokens="s.tokens"
                   >
                     <th scope="row">
-                      <small>{{ p.team }}</small
-                      >{{ s.team }}
-                      <span class="rec" :hidden="s !== selected">{{ p.recommended }}</span>
+                      <label class="server-choice">
+                        <input
+                          type="radio"
+                          name="server"
+                          :value="s.team"
+                          :checked="s === selected"
+                          disabled
+                          :aria-label="[p.team, s.team, p.traffic, s.traffic, s.price].join(' ')"
+                        />
+                        <small>{{ p.team }}</small
+                        >{{ s.team }}
+                      </label>
                     </th>
                     <td>
                       <small>{{ p.traffic }}</small
@@ -168,14 +146,9 @@ const selected = computed(() =>
             <div class="estimate">
               <h3>{{ p.estimate }}</h3>
               <p class="amount">{{ selected.price }}</p>
-              <p
-                class="reason"
-                :data-fits="p.fits"
-                :data-team="p.byTeam"
-                :data-traffic="p.byTraffic"
-                :data-both="p.byBoth"
-              >
-                {{ p.byBoth }}
+              <p class="reason">
+                {{ p.team }} <strong class="team-size">{{ selected.team }}</strong> ·
+                {{ p.traffic }} <strong class="traffic">{{ selected.traffic }}</strong>
               </p>
               <div class="line">
                 <span>{{ p.includedTokens }}</span
@@ -229,8 +202,9 @@ const selected = computed(() =>
 .calculator [hidden] {
   display: none;
 }
-.fields,
 .builder {
+  display: grid;
+  margin-block-end: 1.6rem;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.2rem;
@@ -298,17 +272,13 @@ select {
   inline-size: auto;
   cursor: pointer;
 }
-input[type="number"] {
-  display: block;
-  inline-size: 100%;
-  margin-block: 0.35rem;
-}
 input:focus-visible,
 select:focus-visible,
 summary:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 3px;
 }
+input[type="radio"],
 input[type="checkbox"] {
   accent-color: var(--accent-fill);
   min-block-size: 0;
@@ -377,13 +347,21 @@ table small {
   background: var(--accent-soft);
   box-shadow: inset 0.2rem 0 var(--accent-fill);
 }
-.rec {
-  display: inline-block;
-  font-size: var(--text-xs);
-  border-radius: var(--radius-pill);
-  padding: 0.15rem 0.5rem;
-  background: var(--accent-fill);
-  color: var(--on-accent);
+.server-choice {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  font: inherit;
+}
+tbody tr:has(:enabled),
+.server-choice:has(:enabled) {
+  cursor: pointer;
+}
+tbody tr:not(.selected):has(:enabled):hover {
+  background: var(--surface-2);
+}
+tbody tr {
+  transition: background-color var(--dur-1) var(--ease-out);
 }
 .technical summary {
   color: var(--accent-ink);
@@ -537,9 +515,6 @@ select:disabled {
   }
 }
 @media (max-width: 48rem) {
-  .fields {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .packs {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }

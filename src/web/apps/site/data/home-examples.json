@@ -2,396 +2,181 @@
   {
     "id": "crm",
     "group": "included",
-    "icon": "M5.8 8.5a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0M3 19.5c.7-3.4 3-5.2 6-5.2s5.3 1.8 6 5.2M15.5 5.5a3.2 3.2 0 0 1 0 6M17.5 14.6c2 .5 3.2 2 3.7 4.9",
-    "kind": "board",
     "title": "Leads",
-    "rows": [
-      ["New", ["Office refit", "€3,250"], ["Fleet telematics", "€31,250"]],
-      ["Qualified", ["Support renewal", "€10,250"], ["Training Q3", "€38,250"]],
-      ["Won", ["Warehouse pilot", "€17,250"]]
-    ]
+    "icon": "M5.8 8.5a3.2 3.2 0 1 0 6.4 0a3.2 3.2 0 1 0 -6.4 0M3 19.5c.7-3.4 3-5.2 6-5.2s5.3 1.8 6 5.2M15.5 5.5a3.2 3.2 0 0 1 0 6M17.5 14.6c2 .5 3.2 2 3.7 4.9"
   },
   {
     "id": "sales",
     "group": "included",
-    "icon": "M3 17l5.5-5.5 4 4L21 7M15 7h6v6",
-    "kind": "list",
-    "title": "Quotations",
-    "rows": [
-      ["Warehouse pilot", "Confirmed", "€17,250"],
-      ["Support renewal", "Sent", "€10,250"],
-      ["Training Q3", "Sent", "€38,250"],
-      ["Office refit", "Draft", "€3,250"]
-    ]
+    "title": "Quotations & orders",
+    "icon": "M3 17l5.5-5.5 4 4L21 7M15 7h6v6"
   },
   {
     "id": "invoicing",
     "group": "included",
-    "icon": "M6 3h12v18l-3-2-3 2-3-2-3 2zM9.5 8h5M9.5 12h5",
-    "kind": "list",
-    "title": "Invoices",
-    "rows": [
-      ["Warehouse pilot", "Waiting for you", "€17,250"],
-      ["Spring service", "Posted", "€2,400"],
-      ["Workshop day", "Posted", "€1,900"],
-      ["Spare parts", "Paid", "€640"]
-    ]
+    "title": "Customer invoices",
+    "icon": "M6 3h12v18l-3-2-3 2-3-2-3 2zM9.5 8h5M9.5 12h5"
   },
   {
     "id": "product",
     "group": "included",
-    "icon": "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9",
-    "kind": "list",
     "title": "Products",
-    "rows": [
-      ["Workshop day", "Service", "€1,900"],
-      ["Support, yearly", "Service", "€10,250"],
-      ["Sensor kit", "Goods", "€320"],
-      ["Wall bracket", "Goods", "€45"]
-    ]
+    "icon": "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9"
   },
   {
     "id": "base",
     "group": "included",
-    "icon": "M7.5 3h9a2.5 2.5 0 0 1 2.5 2.5v13a2.5 2.5 0 0 1 -2.5 2.5h-9a2.5 2.5 0 0 1 -2.5 -2.5v-13a2.5 2.5 0 0 1 2.5 -2.5zM9.5 10a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M8 17c.6-2 2-3.1 4-3.1s3.4 1.1 4 3.1M2.5 8H5M2.5 12H5M2.5 16H5",
-    "kind": "list",
     "title": "Contacts",
-    "rows": [
-      ["Anna Lind", "Person", "Uppsala"],
-      ["Björk Café", "Company", "Gävle"],
-      ["Erik Holm", "Person", "Umeå"],
-      ["Sjö Logistics", "Company", "Malmö"]
-    ]
+    "icon": "M7.5 3h9a2.5 2.5 0 0 1 2.5 2.5v13a2.5 2.5 0 0 1 -2.5 2.5h-9a2.5 2.5 0 0 1 -2.5 -2.5v-13a2.5 2.5 0 0 1 2.5 -2.5zM9.5 10a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M8 17c.6-2 2-3.1 4-3.1s3.4 1.1 4 3.1M2.5 8H5M2.5 12H5M2.5 16H5"
   },
   {
     "id": "observability",
     "group": "included",
-    "icon": "M3 12h4l2.5-7 5 14 2.5-7h4",
-    "kind": "bars",
-    "title": "Requests this week",
-    "rows": [
-      ["Mon", 42],
-      ["Tue", 58],
-      ["Wed", 51],
-      ["Thu", 74],
-      ["Fri", 63],
-      ["Sat", 18],
-      ["Sun", 12]
-    ]
+    "title": "Observation boards",
+    "icon": "M3 12h4l2.5-7 5 14 2.5-7h4"
   },
   {
     "id": "connectors",
     "group": "included",
-    "icon": "M3 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M16 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M8 12h8M12 12V6.5M10.5 5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0",
-    "kind": "list",
     "title": "Connections",
-    "rows": [
-      ["Web shop", "Orders in", "Connected"],
-      ["Reporting", "Records out", "Connected"],
-      ["Old system", "Contacts in", "Paused"]
-    ]
+    "icon": "M3 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M16 12a2.5 2.5 0 1 0 5 0a2.5 2.5 0 1 0 -5 0M8 12h8M12 12V6.5M10.5 5a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0"
   },
   {
     "id": "helpdesk",
     "group": "customers",
-    "icon": "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M8.6 12a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0M5.6 5.6l3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9",
-    "kind": "board",
     "title": "Tickets",
-    "rows": [
-      ["New", ["Door will not lock", "Björk Café"], ["Login question", "Erik Holm"]],
-      ["In progress", ["Sensor offline", "Sjö Logistics"]],
-      ["Solved", ["Wrong delivery", "Anna Lind"]]
-    ]
+    "icon": "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M8.6 12a3.4 3.4 0 1 0 6.8 0a3.4 3.4 0 1 0 -6.8 0M5.6 5.6l3.9 3.9M14.5 14.5l3.9 3.9M18.4 5.6l-3.9 3.9M9.5 14.5l-3.9 3.9"
   },
   {
     "id": "subscriptions",
     "group": "customers",
-    "icon": "M17 3l3.5 3.5L17 10M3.5 11V9.5a3 3 0 0 1 3-3h14M7 21l-3.5-3.5L7 14M20.5 13v1.5a3 3 0 0 1-3 3h-14",
-    "kind": "list",
-    "title": "Subscriptions",
-    "rows": [
-      ["Björk Café", "Monthly", "€49"],
-      ["Sjö Logistics", "Yearly", "€1,200"],
-      ["Erik Holm", "Monthly", "€19"]
-    ]
+    "title": "Plans",
+    "icon": "M17 3l3.5 3.5L17 10M3.5 11V9.5a3 3 0 0 1 3-3h14M7 21l-3.5-3.5L7 14M20.5 13v1.5a3 3 0 0 1-3 3h-14"
   },
   {
     "id": "appointments",
     "group": "customers",
-    "icon": "M5.5 4.5h13a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5zM3 9.5h18M8 2.8v3.4M16 2.8v3.4M9 15.2l2.2 2.2 4-4.2",
-    "kind": "cal",
-    "title": "This week",
-    "rows": [
-      ["Mon", "10.00 Anna"],
-      ["Tue", "09.00 Erik", "14.00 Sara"],
-      ["Wed"],
-      ["Thu", "11.00 Björk"],
-      ["Fri", "13.00 Nils"]
-    ]
+    "title": "Appointments",
+    "icon": "M5.5 4.5h13a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5zM3 9.5h18M8 2.8v3.4M16 2.8v3.4M9 15.2l2.2 2.2 4-4.2"
   },
   {
     "id": "accounting",
     "group": "finance",
-    "icon": "M7.5 3h9a2.5 2.5 0 0 1 2.5 2.5v13a2.5 2.5 0 0 1 -2.5 2.5h-9a2.5 2.5 0 0 1 -2.5 -2.5v-13a2.5 2.5 0 0 1 2.5 -2.5zM9 6.2h6a1 1 0 0 1 1 1v1.4a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1v-1.4a1 1 0 0 1 1 -1zM8.5 13h.01M12 13h.01M15.5 13h.01M8.5 17h.01M12 17h.01M15.5 17h.01",
-    "kind": "list",
-    "title": "Journal",
-    "rows": [
-      ["Sales", "Credit", "€17,250"],
-      ["Office rent", "Debit", "€1,800"],
-      ["Materials", "Debit", "€640"],
-      ["Bank", "Debit", "€2,400"]
-    ]
+    "title": "Chart of accounts",
+    "icon": "M7.5 3h9a2.5 2.5 0 0 1 2.5 2.5v13a2.5 2.5 0 0 1 -2.5 2.5h-9a2.5 2.5 0 0 1 -2.5 -2.5v-13a2.5 2.5 0 0 1 2.5 -2.5zM9 6.2h6a1 1 0 0 1 1 1v1.4a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1v-1.4a1 1 0 0 1 1 -1zM8.5 13h.01M12 13h.01M15.5 13h.01M8.5 17h.01M12 17h.01M15.5 17h.01"
   },
   {
     "id": "expenses",
     "group": "finance",
-    "icon": "M3 7.5A2.5 2.5 0 0 1 5.5 5H17v3M3 7.5V18a2 2 0 0 0 2 2h14.5a.5.5 0 0 0 .5-.5V8.5H5.5A2.5 2.5 0 0 1 3 6M15.4 14.2a0.6 0.6 0 1 0 1.2 0a0.6 0.6 0 1 0 -1.2 0",
-    "kind": "list",
-    "title": "Claims",
-    "rows": [
-      ["Train to Malmö", "Approved", "€84"],
-      ["Client lunch", "Waiting", "€46"],
-      ["Drill bits", "Waiting", "€31"]
-    ]
+    "title": "Expense claims",
+    "icon": "M3 7.5A2.5 2.5 0 0 1 5.5 5H17v3M3 7.5V18a2 2 0 0 0 2 2h14.5a.5.5 0 0 0 .5-.5V8.5H5.5A2.5 2.5 0 0 1 3 6M15.4 14.2a0.6 0.6 0 1 0 1.2 0a0.6 0.6 0 1 0 -1.2 0"
   },
   {
     "id": "inventory",
     "group": "operations",
-    "icon": "M3 10.5L12 4l9 6.5V20H3zM8 20v-6.5h8V20M8 16.7h8",
-    "kind": "list",
     "title": "Stock",
-    "rows": [
-      ["Sensor kit", "Malmö", "124"],
-      ["Wall bracket", "Malmö", "310"],
-      ["Cable, 5 m", "Gävle", "58"],
-      ["Gateway", "Gävle", "9"]
-    ]
+    "icon": "M3 10.5L12 4l9 6.5V20H3zM8 20v-6.5h8V20M8 16.7h8"
   },
   {
     "id": "purchase",
     "group": "operations",
-    "icon": "M3 4h2.4l2.1 11h10.6l2-8.2H6.2M7.7 19.2a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0M15.3 19.2a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0",
-    "kind": "list",
     "title": "Purchase orders",
-    "rows": [
-      ["Cable, 5 m", "Ordered", "€580"],
-      ["Gateway", "Received", "€1,350"],
-      ["Packaging", "Draft", "€210"]
-    ]
+    "icon": "M3 4h2.4l2.1 11h10.6l2-8.2H6.2M7.7 19.2a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0M15.3 19.2a1.5 1.5 0 1 0 3 0a1.5 1.5 0 1 0 -3 0"
   },
   {
     "id": "manufacturing",
     "group": "operations",
-    "icon": "M3 20.5h18M4.5 20.5V10.2l5.5 3.4v-3.4l5.5 3.4V4.5h4v16M8 17h.01M12 17h.01M16 17h.01",
-    "kind": "list",
-    "title": "Sensor kit",
-    "rows": [
-      ["Housing", "Part", "1"],
-      ["Circuit board", "Part", "1"],
-      ["Screw, M3", "Part", "4"],
-      ["Cable, 5 m", "Part", "1"]
-    ]
+    "title": "Manufacturing orders",
+    "icon": "M3 20.5h18M4.5 20.5V10.2l5.5 3.4v-3.4l5.5 3.4V4.5h4v16M8 17h.01M12 17h.01M16 17h.01"
   },
   {
     "id": "fleet",
     "group": "operations",
-    "icon": "M2.5 6.5h11v10h-11zM13.5 9.5h4l3 3.2v3.8h-7M5 17.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M15 17.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0",
-    "kind": "board",
     "title": "Vehicles",
-    "rows": [
-      ["Available", ["Van 1", "Malmö"], ["Van 4", "Gävle"]],
-      ["In service", ["Van 2", "Erik"], ["Truck 1", "Sara"]],
-      ["Workshop", ["Van 3", "Brakes"]]
-    ]
+    "icon": "M2.5 6.5h11v10h-11zM13.5 9.5h4l3 3.2v3.8h-7M5 17.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M15 17.5a2 2 0 1 0 4 0a2 2 0 1 0 -4 0"
   },
   {
     "id": "field_service",
     "group": "operations",
-    "icon": "M14.7 6.3a4 4 0 0 0-5.1 5.2L3.7 17.4a1.9 1.9 0 0 0 2.7 2.7l5.9-5.9a4 4 0 0 0 5.2-5.1l-2.6 2.6-2.2-.5-.5-2.2z",
-    "kind": "board",
     "title": "Jobs",
-    "rows": [
-      ["Planned", ["Install sensors", "Sjö Logistics"]],
-      ["On site", ["Fix door lock", "Björk Café"]],
-      ["Done", ["Yearly service", "Anna Lind"], ["New gateway", "Erik Holm"]]
-    ]
+    "icon": "M14.7 6.3a4 4 0 0 0-5.1 5.2L3.7 17.4a1.9 1.9 0 0 0 2.7 2.7l5.9-5.9a4 4 0 0 0 5.2-5.1l-2.6 2.6-2.2-.5-.5-2.2z"
   },
   {
     "id": "pos",
     "group": "operations",
-    "icon": "M5.5 11.5h13a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-4a2.5 2.5 0 0 1 2.5 -2.5zM6.5 11.5V4.5h11v7M8.2 7.8h7.6M7 16h2M11 16h2M15 16h2",
-    "kind": "shop",
-    "title": "Till 1",
-    "rows": [
-      ["Coffee", "€3"],
-      ["Bun", "€4"],
-      ["Soup", "€11"],
-      ["Tea", "€3"],
-      ["Juice", "€5"],
-      ["Cake", "€6"]
-    ]
+    "title": "Sales",
+    "icon": "M5.5 11.5h13a2.5 2.5 0 0 1 2.5 2.5v4a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-4a2.5 2.5 0 0 1 2.5 -2.5zM6.5 11.5V4.5h11v7M8.2 7.8h7.6M7 16h2M11 16h2M15 16h2"
   },
   {
     "id": "ecommerce",
     "group": "operations",
-    "icon": "M5.2 8h13.6l-1 12H6.2zM9 8V6.6a3 3 0 0 1 6 0V8",
-    "kind": "shop",
-    "title": "Your store",
-    "rows": [
-      ["Linen towel", "€38"],
-      ["Birch stool", "€120"],
-      ["Ladle", "€42"],
-      ["Soap", "€12"],
-      ["Bucket", "€65"],
-      ["Robe", "€95"]
-    ]
+    "title": "Listings",
+    "icon": "M5.2 8h13.6l-1 12H6.2zM9 8V6.6a3 3 0 0 1 6 0V8"
   },
   {
     "id": "projects",
     "group": "people",
-    "icon": "M5.5 21V4M5.5 4.5h12.2l-2.4 3.8 2.4 3.9H5.5",
-    "kind": "board",
-    "title": "Warehouse pilot",
-    "rows": [
-      ["To do", ["Order parts", "Friday"], ["Train the team", "Next week"]],
-      ["Doing", ["Map the shelves", "Sara"]],
-      ["Done", ["Site visit", "Erik"]]
-    ]
+    "title": "Tasks",
+    "icon": "M5.5 21V4M5.5 4.5h12.2l-2.4 3.8 2.4 3.9H5.5"
   },
   {
     "id": "hr",
     "group": "people",
-    "icon": "M5.5 5h13a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-9a2.5 2.5 0 0 1 2.5 -2.5zM6.8 10.8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M5.4 16.3c.5-1.6 1.7-2.4 3.4-2.4s2.9.8 3.4 2.4M14.5 10h3.5M14.5 14h3.5",
-    "kind": "list",
-    "title": "Leave",
-    "rows": [
-      ["Sara Ek", "3 to 7 February", "Approved"],
-      ["Erik Holm", "14 February", "Waiting"],
-      ["Nils Berg", "24 to 28 February", "Approved"]
-    ]
+    "title": "Employees",
+    "icon": "M5.5 5h13a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-9a2.5 2.5 0 0 1 2.5 -2.5zM6.8 10.8a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M5.4 16.3c.5-1.6 1.7-2.4 3.4-2.4s2.9.8 3.4 2.4M14.5 10h3.5M14.5 14h3.5"
   },
   {
     "id": "timesheets",
     "group": "people",
-    "icon": "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M12 7v5.2l3.4 2",
-    "kind": "bars",
-    "title": "Hours this week",
-    "rows": [
-      ["Mon", 8],
-      ["Tue", 7],
-      ["Wed", 8],
-      ["Thu", 6],
-      ["Fri", 5]
-    ]
+    "title": "Time entries",
+    "icon": "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M12 7v5.2l3.4 2"
   },
   {
     "id": "planning",
     "group": "people",
-    "icon": "M5.5 4.5h13a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5zM3 9.5h18M8 2.8v3.4M16 2.8v3.4M7 13.2h5M10 16.8h7",
-    "kind": "cal",
-    "title": "Shifts",
-    "rows": [
-      ["Mon", "Sara", "Erik"],
-      ["Tue", "Sara", "Nils"],
-      ["Wed", "Erik"],
-      ["Thu", "Nils", "Erik"],
-      ["Fri", "Sara", "Nils"]
-    ]
+    "title": "Week plan",
+    "icon": "M5.5 4.5h13a2.5 2.5 0 0 1 2.5 2.5v11a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-11a2.5 2.5 0 0 1 2.5 -2.5zM3 9.5h18M8 2.8v3.4M16 2.8v3.4M7 13.2h5M10 16.8h7"
   },
   {
     "id": "website",
     "group": "content",
-    "icon": "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M3 12h18M12 3c3.2 3.2 3.2 14.8 0 18M12 3c-3.2 3.2-3.2 14.8 0 18",
-    "kind": "page",
-    "title": "Start page",
-    "rows": [
-      [
-        "New counters, made in Gävle",
-        "Tell us about your café and we will come by with samples.",
-        "Contact us"
-      ]
-    ]
+    "title": "Pages",
+    "icon": "M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0M3 12h18M12 3c3.2 3.2 3.2 14.8 0 18M12 3c-3.2 3.2-3.2 14.8 0 18"
   },
   {
     "id": "email_marketing",
     "group": "content",
-    "icon": "M5.5 5h13a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-9a2.5 2.5 0 0 1 2.5 -2.5zM3.8 7.6L12 13.4l8.2-5.8",
-    "kind": "page",
-    "title": "Campaign draft",
-    "rows": [
-      [
-        "Winter opening hours",
-        "We are open a little less in January, and the coffee is just as warm.",
-        "Ready to review"
-      ]
-    ]
+    "title": "Campaigns",
+    "icon": "M5.5 5h13a2.5 2.5 0 0 1 2.5 2.5v9a2.5 2.5 0 0 1 -2.5 2.5h-13a2.5 2.5 0 0 1 -2.5 -2.5v-9a2.5 2.5 0 0 1 2.5 -2.5zM3.8 7.6L12 13.4l8.2-5.8"
   },
   {
     "id": "documents",
     "group": "content",
-    "icon": "M7 3h7l4 4v14H7zM14 3v4.2h4M10 12h5M10 15.8h5",
-    "kind": "list",
-    "title": "Files",
-    "rows": [
-      ["Contracts", "Folder", "12 files"],
-      ["Drawings", "Folder", "34 files"],
-      ["Price list", "PDF", "Monday"],
-      ["Site photos", "Folder", "58 files"]
-    ]
+    "title": "Documents",
+    "icon": "M7 3h7l4 4v14H7zM14 3v4.2h4M10 12h5M10 15.8h5"
   },
   {
     "id": "sign",
     "group": "content",
-    "icon": "M15.4 4.6l4 4L9.2 18.8 4.5 19.5l.7-4.7zM13.2 6.8l4 4M11.5 20.5h8",
-    "kind": "page",
-    "title": "Signature request",
-    "rows": [
-      [
-        "Warehouse pilot agreement",
-        "Please read the agreement through and sign at the bottom.",
-        "Waiting for Anna"
-      ]
-    ]
+    "title": "Signature requests",
+    "icon": "M15.4 4.6l4 4L9.2 18.8 4.5 19.5l.7-4.7zM13.2 6.8l4 4M11.5 20.5h8"
   },
   {
     "id": "dashboards",
     "group": "content",
-    "icon": "M5 3.5h3.5a2 2 0 0 1 2 2v5a2 2 0 0 1 -2 2h-3.5a2 2 0 0 1 -2 -2v-5a2 2 0 0 1 2 -2zM15.5 3.5h3.5a2 2 0 0 1 2 2v1a2 2 0 0 1 -2 2h-3.5a2 2 0 0 1 -2 -2v-1a2 2 0 0 1 2 -2zM15.5 11.5h3.5a2 2 0 0 1 2 2v5a2 2 0 0 1 -2 2h-3.5a2 2 0 0 1 -2 -2v-5a2 2 0 0 1 2 -2zM5 15.5h3.5a2 2 0 0 1 2 2v1a2 2 0 0 1 -2 2h-3.5a2 2 0 0 1 -2 -2v-1a2 2 0 0 1 2 -2z",
-    "kind": "bars",
-    "title": "New leads",
-    "rows": [
-      ["Jul", 14],
-      ["Aug", 9],
-      ["Sep", 21],
-      ["Oct", 26],
-      ["Nov", 19],
-      ["Dec", 12]
-    ]
+    "title": "Dashboards",
+    "icon": "M5 3.5h3.5a2 2 0 0 1 2 2v5a2 2 0 0 1 -2 2h-3.5a2 2 0 0 1 -2 -2v-5a2 2 0 0 1 2 -2zM15.5 3.5h3.5a2 2 0 0 1 2 2v1a2 2 0 0 1 -2 2h-3.5a2 2 0 0 1 -2 -2v-1a2 2 0 0 1 2 -2zM15.5 11.5h3.5a2 2 0 0 1 2 2v5a2 2 0 0 1 -2 2h-3.5a2 2 0 0 1 -2 -2v-5a2 2 0 0 1 2 -2zM5 15.5h3.5a2 2 0 0 1 2 2v1a2 2 0 0 1 -2 2h-3.5a2 2 0 0 1 -2 -2v-1a2 2 0 0 1 2 -2z"
   },
   {
     "id": "knowledge",
     "group": "content",
-    "icon": "M12 6.2C9.9 4.6 7 4 4 4v14c3 0 5.9.6 8 2.2 2.1-1.6 5-2.2 8-2.2V4c-3 0-5.9.6-8 2.2zM12 6.2v14",
-    "kind": "page",
-    "title": "Guide",
-    "rows": [
-      [
-        "Your first day",
-        "Get your keys from Sara, say hello to the team and pick a desk by the window.",
-        "4 minute read"
-      ]
-    ]
+    "title": "Articles",
+    "icon": "M12 6.2C9.9 4.6 7 4 4 4v14c3 0 5.9.6 8 2.2 2.1-1.6 5-2.2 8-2.2V4c-3 0-5.9.6-8 2.2zM12 6.2v14"
   },
   {
     "id": "custom",
     "group": "custom",
-    "icon": "M12 5v14M5 12h14",
-    "kind": "code",
-    "title": "obop.toml",
-    "rows": [
-      [
-        "[module]\nid = \"fleet\"\nname = \"Fleet\"\n\n[[model]]\nname = \"fleet_vehicle\"\nread_group  = \"fleet.user\"\nwrite_group = \"fleet.manager\"\n\n  [[model.field]]\n  name  = \"driver\"\n  class = \"internal\"\n  personal_data = true"
-      ]
-    ]
+    "title": "Build a module",
+    "icon": "M12 5v14M5 12h14"
   }
 ]

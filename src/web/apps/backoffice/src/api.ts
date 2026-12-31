@@ -1073,6 +1073,7 @@ export function resetDamagedSettings(token: string): Promise<SettingsResult> {
 }
 
 export type Theme = {
+  palette?: string;
   accent?: string;
   mode?: "system" | "light" | "dark";
   density?: "comfortable" | "compact";

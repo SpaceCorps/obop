@@ -24,8 +24,11 @@ function storedTheme(): Theme {
  */
 export function rememberTheme(choice: Theme | null) {
   try {
-    if (choice) localStorage.setItem("obop-theme", JSON.stringify({ ...storedTheme(), ...choice }));
-    else localStorage.removeItem("obop-theme");
+    if (choice) {
+      const personal = { ...storedTheme(), ...choice };
+      if (!personal.palette) delete personal.palette;
+      localStorage.setItem("obop-theme", JSON.stringify(personal));
+    } else localStorage.removeItem("obop-theme");
   } catch {
     /* storage unavailable: the theme lasts until reload */
   }
@@ -37,7 +40,11 @@ export function hasPersonalTheme(): boolean {
 
 /** Instance default, then the person's own choice on top. */
 export function resolveTheme(instance: Theme | undefined): Required<Theme> {
-  return { ...DEFAULT_THEME, ...instance, ...storedTheme() };
+  const personal = storedTheme();
+  const theme = { palette: "", ...DEFAULT_THEME, ...instance, ...personal };
+  // Legacy personal accents and modes also take precedence over a new instance palette.
+  if (!personal.palette && (personal.accent || personal.mode)) theme.palette = "";
+  return theme;
 }
 
 export function applyTheme(t: Required<Theme>) {

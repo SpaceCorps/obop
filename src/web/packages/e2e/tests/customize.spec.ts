@@ -159,7 +159,7 @@ test.describe("Customize: marketplace, module builder and theme", () => {
     await expect(html).toHaveAttribute("style", /--accent: #0b8a8f/);
     await page.getByRole("radio", { name: "Dark" }).click();
     await expect(html).toHaveAttribute("data-theme", "dark");
-    expect(await surface()).toBe(automatic);
+    expect(await surface()).not.toBe(automatic);
     await page.getByRole("radio", { name: "Round" }).click();
     await expect(html).toHaveAttribute("style", /--radius: 20px/);
     await page.getByRole("radio", { name: "Compact" }).click();
@@ -177,8 +177,17 @@ test.describe("Customize: marketplace, module builder and theme", () => {
     ).toBeVisible();
     await page.reload();
     await expect(html).not.toHaveAttribute("data-theme", "dark");
-    await expect(html).toHaveAttribute("style", /--accent: #2c4039/);
+    await expect(html).toHaveAttribute("style", /--accent: #383838/);
     await expect(html).not.toHaveAttribute("data-custom-accent");
+    await page.locator(".presets summary").click();
+    await expect(page.locator(".presets button")).toHaveCount(35);
+    await page.getByRole("button", { name: "daisyUI nord" }).click();
+    await page.reload();
+    await expect(html).toHaveAttribute("data-palette", "nord");
+    await page.getByRole("button", { name: "obop.dev", exact: true }).click();
+    await expect(html).toHaveAttribute("data-site-accent", "");
+    await expect(html).not.toHaveAttribute("data-palette");
+    await expect(html).toHaveAttribute("style", /--accent: #2c4039/);
   });
 
   test("'Set for everyone' as admin changes the theme a different user gets after signing in", async ({
