@@ -29,7 +29,8 @@ const samples = examples.map((example) => {
 const included = apps.filter((a) => a.builtin).length;
 </script>
 <template>
-  <div class="picker">
+  <!-- The example picker owns these clicks, including in the VitePress preview. -->
+  <div class="picker vp-raw">
     <fieldset>
       <legend class="sr-only">{{ m.apps.filterLabel }}</legend>
       <template
