@@ -25,13 +25,9 @@ use std::time::{Duration, Instant};
 const SECRET: &str = "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd";
 
 fn lifecycle_bin() -> PathBuf {
-    let mut path = std::env::current_exe().unwrap();
-    path.pop();
-    if path.ends_with("deps") {
-        path.pop();
-    }
-    let bin = path
-        .join("examples")
+    // Cargo places examples beside the main binary, even with per-crate test directories.
+    let bin = PathBuf::from(env!("CARGO_BIN_EXE_obop"))
+        .with_file_name("examples")
         .join(format!("module_lifecycle{}", std::env::consts::EXE_SUFFIX));
     assert!(
         bin.exists(),
