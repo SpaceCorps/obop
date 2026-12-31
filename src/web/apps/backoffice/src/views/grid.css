@@ -10,6 +10,14 @@
   flex-wrap: wrap;
   row-gap: var(--space-2);
 }
+.tsgrid > .notice {
+  margin-inline: 1.25rem;
+}
+/* A quick answer does not make the picker of a new line flicker. */
+.tsgrid[aria-busy] .tsgrid-add input:read-only {
+  border-style: solid;
+  background: var(--surface);
+}
 .tsgrid-scroll {
   min-inline-size: 0;
   margin-inline: 1.25rem;
@@ -256,6 +264,9 @@
   gap: var(--space-3);
   /* Room below the last line for the floating New button of a phone. */
   padding-block-end: 6rem;
+}
+.tsgrid-phone > .notice {
+  margin-inline: var(--space-4);
 }
 .tsgrid-phone .tsgrid-bar {
   padding-inline: var(--space-4);
