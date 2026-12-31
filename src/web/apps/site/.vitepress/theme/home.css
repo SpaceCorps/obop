@@ -377,7 +377,7 @@ main:has(.industry-story, .industry-directory) {
   box-shadow: var(--studio-shadow);
 }
 .app-zoom::backdrop {
-  background: rgb(10 20 18 / 68%);
+  background: var(--overlay);
 }
 .app-zoom form {
   display: flex;
@@ -399,7 +399,7 @@ main:has(.industry-story, .industry-directory) {
 @media (prefers-reduced-motion: no-preference) {
   .sample:not([hidden]) .sample-window,
   .app-zoom[open] {
-    animation: sample-in 155ms var(--ease-out);
+    animation: sample-in var(--dur-2) var(--ease-out);
   }
   @keyframes sample-in {
     from {

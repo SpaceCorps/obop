@@ -56,22 +56,6 @@ body {
     border-color var(--dur-2) var(--ease-out);
 }
 
-/* Workspace instances start neutral. Sign-in, active controls and the canvas
-   share the same palette. The public website retains the studio defaults. */
-:root[data-workspace]:not([data-site-accent]):not([data-palette]) {
-  --studio-fill: light-dark(#383838, #e6e6e6);
-  --studio-on-fill: light-dark(#fff, #191919);
-  --studio-bg: color-mix(in srgb, light-dark(#fafafa, #141414), var(--accent-fill) 5%);
-  --studio-card: color-mix(in srgb, light-dark(#fff, #202020), var(--accent-fill) 2%);
-  --studio-paper: color-mix(in srgb, light-dark(#fff, #171717), var(--accent-fill) 4%);
-  --studio-mist: color-mix(in srgb, var(--studio-card), var(--accent-fill) 13%);
-  --studio-ink: light-dark(#222, #fafafa);
-  --studio-muted: light-dark(#595959, #ccc);
-  --studio-subtle: light-dark(#626262, #bdbdbd);
-  --studio-control: light-dark(#737373, #949494);
-  --studio-line: color-mix(in srgb, var(--studio-card), var(--accent-fill) 21%);
-}
-
 :root[data-palette] {
   --studio-bg: var(--palette-bg);
   --studio-card: var(--palette-card);
