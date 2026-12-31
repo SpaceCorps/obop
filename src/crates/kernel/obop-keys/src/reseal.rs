@@ -109,6 +109,12 @@ pub const FIELDS: &[SealedField] = &[
         field: "client_secret",
         purpose: Purpose::Fixed("sso-client-secret"),
     },
+    // The key of the AI service that an administrator connected (D110).
+    SealedField {
+        model: "obop_setting",
+        field: "api_key",
+        purpose: Purpose::Fixed("ai-provider-key"),
+    },
     // The mask vault of a chat of the in-app agent (D110): the values behind its tokens.
     SealedField {
         model: "obop_ai_vault",

@@ -218,11 +218,6 @@ const ALLOWED: Allowed[] = [
   },
   {
     file: "*",
-    text: "Set OBOP_AI_BASE_URL and OBOP_AI_KEY (and OBOP_AI_MODEL) where this instance runs, then start it again.",
-    why: ADMIN,
-  },
-  {
-    file: "*",
     text: "A Drive is configured with environment variables, which take precedence over this page. Remove OBOP_GDRIVE_BROWSE_REFRESH_TOKEN to use the settings here.",
     why: ADMIN,
   },

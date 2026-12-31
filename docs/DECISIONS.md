@@ -301,6 +301,7 @@ Interpretations, all RATIFIED (I-1 by OR-14, I-2 and I-4 by OR-9, I-3 by OR-8):
 | D125 | Sign in with Google on an instance: a second provider beside Microsoft, for accounts an administrator connects | PROPOSED (2026-12-25, written with the branch `feat/google-signin` after the owner asked for it on the People page; no ruling on the design); two-way door (two new record kinds, both removed with the feature); built and tested against a stand-in only, never against Google | An administrator sets one Google OAuth client and connects an account to a person's address; the first verified sign-in pins Google's `sub`. No account is made and none is matched by name. A temporary password nobody changed is removed at that first sign-in |
 | D126 | Amounts are read in their own currency, and what was approved or received stays as it was | PROPOSED (2026-12-25, written with the branch `fix/money-operations` for faults found in a review; no owner ruling); two-way door, no stored record is rewritten | An amount in a form is read in the currency the form holds; no exchange rate is applied |
 | D127 | What was signed, confirmed or approved stays as it was until a named step takes it back, and totals count only what counts | PROPOSED (2026-12-25, written with the branch `fix/money-operations` for faults found in a review of main; no owner ruling) |
+| D128 | The model service, its models and who may use which are set on the screen, beside the environment | PROPOSED (2026-12-31, written with the branch `feat/ai-model-providers`; asked for by the owner, not ruled on in detail); two-way door | An administrator connects an address and key (sealed), switches models on, limits a model to permission groups and an app to models. A connected service is used instead of `OBOP_AI_BASE_URL`; disconnecting goes back |
 
 Record D98 (2026-11-28) is the design record of customer native builds and the build of its first package, C1: the `obop` crate becomes a library with a one-line binary and nothing else changes. The owner ratified it as written the same day (OR-41, a choice in chat relayed by the session that started the work; not a quotation). It amends D11 by a dated note in that record and changes the X5 row of ARCHITECTURE.md 9.1. C2 (the trait and the builder) is built in pull request 172 and C3 (optional modules) in pull request 185; C4 (the test kit, the fixture and the guide) is built in pull request 198. It adds no owner question to section 8.
 
@@ -2568,6 +2569,15 @@ Removed with the rulings: the pooled Free tier (D6), the own Peppol access point
 **Open.** A model rule may not read personal data (D88), and the dates of leave are personal data, so the server checks overlapping leave itself: the crate `obop-leave` wraps `hr_leave_request.request` and `.approve` (also as an `update` of the state and as an approved plan). Both refuse days that another request of the same employee holds, one that is asked for or approved; a withdrawn, refused or cancelled request holds none. Asking compares only with the requests the caller can see, approving with every request, and the refusal says only that the days overlap. Still open: requests stored overlapping earlier stay as they are, and two employee records of one person are not compared.
 
 **Tests.** `crates/obop/tests/workflows/records_hold_tests.rs` (the refused and proposed `take_back` among them) and `crates/obop/tests/identity/mileage_tests.rs`; `companyDay.test.ts` and `apps/mileage/trips.test.ts` in the back office.
+
+
+#### D128 The model service and its models are set on the screen
+
+**Status** PROPOSED (2026-12-31, written with the branch `feat/ai-model-providers`; asked for by the owner, not ruled on in detail). **Reversibility** two-way door: one new row (`obop_setting/ai_provider`) and three new keys of the assistant's settings.
+
+**Decision.** `ai.connect`, `ai.disconnect` and `ai.refresh_models` (a person with `platform.admin`) set the service; `ai.configure` takes `enabled_models`, `model_groups` and `module_models`. The service speaks the Anthropic Messages API; obop has no second client, because a LiteLLM proxy serves other makers' models through that API (checked against SpaceCorps' proxy with two GPT models and a tool call). The key is sealed, never read back and never sent to another address than the one it was given for. An app limited to some models is closed to the others, and so is a chat that has read it. The hosted plans' model lists (`plans.rs`) are not changed by this.
+
+**Tests.** `crates/obop/tests/identity/ai_tests/providers.rs`.
 
 
 ## 3. Contradiction rulings

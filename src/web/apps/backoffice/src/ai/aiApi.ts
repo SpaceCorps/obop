@@ -52,10 +52,29 @@ export type AiStatus = {
   module_levels?: Record<string, number> | null;
   /** What agents from outside may do; `null`: as each token allows. */
   external_level?: "off" | number | null;
+  /** Where the model is asked; the key is never told. */
+  provider?: AiProvider | null;
+  /** The models that are on. */
+  enabled_models?: string[] | null;
+  /** Who may use a model, by model; a model not named is for everyone who may use AI. */
+  model_groups?: Record<string, string[]> | null;
+  /** Which models may work with an app, by module id; an app not named is for every model. */
+  module_models?: Record<string, string[]> | null;
   /** A stored setting cannot be read, so no agent does anything until it is set again. */
   settings_error?: string | null;
   /** The chats of this person that have a turn running now, started here or anywhere else. */
   running?: string[] | null;
+};
+
+/** The AI service in use: connected on this screen, or the one of the server's environment. */
+export type AiProvider = {
+  source: "screen" | "environment" | "none";
+  base_url?: string | null;
+  key_set?: boolean;
+  in_eu?: boolean;
+  /** The chat models the service named when it was last asked. */
+  catalogue?: string[] | null;
+  fetched_at?: string | null;
 };
 
 /** What `ai.configure` changes; what is left out stays as it is. */
@@ -66,6 +85,9 @@ export type AiChange = {
   allowed_groups?: string[] | null;
   module_levels?: Record<string, number> | null;
   external_level?: "token" | "off" | number;
+  enabled_models?: string[] | null;
+  model_groups?: Record<string, string[]> | null;
+  module_models?: Record<string, string[]> | null;
 };
 
 /** What could be done in an app at all: read, edit records, run actions. */
@@ -198,6 +220,16 @@ export const aiStatus = (token: string) => mapped(post<RawStatus>(token, "ai.sta
 /** `ai.configure` (administrators): what is left out stays as it is. Answers the new status. */
 export const aiConfigure = (token: string, change: AiChange) =>
   mapped(post<RawStatus>(token, "ai.configure", change), toStatus);
+/** `ai.connect` (administrators): the service is asked for its models before anything is kept. */
+export const aiConnect = (
+  token: string,
+  to: { base_url: string; api_key?: string; in_eu: boolean },
+) => mapped(post<RawStatus>(token, "ai.connect", to), toStatus);
+export const aiDisconnect = (token: string) =>
+  mapped(post<RawStatus>(token, "ai.disconnect"), toStatus);
+/** `ai.refresh_models` (administrators): ask the service which models it has now. */
+export const aiRefreshModels = (token: string) =>
+  mapped(post<RawStatus>(token, "ai.refresh_models"), toStatus);
 /** `ai.reach` (administrators): what agents could do in each app. */
 export const aiReach = (token: string) => post<AiReach>(token, "ai.reach");
 

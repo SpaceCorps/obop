@@ -2136,6 +2136,17 @@ What an administrator changes while the instance runs (Customize, AI agents, or 
 
 They are stored in a row of their own (`obop_setting`, id `ai`; D118). They used to be the key `ai` of the instance settings, one object that the back office and every script save as a whole: a theme saved from a copy that somebody had loaded earlier put back an old level, or switched the agent on again. An instance that still has the old key is read from there until the first change, which takes all of it along; from then on the key does nothing. `setting.update` therefore refuses an object in which the key `ai` is not what it was, and names the two commands; it saves one that has the key as it was, or that leaves it out, and nothing of what it said is lost with it. An image from before this change reads the old key again: after a rollback, look at the level.
 
+#### A model service connected on the screen, its models and who may use them (D128, PROPOSED)
+
+An administrator does not need the environment variables: Customize, AI agents, "Model service" takes the address of a service that speaks the Anthropic Messages API (a LiteLLM proxy also serves OpenAI's and other makers' models through it) and its key. The same is `ai.connect` on every surface (`base_url`, `api_key`, `in_eu`; a person with `platform.admin` only).
+
+- The service is asked for its models (`GET /v1/models`, and `GET /model/info` for their kind where there is one) before anything is kept. A service that does not answer or refuses the key changes nothing. The data-flow policies (D117) are asked first, the list of allowed hosts and `eu_only` included.
+- The key is sealed under `OBOP_SECRET_KEY` in the row `obop_setting/ai_provider`, is never returned, and `obop secrets rotate` re-seals it. A stored key is used only for the address it was given for: a new address needs its key.
+- A connected service is used instead of `OBOP_AI_BASE_URL` and `OBOP_AI_KEY`; `ai.disconnect` goes back to them. `OBOP_AI=off` still wins. `ai.refresh_models` asks again.
+- **Which models are on** (`enabled_models` of `ai.configure`, at most 64). Until it is set, the models of `OBOP_AI_MODELS` are on; after connecting, those of them that the new service has, and nothing else.
+- **Who may use a model** (`model_groups`: model to permission groups; administrators always). A person sees and may pick only their models.
+- **Which models may work with an app** (`module_models`: module to models). A turn of another model is not offered the app's tools, and a chat that has already read the app is not continued with it (`status` `model_not_allowed`). This holds for the built-in assistant; an agent you connect brings its own model. It holds the commands of the app: an action of another app may still change or show records of it.
+
 The four autonomy levels:
 
 | Level | Name | The agent may |
