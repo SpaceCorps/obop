@@ -22,7 +22,7 @@
      logo no longer stand at the left edge and the avatar at the right. The bar's background still
      spans the window; only what is in it is padded in. Up to the cap the padding is 0.75rem. */
   padding-inline: max(0.75rem, calc((100% - var(--shell-max)) / 2 + 0.75rem));
-  background: var(--bg);
+  background: var(--surface-2);
   box-shadow: inset 0 -1px var(--border);
 }
 .time-reminders {
@@ -400,9 +400,9 @@
   text-align: start;
 }
 .app-tile.card:hover {
-  border-color: var(--accent-line);
+  border-color: var(--border-strong);
   background: var(--surface-2);
-  box-shadow: var(--shadow-1);
+  box-shadow: var(--shadow-2);
 }
 .app-tile-text {
   display: flex;
@@ -431,6 +431,25 @@
 }
 .home .app-tile.card {
   align-items: flex-start;
+  border-radius: var(--radius-xl);
+  padding: var(--space-5);
+  transition:
+    background-color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out),
+    transform var(--dur-2) var(--ease-out);
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .home .app-tile.card:hover {
+    transform: translateY(-2px);
+  }
+  .home .app-tile.card:active {
+    transform: none;
+  }
+}
+.home .app-tile-text strong {
+  font-size: var(--text-md);
+  letter-spacing: var(--tracking-snug);
 }
 
 .dialog.palette {
@@ -486,6 +505,11 @@
 /* ---------- Home ---------- */
 .home {
   overflow-y: auto;
+}
+.home-head,
+.home-body {
+  inline-size: min(100%, 88rem);
+  margin-inline: auto;
 }
 .home-head {
   display: flex;
@@ -1010,6 +1034,7 @@ a.kpi.ov-kpi:hover {
   border-inline-end: 1px solid var(--border);
 }
 .signin-claim {
+  text-wrap: balance;
   max-inline-size: 14ch;
   font-size: clamp(var(--text-4xl), 4.5vw, 4.5rem);
   font-weight: 300;
@@ -1037,6 +1062,9 @@ a.kpi.ov-kpi:hover {
   color: var(--accent-ink);
 }
 .signin {
+  --control-h: max(2.875rem, var(--control-h-lg));
+  --text-base: var(--text-md);
+  --text-sm: 0.9375rem;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -1053,7 +1081,9 @@ a.kpi.ov-kpi:hover {
   font-size: inherit;
 }
 .signin-head h2 {
-  font-size: var(--text-2xl);
+  font-size: var(--text-3xl);
+  font-weight: var(--weight-medium);
+  letter-spacing: var(--tracking-tight);
   margin-block-end: 0.2rem;
 }
 /* "Forgot your password?": a quiet link under the field, its answer right below it. */
@@ -1618,4 +1648,52 @@ a.kpi.ov-kpi:hover {
   .table.sec-devices > tbody > tr > td[data-label] {
     flex: 1 1 30%;
   }
+}
+
+.theme-tab .preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 0.5rem;
+}
+.presets summary {
+  cursor: pointer;
+  font-size: var(--text-sm);
+  padding-block: 0.55rem;
+  font-weight: 600;
+}
+.presets .preset-grid {
+  max-block-size: 19rem;
+  overflow: auto;
+  padding: 0.25rem;
+  scrollbar-gutter: stable;
+}
+.preset {
+  background: var(--surface);
+  color: var(--text);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+  padding: 0.6rem;
+  display: grid;
+  text-align: start;
+  font: inherit;
+  font-size: var(--text-sm);
+  gap: 0.35rem;
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out);
+}
+.preset:hover {
+  background: var(--surface-2);
+}
+.preset[aria-pressed="true"] {
+  background: var(--accent-soft);
+  border-color: var(--accent-ink);
+  box-shadow: inset 0 0 0 1px var(--accent-ink);
+}
+.preset-colors {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  block-size: 1.35rem;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }

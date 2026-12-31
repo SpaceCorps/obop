@@ -402,5 +402,8 @@
   --studio-blue: light-dark(#dfe2ea, #293140);
   --studio-dusk: #14211d;
   --studio-cloud: #eef1ee;
+  --studio-shadow-1: 0 1px 3px light-dark(rgb(31 43 40 / 8%), rgb(0 0 0 / 28%));
+  --studio-shadow-2: 0 10px 24px -12px light-dark(rgb(31 43 40 / 24%), rgb(0 0 0 / 60%));
+  --studio-shadow-3: 0 18px 42px -16px light-dark(rgb(31 43 40 / 28%), rgb(0 0 0 / 72%));
   --studio-shadow: 0 30px 60px -30px rgba(31, 43, 40, 0.35);
 }

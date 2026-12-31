@@ -37,7 +37,11 @@ export function hasPersonalTheme(): boolean {
 
 /** Instance default, then the person's own choice on top. */
 export function resolveTheme(instance: Theme | undefined): Required<Theme> {
-  return { ...DEFAULT_THEME, ...instance, ...storedTheme() };
+  const personal = storedTheme();
+  const theme = { palette: "", ...DEFAULT_THEME, ...instance, ...personal };
+  // Legacy personal accents and modes also take precedence over a new instance palette.
+  if (!personal.palette && (personal.accent || personal.mode)) theme.palette = "";
+  return theme;
 }
 
 export function applyTheme(t: Required<Theme>) {

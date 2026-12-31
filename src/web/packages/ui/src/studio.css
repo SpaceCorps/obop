@@ -13,6 +13,9 @@
   --border: var(--studio-line);
   --border-strong: color-mix(in srgb, var(--studio-line) 76%, var(--studio-muted));
   --border-control: var(--studio-control);
+  --shadow-1: var(--studio-shadow-1);
+  --shadow-2: var(--studio-shadow-2);
+  --shadow-3: var(--studio-shadow-3);
 }
 :root:not([data-custom-accent]) {
   --accent-fill: var(--studio-fill);
@@ -22,7 +25,7 @@
 body {
   font-family: var(--font-studio);
 }
-:root:not([data-radius="sharp"]) .btn:is(.primary, .ghost) {
+:root:not([data-radius="sharp"]) .btn:is(.primary, .ghost, .large) {
   border-radius: var(--radius-pill);
 }
 .btn.primary {
@@ -31,4 +34,71 @@ body {
 }
 .btn.primary:hover:not(:disabled) {
   background: color-mix(in srgb, var(--accent-fill), var(--on-accent) 9%);
+}
+
+.switcher {
+  background: var(--surface-2);
+}
+.switcher button:is([aria-pressed="true"], [aria-checked="true"], [aria-selected="true"]) {
+  color: var(--accent-ink);
+}
+.switcher[data-indicator]::before {
+  background: var(--accent-soft-strong);
+  box-shadow: none;
+}
+.menu-item,
+.table tbody tr {
+  transition: background-color var(--dur-1) var(--ease-out);
+}
+.tabs button {
+  transition:
+    color var(--dur-1) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
+}
+
+/* Workspace instances start neutral. Sign-in, active controls and the canvas
+   share the same palette. The public website retains the studio defaults. */
+:root[data-workspace]:not([data-site-accent]):not([data-palette]) {
+  --studio-fill: light-dark(#383838, #e6e6e6);
+  --studio-on-fill: light-dark(#fff, #191919);
+  --studio-bg: color-mix(in srgb, light-dark(#fafafa, #141414), var(--accent-fill) 5%);
+  --studio-card: color-mix(in srgb, light-dark(#fff, #202020), var(--accent-fill) 2%);
+  --studio-paper: color-mix(in srgb, light-dark(#fff, #171717), var(--accent-fill) 4%);
+  --studio-mist: color-mix(in srgb, var(--studio-card), var(--accent-fill) 13%);
+  --studio-ink: light-dark(#222, #fafafa);
+  --studio-muted: light-dark(#595959, #ccc);
+  --studio-subtle: light-dark(#626262, #bdbdbd);
+  --studio-control: light-dark(#737373, #949494);
+  --studio-line: color-mix(in srgb, var(--studio-card), var(--accent-fill) 21%);
+}
+
+:root[data-palette] {
+  --studio-bg: var(--palette-bg);
+  --studio-card: var(--palette-card);
+  --studio-paper: color-mix(in srgb, var(--palette-card), var(--palette-bg) 60%);
+  --studio-mist: var(--palette-mist);
+  --studio-ink: var(--palette-ink);
+  --studio-muted: color-mix(in srgb, var(--studio-ink), var(--studio-card) 18%);
+  --studio-subtle: var(--studio-muted);
+  --studio-control: color-mix(in srgb, var(--studio-ink), var(--studio-card) 34%);
+  --studio-line: color-mix(in srgb, var(--palette-mist), var(--studio-ink) 17%);
+  --studio-fill: var(--palette-primary);
+  --studio-on-fill: var(--palette-onPrimary);
+  --accent-fill: var(--studio-fill);
+  --on-accent: var(--studio-on-fill);
+  --accent-ink: color-mix(in srgb, var(--studio-ink), var(--palette-primary) 24%);
+  --success: var(--palette-success);
+  --info: var(--palette-info);
+  --warning: var(--palette-warning);
+  --danger: var(--palette-danger);
+  --accent-soft-strong: color-mix(in srgb, var(--studio-card), var(--palette-secondary) 18%);
+  --accent-soft: color-mix(in srgb, var(--studio-card), var(--palette-accent) 12%);
+}
+:root[data-palette][data-radius="soft"] {
+  --radius-md: var(--palette-field);
+  --radius-lg: var(--palette-box);
+  --radius-xl: var(--palette-box);
+}
+:root[data-palette][data-radius="soft"] .btn {
+  border-radius: var(--palette-field);
 }

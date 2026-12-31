@@ -23,7 +23,14 @@ export function sessionCounter(): SessionCounter {
 }
 
 /** Variables and attributes the theme of a signed-in instance puts on the page root. */
-const THEME_ATTRIBUTES = ["theme", "density", "radius"] as const;
+const THEME_ATTRIBUTES = [
+  "theme",
+  "density",
+  "radius",
+  "customAccent",
+  "siteAccent",
+  "palette",
+] as const;
 
 /**
  * Take off the page root what the theme of the instance put there, so the sign-in screen after a
@@ -33,7 +40,12 @@ export function clearInstanceTheme(root: HTMLElement): void {
   const props: string[] = [];
   for (let i = 0; i < root.style.length; i++) props.push(root.style.item(i));
   for (const p of props) {
-    if (p.startsWith("--accent") || p.startsWith("--on-accent") || p === "--radius") {
+    if (
+      p.startsWith("--palette-") ||
+      p.startsWith("--accent") ||
+      p.startsWith("--on-accent") ||
+      p === "--radius"
+    ) {
       root.style.removeProperty(p);
     }
   }
