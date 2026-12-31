@@ -109,6 +109,78 @@
   var pageLang = banner ? banner.getAttribute("data-page-lang") : "en";
   var strings = hints[pageLang] || {};
 
+  // Docs are separate HTML documents. Restore only the navigation pane, never the article.
+  const sidebar = doc.querySelector(".docs-side");
+  if (sidebar) {
+    const menu = doc.querySelector(".docs-menu");
+    const drawer = menu.querySelector(".docs-menu-body");
+    const key = "obop.docs.scroll." + pageLang;
+    const restore = (pane) => {
+      if (!pane.clientHeight) return;
+      try {
+        pane.scrollTop = Number(sessionStorage.getItem(key)) || 0;
+      } catch {
+        // With storage disabled the current article is still brought into view.
+      }
+      const active = pane.querySelector('[aria-current="page"]');
+      if (!active) return;
+      const link = active.getBoundingClientRect();
+      const bounds = pane.getBoundingClientRect();
+      if (link.top < bounds.top || link.bottom > bounds.bottom)
+        pane.scrollTop += link.top - bounds.top - (pane.clientHeight - link.height) / 2;
+    };
+    const remember = (pane) => {
+      if (!pane.clientHeight) return;
+      try {
+        sessionStorage.setItem(key, String(pane.scrollTop));
+      } catch {
+        // Private browsing may disable storage.
+      }
+    };
+    restore(sidebar);
+    menu.addEventListener("toggle", () => {
+      if (menu.open) restore(drawer);
+    });
+    window.addEventListener("pagehide", () => remember(menu.open ? drawer : sidebar));
+  }
+
+  const markdown = doc.querySelector(".doc-markdown");
+  if (markdown && navigator.clipboard?.writeText) {
+    const button = markdown.querySelector("button");
+    const label = button.querySelector("[aria-live]");
+    const original = label.textContent;
+    const link = markdown.querySelector("a");
+    const article = async () => {
+      const response = await fetch(link.href);
+      if (!response.ok || response.headers.get("content-type")?.includes("text/html"))
+        throw new Error("Markdown unavailable");
+      return response.text();
+    };
+    button.addEventListener("click", async () => {
+      button.disabled = true;
+      try {
+        // Safari requires the clipboard write to start during the click.
+        if (window.ClipboardItem && navigator.clipboard.write) {
+          const text = article().then((body) => new Blob([body], { type: "text/plain" }));
+          await navigator.clipboard.write([new ClipboardItem({ "text/plain": text })]);
+        } else {
+          await navigator.clipboard.writeText(await article());
+        }
+        label.textContent = strings.copied || "Copied";
+        setTimeout(() => {
+          label.textContent = original;
+          button.disabled = false;
+        }, 1800);
+      } catch {
+        link.hidden = false;
+        button.hidden = true;
+        link.focus({ preventScroll: true });
+      }
+    });
+    link.hidden = true;
+    button.hidden = false;
+  }
+
   // ---- Copy buttons on code blocks ----
   doc.querySelectorAll('div[class*="language-"] > button.copy').forEach(function (btn) {
     btn.setAttribute("aria-label", strings.copy || "Copy");
@@ -376,7 +448,11 @@
     const card = (post) => {
       const item = initial[0].cloneNode(true);
       item.classList.remove("feature");
-      item.querySelector(".art")?.remove();
+      const preview = item.querySelector(".preview");
+      preview.loading = "lazy";
+      preview.hidden = !post.screenshot;
+      if (post.screenshot) preview.src = post.screenshot;
+      else preview.removeAttribute("src");
       item.querySelector(".meta strong")?.remove();
       item.querySelector("a").href = post.path;
       const date = item.querySelector("time");

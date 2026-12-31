@@ -1,17 +1,9 @@
 <script setup lang="ts">
-import { computed } from "vue";
 import { useSite, GITHUB } from "../composables.ts";
 import core from "../../../.generated/core.json";
 import Logo from "./Logo.vue";
 
-const { m, href, fm } = useSite();
-const md = computed(() => {
-  const mdUrl = fm.value["mdUrl"] as string | undefined;
-  if (!mdUrl) return undefined;
-  if (fm.value["fallback"] !== true) return mdUrl;
-  const p = fm.value["pagePath"] as string;
-  return `${p === "/" ? "/index" : p.slice(0, -1)}.md`;
-});
+const { m, href, fm, md } = useSite();
 </script>
 
 <template>
