@@ -4133,5 +4133,10 @@
   "No time recorded this month yet. Add a line to start.": "machine-drafted",
   "Days of the month": "machine-drafted",
   "Review visible time entries for all workers from {from} through {to}. Check each worker separately for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "machine-drafted",
-  "Review my time entries from {from} through {to} for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "machine-drafted"
+  "Review my time entries from {from} through {to} for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "machine-drafted",
+  "Recommended for everyday tasks": "machine-drafted",
+  "Recommended for changes you review before approval": "machine-drafted",
+  "Recommended for quick questions": "machine-drafted",
+  "Recommended for read-only analysis": "machine-drafted",
+  "You can choose a different model for each chat.": "machine-drafted"
 }

@@ -13,6 +13,7 @@ import { useEffect, useState } from "react";
 import { Button, Notice, Select, Spinner, Switch, t } from "@obop/ui";
 import type { ModuleMeta } from "../api.ts";
 import type { App } from "../Chrome.tsx";
+import { ModelRecommendation } from "./ModelRecommendation.tsx";
 import { AgentApps, ExternalAgents, NeverList, WhoCanUse } from "./AgentAccess.tsx";
 import { aiConfigure, aiReach, aiStatus, type AiChange, type AiStatus } from "./aiApi.ts";
 import { aiStatusChanged } from "./AiEntry.tsx";
@@ -178,6 +179,7 @@ export function AiSettings({
           ))}
         </Select>
       )}
+      <ModelRecommendation status={status} />
       {status?.model_note && <Notice tone="info">{noticeText(status.model_note)}</Notice>}
       <h4>{t("How much should the assistant do for you?")}</h4>
       <p className="hint">

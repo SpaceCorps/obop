@@ -4133,5 +4133,10 @@
   "No time recorded this month yet. Add a line to start.": "Aún no hay horas este mes. Añade una línea para empezar.",
   "Days of the month": "Días del mes",
   "Review visible time entries for all workers from {from} through {to}. Check each worker separately for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Revisa las horas visibles de cada persona del {from} al {to} inclusive. Informa de solapamientos, duplicados, horas ausentes, totales inusuales y datos incompletos. No cambies ni apruebes nada.",
-  "Review my time entries from {from} through {to} for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Revisa mis horas del {from} al {to} inclusive. Informa de solapamientos, duplicados, horas ausentes, totales inusuales y datos incompletos. No cambies ni apruebes nada."
+  "Review my time entries from {from} through {to} for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Revisa mis horas del {from} al {to} inclusive. Informa de solapamientos, duplicados, horas ausentes, totales inusuales y datos incompletos. No cambies ni apruebes nada.",
+  "Recommended for everyday tasks": "Recomendado para tareas cotidianas",
+  "Recommended for changes you review before approval": "Recomendado para cambios que se revisan antes de aprobarlos",
+  "Recommended for quick questions": "Recomendado para preguntas rápidas",
+  "Recommended for read-only analysis": "Recomendado para análisis de solo lectura",
+  "You can choose a different model for each chat.": "Puedes elegir un modelo diferente para cada chat."
 }

@@ -45,6 +45,7 @@ pub const MAX_TITLE_CHARS: usize = obop_commands::shapes::CHAT_TITLE_MAX as usiz
 /// The agent of an instance: its settings from the environment and the model it talks to.
 pub struct Agent {
     pub cfg: Config,
+    discovery: Option<std::sync::OnceLock<Config>>,
     llm: RwLock<Option<Arc<dyn Llm>>>,
     pub caps: Caps,
     /// The turns the whole instance runs at once (D118).
@@ -55,7 +56,9 @@ impl Agent {
     /// The agent of the environment (`OBOP_AI*`). With an endpoint and a key set it talks to them;
     /// a bad URL leaves it without a model, and `ai.status` says it is not set up.
     pub fn from_env() -> Arc<Agent> {
-        Self::new(Config::from_env())
+        let auto =
+            settings::env("OBOP_AI_MODEL").is_none() && settings::env("OBOP_AI_MODELS").is_none();
+        Self::configured(Config::from_env(), Caps::default(), auto)
     }
 
     pub fn new(cfg: Config) -> Arc<Agent> {
@@ -64,6 +67,10 @@ impl Agent {
 
     /// As [`Agent::new`], with the caps of a turn given (tests).
     pub fn with_caps(cfg: Config, caps: Caps) -> Arc<Agent> {
+        Self::configured(cfg, caps, false)
+    }
+
+    fn configured(cfg: Config, caps: Caps, auto: bool) -> Arc<Agent> {
         let llm: Option<Arc<dyn Llm>> = match (&cfg.base_url, &cfg.key) {
             (Some(b), Some(k)) if !cfg.off => {
                 let loopback =
@@ -79,6 +86,7 @@ impl Agent {
             _ => None,
         };
         Arc::new(Agent {
+            discovery: auto.then(std::sync::OnceLock::new),
             places: Places::new(cfg.turns, caps.max_wait),
             cfg,
             llm: RwLock::new(llm),
@@ -89,6 +97,36 @@ impl Agent {
     /// Use `llm` from now on (tests, or a host with its own client).
     pub fn set_llm(&self, llm: Arc<dyn Llm>) {
         *self.llm.write().unwrap_or_else(|e| e.into_inner()) = Some(llm);
+    }
+
+    /// Only when the operator supplied an endpoint without either model variable. Ask the
+    /// configured host once, after the same checks as a chat, without sending any user data.
+    /// A service without a model-list endpoint keeps the documented single-model fallback.
+    fn models_config(&self, b: &dyn Backend, enabled: bool) -> &Config {
+        let Some(cache) = &self.discovery else {
+            return &self.cfg;
+        };
+        if let Some(cfg) = cache.get() {
+            return cfg;
+        }
+        if !enabled || self.cfg.off {
+            return &self.cfg;
+        }
+        let Some(llm) = self.llm() else {
+            return &self.cfg;
+        };
+        if authorise(b, &self.service_of(&*llm, true)).is_err() {
+            return &self.cfg;
+        }
+        cache.get_or_init(|| {
+            let mut cfg = self.cfg.clone();
+            if let Some(ids) = llm.advertised_models() {
+                let (model, models) = crate::recommendations::discover(ids);
+                cfg.model = model;
+                cfg.models = models;
+            }
+            cfg
+        })
     }
 
     fn llm(&self) -> Option<Arc<dyn Llm>> {
@@ -220,6 +258,7 @@ fn ai_model() -> ModelDef {
             t("model", "send: the model this chat uses from now on, one of models; left out, the chat keeps its own, or the instance's model is used. The answer says which one was used. configure: the model to ask, one of models, or an empty text for the default; status: the model it asks: the one the instance chose among the models it may use, else the default"),
             t("models", "status: the models this instance may use (the first is the default)").kind(FieldKind::Json).readonly(),
             t("running", "status: the ids of the person's chats that have a turn running now").kind(FieldKind::Json).readonly(),
+            t("recommendation", "status: suggested model and use case among the models available to you, if known").kind(FieldKind::Json).readonly(),
             t("model_note", "status: why the model in use is not the one that was chosen, when that is so").readonly(),
             t("allowance", "status: what the AI service says of this instance's allowance: spent_usd, limit_usd and resets_at, each null when unknown; null when the service does not say").kind(FieldKind::Json).readonly(),
             t("plan", "status: the plan of the hosting, when there is one").readonly(),
@@ -948,7 +987,8 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             // What can be read of the settings: a stored name that is gone from the instance may
             // stay, also while another setting is being set right.
             let now = settings::read_for_admin(&*b, &a.cfg).ok().map(|(s, _)| s);
-            let patch = asked_for(&d, &a.cfg, now.as_ref(), map(input)?)?;
+            let cfg = a.models_config(&*b, now.as_ref().is_some_and(|s| s.enabled));
+            let patch = asked_for(&d, cfg, now.as_ref(), map(input)?)?;
             let done = settings::update(&*b, &a.cfg, &patch)?;
             let said = done.said();
             if !said.is_empty() {
@@ -1264,15 +1304,19 @@ fn status(b: &dyn Backend, a: &Agent, who: &Actor) -> Result<Value, String> {
         return Ok(Value::from_json(&v));
     }
     let (ok, reason) = usable(a, &s);
-    let choice = a.cfg.model_in_use(s.model.as_deref());
+    let cfg = a.models_config(b, ok);
+    let choice = cfg.model_in_use(s.model.as_deref());
     let mut v = level_json(s.level);
     v["stored"] = J::from(s.level_stored);
     v["enabled"] = J::from(!a.cfg.off && s.enabled);
     v["switched_on"] = J::from(s.enabled);
-    v["configured"] = J::from(a.llm().is_some());
+    v["configured"] = J::from(a.llm().is_some() && !cfg.models.is_empty());
     v["reason"] = if ok { J::Null } else { J::from(reason) };
     v["model"] = J::from(choice.model.as_str());
-    v["models"] = json!(a.cfg.models);
+    v["models"] = json!(cfg.models);
+    if let Some((id, kind)) = crate::recommendations::best(&cfg.models) {
+        v["recommendation"] = json!({"model":id,"kind":kind});
+    }
     v["model_note"] = choice.note.map_or(J::Null, J::from);
     v["running"] = json!(chat::running_sessions(b, &who.id)?);
     v["plan"] = a.cfg.plan.clone().map_or(J::Null, J::from);
@@ -1438,17 +1482,22 @@ fn send(
     if who.agent && (txt(x, "session").is_empty() || x.contains_key("model")) {
         return Err("a delegated turn needs an existing session and keeps its model".into());
     }
+    let cfg = match ready(b, a, &who.id, &groups)? {
+        Err(answer) => return Ok(answer),
+        Ok(_) => a.models_config(b, true),
+    };
+    if cfg.models.is_empty() {
+        return Err(settings::MODEL_UNAVAILABLE.into());
+    }
     // The model the person picks for the chat, from the instance's list only.
     let picked = match x.get("model") {
         None | Some(Value::Null) => None,
-        Some(Value::Text(m)) if a.cfg.models.iter().any(|x| x == m.trim()) => {
+        Some(Value::Text(m)) if cfg.models.iter().any(|x| x == m.trim()) => {
             Some(m.trim().to_string())
         }
         Some(_) => return Err(settings::MODEL_UNAVAILABLE.into()),
     };
-    if let Err(answer) = ready(b, a, &who.id, &groups)? {
-        return Ok(answer);
-    }
+
     // The chat's mask vault is sealed under the instance's key ring: without one there is no chat.
     let ring =
         ring_of(d).ok_or("the instance has no key ring, so a chat cannot keep its mask tokens")?;
@@ -1493,8 +1542,8 @@ fn send(
     // instance may still use, else the instance's choice. Never one the text of a message names.
     let model = picked
         .clone()
-        .or_else(|| chats_model.filter(|m| a.cfg.models.contains(m)))
-        .unwrap_or_else(|| a.cfg.model_in_use(s.model.as_deref()).model);
+        .or_else(|| chats_model.filter(|m| cfg.models.contains(m)))
+        .unwrap_or_else(|| cfg.model_in_use(s.model.as_deref()).model);
     // Every call of the turn passes the policies and keeps the turn's one row in the data flow log.
     let mut flow = egress::Flow::new(b, &*llm, a.service_of(&*llm, true), &who.id);
     let (history, earlier_plans, mut vault, said) = if is_new {

@@ -1726,6 +1726,12 @@ fn the_owner_reads_values_back_from_the_chats_own_vault_and_nowhere_else() {
 fn the_model_list_has_the_default_first_and_only_clean_names() {
     use crate::settings::models_from;
     // A list of three: the first is the default.
+    let listed = Some("custom,claude-sonnet-5-6,gpt-6-luna");
+    let (primary, all) = models_from(None, listed);
+    assert_eq!(primary, "gpt-6-luna");
+    assert_eq!(all, ["gpt-6-luna", "custom", "claude-sonnet-5-6"]);
+    assert_eq!(models_from(Some("custom"), listed).0, "custom");
+
     let (m, all) = models_from(None, Some("claude-a, claude-b ,claude-c"));
     assert_eq!(m, "claude-a");
     assert_eq!(all, ["claude-a", "claude-b", "claude-c"]);

@@ -4133,5 +4133,10 @@
   "No time recorded this month yet. Add a line to start.": "Tälle kuulle ei ole kirjattu tunteja. Aloita lisäämällä rivi.",
   "Days of the month": "Kuukauden päivät",
   "Review visible time entries for all workers from {from} through {to}. Check each worker separately for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Tarkista kunkin henkilön näkyvät tuntikirjaukset ajalta {from}–{to}. Ilmoita päällekkäisyydet, kaksoiskirjaukset, puuttuvat ajat, poikkeavat summat ja puutteelliset tiedot. Älä muuta tai hyväksy mitään.",
-  "Review my time entries from {from} through {to} for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Tarkista omat tuntikirjaukset ajalta {from}–{to}. Ilmoita päällekkäisyydet, kaksoiskirjaukset, puuttuvat ajat, poikkeavat summat ja puutteelliset tiedot. Älä muuta tai hyväksy mitään."
+  "Review my time entries from {from} through {to} for overlaps, possible duplicates, missing times and unusual totals. Note incomplete data. Only report findings. Do not change or approve anything.": "Tarkista omat tuntikirjaukset ajalta {from}–{to}. Ilmoita päällekkäisyydet, kaksoiskirjaukset, puuttuvat ajat, poikkeavat summat ja puutteelliset tiedot. Älä muuta tai hyväksy mitään.",
+  "Recommended for everyday tasks": "Suositellaan arjen tehtäviin",
+  "Recommended for changes you review before approval": "Suositellaan muutoksiin, jotka tarkistat ennen hyväksymistä",
+  "Recommended for quick questions": "Suositellaan lyhyisiin kysymyksiin",
+  "Recommended for read-only analysis": "Suositellaan analysointiin pelkillä lukuoikeuksilla",
+  "You can choose a different model for each chat.": "Voit valita eri mallin jokaiseen keskusteluun."
 }

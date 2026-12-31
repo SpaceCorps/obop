@@ -36,6 +36,7 @@ export type AiStatus = {
    * the one that answers when nobody has.
    */
   models?: string[] | null;
+  recommendation?: { model: string; kind: string } | null;
   autonomy: Autonomy;
   allowance?: Allowance | null;
   /** Why the assistant is not usable, in the server's words. */

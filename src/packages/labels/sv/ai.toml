@@ -276,3 +276,7 @@ description = "Vad ett meddelande från assistenten frågade personen med ask_us
 [labels.sv.model.ai.field.running]
 label = "Pågår"
 description = "status: id för personens chattar där en omgång pågår just nu"
+
+[labels.sv.model.ai.field.recommendation]
+label = "Rekommenderad modell"
+description = "Föreslagen modell och användningsområde bland de modeller du har tillgång till, om det finns en rekommendation"
