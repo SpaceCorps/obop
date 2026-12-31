@@ -299,6 +299,13 @@ pub fn module() -> Module {
                     .required()
                     .default_int(1),
                     F::new(
+                        "unit",
+                        "Unit of the quantity as printed, such as h or st",
+                        NoClass,
+                        false,
+                        "invoicing.user",
+                    ),
+                    F::new(
                         "unit_price_minor",
                         "Price of one unit in minor currency units",
                         NoClass,
@@ -330,6 +337,7 @@ pub fn module() -> Module {
                     "product_id".into(),
                     "description".into(),
                     "quantity".into(),
+                    "unit".into(),
                     "unit_price_minor".into(),
                     "amount_minor".into(),
                 ],

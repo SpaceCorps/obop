@@ -1,7 +1,5 @@
 {
   " Show records.": " Näytä tietueet.",
-  "Approved for F-tax": "Hyväksytty F-verokorttiin",
-  "Organisation number {id}": "Organisaationumero {id}",
   "Payment details": "Maksutiedot",
   "Total excluding VAT": "Summa ilman ALV:tä",
   "VAT {rate} %": "ALV {rate} %",

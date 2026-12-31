@@ -1,7 +1,5 @@
 {
   " Show records.": " Datensätze anzeigen.",
-  "Approved for F-tax": "Für F-Steuer zugelassen",
-  "Organisation number {id}": "Handelsregisternummer {id}",
   "Payment details": "Zahlungsangaben",
   "Total excluding VAT": "Summe ohne MwSt.",
   "VAT {rate} %": "MwSt. {rate} %",

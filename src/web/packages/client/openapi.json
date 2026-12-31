@@ -1220,6 +1220,10 @@
             "description": "Quantity invoiced",
             "type": "integer"
           },
+          "unit": {
+            "description": "Unit of the quantity as printed, such as h or st",
+            "type": "string"
+          },
           "unit_price_minor": {
             "description": "Price of one unit in minor currency units",
             "type": "integer"
@@ -20909,6 +20913,11 @@
                           "description": "Quantity invoiced",
                           "type": "integer"
                         },
+                        "unit": {
+                          "description": "Unit of the quantity as printed, such as h or st",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
                         "unit_price_minor": {
                           "description": "Price of one unit in minor currency units",
                           "type": "integer"
@@ -21381,6 +21390,11 @@
                           "description": "Quantity invoiced",
                           "type": "integer"
                         },
+                        "unit": {
+                          "description": "Unit of the quantity as printed, such as h or st",
+                          "maxLength": 2048,
+                          "type": "string"
+                        },
                         "unit_price_minor": {
                           "description": "Price of one unit in minor currency units",
                           "type": "integer"
@@ -21602,6 +21616,11 @@
                   "quantity": {
                     "description": "Quantity invoiced",
                     "type": "integer"
+                  },
+                  "unit": {
+                    "description": "Unit of the quantity as printed, such as h or st",
+                    "maxLength": 2048,
+                    "type": "string"
                   },
                   "unit_price_minor": {
                     "description": "Price of one unit in minor currency units",
@@ -22440,6 +22459,11 @@
                   "quantity": {
                     "description": "Quantity invoiced",
                     "type": "integer"
+                  },
+                  "unit": {
+                    "description": "Unit of the quantity as printed, such as h or st",
+                    "maxLength": 2048,
+                    "type": "string"
                   },
                   "unit_price_minor": {
                     "description": "Price of one unit in minor currency units",
