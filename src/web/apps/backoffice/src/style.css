@@ -1658,7 +1658,8 @@ a.kpi.ov-kpi:hover {
 .presets summary {
   cursor: pointer;
   font-size: var(--text-sm);
-  padding-block: 0.55rem;
+  min-block-size: 2.75rem;
+  padding-block: 0.8rem;
   font-weight: 600;
 }
 .presets .preset-grid {
