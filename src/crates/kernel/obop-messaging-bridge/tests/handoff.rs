@@ -111,7 +111,11 @@ fn handoff_claim_precedes_write_and_replay_returns_link() {
         .unwrap();
     assert_eq!(
         l.claim_handoff(&id, &digest).unwrap(),
-        ("linked".into(), "ticket-id".into(), "TCK-00001".into())
+        (
+            "linked".to_string(),
+            "ticket-id".to_string(),
+            "TCK-00001".to_string()
+        )
     );
     drop(l);
     std::fs::remove_file(path).unwrap();

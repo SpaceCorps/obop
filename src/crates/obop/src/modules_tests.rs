@@ -280,7 +280,7 @@ fn installing_timesheets_alone_pulls_projects_and_a_dependency_on_base_is_the_co
 }
 
 #[test]
-fn all_23_packages_install_with_their_dependencies_and_the_module_list_shows_every_edge() {
+fn all_bundled_packages_install_with_their_dependencies_and_the_module_list_shows_every_edge() {
     let app = App::new();
     let admin = Principal::user("root", &[ADMIN_GROUP]);
     let call = |id: &str, input: Value| {
@@ -313,8 +313,8 @@ fn all_23_packages_install_with_their_dependencies_and_the_module_list_shows_eve
             .unwrap()
             .value,
     );
-    // 7 built-in (6 modules and the admin module) plus 27.
-    assert_eq!(rows.len(), app.modules.len() + 27);
+    // Built-in modules plus 31 first-party packages, including the four connector extensions.
+    assert_eq!(rows.len(), app.modules.len() + 31);
     for r in &rows {
         let Value::Map(m) = r else { panic!() };
         let id = format!("{:?}", m["id"]);
@@ -394,7 +394,7 @@ fn the_check_command_applies_the_catalogue_rules_and_reports_warnings() {
         .map(|p| p.to_string_lossy().to_string())
         .collect();
     files.sort();
-    assert_eq!(files.len(), 27);
+    assert_eq!(files.len(), 31);
     let refs: Vec<&str> = files.iter().map(String::as_str).collect();
     assert!(
         modules_check_files_with(&refs, false, true).is_ok(),
