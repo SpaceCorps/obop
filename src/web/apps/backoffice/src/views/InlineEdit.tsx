@@ -4,6 +4,7 @@ import type { FieldMeta, Row } from "../api.ts";
 import { useData } from "../data.tsx";
 import { fromEdit, sameAsStored, toEdit, type Edit } from "../edit.ts";
 import { FieldInput } from "../fields.tsx";
+import { FollowsValue } from "../inputs/common.ts";
 import { focusQuietly } from "../inputs/form.ts";
 
 /** Drawn as a select or a switch, a currency code too (`FieldInput`). */
@@ -31,7 +32,9 @@ function allSelected(el: HTMLElement | null): boolean {
  * leave the cell: the record made there is saved in it, and closing the form without one leaves the
  * cell as it was. A cell the person has not changed shows the value of its row, also when that changes
  * while the cell is open (its own earlier save lands, someone else's change), and never writes an
- * older one over it.
+ * older one over it. Text that was put back as it was counts as not changed when the cell is saved or
+ * left, not before: typing may pass through the old text. A choice made while an earlier one is saved
+ * is saved after it.
  */
 export function InlineEdit(props: {
   field: FieldMeta;
@@ -50,6 +53,8 @@ export function InlineEdit(props: {
   // What the person made of it, and the value they started from; null while they changed nothing.
   const [typed, setTyped] = useState<{ value: Edit; from: Edit } | null>(null);
   const value = typed ? typed.value : stored;
+  // Text that is again as the person found it: no change, though the row may hold a newer one by now.
+  const putBack = !!typed && !isChoice(f) && typed.value === typed.from;
   const [error, setError] = useWorded();
   const [busy, setBusy] = useState(false);
   const d = useData();
@@ -65,6 +70,8 @@ export function InlineEdit(props: {
   }, []);
   // A key can come before `busy` is drawn; the ref already knows.
   const saving = useRef(false);
+  // A choice made during the save, to be saved next.
+  const later = useRef<Edit | null>(null);
   // Where to go once saved (`advance`), 0 for nowhere: the last Tab counts, before or during the save.
   const move = useRef<0 | 1 | -1>(0);
   // What was typed when the form of a new record opened over the cell, while that form is open.
@@ -83,11 +90,12 @@ export function InlineEdit(props: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stored]);
 
-  async function commit(v: Edit, dir: 0 | 1 | -1 = 0) {
+  /** Save `v`, where the server holds `held`, and go on in the direction `dir`. */
+  async function commit(v: Edit, dir: 0 | 1 | -1 = 0, held: unknown = row[f.name]) {
     if (dir || !saving.current) move.current = dir;
     if (saving.current) return;
     // An unset switch shown as No is a change when saved: it writes an explicit false (#98).
-    const same = sameAsStored(f, row[f.name], v, currency);
+    const same = putBack || sameAsStored(f, held, v, currency);
     const r = fromEdit(f, v, currency, same);
     if ("error" in r) return setError(() => r.error);
     const finish = () => {
@@ -102,14 +110,14 @@ export function InlineEdit(props: {
     const err = await props.update(row.id, { [f.name]: r.value });
     saving.current = false;
     setBusy(false);
-    // Nothing was written: the cell closes without saying "Saved".
-    if (err === "unsaved") finish();
-    else if (err) setError(err);
-    else {
-      // A changed cell answers, as the record panel does (U112).
-      d.notify(t("Saved"));
-      finish();
-    }
+    // A changed cell answers, as the record panel does (U112).
+    if (!err) d.notify(t("Saved"));
+    const next = later.current;
+    later.current = null;
+    if (next !== null) return commit(next, move.current, err ? held : r.value);
+    // "unsaved": nothing was written, and the cell closes without saying "Saved".
+    if (err && err !== "unsaved") setError(err);
+    else finish();
   }
 
   return (
@@ -158,46 +166,52 @@ export function InlineEdit(props: {
         setTimeout(() => (back.current = false));
       }}
     >
-      <FieldInput
-        field={f}
-        value={value}
-        autoFocus
-        compact
-        currency={currency}
-        optionState={props.optionState}
-        invalid={!!error}
-        // These would lose the focus if read only, and a Tab with it; `onChange` holds them instead.
-        readOnly={busy && !isSwitched(f) && f.kind !== "longtext"}
-        unchanged={stored === value}
-        describedBy={error ? `ie-${row.id}-${f.name}` : undefined}
-        onChange={(v) => {
-          if (saving.current) return;
-          setError(null);
-          // Text put back as it was is no change, though the row may hold a newer value by now: that
-          // is shown then. A choice is meant as it is made.
-          const from = typed && !isChoice(f) ? typed.from : stored;
-          setTyped(v === from ? null : { value: v, from });
-          if (f.kind === "select" || f.kind === "bool") void commit(v);
-        }}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.stopPropagation();
-            finished.current = true;
-            props.done();
-          } else if (e.key === "Tab" && props.advance) {
-            e.preventDefault();
-            e.stopPropagation();
-            void commit(value, e.shiftKey ? -1 : 1);
-          } else if (
-            e.key === "Enter" &&
-            !(e.target instanceof HTMLTextAreaElement && e.shiftKey)
-          ) {
-            e.preventDefault();
-            e.stopPropagation();
-            void commit(value);
-          }
-        }}
-      />
+      <FollowsValue.Provider value={true}>
+        <FieldInput
+          field={f}
+          value={value}
+          autoFocus
+          compact
+          currency={currency}
+          optionState={props.optionState}
+          invalid={!!error}
+          // These would lose the focus if read only, and a Tab with it; `onChange` holds them instead.
+          readOnly={busy && !isSwitched(f) && f.kind !== "longtext"}
+          unchanged={stored === value}
+          describedBy={error ? `ie-${row.id}-${f.name}` : undefined}
+          onChange={(v) => {
+            if (saving.current) {
+              // Not the next step of a workflow: what is offered depends on where this one ends.
+              if (!isSwitched(f) || props.optionState) return;
+              later.current = v;
+            }
+            setError(null);
+            // Text is compared with what the person started from, a choice is meant as it is made.
+            if (!isChoice(f)) setTyped({ value: v, from: typed ? typed.from : stored });
+            else setTyped(v === stored && !saving.current ? null : { value: v, from: stored });
+            if (f.kind === "select" || f.kind === "bool") void commit(v);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.stopPropagation();
+              later.current = null;
+              finished.current = true;
+              props.done();
+            } else if (e.key === "Tab" && props.advance) {
+              e.preventDefault();
+              e.stopPropagation();
+              void commit(value, e.shiftKey ? -1 : 1);
+            } else if (
+              e.key === "Enter" &&
+              !(e.target instanceof HTMLTextAreaElement && e.shiftKey)
+            ) {
+              e.preventDefault();
+              e.stopPropagation();
+              void commit(value);
+            }
+          }}
+        />
+      </FollowsValue.Provider>
       {error && (
         <span id={`ie-${row.id}-${f.name}`} role="alert" className="ie-error">
           {error}

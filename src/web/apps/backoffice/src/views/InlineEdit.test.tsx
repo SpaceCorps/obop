@@ -33,6 +33,7 @@ async function mount(
   currency?: string,
   notify = vi.fn(),
   update = vi.fn(async () => null as (() => string) | null),
+  optionState?: (option: string) => { disabled: boolean },
 ) {
   const done = vi.fn();
   const advance = vi.fn();
@@ -53,6 +54,7 @@ async function mount(
           update={update}
           done={done}
           advance={advance}
+          optionState={optionState}
         />
       </DataProvider>,
     );
@@ -313,6 +315,77 @@ describe("a new value of the row under an open cell", () => {
     expect(update).toHaveBeenCalledExactlyOnceWith("r1", { currency: "EUR" });
   });
 
+  it.each([
+    ["a number", field("count", { kind: "number" }), 10, 5, "100"],
+    ["an amount", field("amount", { kind: "money" }), 1000, 500, "10.005"],
+    ["a text", field("title"), "Call Anna", "Call Bob", "Call Anna today"],
+  ])("does not come into %s that passes through the old one while it is typed", async (...k) => {
+    const [, f, old, newer, text] = k;
+    await mount(f, { id: "r1", [f.name]: old });
+    (box() as Text).select();
+    let update = vi.fn();
+    for (const [i, letter] of [...text].entries()) {
+      await put(letter);
+      if (i === 0) ({ update } = (await mount(f, { id: "r1", [f.name]: newer })) as never);
+    }
+    expect(box().value).toBe(text);
+    await press("Enter");
+    const sent = f.name === "amount" ? 1000500 : f.name === "count" ? 100 : text;
+    expect(update).toHaveBeenCalledExactlyOnceWith("r1", { [f.name]: sent });
+  });
+
+  describe("in an open calendar", () => {
+    const due = field("due", { kind: "date" });
+    const at = field("at", { kind: "datetime" });
+    const day = () => (document.activeElement as HTMLElement).dataset.day;
+    // jsdom has no popovers, and hides what is one: nothing in it could take the focus.
+    beforeEach(() => {
+      Object.assign(HTMLElement.prototype, {
+        showPopover(this: HTMLElement) {
+          this.removeAttribute("popover");
+        },
+        hidePopover() {},
+      });
+    });
+    afterEach(() => {
+      Reflect.deleteProperty(HTMLElement.prototype, "showPopover");
+      Reflect.deleteProperty(HTMLElement.prototype, "hidePopover");
+    });
+    const calendar = async (f: FieldMeta, v: string) => {
+      await mount(f, { id: "r1", [f.name]: v });
+      await act(async () => container.querySelector<HTMLButtonElement>(".calbtn")!.click());
+    };
+
+    it("takes the focused day with it, so that Enter does not put the old one back", async () => {
+      await calendar(due, "2026-03-10");
+      expect(day()).toBe("2026-03-10");
+      await mount(due, { id: "r1", due: "2026-05-06" });
+      expect(day()).toBe("2026-05-06");
+      await mount(due, { id: "r1", due: "2026-05-07" });
+      expect(day()).toBe("2026-05-07");
+      await press("ArrowRight");
+      expect(day()).toBe("2026-05-08");
+    });
+
+    it("leaves the focus on the day the person moved to", async () => {
+      await calendar(due, "2026-03-10");
+      await press("ArrowRight");
+      await mount(due, { id: "r1", due: "2026-05-06" });
+      expect(day()).toBe("2026-03-11");
+    });
+
+    it("leaves the keyboard in the time box", async () => {
+      await calendar(at, "2026-03-10T09:00:00Z");
+      const time = container.querySelector<HTMLInputElement>(".caltime input")!;
+      await act(async () => time.focus());
+      await mount(at, { id: "r1", at: "2026-05-06T10:00:00Z" });
+      expect(document.activeElement).toBe(time);
+      expect(container.querySelector('[data-day="2026-05-06"]')!.getAttribute("tabindex")).toBe(
+        "0",
+      );
+    });
+  });
+
   it("leaves the calendar open, and a day is still picked in it", async () => {
     const due = field("due", { kind: "date" });
     await mount(due, { id: "r1", due: "2026-03-10" });
@@ -323,4 +396,117 @@ describe("a new value of the row under an open cell", () => {
     await act(async () => day.click());
     expect((box() as Text).value).toBe("03/12/2026");
   });
+});
+
+describe("a currency chosen while an earlier choice is saved", () => {
+  const currency = field("currency");
+  type Answer = (() => string) | null;
+  /** The cell with a server that answers when it is told to, and keeps what it takes. */
+  const start = async () => {
+    const waiting: ((said: Answer) => void)[] = [];
+    const update = vi.fn((_id: string, _patch: Record<string, unknown>) => {
+      return new Promise<Answer>((ok) => waiting.push(ok));
+    });
+    const notify = vi.fn();
+    const cell = await mount(
+      currency,
+      { id: "r1", currency: "EUR" },
+      undefined,
+      notify,
+      update as never,
+    );
+    await put("SEK");
+    await press("Enter");
+    const answer = (said: Answer = null) => act(async () => waiting.shift()!(said));
+    const sent = () => update.mock.calls.map(([, patch]) => patch.currency);
+    return { ...cell, notify, answer, sent };
+  };
+  const refusal = () => "The period is closed";
+
+  it("is saved after it, the last one only, and Tab then moves on", async () => {
+    const { answer, sent, advance, done, notify } = await start();
+    await put("USD");
+    await put("NOK");
+    expect(box().value).toBe("NOK");
+    expect(document.activeElement).toBe(box());
+    await press("Tab");
+    expect(sent()).toEqual(["SEK"]);
+    await answer();
+    expect(sent()).toEqual(["SEK", "NOK"]);
+    expect(advance).not.toHaveBeenCalled();
+    expect(box()).toHaveProperty("disabled", false);
+    await answer();
+    expect(advance).toHaveBeenCalledExactlyOnceWith(1);
+    expect(done).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledTimes(2);
+  });
+
+  it("is saved when it is the first one again, as the row holds the other by then", async () => {
+    const { answer, sent, done } = await start();
+    await put("EUR");
+    await answer();
+    expect(sent()).toEqual(["SEK", "EUR"]);
+    await answer();
+    expect(done).toHaveBeenCalledOnce();
+  });
+
+  it("is not sent again when it is the one that was just saved", async () => {
+    const { answer, sent, done, notify } = await start();
+    await put("USD");
+    await put("SEK");
+    await answer();
+    expect(sent()).toEqual(["SEK"]);
+    expect(notify).toHaveBeenCalledExactlyOnceWith("Saved");
+    expect(done).toHaveBeenCalledOnce();
+  });
+
+  it("is saved when the earlier one was refused, and can be tried again when it is too", async () => {
+    const { answer, sent, done } = await start();
+    await put("NOK");
+    await answer(refusal);
+    expect(sent()).toEqual(["SEK", "NOK"]);
+    await answer(refusal);
+    expect(container.querySelector('[role="alert"]')!.textContent).toBe(refusal());
+    expect(box().value).toBe("NOK");
+    await press("Enter");
+    expect(sent()).toEqual(["SEK", "NOK", "NOK"]);
+    await answer();
+    expect(done).toHaveBeenCalledOnce();
+  });
+
+  it("can be tried again when it is the first one, though the cell was opened with that", async () => {
+    const { answer, sent, update, notify } = await start();
+    await put("EUR");
+    await answer();
+    await mount(currency, { id: "r1", currency: "SEK" }, undefined, notify, update as never);
+    await answer(refusal);
+    await press("Enter");
+    expect(sent()).toEqual(["SEK", "EUR", "EUR"]);
+  });
+
+  it("is dropped by Escape", async () => {
+    const { answer, sent } = await start();
+    await put("NOK");
+    await press("Escape");
+    await answer();
+    expect(sent()).toEqual(["SEK"]);
+  });
+});
+
+it("the next step of a workflow is not chosen while one is saved: which ones there are depends on it", async () => {
+  let answer = () => {};
+  const { update, done } = await mount(
+    field("state", { kind: "select", options: ["draft", "open", "closed"] }),
+    { id: "r1", state: "draft" },
+    undefined,
+    undefined,
+    vi.fn(() => new Promise<null>((ok) => (answer = () => ok(null)))),
+    () => ({ disabled: false }),
+  );
+  await put("open");
+  await put("closed");
+  expect(box().value).toBe("open");
+  await act(async () => answer());
+  expect(update).toHaveBeenCalledExactlyOnceWith("r1", { state: "open" });
+  expect(done).toHaveBeenCalledOnce();
 });

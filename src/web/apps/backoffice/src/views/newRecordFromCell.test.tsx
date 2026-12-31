@@ -5,7 +5,7 @@
 // it left open for a row that went away meanwhile.
 import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { FieldMeta, ModelMeta, ModuleMeta, Row } from "../api.ts";
 import type { App } from "../Chrome.tsx";
@@ -83,11 +83,15 @@ let goTo: (route: Partial<Route>) => Promise<void>;
 let container: HTMLDivElement;
 let root: Root;
 
-const wait = (ms: number) => act(async () => new Promise<void>((done) => setTimeout(done, ms)));
+/** Moves the clock on: it is faked, so that nothing depends on how fast the machine is. */
+const wait = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
 const settle = async () => {
   for (let i = 0; i < 5; i++) await wait(0);
 };
-/** The form of a new record is loaded when it is first opened, which takes a while. */
+/** The form of a new record is drawn a while after it is opened. */
 const until = async (ready: () => boolean) => {
   for (let i = 0; i < 1500 && !ready(); i++) await wait(20);
   expect(ready()).toBe(true);
@@ -105,7 +109,10 @@ function Page() {
   );
 }
 
+// The picker loads that form on first use: here, so that no test waits for it.
+beforeAll(() => import("../RecordPanel.tsx"), 60_000);
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   provideCatalogue("en", {});
   await setLanguage("en", false);
   localStorage.clear();
@@ -172,6 +179,7 @@ afterEach(async () => {
   container.remove();
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const cell = (r: number, name: string) =>
@@ -440,7 +448,7 @@ describe("a cell that is being saved", () => {
   });
 });
 
-it("a choice keeps the focus while it is saved, so that Tab is heard", async () => {
+it("a choice keeps the focus while it is saved, and one made meanwhile is saved after it", async () => {
   await press(cell(0, "level"));
   held = [];
   const select = editing()!.querySelector("select")!;
@@ -448,11 +456,28 @@ it("a choice keeps the focus while it is saved, so that Tab is heard", async () 
   // A browser takes the focus from a disabled one.
   expect(select.disabled).toBe(false);
   await choose("low");
-  expect(select.value).toBe("high");
+  expect(select.value).toBe("low");
   await key("Tab", 1, true);
+  const level = (v: string) => ["projects_task.update", { id: "t1", level: v }];
+  expect(sent).toEqual([level("high")]);
   await answer();
-  expect(sent).toEqual([["projects_task.update", { id: "t1", level: "high" }]]);
+  expect(sent).toEqual([level("high"), level("low")]);
+  expect(cell(0, "level").textContent).toMatch(/low/i);
   expect(editing()).toBe(cell(0, "place"));
+});
+
+it("a choice made during a save is saved after it, also when the cell is left before the answer", async () => {
+  await press(cell(0, "level"));
+  held = [];
+  await choose("high");
+  await choose("low");
+  await press(cell(1, "note"));
+  await answer();
+  expect(sent.map(([, body]) => body)).toEqual([
+    { id: "t1", level: "high" },
+    { id: "t1", level: "low" },
+  ]);
+  expect(editing()).toBe(cell(1, "note"));
 });
 
 describe("a row that leaves the list while its cell is saved", () => {
@@ -690,12 +715,26 @@ describe.each([
       await type(box(), "mi");
       await type(box(), text);
       await answer();
-      // What is shown is what the row will hold.
-      expect(box().value).toBe(more.length ? "mine" : "changed");
+      // Nothing is swapped in while somebody types; only leaving the cell says that it is no change.
+      expect(box().value).toBe(text);
       await press(document.body);
       expect(sent).toEqual([change, ...more]);
       expect(cell(0, "note").textContent).toBe(more.length ? "mine" : "changed");
     }
+  });
+
+  it("saves all of a text that passes through the old one while it is typed", async () => {
+    await press(cell(0, "note"));
+    await type(box(), "changed");
+    held = [];
+    await reopen("note", waysBack[0]![1]);
+    box().select();
+    for (const [i, letter] of [..."one more"].entries()) {
+      await typeOn(letter);
+      if (i === 0) await answer();
+    }
+    await key("Enter");
+    expect(sent).toEqual([change, ["projects_task.update", { id: "t1", note: "one more" }]]);
   });
 
   it("keeps the old value when the save is refused", async () => {
@@ -744,15 +783,16 @@ describe("a row that changes under an open cell", () => {
     ]);
   });
 
-  it("shows the new value when what was typed is taken back, and saves no older one", async () => {
+  it("saves no older value when what was typed is taken back, and shows the new one once it is left", async () => {
     await press(cell(0, "note"));
     await type(box(), "one more");
     await elsewhere({ note: "theirs" });
     expect(box().value).toBe("one more");
     await type(box(), "one");
-    expect(box().value).toBe("theirs");
+    expect(box().value).toBe("one");
     await press(document.body);
     expect(sent).toEqual([]);
+    expect(cell(0, "note").textContent).toBe("theirs");
   });
 
   it("saves the first record when it is chosen again: a choice is meant", async () => {

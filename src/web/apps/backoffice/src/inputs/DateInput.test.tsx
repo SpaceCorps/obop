@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { FieldMeta } from "../api.ts";
 import { setTime } from "../api.ts";
+import { FollowsValue } from "./common.ts";
 import { DatetimeInput } from "./DateInput.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -62,11 +63,15 @@ describe("the time box of a date and time's calendar", () => {
     expect(onChange).toHaveBeenLastCalledWith("2026-11-20 14:30");
   });
 
-  it("keeps what is being typed when someone else changes the value, which it shows otherwise", async () => {
+  it("keeps what is being typed in a list cell when someone else changes the value, which it shows otherwise", async () => {
     const onChange = vi.fn();
     const draw = (value: string) =>
       act(async () =>
-        root.render(<DatetimeInput field={field} value={value} onChange={onChange} common={{}} />),
+        root.render(
+          <FollowsValue.Provider value={true}>
+            <DatetimeInput field={field} value={value} onChange={onChange} common={{}} />
+          </FollowsValue.Provider>,
+        ),
       );
     await draw("2026-11-20 09:00");
     await act(async () => container.querySelector<HTMLButtonElement>("button.calbtn")!.click());

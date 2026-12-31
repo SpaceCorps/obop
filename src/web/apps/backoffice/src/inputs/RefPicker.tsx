@@ -49,6 +49,7 @@ import {
 } from "../presentation.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { Icon } from "../ui.tsx";
+import { FollowsValue } from "./common.ts";
 import {
   fillsFor,
   fillValues,
@@ -371,10 +372,12 @@ export function RefPicker(p: RefPickerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, q, items.length]);
 
-  // The value changed under the open list (an earlier save landed, someone else's change): the
-  // highlight goes with it unless the person moved it, so that Enter does not pick the old one.
+  // The value changed under the open list of a list cell (an earlier save landed, someone else's
+  // change): the highlight goes with it unless the person moved it, so that Enter does not pick the
+  // old one.
+  const follows = useContext(FollowsValue);
   useEffect(() => {
-    if (!open || q) return;
+    if (!follows || !open || q) return;
     const at = items.findIndex((it) =>
       it.kind === "rec" ? it.id === current : it.kind === "none" && !current,
     );
@@ -889,25 +892,27 @@ export function RefPicker(p: RefPickerProps) {
         >
           <Suspense fallback={<p className="hint">{t("Loading…")}</p>}>
             <StartQuery.Provider value={stackedQuery}>
-              <RecordPanel
-                key={savedRow ? saved : "new"}
-                model={target}
-                fields={visibleFields(target.fields)}
-                row={savedRow ?? null}
-                defaults={stacked}
-                withheld={[]}
-                title={targetTitle}
-                startError={saved ? undefined : refusedWith}
-                onKept={(id) => {
-                  pick(id);
-                  setSaved(id);
-                }}
-                onClose={dropStacked}
-                onSaved={(id) => {
-                  setStacked(null);
-                  pick(id);
-                }}
-              />
+              <FollowsValue.Provider value={false}>
+                <RecordPanel
+                  key={savedRow ? saved : "new"}
+                  model={target}
+                  fields={visibleFields(target.fields)}
+                  row={savedRow ?? null}
+                  defaults={stacked}
+                  withheld={[]}
+                  title={targetTitle}
+                  startError={saved ? undefined : refusedWith}
+                  onKept={(id) => {
+                    pick(id);
+                    setSaved(id);
+                  }}
+                  onClose={dropStacked}
+                  onSaved={(id) => {
+                    setStacked(null);
+                    pick(id);
+                  }}
+                />
+              </FollowsValue.Provider>
             </StartQuery.Provider>
           </Suspense>
         </Dialog>
