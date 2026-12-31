@@ -171,7 +171,7 @@ test.describe("Customize: marketplace, module builder and theme", () => {
     ).toBeVisible();
     await page.reload();
     await expect(html).not.toHaveAttribute("data-theme", "dark");
-    await expect(html).toHaveAttribute("style", /--accent: #6d3fd0/);
+    await expect(html).toHaveAttribute("style", /--accent: #2c4039/);
   });
 
   test("'Set for everyone' as admin changes the theme a different user gets after signing in", async ({

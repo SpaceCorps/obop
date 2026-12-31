@@ -2,6 +2,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { I18nProvider, initI18n } from "@obop/ui";
 import "@obop/ui/styles.css";
+import "@obop/ui/studio.css";
 import { App } from "./App.tsx";
 import { applyBrandToPage } from "./brandPage.ts";
 import { ErrorBoundary } from "./ErrorBoundary.tsx";

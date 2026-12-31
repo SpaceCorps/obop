@@ -6,8 +6,8 @@
   "start_url": "/app/#sign-in",
   "scope": "/app/",
   "display": "standalone",
-  "background_color": "#f2f3f7",
-  "theme_color": "#6d3fd0",
+  "background_color": "#eef1ee",
+  "theme_color": "#2c4039",
   "icons": [
     {
       "src": "icon-192.png",

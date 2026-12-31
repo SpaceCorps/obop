@@ -8,7 +8,11 @@ import SearchBox from "./SearchBox.vue";
 
 const { m, href, locale, fm, signUp } = useSite();
 
-const navLabel = (to: string) => m.value.nav.find((n) => n.href === to)?.label;
+const compactLinks = ["/apps/", "/pricing/", "/about/"];
+function current(path: string) {
+  const page = String(fm.value["pagePath"] ?? "/");
+  return page === path ? "page" : page.startsWith(path) ? "location" : undefined;
+}
 interface Alt {
   lang: string;
   url: string;
@@ -25,24 +29,17 @@ function switchUrl(l: (typeof LOCALES)[number]): string {
 </script>
 
 <template>
-  <header
-    class="site-header"
-    :class="{ 'studio-header': fm.layout === 'home', 'catalog-header': fm.layout === 'industry' }"
-  >
+  <header class="site-header">
     <div class="wrap bar">
-      <a class="logo-link" :href="href('/')" :aria-label="m.ui.home"
-        ><Logo :size="fm.layout === 'home' ? 28 : 26"
-      /></a>
+      <a class="logo-link" :href="href('/')" :aria-label="m.ui.home"><Logo :size="28" /></a>
       <nav class="main-nav" :aria-label="m.ui.mainNav">
-        <template v-if="fm.layout === 'home'">
-          <a href="#apps">{{ navLabel("/apps/") }}</a>
-          <IndustryMenu />
-          <a href="#assistant">{{ navLabel("/assistant/") }}</a>
-          <a href="#pricing">{{ navLabel("/pricing/") }}</a>
-          <a :href="href('/docs/')">{{ navLabel("/docs/") }}</a>
-        </template>
-        <template v-for="n in fm.layout === 'home' ? [] : m.nav" :key="n.href">
-          <a :href="href(n.href)">{{ n.label }}</a>
+        <template v-for="n in m.nav" :key="n.href">
+          <a
+            :href="href(n.href)"
+            :aria-current="current(n.href)"
+            :class="{ 'wide-link': !compactLinks.includes(n.href) }"
+            >{{ n.label }}</a
+          >
           <IndustryMenu v-if="n.href === '/apps/'" />
         </template>
       </nav>
@@ -82,7 +79,7 @@ function switchUrl(l: (typeof LOCALES)[number]): string {
           <SearchBox id="q-menu" />
           <div class="menu-links">
             <template v-for="n in m.nav" :key="n.href">
-              <a :href="href(n.href)">{{ n.label }}</a>
+              <a :href="href(n.href)" :aria-current="current(n.href)">{{ n.label }}</a>
               <a v-if="n.href === '/apps/'" lang="en" href="/industries/">Industries</a>
             </template>
           </div>

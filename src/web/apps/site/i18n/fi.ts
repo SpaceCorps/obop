@@ -80,6 +80,7 @@ export const fi: Messages = {
     { label: "Dokumentaatio", href: "/docs/" },
     { label: "Blogi", href: "/blog/" },
     { label: "Hinnoittelu", href: "/pricing/" },
+    { label: "Tietoa obopista", href: "/about/" },
   ],
   footer: {
     groups: [

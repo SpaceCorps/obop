@@ -13,6 +13,7 @@ export type ThemeSettings = {
 
 /** Preset accents offered in the theme picker. The default is the first. */
 export const ACCENTS = [
+  { name: msg("Forest"), value: "#2c4039" },
   { name: msg("Violet"), value: "#6d3fd0" },
   { name: msg("Indigo"), value: "#3b5bdb" },
   { name: msg("Teal"), value: "#0b8a8f" },
@@ -40,6 +41,7 @@ export function applyTheme(t: ThemeSettings, root: HTMLElement = document.docume
   for (const [k, v] of Object.entries(accentVars(t.accent))) root.style.setProperty(k, v);
   root.style.setProperty("--accent-h", String(Math.round(hexToOklch(t.accent).h)));
   root.style.setProperty("--radius", RADII[t.radius]);
+  root.toggleAttribute("data-custom-accent", t.accent.toLowerCase() !== DEFAULT_THEME.accent);
   root.dataset.density = t.density;
   root.dataset.radius = t.radius;
   if (t.mode === "system") delete root.dataset.theme;

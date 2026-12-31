@@ -342,15 +342,13 @@ function TypeBlock() {
       title="Typography"
       lead={
         <>
-          Geist Variable for everything you read, Geist Mono Variable for code and identifiers. Both
-          are self-hosted (SIL OFL 1.1), so no request leaves your instance. Geist is precise and
-          calm at small sizes, has real tabular figures for money and ships as one variable file per
-          script.
+          Albert Sans is the main typeface, with Geist Variable for additional scripts and Geist
+          Mono for code and identifiers. All three are self-hosted under SIL OFL 1.1.
         </>
       }
     >
       <div className="spec-row">
-        <Specimen title="Geist Variable" note="Sans. Weights 400, 500, 600, 700.">
+        <Specimen title="Albert Sans" note="Sans. Weights 300, 400, 500, 600, 700.">
           <p className="face sans">Aa</p>
           <p className="alphabet">
             ABCDEFGHIJKLMNOPQRSTUVWXYZ abcdefghijklmnopqrstuvwxyz 0123456789 €£$ ÅÄÖ ĄĘŁ ЖЯ

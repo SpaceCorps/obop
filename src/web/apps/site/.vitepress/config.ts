@@ -60,11 +60,7 @@ export default defineConfig<{ signUp: boolean }>({
   transformHead({ pageData, assets }) {
     const fm = pageData.frontmatter as Record<string, unknown>;
     const head: HeadConfig[] = [];
-    const landing = fm["layout"] === "home" || fm["layout"] === "industry";
-    if (landing) head.push(["link", { rel: "stylesheet", href: "/home/type.css" }]);
-    const font = landing
-      ? "/home/albert-sans.woff2"
-      : assets.find((a) => /geist-latin-wght-normal.*\.woff2$/.test(a));
+    const font = assets.find((a) => /albert-sans.*\.woff2$/.test(a));
     if (font)
       head.push([
         "link",

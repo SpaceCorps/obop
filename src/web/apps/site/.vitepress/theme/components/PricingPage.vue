@@ -521,7 +521,7 @@ select:disabled {
 @media (min-width: 68rem) and (min-height: 44rem) {
   aside {
     position: sticky;
-    inset-block-start: 6rem;
+    inset-block-start: var(--nav-offset);
   }
 }
 

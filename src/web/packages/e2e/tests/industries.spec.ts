@@ -118,3 +118,46 @@ test("the compact home navigation opens an industry story directly", async ({ pa
   await expect(page).toHaveURL(trialUrl() + "/industries/restaurant/");
   await expect(page.locator(".industry-flow img")).toHaveCount(3);
 });
+test("public navigation is pinned and uses the same page destinations throughout", async ({
+  page,
+}) => {
+  const links = [
+    "/apps/",
+    "/platform/",
+    "/assistant/",
+    "/marketplace/",
+    "/docs/",
+    "/blog/",
+    "/pricing/",
+    "/about/",
+  ];
+  await page.setViewportSize({ width: 1440, height: 800 });
+  const header = page.locator(".site-header");
+  const nav = header.locator(".main-nav");
+  const destinations = () =>
+    nav
+      .locator(":scope > a:visible")
+      .evaluateAll((els) => els.map((el) => el.getAttribute("href")));
+  for (const path of ["/", ...links, "/industries/", "/apps/crm/"]) {
+    await page.goto(trialUrl() + path);
+    expect(await destinations(), path).toEqual(links);
+    await expect(nav.locator(".industry-menu summary")).toBeVisible();
+    await page.evaluate(() =>
+      window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+    );
+    expect((await header.boundingBox())!.y, path).toBe(0);
+  }
+  await nav.getByRole("link", { name: "Pricing" }).click();
+  await expect(page).toHaveURL(trialUrl() + "/pricing/");
+  await page.setViewportSize({ width: 390, height: 720 });
+  await page.evaluate(() =>
+    window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }),
+  );
+  expect((await header.boundingBox())!.y).toBe(0);
+  await header.locator("details.menu summary").click();
+  await expect(header.locator(".menu-links a")).toHaveCount(links.length + 1);
+  await header.locator(".menu-links").getByRole("link", { name: "About", exact: true }).click();
+  await expect(page).toHaveURL(trialUrl() + "/about/");
+  await nav.getByRole("link", { name: "Apps", exact: true }).click();
+  await expect(page).toHaveURL(trialUrl() + "/apps/");
+});

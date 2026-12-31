@@ -81,6 +81,7 @@ export const de: Messages = {
     { label: "Doku", href: "/docs/" },
     { label: "Blog", href: "/blog/" },
     { label: "Preise", href: "/pricing/" },
+    { label: "Über uns", href: "/about/" },
   ],
   footer: {
     groups: [

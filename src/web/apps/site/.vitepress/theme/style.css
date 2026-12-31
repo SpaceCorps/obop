@@ -1,9 +1,16 @@
 /* The obop website theme. Tokens, base and primitives come from @obop/ui; nothing here hard-codes a colour. */
 @import "@obop/ui/styles.css";
+@import "@obop/ui/studio.css";
 
 html {
   scroll-behavior: smooth;
-  scroll-padding-block-start: 5.5rem;
+  --nav-offset: 5.75rem;
+  scroll-padding-block-start: var(--nav-offset);
+}
+@media (max-width: 88rem) {
+  html {
+    --nav-offset: 8rem;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   html {
@@ -93,52 +100,63 @@ a {
 
 /* ---------- Header ---------- */
 .site-header {
-  container-type: inline-size;
   position: sticky;
   inset-block-start: 0;
   z-index: var(--z-sticky);
+  container-type: inline-size;
+  background: var(--studio-bg);
   border-block-end: 1px solid var(--border);
-  background: color-mix(in oklab, var(--surface) 84%, transparent);
-  backdrop-filter: blur(12px) saturate(1.4);
 }
-.site-header .wrap {
-  max-inline-size: 84rem;
-}
-.bar {
+.site-header .bar {
+  max-inline-size: 94rem;
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  block-size: 4rem;
+  padding-block: 1rem;
 }
 .logo-link {
   display: inline-flex;
-  padding: 0.25rem;
-  margin-inline-end: var(--space-3);
-  border-radius: var(--radius-md);
+  margin-inline-end: auto;
   color: var(--text);
+  border-radius: var(--radius-md);
 }
 .main-nav {
-  display: flex;
   flex: 1;
-  gap: var(--space-1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(0.125rem, 0.6vw, 0.75rem);
 }
-nav.main-nav > a {
-  padding: 0.4rem 0.5rem;
-  border-radius: var(--radius-md);
-  color: var(--text-muted);
-  font-size: var(--text-base);
-  font-weight: var(--weight-medium);
+.main-nav > a,
+.main-nav .industry-menu summary {
+  padding: 0.4rem;
+  font-size: 1rem;
+  line-height: 1.5;
+  font-weight: var(--weight-regular);
+  color: var(--accent-ink);
   text-decoration: none;
+  border-radius: var(--radius-md);
   white-space: nowrap;
 }
-nav.main-nav > a:hover {
+.main-nav > a:hover,
+.main-nav > a[aria-current],
+.site-header:has(+ main :is(.industry-story, .industry-directory)) .industry-menu summary,
+.menu-links a[aria-current] {
   background: var(--surface-3);
-  color: var(--text);
 }
 .head-cta {
   display: flex;
   align-items: center;
   gap: var(--space-2);
+}
+.head-cta .btn {
+  min-block-size: 2.75rem;
+  font-size: 1rem;
+  padding-inline: 1.25rem;
+}
+.head-cta .ghost {
+  padding-inline: 0.75rem;
+  font-weight: var(--weight-regular);
 }
 .theme-toggle .when-dark {
   display: none;
@@ -175,6 +193,7 @@ form.search:focus-within {
   outline-offset: 2px;
 }
 form.search input {
+  box-shadow: none;
   inline-size: 100%;
   min-inline-size: 0;
   block-size: 2.25rem;
@@ -188,9 +207,10 @@ form.search input {
 form.search input::placeholder {
   color: var(--text-subtle);
 }
-.header-search {
+form.header-search {
   flex: none;
   inline-size: 12rem;
+  border-radius: var(--radius-pill);
 }
 .search-results {
   position: absolute;
@@ -354,46 +374,122 @@ details.menu {
   flex: 1 1 auto;
 }
 
-/* Header controls must also fit when only text is enlarged. */
-@container (max-width: 20em) {
+/* A second row keeps every destination visible on small laptops.
+   On phones, the full list and sign-in actions are in the menu. */
+.search-link {
+  display: none;
+}
+@container (max-width: 87.99rem) {
   .site-header .bar {
-    gap: 0;
-    padding-inline: 0.25rem;
+    flex-wrap: wrap;
+    padding-block: 0.625rem;
+  }
+  nav.main-nav {
+    flex: 1 0 100%;
+    order: 5;
     justify-content: space-between;
+  }
+}
+@container (min-width: 76rem) and (max-width: 87.99rem) {
+  :lang(en).bar,
+  :lang(de).bar {
+    flex-wrap: nowrap;
+    padding-block: 1rem;
+  }
+  .bar:is(:lang(en), :lang(de)) .main-nav {
+    gap: 0.25rem;
+    flex: 1;
+    order: 0;
+    justify-content: center;
+  }
+  .bar:is(:lang(en), :lang(de)) .header-search {
+    display: none;
+  }
+  .bar:is(:lang(en), :lang(de)) .search-link {
+    display: inline-grid;
+  }
+}
+@container (min-width: 88rem) {
+  .bar:not(:lang(en), :lang(de)) .main-nav {
+    gap: 0.125rem;
+  }
+  .bar:not(:lang(en), :lang(de)) .main-nav > a {
+    padding-inline: 0.25rem;
+  }
+  .bar:not(:lang(en), :lang(de)) .header-search {
+    display: none;
+  }
+  .bar:not(:lang(en), :lang(de)) .search-link {
+    display: inline-grid;
+  }
+}
+@container (max-width: 60rem) {
+  details.menu {
+    display: block;
+  }
+  nav.main-nav > .wide-link,
+  .head-cta,
+  form.header-search {
+    display: none;
+  }
+  .menu-panel .menu-cta {
+    display: flex;
+  }
+  .bar .search-link {
+    display: inline-grid;
+  }
+  nav.main-nav {
+    justify-content: space-around;
+  }
+  .industry-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 36rem) {
+  .site-header .bar {
+    padding-inline: 1rem;
+    gap: 0.25rem;
+  }
+  .industry-columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .main-nav > a,
+  .main-nav .industry-menu summary {
+    padding-inline: 0.125rem;
+    font-size: var(--text-base);
+  }
+}
+@container (max-width: 26rem) {
+  .bar .search-link {
+    display: none;
+  }
+  .bar:not(:lang(en)) .main-nav > a:last-child {
+    display: none;
+  }
+}
+@container (max-width: 19.99rem) {
+  .site-header .bar {
+    padding-inline: 0.3rem;
+    gap: 0;
+    flex-wrap: nowrap;
   }
   .bar .logo-link {
     min-inline-size: 0;
-    margin-inline-end: 0;
   }
   .bar .logo-link svg {
     max-inline-size: 100%;
+  }
+  nav.main-nav {
+    display: none;
   }
   .menu-panel .menu-cta .btn {
     white-space: normal;
     overflow-wrap: anywhere;
   }
 }
-
-@container (max-width: 72rem) {
-  nav.main-nav {
-    display: none;
-  }
-  .bar .logo-link {
-    margin-inline-end: auto;
-  }
-  details.menu {
-    display: block;
-  }
-}
-@container (max-width: 52rem) {
-  .head-cta,
-  form.header-search,
-  .search-link {
-    display: none;
-  }
-  .menu-panel .menu-cta {
-    display: flex;
-  }
+.site-header :is(.menu-panel, .industry-panel, details.lang ul) {
+  overflow: auto;
+  max-block-size: max(8rem, calc(100dvh - var(--nav-offset)));
 }
 
 .pill {
@@ -773,11 +869,18 @@ section.cta p {
 
 /* ---------- Footer ---------- */
 .site-footer {
+  --text: var(--studio-cloud);
+  --text-muted: color-mix(in srgb, var(--studio-cloud) 80%, var(--studio-dusk));
+  --border: color-mix(in srgb, var(--studio-cloud) 25%, var(--studio-dusk));
+  --focus: var(--studio-cloud);
   padding-block: var(--space-12) var(--space-8);
-  border-block-start: 1px solid var(--border);
-  background: var(--surface);
+  background: var(--studio-dusk);
   color: var(--text-muted);
   font-size: var(--text-sm);
+}
+.site-footer .pill {
+  color: var(--studio-ink);
+  background: var(--studio-bg);
 }
 .foot-top {
   display: grid;
@@ -837,6 +940,7 @@ section.cta p {
   margin-block-end: var(--space-8);
 }
 .page-head h1 {
+  font-weight: 300;
   margin: 0 0 var(--space-3);
   font-size: clamp(2.1rem, 4.6vw, var(--text-5xl));
   letter-spacing: -0.04em;
@@ -1134,8 +1238,8 @@ div[class*="language-"] button.copy.copied {
 .docs-side,
 .docs-toc {
   position: sticky;
-  inset-block-start: 5.5rem;
-  max-block-size: calc(100dvh - 7rem);
+  inset-block-start: var(--nav-offset);
+  max-block-size: calc(100dvh - var(--nav-offset) - 1rem);
   overflow-y: auto;
   font-size: var(--text-sm);
 }
@@ -1293,49 +1397,6 @@ div[class*="language-"] button.copy.copied {
 }
 
 /* ---------- Responsive ---------- */
-.search-link {
-  display: none;
-}
-@container (max-width: 88rem) {
-  form.header-search {
-    display: none;
-  }
-  .search-link {
-    display: inline-grid;
-  }
-  /* Leave room for Industries beside the other seven links. */
-  .main-nav {
-    gap: 0;
-  }
-}
-/* The bar holds the links and both buttons above 72rem in English and German. The words of the
- * other five languages are longer: their links are in the menu up to 88rem, and the search stays an
- * icon at every width, since its box would cut its own placeholder. */
-@media (min-width: 52.01rem) {
-  :root:not(:lang(en), :lang(de)) form.header-search {
-    display: none;
-  }
-  :root:not(:lang(en), :lang(de)) .search-link {
-    display: inline-grid;
-  }
-}
-@container (max-width: 87.99rem) {
-  :root:not(:lang(en), :lang(de)) nav.main-nav {
-    display: none;
-  }
-  :root:not(:lang(en), :lang(de)) .logo-link {
-    margin-inline-end: auto;
-  }
-  :root:not(:lang(en), :lang(de)) details.menu {
-    display: block;
-  }
-}
-
-@media (max-width: 52rem) {
-  .search-link {
-    display: none;
-  }
-}
 @media (max-width: 64rem) {
   .docs {
     grid-template-columns: 14rem minmax(0, 1fr);
@@ -1345,15 +1406,6 @@ div[class*="language-"] button.copy.copied {
   }
 }
 @media (max-width: 52rem) {
-  .head-cta {
-    display: none;
-  }
-  .menu-panel .menu-cta {
-    display: flex;
-  }
-  .bar {
-    justify-content: flex-start;
-  }
   .docs {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--space-4);
