@@ -174,10 +174,6 @@ jobs:
       - run: vp install --frozen-lockfile
       - name: Build the binary under test
         run: cargo build --locked
-      - name: Show changes to generated API operations
-        run: |
-          target/debug/obop openapi --out web/packages/client/openapi.json
-          git diff -- web/packages/client/openapi.json
       - name: Build the customer binary in miniature (an instance with an optional module, modules-not-loaded.spec.ts)
         run: cargo build --locked -p obop --example customer_probe
       - name: Build the scripted model of the AI assistant's panel (a stand-in for the model behind OBOP_AI_BASE_URL, ai-panel.spec.ts)
