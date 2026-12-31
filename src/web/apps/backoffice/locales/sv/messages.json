@@ -3338,6 +3338,7 @@
   "The version must look like 1.2.3": "Versionen måste ha formen 1.2.3",
   "The versions of the core and of other modules {name} supports": "De versioner av kärnan och av andra moduler som {name} stöder",
   "Theme": "Tema",
+  "Themes": "Teman",
   "Theme, apps and modules": "Tema, appar och moduler",
   "There is no approved, billable time to bill in this period.": "Det finns ingen godkänd, fakturerbar tid att fakturera under perioden.",
   "There is no record to show yet: create one and look again.": "Det finns ännu ingen post att visa: skapa en och titta igen.",

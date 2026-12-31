@@ -157,7 +157,7 @@
   min-block-size: 0;
   /* The same column as the top bar: the sidebar, the page and the record panel stay together under
      it, so a page's title and its button no longer stand a screen apart. */
-  padding: 0 max(0.75rem, calc((100% - var(--shell-max)) / 2 + 0.75rem)) 0.75rem;
+  padding: 0.75rem max(0.75rem, calc((100% - var(--shell-max)) / 2 + 0.75rem));
 }
 .sidebar {
   display: flex;

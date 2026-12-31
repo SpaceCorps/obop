@@ -3338,6 +3338,7 @@
   "The version must look like 1.2.3": "Version on oltava muotoa 1.2.3",
   "The versions of the core and of other modules {name} supports": "Ytimen ja muiden moduulien versiot, joita {name} tukee",
   "Theme": "Teema",
+  "Themes": "Teemat",
   "Theme, apps and modules": "Teema, sovellukset ja moduulit",
   "There is no approved, billable time to bill in this period.": "Tällä kaudella ei ole hyväksyttyjä, laskutettavia tunteja.",
   "There is no record to show yet: create one and look again.": "Näytettävää tietuetta ei ole vielä: luo sellainen ja katso uudelleen.",
