@@ -276,3 +276,7 @@ description = "Mitä avustajan viesti kysyi henkilöltä ask_user-työkalulla: e
 [labels.fi.model.ai.field.running]
 label = "Käynnissä"
 description = "status: henkilön niiden keskustelujen tunnisteet, joissa vuoro on juuri nyt käynnissä"
+
+[labels.fi.model.ai.field.recommendation]
+label = "Suositeltu malli"
+description = "Käytettävissä olevista malleista suositeltu malli ja sen käyttötarkoitus, jos suositus on saatavilla"

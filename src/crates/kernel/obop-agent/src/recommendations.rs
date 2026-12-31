@@ -11,7 +11,7 @@ const ORDER: &[(&str, &str, &str)] = &[
     ("claude-opus-5-6", "anthropic", "proposals"),
     ("gpt-oss:20b", "ollama", "reads"),
     ("gpt-oss-20b", "openai", "reads"),
-    ("qwen4-35b-a3b", "qwen", "proposals"),
+    ("qwen4-35b-a3b", "qwen", "reads"),
 ];
 
 /// The best match among the available names, with a stable task hint for clients.
@@ -24,9 +24,66 @@ pub(crate) fn best(models: &[String]) -> Option<(&str, &'static str)> {
     })
 }
 
+/// Keep advertised chat names, preserving the original ID. Examine the full response
+/// before limiting its size so that a long proxy catalogue cannot hide a known match.
+pub(crate) fn discover(ids: Vec<String>) -> (String, Vec<String>) {
+    let ids: Vec<_> = ids
+        .into_iter()
+        .filter_map(|id| crate::settings::model_name(&id))
+        .filter(|id| {
+            let lower = id.to_ascii_lowercase();
+            ![
+                "embedding",
+                "image",
+                "audio",
+                "tts",
+                "moderation",
+                "transcrib",
+                "whisper",
+                "realtime",
+                "dall-e",
+                "translate",
+                "search-api",
+                "video",
+            ]
+            .iter()
+            .any(|s| lower.contains(s))
+        })
+        .collect();
+    let mut names = Vec::new();
+    for &(id, maker, _) in ORDER {
+        if let Some(n) = ids
+            .iter()
+            .find(|m| m.as_str() == id || m.split_once('/') == Some((maker, id)))
+        {
+            names.push(n.clone());
+        }
+    }
+    names.extend(ids);
+    if names.is_empty() {
+        return (String::new(), vec![]);
+    }
+    crate::settings::models_from(None, Some(&names.join(",")))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn discovery_ranks_before_limiting_and_ignores_non_chat_routes() {
+        let mut ids: Vec<_> = (0..24).map(|i| format!("custom-{i}")).collect();
+        ids.extend(["gpt-6-luna", "claude-sonnet-5-6", "tts-1", "bad value"].map(String::from));
+        let (default, names) = discover(ids);
+        assert_eq!(default, "gpt-6-luna");
+        assert_eq!(names.len(), 16);
+        assert_eq!(names[1], "claude-sonnet-5-6");
+        assert_eq!(
+            discover(vec!["gpt-image-2".into(), "tts-1".into()]).1.len(),
+            0
+        );
+        assert_eq!(discover(vec!["local-only".into()]).0, "local-only");
+    }
+
     #[test]
     fn only_a_known_available_route_is_recommended() {
         let options = ["custom", "claude-sonnet-5-6", "openai/gpt-6-luna"].map(String::from);

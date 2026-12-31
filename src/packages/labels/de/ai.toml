@@ -276,3 +276,7 @@ description = "Was eine Assistentennachricht die Person mit ask_user gefragt hat
 [labels.de.model.ai.field.running]
 label = "Laufend"
 description = "status: die IDs der Chats der Person, in denen gerade ein Durchlauf läuft"
+
+[labels.de.model.ai.field.recommendation]
+label = "Empfohlenes Modell"
+description = "Das empfohlene Modell und sein Einsatzzweck unter den verfügbaren Modellen, sofern bekannt"

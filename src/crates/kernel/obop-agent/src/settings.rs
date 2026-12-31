@@ -105,7 +105,7 @@ impl Default for Config {
     }
 }
 
-fn env(name: &str) -> Option<String> {
+pub(crate) fn env(name: &str) -> Option<String> {
     std::env::var(name)
         .ok()
         .map(|s| s.trim().to_string())
@@ -118,7 +118,7 @@ const MAX_MODELS: usize = 16;
 const MAX_MODEL_CHARS: usize = 80;
 
 /// A model name as the settings keep it: trimmed, with only the characters a model id has.
-fn model_name(raw: &str) -> Option<String> {
+pub(crate) fn model_name(raw: &str) -> Option<String> {
     let name = raw.trim();
     let ok = !name.is_empty()
         && name.chars().count() <= MAX_MODEL_CHARS
