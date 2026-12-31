@@ -395,8 +395,9 @@ function TypeBlock() {
 
       <h3 className="bb-sub">Scale</h3>
       <p className="hint">
-        Sizes are rem tokens (16px root). Body is 15px comfortable and 13px compact. Headings use
-        weight 600 and tighten tracking as they grow; overlines are uppercase with +0.06em.
+        Sizes are rem tokens (16px root). Body ranges from 13px compact through 15px comfortable to
+        17px sparse. Headings use weight 600 and tighten tracking as they grow; overlines are
+        uppercase with +0.06em.
       </p>
       <div className="table-wrap">
         <table className="table scale stack-sm wrap-md" role="table">
@@ -472,7 +473,7 @@ function SpacingBlock() {
     <Block
       id="spacing"
       title="Spacing, radius and elevation"
-      lead="A 4px base. Space tokens are for padding and gaps, never for sizing text. Corners come from one base radius (Sharp 4, Soft 12, Round 20) and every other radius derives from it, so the Corners setting changes the whole product at once."
+      lead="A 4px base. Space tokens are for padding and gaps, never for sizing text. Corners use five base radii (4, 8, 12, 16 and 20px). Presets can supply their own field and card radii at their chosen step."
     >
       <div className="spec-row">
         <Specimen title="Spacing scale">

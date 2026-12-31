@@ -11,6 +11,7 @@ import {
   t,
   type ThemeSettings,
 } from "@obop/ui";
+import { ThemeSliders } from "../ThemeSliders.tsx";
 import { href } from "../route.ts";
 import { Accessibility } from "./Accessibility.tsx";
 import { Components } from "./Components.tsx";
@@ -120,25 +121,7 @@ function ThemeStrip() {
           { value: "dark", label: t("Dark") },
         ]}
       />
-      <Segmented
-        label={t("Brand book density")}
-        value={theme.density}
-        onChange={(density) => set({ density })}
-        options={[
-          { value: "comfortable", label: t("Comfortable") },
-          { value: "compact", label: t("Compact") },
-        ]}
-      />
-      <Segmented
-        label={t("Brand book corners")}
-        value={theme.radius}
-        onChange={(radius) => set({ radius })}
-        options={[
-          { value: "sharp", label: t("Sharp") },
-          { value: "soft", label: t("Soft") },
-          { value: "round", label: t("Round") },
-        ]}
-      />
+      <ThemeSliders theme={theme} onChange={set} preview />
     </div>
   );
 }

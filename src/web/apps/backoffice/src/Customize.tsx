@@ -32,9 +32,11 @@ import {
 import { MissedPage } from "./MissedPage.tsx";
 import { href } from "./route.ts";
 import { MODEL_TABS, TABS } from "./customizeTabs.ts";
+import { ThemeSliders } from "./ThemeSliders.tsx";
 import { ContrastReport } from "./brand/ContrastReport.tsx";
 import { ACCENTS, applyTheme, hasPersonalTheme, rememberTheme, resolveTheme } from "./theme.ts";
 import {
+  DEFAULT_THEME,
   PALETTES,
   SITE_ACCENT,
   Badge,
@@ -404,17 +406,22 @@ function ThemeTab(props: Props) {
     rememberTheme(patch);
     if (say) notify(t("Saved for you"));
   };
-  // The colour picker reports every step of a drag (`input`, which React's `onChange` hears) and
-  // says once, with its own `change`, that the colour is chosen.
-  const custom = useRef<HTMLInputElement>(null);
+  // React reports every step of a drag. Announce the save once on the native change.
+  const controls = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const el = custom.current!;
-    const chosen = () => notify(t("Saved for you"));
+    const el = controls.current!;
+    const chosen = (event: Event) => {
+      if (
+        event.target instanceof HTMLInputElement &&
+        ["color", "range"].includes(event.target.type)
+      )
+        notify(t("Saved for you"));
+    };
     el.addEventListener("change", chosen);
     return () => el.removeEventListener("change", chosen);
   }, [notify]);
   return (
-    <div className="two theme-tab">
+    <div ref={controls} className="two theme-tab">
       <div className="stack">
         <section className="stack" aria-label={t("Theme")}>
           <div className="preset-grid">
@@ -423,7 +430,7 @@ function ThemeTab(props: Props) {
                 key={a.value}
                 className="preset"
                 aria-pressed={!theme.palette && theme.accent.toLowerCase() === a.value}
-                onClick={() => set({ accent: a.value, mode: "system", radius: "soft" })}
+                onClick={() => set({ ...DEFAULT_THEME, accent: a.value })}
               >
                 <span className="preset-colors" aria-hidden="true">
                   {(a.value === SITE_ACCENT
@@ -438,7 +445,7 @@ function ThemeTab(props: Props) {
             ))}
           </div>
           <details className="presets" open>
-            <summary>{t("Themes")}</summary>
+            <summary>{t("Theme presets")}</summary>
             <div className="preset-grid">
               {PALETTES.map((p) => (
                 <button
@@ -446,7 +453,13 @@ function ThemeTab(props: Props) {
                   className="preset"
                   aria-pressed={theme.palette === p.name}
                   onClick={() =>
-                    set({ palette: p.name, accent: p.hex, mode: p.mode, radius: "soft" })
+                    set({
+                      palette: p.name,
+                      accent: p.hex,
+                      mode: p.mode,
+                      density: p.density,
+                      radius: p.radius,
+                    })
                   }
                 >
                   <span className="preset-colors" aria-hidden="true">
@@ -478,7 +491,6 @@ function ThemeTab(props: Props) {
             ))}
             <label className="swatch custom" title={t("Custom colour")}>
               <input
-                ref={custom}
                 type="color"
                 value={theme.accent}
                 onChange={(e) => set({ accent: e.target.value }, false)}
@@ -500,31 +512,9 @@ function ThemeTab(props: Props) {
             ]}
           />
         </section>
-        <section className="stack">
-          <h3 className="overline">{t("Density")}</h3>
-          <Segmented
-            label={t("Density")}
-            value={theme.density}
-            onChange={(density) => set({ density })}
-            options={[
-              { value: "comfortable", label: t("Comfortable") },
-              { value: "compact", label: t("Compact") },
-            ]}
-          />
-        </section>
-        <section className="stack">
-          <h3 className="overline">{t("Corners")}</h3>
-          <Segmented
-            label={t("Corners")}
-            value={theme.radius}
-            onChange={(radius) => set({ radius })}
-            options={[
-              { value: "sharp", label: t("Sharp") },
-              { value: "soft", label: t("Soft") },
-              { value: "round", label: t("Round") },
-            ]}
-          />
-        </section>
+        <div className="theme-sliders">
+          <ThemeSliders theme={theme} onChange={(patch) => set(patch, false)} />
+        </div>
         <LanguageSection {...props} />
         <div className="actionrow">
           {isAdmin && (
