@@ -15,20 +15,24 @@
     return null;
   }
 
-  var industries = doc.querySelector(".industry-menu");
-  if (industries) {
-    var dismiss = function (event) {
-      if (!industries.contains(event.target)) industries.open = false;
-    };
-    doc.addEventListener("click", dismiss);
-    doc.addEventListener("focusin", dismiss);
-    doc.addEventListener("keydown", function (event) {
-      if (event.key === "Escape" && industries.open) {
-        industries.open = false;
-        industries.querySelector("summary").focus();
+  // Only one navigation panel is open at once. Escape returns to its trigger.
+  var menus = doc.querySelectorAll(".site-header details");
+  var dismiss = function (event) {
+    menus.forEach(function (menu) {
+      if (!menu.contains(event.target)) menu.open = false;
+    });
+  };
+  doc.addEventListener("click", dismiss);
+  doc.addEventListener("focusin", dismiss);
+  doc.addEventListener("keydown", function (event) {
+    if (event.key !== "Escape") return;
+    menus.forEach(function (menu) {
+      if (menu.open) {
+        menu.open = false;
+        menu.querySelector("summary").focus();
       }
     });
-  }
+  });
   var filter = doc.querySelector("#industry-filter");
   if (filter) {
     filter.hidden = false;

@@ -37,7 +37,15 @@ const ownership = [
 <template>
   <div class="front">
     <section class="studio">
-      <div class="studio-photo"><img src="/home/studio.jpg" fetchpriority="high" alt="" /></div>
+      <div class="studio-photo">
+        <img
+          src="/home/studio.webp"
+          srcset="/home/studio-small.webp 1000w, /home/studio.webp 1983w"
+          sizes="(max-width: 35rem) 35rem, (min-width: 96rem) 96rem, 100vw"
+          fetchpriority="high"
+          alt=""
+        />
+      </div>
       <div class="studio-copy">
         <h1>{{ m.home.titleA }}<br />{{ m.home.titleB }}</h1>
         <p>{{ m.home.lead }}</p>

@@ -626,8 +626,7 @@ test.describe("website without JavaScript", () => {
       return { afterCards: before("#can-do", "#get"), beforeKeeps: before("#get", "#keeps") };
     });
     expect(order).toEqual({ afterCards: true, beforeKeeps: true });
-    // The jump lands on a filled pill, not a grey one: with the hero's button off screen it is the
-    // one filled pill of that screen, and the header's "Get started" is the plain button.
+    // The page actions share the same brand fill as the header trial button.
     const fill = (sel: string) =>
       page.locator(sel).evaluate((el) => {
         const cs = getComputedStyle(el);
@@ -635,7 +634,9 @@ test.describe("website without JavaScript", () => {
       });
     expect(await fill(".app-getbox a.app-pill")).toEqual(await fill(".app-hero .app-primary"));
     await expect(page.locator(".app-hero .app-primary")).not.toBeInViewport();
-    expect(await fill(".head-cta .btn.primary")).not.toEqual(await fill(".app-getbox a.app-pill"));
+    expect((await fill(".head-cta .btn.primary")).background).toEqual(
+      (await fill(".app-getbox a.app-pill")).background,
+    );
     await expect(page.locator(".app-getbox .app-or")).toHaveText(s.commandLine);
     await expect(page.locator(".app-getbox pre code")).toBeVisible();
     await expect(page.locator(".app-getbox pre code")).toHaveText(
@@ -1815,16 +1816,14 @@ test.describe("website without JavaScript", () => {
   test("the header has room for its links and buttons in every language, at every width that shows them", async ({
     page,
   }) => {
-    // The industry menu needs a wider bar. Test both sides of the breakpoints.
     for (const [locale, m] of Object.entries(messages))
-      for (const width of [1025, 1152, 1153, 1280, 1408, 1440]) {
+      for (const width of [961, 1025, 1152, 1216, 1280, 1408, 1440]) {
         await page.setViewportSize({ width, height: 700 });
         await page.goto(`${base()}${locale === "en" ? "" : `/${locale}`}/about/`);
-        const links = page.locator("nav.main-nav > a");
-        await expect(links).toHaveCount(m.nav.length);
-        const wide = width >= 1408 || (width > 1152 && (locale === "en" || locale === "de"));
-        if (wide) await expect(links.last()).toBeVisible();
-        else await expect(links.last()).toBeHidden();
+        await page.evaluate(() => document.fonts.ready);
+        const links = page.locator("nav.main-nav > a:visible");
+        await expect(links).toHaveText(m.nav.map((n) => n.label));
+        await expect(page.locator("nav.main-nav .industry-menu summary")).toBeVisible();
         const room = await page.evaluate(() => {
           const shown = [...document.querySelectorAll("header .bar > *, header .bar a")]
             .map((e) => e.getBoundingClientRect())
@@ -4155,11 +4154,9 @@ test.describe("accessibility", () => {
       }
     });
 
-    test("the header button is the plain one on the apps index too, 'Read more' has air above it, and a right-to-left page mirrors the chevrons", async ({
+    test("the trial button stays consistent across app pages, the fold has room and chevrons mirror", async ({
       page,
     }) => {
-      // One filled pill per screen: on the apps pages (the index has none of its own) the header's
-      // "Get started" is the plain button, and on the home page it stays the filled one.
       const header = () =>
         page.locator(".head-cta .btn.primary").evaluate((el) => {
           const cs = getComputedStyle(el);
@@ -4172,7 +4169,7 @@ test.describe("accessibility", () => {
       await page.goto(`${base()}/`);
       const onHome = await header();
       expect(onIndex, "the header button on /apps/ and on an app page").toEqual(onApp);
-      expect(onIndex, "the header button on /apps/ and on the home page").not.toEqual(onHome);
+      expect(onIndex, "the header button on /apps/ and on the home page").toEqual(onHome);
 
       // The fold under a long purpose does not touch the sentence above it.
       for (const width of [375, 1280]) {

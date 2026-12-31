@@ -18,21 +18,15 @@
   padding: var(--space-16);
   padding-inline-start: max(var(--space-16), calc(100% - var(--shell-max) / 2 + var(--space-16)));
   border-inline-end: 1px solid var(--border);
-  background:
-    radial-gradient(
-      50rem 36rem at 0% 0%,
-      color-mix(in oklab, var(--accent-fill) 22%, transparent),
-      transparent
-    ),
-    var(--surface-2);
+  background: linear-gradient(155deg, var(--studio-paper), var(--studio-sage));
 }
 .auth-logo-lg {
   font-size: inherit;
 }
 .auth-claim {
   max-inline-size: 14ch;
-  font-size: var(--text-4xl);
-  font-weight: var(--weight-semibold);
+  font-size: clamp(var(--text-4xl), 4.5vw, 4.5rem);
+  font-weight: 300;
   letter-spacing: -0.03em;
   line-height: 1.08;
 }

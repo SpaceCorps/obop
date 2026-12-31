@@ -98,33 +98,33 @@ export interface Card {
 export function cardSvg(c: Card): string {
   const logo = logoSvg("full", 44, "")
     .replace("<svg ", '<svg x="72" y="64" ')
-    .replace(/currentColor/g, "#f2f1f7");
+    .replace(/currentColor/g, "#eef1ee");
   const title = wrap(c.title, 74, 1000, 3);
   const desc = wrap(c.description, 30, 980, 2);
   const ty = 250;
   const titleLines = title
     .map(
       (l, i) =>
-        `<text x="72" y="${ty + i * 84}" font-size="74" font-weight="600" letter-spacing="-2" fill="#f7f6fb">${esc(l)}</text>`,
+        `<text x="72" y="${ty + i * 84}" font-size="74" font-weight="600" letter-spacing="-2" fill="#f8f9f7">${esc(l)}</text>`,
     )
     .join("");
   const dy = ty + title.length * 84 + 24;
   const descLines = desc
     .map(
       (l, i) =>
-        `<text x="72" y="${dy + i * 42}" font-size="30" font-weight="400" fill="#b3b1c6">${esc(l)}</text>`,
+        `<text x="72" y="${dy + i * 42}" font-size="30" font-weight="400" fill="#c0cec8">${esc(l)}</text>`,
     )
     .join("");
   return `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" font-family="Geist">
 <defs>
-<radialGradient id="g1" cx="85%" cy="-10%" r="70%"><stop offset="0" stop-color="#8c64f7" stop-opacity=".55"/><stop offset="1" stop-color="#8c64f7" stop-opacity="0"/></radialGradient>
-<radialGradient id="g2" cx="0%" cy="100%" r="60%"><stop offset="0" stop-color="#6d3fd0" stop-opacity=".35"/><stop offset="1" stop-color="#6d3fd0" stop-opacity="0"/></radialGradient>
+<radialGradient id="g1" cx="85%" cy="-10%" r="70%"><stop offset="0" stop-color="#a6c4b8" stop-opacity=".55"/><stop offset="1" stop-color="#a6c4b8" stop-opacity="0"/></radialGradient>
+<radialGradient id="g2" cx="0%" cy="100%" r="60%"><stop offset="0" stop-color="#2c4039" stop-opacity=".35"/><stop offset="1" stop-color="#2c4039" stop-opacity="0"/></radialGradient>
 </defs>
-<rect width="1200" height="630" fill="#14131a"/><rect width="1200" height="630" fill="url(#g1)"/><rect width="1200" height="630" fill="url(#g2)"/>
+<rect width="1200" height="630" fill="#15211e"/><rect width="1200" height="630" fill="url(#g1)"/><rect width="1200" height="630" fill="url(#g2)"/>
 ${logo}
-<text x="1128" y="94" font-size="26" font-weight="600" text-anchor="end" fill="#9b78f0">${esc(c.label)}</text>
+<text x="1128" y="94" font-size="26" font-weight="600" text-anchor="end" fill="#dcebe3">${esc(c.label)}</text>
 ${titleLines}${descLines}
-<rect x="72" y="570" width="64" height="4" rx="2" fill="#8c64f7"/>
+<rect x="72" y="570" width="64" height="4" rx="2" fill="#a6c4b8"/>
 </svg>`;
 }
 
@@ -138,8 +138,6 @@ export function renderPng(svg: string): Buffer {
 
 /** The favicon tile as a 180 px PNG for iOS and as the Organization logo. */
 export function appleTouchIcon(): Buffer {
-  const svg = readFileSync(join(SITE_ROOT, "public/favicon.svg"), "utf8")
-    .replace(/<style>[\s\S]*?<\/style>/, "")
-    .replace('class="t"', 'fill="#6d3fd0"');
+  const svg = readFileSync(join(SITE_ROOT, "public/favicon.svg"), "utf8");
   return new Resvg(svg, { fitTo: { mode: "width", value: 180 } }).render().asPng();
 }

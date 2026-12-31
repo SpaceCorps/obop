@@ -373,7 +373,15 @@
   }
 }
 
-/* Public site photography and interactive examples. */
+/* Shared by the website, sign-up and deployed workspaces. The font licence
+   is alongside the asset. Geist supplies scripts outside the Latin subset. */
+@font-face {
+  font-family: "Albert Sans";
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+  src: url("./albert-sans.woff2") format("woff2");
+}
 :root {
   --font-studio: "Albert Sans", var(--font-sans);
   --studio-bg: light-dark(#eef1ee, #15211e);
@@ -381,6 +389,8 @@
   --studio-card: light-dark(#fdfdfc, #22342e);
   --studio-ink: light-dark(#1f2b28, #f8f9f7);
   --studio-muted: light-dark(#55635e, #c0cec8);
+  --studio-subtle: light-dark(#596762, #adbfba);
+  --studio-control: light-dark(#6b7b74, #82968f);
   --studio-line: light-dark(#c5d0ca, #4a6057);
   --studio-fill: light-dark(#2c4039, #dcebe3);
   --studio-on-fill: light-dark(#f8f9f7, #182820);

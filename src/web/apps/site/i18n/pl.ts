@@ -80,6 +80,7 @@ export const pl: Messages = {
     { label: "Dokumentacja", href: "/docs/" },
     { label: "Blog", href: "/blog/" },
     { label: "Cennik", href: "/pricing/" },
+    { label: "O nas", href: "/about/" },
   ],
   footer: {
     groups: [

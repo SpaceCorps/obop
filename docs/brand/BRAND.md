@@ -32,8 +32,8 @@ All colours are OKLCH ramps with the same lightness ladder in every hue, 50 to 9
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | L | .972 | .945 | .89 | .825 | .745 | .66 | .57 | .485 | .40 | .32 | .235 |
 
-- **Neutral:** cool grey (hue 265, chroma 0.004 to 0.022).
-- **Accent:** one hue chosen by the person or the instance admin; its ramp is generated.
+- **Neutral:** the web apps use the same sage canvas, paper panels and dark ink as the public site.
+- **Accent:** dark green by default. A personal or instance choice uses the generated accent ramp.
 - **Signals:** success (152), warning (78), danger (22), info (245).
 - **Semantic tokens** are what components use: `--bg`, `--surface`, `--surface-2/3`, `--border`,
   `--border-strong`, `--border-control`, `--text`, `--text-muted`, `--text-subtle`, `--accent-fill`,
@@ -48,9 +48,8 @@ All colours are OKLCH ramps with the same lightness ladder in every hue, 50 to 9
 
 ## 3. Typography
 
-- **Sans: Geist Variable** (SIL OFL 1.1, `@fontsource-variable/geist`, self-hosted). Precise and calm at
-  small sizes, true tabular lining figures for money, one variable file per script, Latin, Latin
-  Extended, Cyrillic and Vietnamese. Chosen over Inter for a less generic voice at the same legibility.
+- **Sans: Albert Sans** (SIL OFL 1.1, self-hosted). Light display headings and regular body text.
+  Geist Variable supplies scripts outside the Latin subset.
 - **Mono: Geist Mono Variable** (OFL 1.1) for code, identifiers, API paths.
 - No fonts from third-party CDNs; fallback stack `ui-sans-serif, system-ui, ...`.
 - **Scale** (rem on a 16 px root): display 72, 5xl 52, 4xl 38, 3xl 30, 2xl 24, xl 20, lg 18, md 16,

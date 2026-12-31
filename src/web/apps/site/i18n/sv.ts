@@ -80,6 +80,7 @@ export const sv: Messages = {
     { label: "Dokumentation", href: "/docs/" },
     { label: "Blogg", href: "/blog/" },
     { label: "Priser", href: "/pricing/" },
+    { label: "Om obop", href: "/about/" },
   ],
   footer: {
     groups: [

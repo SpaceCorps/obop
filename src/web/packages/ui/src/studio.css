@@ -1,0 +1,34 @@
+/* Web surfaces share the public site's palette. The theme picker still owns
+   the calculated fill, ink and foreground when an accent has been chosen. */
+/* Match the base tokens' specificity also when the OS chooses dark mode. */
+:root:not([data-theme]),
+:root[data-theme] {
+  --bg: var(--studio-bg);
+  --surface: var(--studio-card);
+  --surface-2: var(--studio-paper);
+  --surface-3: var(--studio-mist);
+  --text: var(--studio-ink);
+  --text-muted: var(--studio-muted);
+  --text-subtle: var(--studio-subtle);
+  --border: var(--studio-line);
+  --border-strong: color-mix(in srgb, var(--studio-line) 76%, var(--studio-muted));
+  --border-control: var(--studio-control);
+}
+:root:not([data-custom-accent]) {
+  --accent-fill: var(--studio-fill);
+  --accent-ink: var(--studio-fill);
+  --on-accent: var(--studio-on-fill);
+}
+body {
+  font-family: var(--font-studio);
+}
+:root:not([data-radius="sharp"]) .btn:is(.primary, .ghost) {
+  border-radius: var(--radius-pill);
+}
+.btn.primary {
+  box-shadow: none;
+  border-color: transparent;
+}
+.btn.primary:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-fill), var(--on-accent) 9%);
+}

@@ -15,7 +15,7 @@ const md = computed(() => {
 </script>
 
 <template>
-  <footer class="site-footer" :class="{ 'studio-footer': fm.layout === 'home' }">
+  <footer class="site-footer">
     <div class="wrap">
       <div class="foot-top">
         <div class="foot-brand">
@@ -33,9 +33,12 @@ const md = computed(() => {
           <div v-for="g in m.footer.groups" :key="g.title">
             <h2>{{ g.title }}</h2>
             <ul>
-              <li v-for="l in g.links" :key="l.href">
-                <a :href="href(l.href)">{{ l.label }}</a>
-              </li>
+              <template v-for="l in g.links" :key="l.href">
+                <li>
+                  <a :href="href(l.href)">{{ l.label }}</a>
+                </li>
+                <li v-if="l.href === '/apps/'"><a href="/industries/" lang="en">Industries</a></li>
+              </template>
             </ul>
           </div>
         </nav>

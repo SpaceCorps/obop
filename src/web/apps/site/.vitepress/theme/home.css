@@ -1,196 +1,3 @@
-/* The landing page and the industry directory share type and colours. */
-:is(.front, .studio-header, .studio-footer, .catalog-header, .industry-story, .industry-directory) {
-  font-family: var(--font-studio);
-  --text: var(--studio-ink);
-  --text-muted: var(--studio-muted);
-  --accent-ink: var(--studio-fill);
-  --accent-fill: var(--studio-fill);
-  --surface: var(--studio-paper);
-  --surface-2: var(--studio-bg);
-  --surface-3: var(--studio-mist);
-  --border: var(--studio-line);
-  --focus: var(--studio-fill);
-  color: var(--studio-ink);
-}
-:is(.studio-header, .catalog-header, .front, .industry-story, .industry-directory) .btn {
-  font-family: inherit;
-  border-radius: 999px;
-  font-weight: 500;
-}
-:is(.studio-header, .catalog-header, .front, .industry-story, .industry-directory) .btn.primary {
-  color: var(--studio-on-fill);
-  background: var(--studio-fill);
-  border-color: transparent;
-  box-shadow: none;
-}
-:is(.studio-header, .catalog-header, .front, .industry-story, .industry-directory)
-  .btn.primary:hover {
-  background: color-mix(in srgb, var(--studio-fill), var(--studio-on-fill) 12%);
-}
-:is(.studio-header, .catalog-header) .industry-menu summary {
-  font-weight: 400;
-}
-.studio-header {
-  position: relative;
-  background: var(--studio-bg);
-  border: 0;
-  backdrop-filter: none;
-}
-.studio-header .bar {
-  max-inline-size: 72.5rem;
-  block-size: auto;
-  padding: 1.75rem 1.5rem;
-  gap: 0.5rem;
-}
-.studio-header .logo-link {
-  padding: 0;
-  margin-inline-end: 1.5rem;
-}
-.studio-header nav.main-nav {
-  display: flex;
-  align-items: center;
-  gap: 1rem;
-}
-.studio-header nav.main-nav > a,
-.studio-header .industry-menu summary {
-  font-size: 1rem;
-  color: var(--studio-fill);
-  font-weight: 400;
-  line-height: 1.6;
-}
-.studio-header .head-cta {
-  gap: 0.625rem;
-}
-.studio-header .head-cta .btn {
-  padding: 0.625rem 1.375rem;
-  min-block-size: 2.875rem;
-  font-size: 1rem;
-}
-.studio-header .head-cta .ghost {
-  padding-inline: 0.875rem;
-  color: var(--studio-fill);
-  font-weight: 400;
-}
-.studio-header .header-search {
-  display: none;
-}
-.studio-header .search-link {
-  display: inline-grid;
-}
-.studio-header :is(.theme-toggle, .search-link, details.lang summary) {
-  color: var(--studio-muted);
-}
-@container (min-width: 72.01rem) {
-  :root .studio-header nav.main-nav {
-    display: flex;
-  }
-  :root .studio-header .logo-link {
-    margin-inline-end: 1.5rem;
-  }
-  :root:not(:lang(en)) .studio-header nav.main-nav {
-    gap: 0.5rem;
-  }
-  :root .studio-header details.menu {
-    display: none;
-  }
-}
-@container (max-width: 72rem) {
-  .studio-header .bar {
-    flex-wrap: wrap;
-    row-gap: 1rem;
-  }
-  :root .studio-header nav.main-nav {
-    display: flex;
-    order: 5;
-    flex: 1 0 100%;
-    justify-content: space-between;
-    flex-wrap: wrap;
-    gap: 0.25rem 0.5rem;
-  }
-  .studio-header .bar .logo-link {
-    margin-inline-end: auto;
-  }
-  .studio-header .main-nav > a,
-  .studio-header .industry-menu summary {
-    padding-inline: 0;
-  }
-  .studio-header .head-cta {
-    display: flex;
-  }
-  .studio-header .head-cta .ghost,
-  .studio-header .search-link {
-    display: none;
-  }
-  .studio-header .menu-panel {
-    max-block-size: calc(100dvh - 10rem);
-    overflow: auto;
-  }
-  .studio-header .menu-panel .menu-cta {
-    display: flex;
-  }
-  .studio-header .industry-panel {
-    max-block-size: calc(100dvh - 10rem);
-  }
-  .studio-header .industry-columns {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
-@container (max-width: 36rem) {
-  .studio-header .bar {
-    column-gap: 0.25rem;
-  }
-  .studio-header .head-cta .primary {
-    padding-inline: 1rem;
-  }
-  .studio-header .theme-toggle,
-  .studio-header details.lang summary,
-  .studio-header details.menu summary {
-    inline-size: 1.85rem;
-  }
-  .studio-header nav.main-nav > a,
-  .studio-header .industry-menu summary {
-    font-size: 0.91rem;
-  }
-  .studio-header .industry-columns {
-    grid-template-columns: 1fr;
-  }
-}
-@container (max-width: 24rem) {
-  .studio-header .bar {
-    padding-inline: 1rem;
-  }
-  .studio-header .head-cta .primary {
-    padding-inline: 0.625rem;
-    font-size: 0.875rem;
-  }
-  .studio-header nav.main-nav > a,
-  .studio-header .industry-menu summary {
-    font-size: 0.84rem;
-  }
-}
-/* The same trial link is in the menu and hero on narrow phones. */
-@container (max-width: 22.5rem) {
-  .studio-header .head-cta {
-    display: none;
-  }
-}
-@container (max-width: 28rem) {
-  :root:not(:lang(en)) .studio-header .head-cta {
-    display: none;
-  }
-}
-@container (max-width: 20rem) {
-  .studio-header .bar {
-    padding-inline: 0.4rem;
-    column-gap: 0;
-  }
-  .studio-header .logo-wrap svg {
-    max-inline-size: 4rem;
-  }
-}
-.catalog-header {
-  background: var(--studio-bg);
-}
 main:has(.industry-story, .industry-directory) {
   background: var(--studio-paper);
 }
@@ -288,7 +95,10 @@ main:has(.industry-story, .industry-directory) {
 }
 .studio-photo {
   inset-block-start: auto;
-  block-size: min(100%, clamp(25rem, 56.25vw, 56.25rem));
+  /* Keep the designers in frame, even on a large desktop or a Retina display. */
+  inline-size: min(100%, 96rem);
+  margin-inline: auto;
+  block-size: clamp(14rem, 40vw, 38.4rem);
 }
 .studio-photo img {
   object-position: 50% 100%;
@@ -300,18 +110,24 @@ main:has(.industry-story, .industry-directory) {
   inset: 0;
 }
 .studio-photo::after {
-  background: linear-gradient(
-    var(--studio-bg) 3%,
-    color-mix(in srgb, var(--studio-bg) 72%, transparent) 30%,
-    color-mix(in srgb, var(--studio-bg) 40%, transparent) 50%,
-    transparent 72%
-  );
+  background: linear-gradient(var(--studio-bg), transparent 49%);
+}
+@media (min-width: 90rem) {
+  .studio-photo {
+    mask-image: linear-gradient(
+      to right,
+      transparent,
+      var(--studio-ink) 10%,
+      var(--studio-ink) 90%,
+      transparent
+    );
+  }
 }
 .studio-copy {
   position: relative;
   max-inline-size: 60rem;
   margin-inline: auto;
-  padding: clamp(3.5rem, 6vw, 5rem) 1.5rem clamp(14.375rem, 28vw, 27.5rem);
+  padding: clamp(3.5rem, 6vw, 5rem) 1.5rem clamp(12.5rem, 28vw, 27rem);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -951,24 +767,6 @@ main:has(.industry-story, .industry-directory) {
   color: var(--studio-dusk);
   background: var(--studio-cloud);
 }
-.studio-footer {
-  --text: var(--studio-cloud);
-  --text-muted: color-mix(in srgb, var(--studio-cloud) 80%, var(--studio-dusk));
-  --accent-ink: var(--studio-cloud);
-  --border: color-mix(in srgb, var(--studio-cloud) 25%, var(--studio-dusk));
-  --focus: var(--studio-cloud);
-  border: 0;
-  background: var(--studio-dusk);
-  color: var(--text);
-  padding-block-start: 1rem;
-}
-.studio-footer .wrap {
-  max-inline-size: 72.5rem;
-}
-.studio-footer .pill {
-  color: var(--studio-ink);
-  background: var(--studio-bg);
-}
 @media (max-width: 63rem) {
   .picker-columns,
   .picker:has(#st-market:checked) .picker-columns {
@@ -980,7 +778,7 @@ main:has(.industry-story, .industry-directory) {
 }
 @media (max-width: 47.5rem) {
   .studio-photo img {
-    object-position: 70% 100%;
+    object-position: 52% 100%;
   }
   .packing {
     block-size: auto;
