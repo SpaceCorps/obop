@@ -2902,6 +2902,15 @@ pub fn admin_module() -> Module {
                 "Dependencies with their requirement and how each stands (a list)",
             ),
             list(
+                "supported_modules",
+                "Optional integrations with their version requirements and compatibility (a list)",
+            ),
+            f(
+                "launcher",
+                "Whether the module has a standalone launcher app",
+            )
+            .kind(FieldKind::Bool),
+            list(
                 "dependents",
                 "Ids of the installed modules that need this one (a list)",
             ),
