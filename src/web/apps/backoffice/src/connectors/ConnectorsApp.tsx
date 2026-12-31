@@ -17,26 +17,19 @@ import type { Provider } from "./model.ts";
 import { Compliance, Overview, PreviewPage, Register } from "./Sections.tsx";
 import { Wizard } from "./Wizard.tsx";
 
-// These are first-party Marketplace extensions of Connectors, not separate launcher apps.
-const PROVIDER_EXTENSIONS = [
-  "discord_connector",
-  "telegram_connector",
-  "whatsapp_connector",
-  "instagram_connector",
-] as const;
-const providerExtension = (model: string) =>
-  PROVIDER_EXTENSIONS.find((id) => model.startsWith(`${id}_`));
+import { MessagingSetup } from "./MessagingSetup.tsx";
+import {
+  PROVIDER_EXTENSIONS,
+  providerExtension,
+  extensionName,
+  type MessagingRecipe,
+} from "./messagingRecipes.ts";
+
 function extensionTitle(model: string) {
   const id = providerExtension(model);
   if (!id) return "";
-  const provider = {
-    discord_connector: "Discord",
-    telegram_connector: "Telegram",
-    whatsapp_connector: "WhatsApp",
-    instagram_connector: "Instagram",
-  }[id];
   const kind = model.slice(id.length + 1);
-  return `${provider} · ${kind.replaceAll("_", " ")}`;
+  return `${extensionName[id]} · ${kind === "setup" ? t("Setup") : kind.replaceAll("_", " ")}`;
 }
 
 /** Pages of the app that are not a model's own list. */
@@ -125,6 +118,7 @@ export function ConnectorsNav({ app, route }: { app: App; route: Route }) {
             <span className="overline side-label" aria-hidden="true">
               {entries[0].module.name}
             </span>
+            {link(`${id}_setup`, t("Setup"))}
             {entries.map(({ model }) => record(model.name))}
           </Fragment>
         );
@@ -172,13 +166,20 @@ function Frame({ app, label, children }: { app: App; label: string; children: Re
 export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: Go }) {
   const d = useData();
   const providers = useRows("connector_provider");
-  const [wizard, setWizard] = useState<{ initial?: string } | null>(null);
+  const [wizard, setWizard] = useState<{ initial?: string; recipe?: MessagingRecipe } | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const isAdmin = d.models.has("processing_register");
   const info = d.models.get(route.model);
   const extension = info && providerExtension(route.model) === info.module.id ? info : undefined;
   const model = extension?.model ?? app.module.models.find((m) => m.name === route.model);
-  const section = sectionOf(app, route.model, isAdmin, !!extension);
+  const setupId = providerExtension(route.model);
+  const setup =
+    setupId &&
+    route.model === `${setupId}_setup` &&
+    [...d.models.values()].some((item) => item.module.id === setupId)
+      ? setupId
+      : undefined;
+  const section = sectionOf(app, route.model, isAdmin, !!extension || !!setup);
   // Said on the overview that stands in for such an address.
   const missed = !!route.model && route.model !== section;
 
@@ -193,6 +194,7 @@ export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: 
     <Wizard
       providers={providers.rows as unknown as Provider[]}
       initial={wizard.initial}
+      recipe={wizard.recipe}
       isAdmin={isAdmin}
       onClose={() => setWizard(null)}
       onDone={async (id) => {
@@ -208,6 +210,23 @@ export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: 
     />
   );
   const detailEl = detail && <ConnectionDetail id={detail} onClose={() => setDetail(null)} />;
+
+  if (setup)
+    return (
+      <>
+        <Frame app={app} label={extensionTitle(section)}>
+          <MessagingSetup
+            app={app}
+            extension={setup}
+            providers={providers.rows as unknown as Provider[]}
+            isAdmin={isAdmin}
+            onRecipe={(recipe) => setWizard({ initial: recipe.provider, recipe })}
+          />
+        </Frame>
+        {wizardEl}
+        {detailEl}
+      </>
+    );
 
   if ((OWN as readonly string[]).includes(section)) {
     const s = section as Own;

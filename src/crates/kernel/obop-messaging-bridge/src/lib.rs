@@ -149,6 +149,9 @@ pub struct Event {
     pub origin: String,
     pub body: String,
 }
+fn masked(s: &str) -> bool {
+    s.starts_with("psn_") || s.starts_with("TKN_") || s == "[redacted]"
+}
 pub fn envelope(p: Provider, id: &str, raw: &[u8]) -> Option<Event> {
     let d = strict_json(raw)?;
     if d["id"].as_str() != Some(id) {
@@ -159,6 +162,9 @@ pub fn envelope(p: Provider, id: &str, raw: &[u8]) -> Option<Event> {
         return None;
     }
     let r = &rows[0];
+    if masked(r["content"].as_str()?) {
+        return None;
+    }
     let m = d["model"].as_str()?;
     let t = d["type"].as_str()?;
     let (mode, event, source, origin, body) =
@@ -173,7 +179,11 @@ pub fn envelope(p: Provider, id: &str, raw: &[u8]) -> Option<Event> {
         } else if !p.private() && m == p.model("public_message") && t == format!("{m}.create") {
             let n = r["sender_name"].as_str()?;
             let o = r["origin"].as_str()?;
-            if !matches!(o, "game" | "other") || !text(n, 100) || n.contains(['\n', '\r', '\t']) {
+            if !matches!(o, "game" | "other")
+                || !text(n, 100)
+                || masked(n)
+                || n.contains(['\n', '\r', '\t'])
+            {
                 return None;
             }
             (
@@ -304,3 +314,4 @@ pub fn strict_json(bytes: &[u8]) -> Option<J> {
 }
 
 pub mod handoff;
+pub mod service_event;

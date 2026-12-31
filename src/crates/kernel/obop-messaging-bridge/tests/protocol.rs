@@ -262,3 +262,21 @@ fn ambiguous_json_rejected() {
     assert!(obop_messaging_bridge::strict_json(br#"{"x":1,"x":2}"#).is_none());
     assert!(obop_messaging_bridge::strict_json(br#"{"x":[{"a":1,"a":2}]}"#).is_none());
 }
+
+#[test]
+fn native_masked_content_never_reaches_a_provider() {
+    for value in ["psn_abc", "TKN_123", "[redacted]"] {
+        let raw = fixture(
+            Provider::Discord,
+            "outbound.approve",
+            json!({"number":"COMM-1","route_key":"route-1","state":"approved","content":value}),
+        );
+        assert!(envelope(Provider::Discord, "delivery-1", &raw).is_none());
+        let raw = fixture(
+            Provider::Discord,
+            "public_message.create",
+            json!({"event_key":"event-1","source_channel":"source-1","origin":"game","sender_name":value,"content":"hello"}),
+        );
+        assert!(envelope(Provider::Discord, "delivery-1", &raw).is_none());
+    }
+}

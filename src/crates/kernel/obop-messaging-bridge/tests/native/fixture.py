@@ -139,3 +139,40 @@ if os.getenv("OBOP_FIXTURE_HANDOFF")=="true":
     linked=handoff("crm",{"lead":lid},verify_lead);assert handoff("crm",{"lead":lid},verify_lead)==linked
     receipt("crm",linked,approved["number"]);assert call(admin,"lead","get",{"id":lid})["title"]==lead["title"]
     c.close();print("Optional CRM: scoped existing lead lookup and immutable native association receipt; no lead/customer creation or chat copy by handoff")
+
+if os.getenv("OBOP_FIXTURE_PUBLIC_ROUTE")=="true":
+    from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
+    import threading
+    received=[]
+    class MockReceiver(BaseHTTPRequestHandler):
+        def log_message(self,*args):pass
+        def do_POST(self):
+            raw=self.rfile.read(int(self.headers.get("Content-Length","0")));id=self.headers.get("webhook-id","");ts=self.headers.get("webhook-timestamp","")
+            expected="v1,"+base64.b64encode(hmac.new(secret.encode(),id.encode()+b"."+ts.encode()+b"."+raw,hashlib.sha256).digest()).decode()
+            if self.path!="/obop/out" or not hmac.compare_digest(self.headers.get("webhook-signature",""),expected):self.send_response(401);self.end_headers();return
+            doc=json.loads(raw);assert doc["id"]==id;received.append(doc);self.send_response(200);self.end_headers();self.wfile.write(b"{}")
+    server=ThreadingHTTPServer(("127.0.0.1",0),MockReceiver);threading.Thread(target=server.serve_forever,daemon=True).start()
+    try:
+        call(admin,"provider_policy","create",{"provider":"webhook_out","enabled":True,"users_may_use":True,"dpa_recorded":True})
+        model="discord_connector_public_message";fields=["event_key","source_channel","origin","sender_name","content"]
+        incoming=call(admin,"connection","create",{"name":"Synthetic public game staging","provider":"webhook_in","config":json.dumps({"target_model":model,"mapping":""}),"credentials":json.dumps({"signing_secret":secret}),"field_allowlist":json.dumps({model:fields})});cid=incoming["id"]
+        call(admin,"consent","create",{"connection":cid,"purpose":"Synthetic public stage only","legal_basis":"contract"});call(admin,"connection","connect",{"id":cid})
+        channel=call(admin,"discord_connector_channel","create",{"name":"Synthetic public game channel","channel_key":"fixture.game.public","connection_id":cid,"provider":"game","direction":"inbound","visibility":"public","allow_public_mirror":True,"enabled":True})
+        route=call(admin,"discord_connector_route","create",{"name":"Synthetic mirror","route_key":"fixture-public","mode":"mirror","source_channel":channel["id"],"destination_provider":"discord","destination_channel":"123456789012345678","enabled":True});assert route["source_channel"]==channel["id"]
+        native=call(admin,"connection","create",{"name":"Synthetic scoped egress","provider":"webhook_out","config":json.dumps({"url":f"http://127.0.0.1:{server.server_port}/obop/out","events":model+".create"}),"credentials":json.dumps({"signing_secret":secret}),"field_allowlist":json.dumps({model:fields}),"policy":json.dumps({"fields":{model+".sender_name":"allow",model+".content":"allow"}})})
+        oid=native["id"];call(admin,"consent","create",{"connection":oid,"purpose":"Synthetic and explicit public route only","legal_basis":"contract"});call(admin,"connection","connect",{"id":oid})
+        # Same shape and stable key as the Rust backend fixture, no sender ID or raw private data.
+        scope="fixture.game";external="event-public-1";source=channel["id"]
+        event_key=hashlib.sha256(json.dumps(["game",scope,source,external],separators=(",",":")).encode()).hexdigest()
+        row=dict(event_key=event_key,source_channel=source,origin="game",sender_name="Pilot",content="Synthetic public event");raw=json.dumps(row).encode();headers=protocol.headers(secret,event_key,raw)
+        status,answer=post("/hooks/in/"+cid,raw=raw,headers=headers);assert status==202 and answer.get("accepted")==1,(status,answer)
+        assert post("/hooks/in/"+cid,raw=raw,headers=headers)[0]==401
+        for _ in range(60):
+            if received:break
+            time.sleep(.25)
+        assert len(received)==1,received
+        event=received[0];assert event["model"]==model and event["type"]==model+".create";out=event["records"][0]
+        for k,v in row.items():assert out[k]==v,(k,out)
+        assert "sender_id" not in out and "external_event_id" not in out
+        print("Actual native signed public game-stage ingress and scoped webhook egress -> local verified mock, exactly one event, no private fields or provider calls")
+    finally:server.shutdown();server.server_close()
