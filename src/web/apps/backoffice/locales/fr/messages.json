@@ -317,7 +317,6 @@
   "Custom: {groups} only. Choose a level above to fix it.": "Personnalisé : {groups} seulement. Choisissez un niveau ci-dessus pour corriger.",
   "Decide later": "Décider plus tard",
   "Delete this chat?": "Supprimer cette conversation ?",
-  "Enter sends, Shift+Enter adds a line": "Entrée pour envoyer, Maj+Entrée pour aller à la ligne",
   "Everything": "Tout",
   "All approved, billable time is billed already.": "Tout le temps approuvé et facturable est déjà facturé.",
   "Full": "Complète",
@@ -4162,5 +4161,8 @@
   "Models: {list}": "Modèles : {list}",
   "none": "aucun",
   "Models: any": "Modèles : tous",
-  "Connect a model service below and switch a model on.": "Connectez un service de modèles ci-dessous et activez un modèle."
+  "Connect a model service below and switch a model on.": "Connectez un service de modèles ci-dessous et activez un modèle.",
+  "Attach files": "Joindre des fichiers",
+  "Attached files, saved in Documents:": "Fichiers joints, enregistrés dans Documents :",
+  "Remove {name}": "Retirer {name}"
 }

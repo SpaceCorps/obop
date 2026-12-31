@@ -294,10 +294,15 @@ async fn json_call(r: &axum::Router, token: Option<&str>, path: &str, body: J) -
 async fn instance() -> (axum::Router, String, App) {
     let app = App::new();
     let auth = Arc::new(Auth::with_test_params(app.store.backend()));
-    let groups: Vec<String> = ["product.user", "product.manager", "base.user"]
-        .iter()
-        .map(|g| g.to_string())
-        .collect();
+    let groups: Vec<String> = [
+        "product.user",
+        "product.manager",
+        "base.user",
+        "documents.user",
+    ]
+    .iter()
+    .map(|g| g.to_string())
+    .collect();
     auth.create_user("maker", "a long enough password", &groups)
         .unwrap();
     let router = obop_http::router(
@@ -323,7 +328,7 @@ async fn run_upload(o: crate::Opts, a: OwnedArgs) -> Result<J, String> {
             &o,
             &Args {
                 file: &a.file,
-                field: Some(&a.field),
+                field: (!a.field.is_empty()).then_some(a.field.as_str()),
                 record: a.record.as_deref(),
                 content_type: None,
                 url: Some(&a.url),
@@ -451,3 +456,37 @@ async fn a_redirect_is_not_followed_with_the_token_and_the_file() {
     assert_eq!(l, "error: the instance answered 307");
     assert_eq!(hits.load(Ordering::SeqCst), 0);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_upload_without_a_field_is_filed_in_documents() {
+    let (router, token, app) = instance().await;
+    app.installer
+        .install_outcome(DOCUMENTS, "upload", "test")
+        .unwrap();
+    let url = on_a_socket(router.clone()).await;
+    let dir = scratch("filed");
+    let file = write(&dir, "Lease 2026.pdf", b"%PDF-1.4\n%%EOF\n");
+    let answer = run_upload(
+        remote_opts(Some(&token)),
+        OwnedArgs {
+            file,
+            field: String::new(),
+            record: None,
+            url,
+        },
+    )
+    .await;
+    let answer = answer.unwrap();
+    assert_eq!(answer["record"]["model"], "documents_document", "{answer}");
+    let (s, v) = json_call(
+        &router,
+        Some(&token),
+        "/api/documents_document/get",
+        json!({"id": answer["record"]["id"]}),
+    )
+    .await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["value"]["title"], "Lease 2026");
+}
+
+const DOCUMENTS: &str = include_str!("../../../packages/documents.toml");
