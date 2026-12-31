@@ -33,7 +33,7 @@ export type BaseInputProps = {
  * focus, so a selection, a select-all or an automated fill behaves as in any other box. While it
  * has the focus it holds exactly what the person types; `emit` turns that into what the form keeps
  * (the stored unit, or the text itself when it does not read, so the form's own check names the
- * problem).
+ * problem). A value that changes otherwise (a save lands, someone else's change) is shown at once.
  */
 export function useTypedText(
   value: Edit,
@@ -44,27 +44,30 @@ export function useTypedText(
 ) {
   const [focused, setFocused] = useState(false);
   const [text, setText] = useState("");
+  // The value that `text` stands for: with another one, the text is out of date.
+  const [of, setOf] = useState(value);
   const typing = edit(String(value));
   const reading = show(String(value));
+  const take = (typed: string) => {
+    const v = emit(typed);
+    setText(typed);
+    setOf(v);
+    onChange(v);
+  };
   return {
     focused,
-    text: focused ? text : typing,
+    text: focused && value === of ? text : typing,
     /** The reading form to draw over the box, or null when it reads as it is typed. */
     shown: !focused && reading !== typing ? reading : null,
     onFocus: () => {
       setText(typing);
+      setOf(value);
       setFocused(true);
     },
     onBlur: () => setFocused(false),
-    onChange: (typed: string) => {
-      setText(typed);
-      onChange(emit(typed));
-    },
+    onChange: take,
     /** Replace the text, as a pick from a popover does. */
-    set: (typed: string) => {
-      setText(typed);
-      onChange(emit(typed));
-    },
+    set: take,
   };
 }
 

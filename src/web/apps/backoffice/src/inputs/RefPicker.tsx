@@ -379,8 +379,9 @@ export function RefPicker(p: RefPickerProps) {
       it.kind === "rec" ? it.id === current : it.kind === "none" && !current,
     );
     if (at < 0) return;
-    setActive((a) => (a === began.current ? at : a));
+    const was = began.current;
     began.current = at;
+    setActive((a) => (a === was ? at : a));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current]);
 

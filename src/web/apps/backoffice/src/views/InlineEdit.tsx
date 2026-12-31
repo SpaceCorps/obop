@@ -1,10 +1,26 @@
 import { t, useWorded, type Wording } from "@obop/ui";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { FieldMeta, Row } from "../api.ts";
 import { useData } from "../data.tsx";
 import { fromEdit, sameAsStored, toEdit, type Edit } from "../edit.ts";
 import { FieldInput } from "../fields.tsx";
 import { focusQuietly } from "../inputs/form.ts";
+
+/** Drawn as a select or a switch, a currency code too (`FieldInput`). */
+const isSwitched = (f: FieldMeta) =>
+  f.kind === "select" || f.kind === "bool" || (f.kind === "text" && f.name === "currency");
+/** Chosen, not typed. */
+const isChoice = (f: FieldMeta) => isSwitched(f) || f.kind === "ref";
+
+/** Whether all the text of the box that has the focus in `el` is selected (an empty one: always). */
+function allSelected(el: HTMLElement | null): boolean {
+  const box = document.activeElement;
+  if (!el?.contains(box)) return false;
+  if (!(box instanceof HTMLInputElement || box instanceof HTMLTextAreaElement)) return false;
+  // A number box does not tell where its selection is, only what is selected.
+  if (box.selectionStart === null) return String(window.getSelection()) === box.value;
+  return box.selectionStart === 0 && box.selectionEnd === box.value.length;
+}
 
 /**
  * A cell turned into an input: Enter saves, Escape cancels, a select or switch saves when changed.
@@ -55,14 +71,21 @@ export function InlineEdit(props: {
   const before = useRef<{ typed: typeof typed } | null>(null);
   // That form has just closed without a record: true until the press that closed it is over.
   const back = useRef(false);
+  // A new value of the row takes the place of the one in the box, and the selection with it: where
+  // all of the old one was selected, all of the new one is, so that typing still replaces it.
+  const root = useRef<HTMLDivElement>(null);
+  const drawn = useRef(stored);
+  const whole = !typed && stored !== drawn.current && allSelected(root.current);
+  useLayoutEffect(() => {
+    drawn.current = stored;
+    if (whole) (document.activeElement as HTMLInputElement).select();
+    // Only for a new value: `whole` is read while the old one is still in the box.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stored]);
 
-  // A change that was taken back is none: the row may hold a newer value than the one started from.
-  const meant = (v: Edit) => (typed && v === typed.from ? stored : v);
-
-  async function commit(entered: Edit, dir: 0 | 1 | -1 = 0) {
+  async function commit(v: Edit, dir: 0 | 1 | -1 = 0) {
     if (dir || !saving.current) move.current = dir;
     if (saving.current) return;
-    const v = meant(entered);
     // An unset switch shown as No is a change when saved: it writes an explicit false (#98).
     const same = sameAsStored(f, row[f.name], v, currency);
     const r = fromEdit(f, v, currency, same);
@@ -91,6 +114,7 @@ export function InlineEdit(props: {
 
   return (
     <div
+      ref={root}
       className="inline-edit"
       onClick={(e) => e.stopPropagation()}
       // A middle click here, or in the form of a new record, is not one on the row.
@@ -119,7 +143,7 @@ export function InlineEdit(props: {
           return;
         }
         // Only what was typed is saved on the way out: a look at an unset switch writes nothing.
-        if (meant(value) === stored) props.done();
+        if (!typed) props.done();
         else void commit(value);
       }}
       onFocus={(e) => {
@@ -135,13 +159,6 @@ export function InlineEdit(props: {
       }}
     >
       <FieldInput
-        // These keep a text of their own while they have the focus: a new value of the row starts
-        // them again, until the person types. The others show the value they are given.
-        key={
-          ["money", "number", "decimal", "date", "datetime"].includes(f.kind)
-            ? String(typed ? typed.from : stored)
-            : undefined
-        }
         field={f}
         value={value}
         autoFocus
@@ -150,15 +167,16 @@ export function InlineEdit(props: {
         optionState={props.optionState}
         invalid={!!error}
         // These would lose the focus if read only, and a Tab with it; `onChange` holds them instead.
-        readOnly={busy && !["select", "bool", "longtext"].includes(f.kind)}
+        readOnly={busy && !isSwitched(f) && f.kind !== "longtext"}
         unchanged={stored === value}
         describedBy={error ? `ie-${row.id}-${f.name}` : undefined}
         onChange={(v) => {
           if (saving.current) return;
           setError(null);
-          // Picking the record that is shown changes nothing.
-          if (!typed && v === stored && f.kind === "ref") return;
-          setTyped({ value: v, from: typed ? typed.from : stored });
+          // Text put back as it was is no change, though the row may hold a newer value by now: that
+          // is shown then. A choice is meant as it is made.
+          const from = typed && !isChoice(f) ? typed.from : stored;
+          setTyped(v === from ? null : { value: v, from });
           if (f.kind === "select" || f.kind === "bool") void commit(v);
         }}
         onKeyDown={(e) => {

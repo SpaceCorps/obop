@@ -61,6 +61,30 @@ describe("the time box of a date and time's calendar", () => {
     });
     expect(onChange).toHaveBeenLastCalledWith("2026-11-20 14:30");
   });
+
+  it("keeps what is being typed when someone else changes the value, which it shows otherwise", async () => {
+    const onChange = vi.fn();
+    const draw = (value: string) =>
+      act(async () =>
+        root.render(<DatetimeInput field={field} value={value} onChange={onChange} common={{}} />),
+      );
+    await draw("2026-11-20 09:00");
+    await act(async () => container.querySelector<HTMLButtonElement>("button.calbtn")!.click());
+    const box = container.querySelector<HTMLInputElement>(".caltime input")!;
+    await draw("2026-11-20 10:00");
+    expect(box.value).toBe("10:00");
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      set.call(box, "12:15");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await draw("2026-11-21 11:00");
+    expect(box.value).toBe("12:15");
+    await act(async () => {
+      box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(onChange).toHaveBeenLastCalledWith("2026-11-21 12:15");
+  });
 });
 
 describe("an empty date and time (P10)", () => {

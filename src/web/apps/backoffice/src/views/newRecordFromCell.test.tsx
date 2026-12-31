@@ -211,6 +211,12 @@ async function type(input: HTMLInputElement, text: string) {
   });
   await settle();
 }
+/** Type as a person does: in the place of what is selected, or at the caret. */
+async function typeOn(text: string) {
+  const input = document.activeElement as HTMLInputElement;
+  const [from, to] = [input.selectionStart!, input.selectionEnd!];
+  await type(input, input.value.slice(0, from) + text + input.value.slice(to));
+}
 const option = (text: string) =>
   [...document.querySelectorAll<HTMLElement>('.rp-pop [role="option"]')].find((o) =>
     o.textContent?.includes(text),
@@ -628,6 +634,35 @@ describe.each([
     expect(editing()).toBeNull();
   });
 
+  it("keeps all of it selected when the answer comes, so that typing replaces it", async () => {
+    await press(cell(0, "note"));
+    await type(box(), "changed");
+    held = [];
+    await reopen("note", waysBack[0]![1]);
+    box().select();
+    await answer();
+    await typeOn("changed");
+    await key("Enter");
+    expect(sent).toEqual([change]);
+    expect(cell(0, "note").textContent).toBe("changed");
+  });
+
+  it("finds a record by what is typed after the answer: a picker opens all selected", async () => {
+    tables.projects_project!.push({ id: "c", name: "Gamma" });
+    await again();
+    await press(cell(0, "project_id"));
+    await press(option("Beta"));
+    held = [];
+    await press(cell(1, "note"));
+    await press(cell(0, "project_id"));
+    await answer();
+    await typeOn("Gam");
+    expect(box().value).toBe("Gam");
+    await key("Enter");
+    await key("Enter");
+    expect(sent.at(-1)).toEqual(["projects_task.update", { id: "t1", project_id: "c" }]);
+  });
+
   it.each(waysOut)("sends nothing when it is left before the answer (%s)", async (_o, leave) => {
     await press(cell(0, "note"));
     await type(box(), "changed");
@@ -655,7 +690,8 @@ describe.each([
       await type(box(), "mi");
       await type(box(), text);
       await answer();
-      expect(box().value).toBe(text);
+      // What is shown is what the row will hold.
+      expect(box().value).toBe(more.length ? "mine" : "changed");
       await press(document.body);
       expect(sent).toEqual([change, ...more]);
       expect(cell(0, "note").textContent).toBe(more.length ? "mine" : "changed");
@@ -706,6 +742,30 @@ describe("a row that changes under an open cell", () => {
       ["projects_task.update", { id: "t1", note: "mine" }],
       ["projects_task.update", { id: "t1", due: "2026-04-01" }],
     ]);
+  });
+
+  it("shows the new value when what was typed is taken back, and saves no older one", async () => {
+    await press(cell(0, "note"));
+    await type(box(), "one more");
+    await elsewhere({ note: "theirs" });
+    expect(box().value).toBe("one more");
+    await type(box(), "one");
+    expect(box().value).toBe("theirs");
+    await press(document.body);
+    expect(sent).toEqual([]);
+  });
+
+  it("saves the first record when it is chosen again: a choice is meant", async () => {
+    tables.projects_project!.push({ id: "c", name: "Gamma" });
+    await again();
+    await press(cell(0, "project_id"));
+    await press(option("Beta"));
+    await elsewhere({ project_id: "c" });
+    await press(box());
+    await press(option("Alpha"));
+    expect(box().value).toBe("Alpha");
+    await press(document.body);
+    expect(sent).toEqual([["projects_task.update", { id: "t1", project_id: "a" }]]);
   });
 
   it("writes No for a switch that was never set, not over the Yes of someone else", async () => {

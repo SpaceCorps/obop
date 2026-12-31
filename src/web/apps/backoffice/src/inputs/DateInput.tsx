@@ -294,8 +294,13 @@ function zonedText(form: string): string {
  */
 function ClockBox({ value, onPick }: { value: string; onPick: (hhmm: string) => void }) {
   const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
+  // What is being typed stays when the value changes otherwise (someone else's change).
+  const typing = useRef(false);
+  useEffect(() => {
+    if (!typing.current) setText(value);
+  }, [value]);
   const take = () => {
+    typing.current = false;
     const min = parseClock(text);
     if (min === null) setText(value);
     else if (clockText(min) !== value) onPick(clockText(min));
@@ -309,7 +314,10 @@ function ClockBox({ value, onPick }: { value: string; onPick: (hhmm: string) => 
       className="num timein"
       title={t("Type 14:30, 1430 or 14")}
       value={text}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e) => {
+        typing.current = true;
+        setText(e.target.value);
+      }}
       onBlur={take}
       onKeyDown={(e) => {
         if (e.key === "Enter") {
