@@ -225,6 +225,29 @@ test.describe("phone widths", () => {
     const label = touch ? `${width}-touch` : String(width);
     test.describe(touch ? "on a touch screen" : "with a mouse", () => {
       if (touch) test.use({ hasTouch: true, isMobile: true });
+      test(`a title of one long word wraps on a ${label} px phone`, async ({
+        page,
+        signIn,
+        api,
+        scratchModule,
+      }) => {
+        await page.setViewportSize({ width, height: 780 });
+        // The heading is the model's name in the plural, which a scratch module takes from its id: a
+        // compound with no place to break, wider than the title row has room for.
+        const model = await scratchModule({
+          id: "rechtsschutzversicherungsgesellschaft",
+          title: "Long word",
+          fields: [{ name: "title", required: true }],
+        });
+        // With a record, so that the list and not its empty state is measured.
+        await api.create("root", model, { title: "One" });
+        await signIn("root", `/${model}/${model}?view=list`);
+        await expect(page.locator(".crumbs strong")).toHaveText(
+          "Rechtsschutzversicherungsgesellschafts",
+        );
+        await expect(page.locator(".content .skeleton")).toHaveCount(0);
+        await check(page, "long-title", label);
+      });
       test(`every screen fits a ${label} px phone`, async ({
         page,
         signIn,

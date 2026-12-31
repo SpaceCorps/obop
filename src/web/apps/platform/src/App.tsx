@@ -1,6 +1,14 @@
 import { SelfHosted } from "./SelfHosted.tsx";
 import { Industry, readIndustry, rememberIndustry, type Choice } from "./Industry.tsx";
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   AppIcon,
   Badge,
@@ -827,6 +835,13 @@ function SignedIn({
   // A late account response must never replace a name the person edited or cleared.
   const name =
     typedName ?? (known?.length === 0 && account?.email ? suggestedName(account.email) : "");
+  // The suggestion can come when the person is already in the empty field. It is selected then, as
+  // on focus, so that what they type takes its place instead of being added to its end.
+  const nameField = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    const field = nameField.current;
+    if (name && typedName === null && field && field === document.activeElement) field.select();
+  }, [name, typedName]);
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1238,6 +1253,7 @@ function SignedIn({
           />
           <Input
             id="new-name"
+            ref={nameField}
             label={t("Name")}
             name="name"
             value={name}

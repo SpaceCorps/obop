@@ -57,6 +57,8 @@ let server: {
   exchange: "session" | "second-factor" | "refused" | "busy" | "lost";
   /** The exchange answers when this is done, when it is set. */
   exchangeAfter: Promise<void> | null;
+  /** `GET /api/platform/me` answers when this is done, when it is set. */
+  meAfter: Promise<void> | null;
   /** `password` of `GET /api/platform/me`: false is an account that signs in with Google. */
   password: boolean | "unsaid";
   /** How often `GET /api/platform/me` fails before it answers: 0 is no answer, else a status. */
@@ -96,6 +98,7 @@ function fakeServer() {
             });
       }
       if (path === "/api/platform/me") {
+        await server.meAfter;
         const failed = server.meFails.shift();
         if (failed === 0) return lost();
         if (failed) return json({ error: "the account could not be read, try again" }, failed);
@@ -226,6 +229,7 @@ beforeEach(async () => {
     google: false,
     exchange: "session",
     exchangeAfter: null,
+    meAfter: null,
     password: true,
     meFails: [],
     emails: {},
@@ -540,6 +544,27 @@ describe("the name of a new instance", () => {
       ["Müller GmbH"],
     );
     expect(field("name").value).toBe("");
+  });
+});
+
+describe("a suggested name that comes late", () => {
+  it("makes way for what is typed by a person who is already in the empty field", async () => {
+    sessionStorage.setItem(TOKEN_KEY, "session");
+    let answer = () => {};
+    server.meAfter = new Promise((done) => (answer = done));
+    await mount();
+    const name = field("name");
+    expect(name.value).toBe("");
+    await act(async () => name.focus());
+    await act(async () => answer());
+    await settle();
+    expect(name.value).toBe("Example");
+    // Typed text takes the place of what is selected, or goes where the cursor is.
+    await act(async () => {
+      name.setRangeText("Müller GmbH", name.selectionStart!, name.selectionEnd!, "end");
+      name.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(name.value).toBe("Müller GmbH");
   });
 });
 
