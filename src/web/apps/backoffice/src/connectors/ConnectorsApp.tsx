@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { t } from "@obop/ui";
 import type { App } from "../Chrome.tsx";
 import { useData, useRows } from "../data.tsx";
@@ -16,6 +16,28 @@ import { GoogleDrive } from "./GoogleDrive.tsx";
 import type { Provider } from "./model.ts";
 import { Compliance, Overview, PreviewPage, Register } from "./Sections.tsx";
 import { Wizard } from "./Wizard.tsx";
+
+// These are first-party Marketplace extensions of Connectors, not separate launcher apps.
+const PROVIDER_EXTENSIONS = [
+  "discord_connector",
+  "telegram_connector",
+  "whatsapp_connector",
+  "instagram_connector",
+] as const;
+const providerExtension = (model: string) =>
+  PROVIDER_EXTENSIONS.find((id) => model.startsWith(`${id}_`));
+function extensionTitle(model: string) {
+  const id = providerExtension(model);
+  if (!id) return "";
+  const provider = {
+    discord_connector: "Discord",
+    telegram_connector: "Telegram",
+    whatsapp_connector: "WhatsApp",
+    instagram_connector: "Instagram",
+  }[id];
+  const kind = model.slice(id.length + 1);
+  return `${provider} · ${kind.replaceAll("_", " ")}`;
+}
 
 /** Pages of the app that are not a model's own list. */
 const OWN = [
@@ -45,15 +67,18 @@ const title = (s: Own) =>
               : t("Compliance");
 
 /** Which of the app's pages an address shows; one that names none shows the overview. */
-function sectionOf(app: App, page: string, isAdmin: boolean): string {
+function sectionOf(app: App, page: string, isAdmin: boolean, hasExtension = false): string {
   const adminOnly = ["register", "compliance", "file_storage", "google_drive"];
   const known =
-    (OWN as readonly string[]).includes(page) || app.module.models.some((m) => m.name === page);
+    (OWN as readonly string[]).includes(page) ||
+    app.module.models.some((m) => m.name === page) ||
+    hasExtension;
   return known && !(adminOnly.includes(page) && !isAdmin) ? page : "overview";
 }
 
 /** The page's name for the tab; "" on the overview, the app's home, which the app alone names. */
 export function connectorsTitle(app: App, page: string): string {
+  if (providerExtension(page)) return extensionTitle(page);
   const admin = app.module.models.some((m) => m.name === "processing_register");
   const section = sectionOf(app, page, admin);
   if (section === "overview") return "";
@@ -92,6 +117,18 @@ export function ConnectorsNav({ app, route }: { app: App; route: Route }) {
       {record("data_flow_log")}
       {record("sync_run")}
       {record("consent")}
+      {PROVIDER_EXTENSIONS.map((id) => {
+        const entries = [...d.models.values()].filter((item) => item.module.id === id);
+        if (!entries.length) return null;
+        return (
+          <Fragment key={id}>
+            <span className="overline side-label" aria-hidden="true">
+              {entries[0].module.name}
+            </span>
+            {entries.map(({ model }) => record(model.name))}
+          </Fragment>
+        );
+      })}
       {has("processing_register") && (
         <>
           <span className="overline side-label" aria-hidden="true">
@@ -138,8 +175,10 @@ export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: 
   const [wizard, setWizard] = useState<{ initial?: string } | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const isAdmin = d.models.has("processing_register");
-  const model = app.module.models.find((m) => m.name === route.model);
-  const section = sectionOf(app, route.model, isAdmin);
+  const info = d.models.get(route.model);
+  const extension = info && providerExtension(route.model) === info.module.id ? info : undefined;
+  const model = extension?.model ?? app.module.models.find((m) => m.name === route.model);
+  const section = sectionOf(app, route.model, isAdmin, !!extension);
   // Said on the overview that stands in for such an address.
   const missed = !!route.model && route.model !== section;
 
@@ -214,7 +253,7 @@ export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: 
     <>
       <ModelPage
         key={model.name}
-        app={app}
+        app={extension ? { ...app, module: extension.module } : app}
         model={model}
         route={{ ...route, model: model.name }}
         go={go}

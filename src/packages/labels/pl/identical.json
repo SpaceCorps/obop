@@ -2,8 +2,10 @@
   "Agent",
   "Bank",
   "Diesel",
+  "Discord",
   "Folder",
   "Helpdesk",
+  "Instagram",
   "Lead",
   "Manifest",
   "Menu",
@@ -13,5 +15,7 @@
   "Spam",
   "Status",
   "Stripe",
-  "Webhook"
+  "Telegram",
+  "Webhook",
+  "WhatsApp"
 ]

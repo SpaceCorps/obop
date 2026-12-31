@@ -156,6 +156,7 @@ const BUNDLED: &[Bundle] = &[
     bundle!("accounting_se"),
     bundle!("appointments"),
     bundle!("dashboards"),
+    bundle!("discord_connector"),
     bundle!("documents"),
     bundle!("ecommerce"),
     bundle!("email_marketing"),
@@ -166,6 +167,7 @@ const BUNDLED: &[Bundle] = &[
     bundle!("fleet"),
     bundle!("helpdesk"),
     bundle!("hr"),
+    bundle!("instagram_connector"),
     bundle!("inventory"),
     bundle!("knowledge"),
     bundle!("manufacturing"),
@@ -176,9 +178,11 @@ const BUNDLED: &[Bundle] = &[
     bundle!("sign"),
     bundle!("sign_docuseal"),
     bundle!("subscriptions"),
+    bundle!("telegram_connector"),
     bundle!("timesheets"),
     bundle!("venue_bookings"),
     bundle!("website"),
+    bundle!("whatsapp_connector"),
 ];
 
 /// The English manifest with its labels documents appended: one TOML document, which is what
@@ -328,6 +332,7 @@ mod tests {
                 "accounting_se",
                 "appointments",
                 "dashboards",
+                "discord_connector",
                 "documents",
                 "ecommerce",
                 "email_marketing",
@@ -338,6 +343,7 @@ mod tests {
                 "fleet",
                 "helpdesk",
                 "hr",
+                "instagram_connector",
                 "inventory",
                 "knowledge",
                 "manufacturing",
@@ -348,9 +354,11 @@ mod tests {
                 "sign",
                 "sign_docuseal",
                 "subscriptions",
+                "telegram_connector",
                 "timesheets",
                 "venue_bookings",
-                "website"
+                "website",
+                "whatsapp_connector",
             ]
         );
         let mut sorted = ids.clone();

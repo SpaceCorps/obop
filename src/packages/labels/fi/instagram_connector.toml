@@ -1,0 +1,218 @@
+# Machine-drafted; native speaker review pending.
+[labels.fi.module]
+name = "Instagram-liitin"
+description = "Itsenäinen Connectors-laajennus valtuutetuille Instagram-viesteille, määritellyille lähteille ja kohteille sekä hyväksytyille lähetyksille. Valinnainen Rust-silta käyttää virallista APIa; pelkkä asennus ei yhdistä eikä lähetä mitään."
+summary = "Hyväksytyt Instagram-viestit natiivien OBOP Connectorsien kautta."
+
+[labels.fi.model.instagram_connector_channel]
+name = "Kanava"
+description = "Yhteisön tai palvelun määritetty kanava; yhteyden valtuutus säilyy OBOP Connectorsissa."
+plural = "Kanavat"
+
+[labels.fi.model.instagram_connector_channel.guard]
+message = "Kanava säilyttää alkuperäisen palveluntarjoajan ja pysyvän avaimen."
+
+[labels.fi.model.instagram_connector_channel.field.name]
+label = "Nimi"
+description = "Kanavan luettava nimi."
+
+[labels.fi.model.instagram_connector_channel.field.channel_key]
+label = "Kanavan avain"
+description = "Pysyvä ulkoisen kanavan nimiavaruusavain."
+
+[labels.fi.model.instagram_connector_channel.field.connection_id]
+label = "Yhteys"
+description = "Nykyinen natiivi Connectors-yhteys hyväksyttyyn vastaanottoon."
+
+[labels.fi.model.instagram_connector_channel.field.provider]
+label = "Palveluntarjoaja"
+description = "Ulkoisen palvelun tyyppi."
+
+[labels.fi.model.instagram_connector_channel.field.provider.options]
+game = "Peli"
+other = "Muu"
+instagram = "Instagram"
+
+[labels.fi.model.instagram_connector_channel.field.direction]
+label = "Suunta"
+description = "Määritetty kulkusuunta"
+
+[labels.fi.model.instagram_connector_channel.field.direction.options]
+inbound = "Saapuva"
+outbound = "Lähtevä"
+both = "Molemmat"
+
+[labels.fi.model.instagram_connector_channel.field.visibility]
+label = "Näkyvyys"
+description = "Yleisön tarkka luokitus. Oletus on yksityinen; vain nimenomaisesti hyväksytyt julkiset viestit voidaan välittää automaattisesti."
+
+[labels.fi.model.instagram_connector_channel.field.visibility.options]
+private = "Yksityinen"
+dm = "Suora viesti"
+support = "Asiakastuki"
+
+[labels.fi.model.instagram_connector_channel.field.allow_public_mirror]
+label = "Salli julkinen välitys"
+description = "Nimenomainen suostumus julkiseen välitykseen. Älä päättele sitä saapuvasta tapahtumasta."
+
+[labels.fi.model.instagram_connector_channel.field.enabled]
+label = "Käytössä"
+description = "Operaattorin tarkistama kanavamääritys."
+
+[labels.fi.model.instagram_connector_message]
+name = "Viesti"
+description = "Hyväksytyn ulkoisen lähteen viesti. Muuttumaton; luominen ei aiheuta automaattista ulkoista toimintaa."
+plural = "Viestit"
+
+[labels.fi.model.instagram_connector_message.guard]
+message = "Havaitut viestit ovat muuttumattomia; käytä erillistä korjaus- tai säilytysmenettelyä."
+
+[labels.fi.model.instagram_connector_message.field.event_key]
+label = "Tapahtuma-avain"
+description = "Pysyvä yksilöllinen tapahtuma-avain, sama uusintayrityksissä."
+
+[labels.fi.model.instagram_connector_message.field.external_event_id]
+label = "Ulkoinen tapahtuma"
+description = "Palveluntarjoajan alkuperäinen tapahtumatunniste."
+
+[labels.fi.model.instagram_connector_message.field.source_channel]
+label = "Lähdekanava"
+description = "Rekisteröidyn lähdekanavan tarkka tietuetunniste."
+
+[labels.fi.model.instagram_connector_message.field.origin]
+label = "Alkuperä"
+description = "Luotettu lähdepalvelu."
+
+[labels.fi.model.instagram_connector_message.field.origin.options]
+game = "Peli"
+other = "Muu"
+instagram = "Instagram"
+
+[labels.fi.model.instagram_connector_message.field.sender_id]
+label = "Lähettäjä"
+description = "Havaittu ulkoinen lähettäjätunniste, ei vahvistettu yhteystieto."
+
+[labels.fi.model.instagram_connector_message.field.sender_name]
+label = "Lähettäjän nimi"
+description = "Havaittu näyttönimi."
+
+[labels.fi.model.instagram_connector_message.field.content]
+label = "Sisältö"
+description = "Valtuutettu tekstiviesti; voi sisältää henkilötietoja."
+
+[labels.fi.model.instagram_connector_message.field.occurred_at]
+label = "Tapahtuma-aika"
+description = "Lähdetapahtuman aika, jos saatavilla."
+
+[labels.fi.model.instagram_connector_participant]
+name = "Osallistuja"
+description = "Ensimmäisen kerran havaittu ulkoinen käyttäjä; ei luo OBOP-yhteystietoa eikä väitä kattavaa ryhmäjäsenyyttä."
+plural = "Osallistujat"
+
+[labels.fi.model.instagram_connector_participant.field.identity_key]
+label = "Identiteettiavain"
+description = "Pysyvä tunnisteavain lähteen laajuudesta ja lähettäjästä."
+
+[labels.fi.model.instagram_connector_participant.field.origin]
+label = "Alkuperä"
+description = "Palvelu, jossa käyttäjä havaittiin."
+
+[labels.fi.model.instagram_connector_participant.field.origin.options]
+game = "Peli"
+other = "Muu"
+instagram = "Instagram"
+
+[labels.fi.model.instagram_connector_participant.field.source_scope]
+label = "Lähteen laajuus"
+description = "Luotetun ulkoisen yhteyden laajuus."
+
+[labels.fi.model.instagram_connector_participant.field.external_author_id]
+label = "Ulkoinen tekijä"
+description = "Havaittu ulkoinen tunniste."
+
+[labels.fi.model.instagram_connector_participant.field.display_name]
+label = "Näyttönimi"
+description = "Ensimmäisen hyväksytyn tapahtuman näyttönimi."
+
+[labels.fi.model.instagram_connector_participant.field.first_seen_on]
+label = "Ensimmäinen havainto"
+description = "Ensimmäisen havaitun viestin aika."
+
+[labels.fi.model.instagram_connector_outbound]
+name = "Lähtevä"
+description = "Operaattorin laatima viesti. Vain vastuuhenkilön hyväksymä viesti voidaan lähettää määritetyllä liittimellä."
+plural = "Lähtevät viestit"
+
+[labels.fi.model.instagram_connector_outbound.guard]
+message = "Hyväksyttyjä ja peruutettuja lähetyspyyntöjä ei voi muuttaa eikä poistaa."
+
+[labels.fi.model.instagram_connector_outbound.field.number]
+label = "Numero"
+description = "Pysyvä lähetyspyynnön numero."
+
+[labels.fi.model.instagram_connector_outbound.field.route_key]
+label = "Reittiavain"
+description = "Käytössä olevan kohdereitin tarkka tunniste."
+
+[labels.fi.model.instagram_connector_outbound.field.content]
+label = "Sisältö"
+description = "Tarkistettu lähtevä teksti."
+
+[labels.fi.model.instagram_connector_outbound.field.state]
+label = "Tila"
+description = "Hyväksynnän tila"
+
+[labels.fi.model.instagram_connector_outbound.field.state.options]
+draft = "Luonnos"
+approved = "Hyväksytty"
+cancelled = "Peruutettu"
+
+[labels.fi.model.instagram_connector_outbound.action.approve]
+label = "Hyväksy"
+description = "Hyväksy juuri tämä viesti määritettyyn ulkoiseen lähetykseen."
+
+[labels.fi.model.instagram_connector_outbound.action.cancel]
+label = "Peruuta"
+description = "Hylkää lähettämätön luonnos."
+
+[labels.fi.model.instagram_connector_route]
+name = "Reitti"
+description = "Valtuutettu reitti nimenomaisesti hyväksyttyyn ulkoiseen kohteeseen."
+plural = "Reitit"
+
+[labels.fi.model.instagram_connector_route.guard]
+message = "Lähde, tila ja kohde ovat kiinteät. Muuta ne poistamalla reitti käytöstä ja luomalla uusi."
+
+[labels.fi.model.instagram_connector_route.field.name]
+label = "Nimi"
+description = "Reitin nimi."
+
+[labels.fi.model.instagram_connector_route.field.route_key]
+label = "Reittiavain"
+description = "Pysyvä yksilöllinen reittiavain."
+
+[labels.fi.model.instagram_connector_route.field.mode]
+label = "Tila"
+description = "Automaattinen välitys lähteestä tai hyväksytty manuaalinen viesti."
+
+[labels.fi.model.instagram_connector_route.field.mode.options]
+manual = "Manuaalinen"
+
+[labels.fi.model.instagram_connector_route.field.source_channel]
+label = "Lähdekanava"
+description = "Rekisteröity lähdekanava vaaditaan julkiseen välitykseen."
+
+[labels.fi.model.instagram_connector_route.field.destination_provider]
+label = "Kohdepalvelu"
+description = "Hyväksytty sovitin; yksityiset viestipalvelut sallivat vain manuaalisen vastauksen."
+
+[labels.fi.model.instagram_connector_route.field.destination_provider.options]
+instagram = "Instagram"
+
+[labels.fi.model.instagram_connector_route.field.destination_channel]
+label = "Kohdekanava"
+description = "Palvelun tarkka kohdetunniste; ei tunnuksia."
+
+[labels.fi.model.instagram_connector_route.field.enabled]
+label = "Käytössä"
+description = "Operaattorin hyväksymä reitti, oletuksena pois käytöstä."

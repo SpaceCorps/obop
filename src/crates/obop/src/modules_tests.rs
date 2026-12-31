@@ -112,7 +112,7 @@ fn the_core_version_is_the_workspace_version() {
 #[test]
 fn every_bundled_package_declares_its_metadata() {
     let all = bundled();
-    assert_eq!(all.len(), 27);
+    assert_eq!(all.len(), 31);
     let builtin: BTreeSet<String> = App::new().modules.iter().map(|m| m.id.clone()).collect();
     let ids: BTreeSet<String> = all.iter().map(|m| m.module.id.clone()).collect();
     for m in &all {
@@ -125,7 +125,16 @@ fn every_bundled_package_declares_its_metadata() {
         // (D90) `^0.2.1`, and an action assertion on `now()` (D88, 2026-12-23) `^0.2.5`.
         // eCommerce fills a listing's picture from the product and names the record's `id` in its
         // `public_url`, which the core of 0.2.5 added as well.
-        let expected = if id == "events" || id == "appointments" || id == "ecommerce" {
+        let expected = if [
+            "discord_connector",
+            "telegram_connector",
+            "whatsapp_connector",
+            "instagram_connector",
+        ]
+        .contains(&id.as_str())
+        {
+            "^0.2.4"
+        } else if id == "events" || id == "appointments" || id == "ecommerce" {
             "^0.2.5"
         } else if uses_hints_or_guards(m) {
             "^0.2.2"

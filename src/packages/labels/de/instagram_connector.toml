@@ -1,0 +1,218 @@
+# Machine-drafted; native speaker review pending.
+[labels.de.module]
+name = "Instagram-Erweiterung"
+description = "Eigenständige Connectors-Erweiterung für autorisierte Instagram-Nachrichten, klar begrenzte Quellen und Ziele und genehmigten Versand. Die optionale Rust-Bridge nutzt die offizielle API; eine Installation allein verbindet nichts und sendet nichts."
+summary = "Genehmigte Instagram-Nachrichten über native OBOP Connectors."
+
+[labels.de.model.instagram_connector_channel]
+name = "Kanal"
+description = "Konfigurierter Kanal einer Gemeinschaft oder eines Dienstes; die Autorisierung bleibt in OBOP Connectors."
+plural = "Kanäle"
+
+[labels.de.model.instagram_connector_channel.guard]
+message = "Ein Kanal behält seinen ursprünglichen Anbieter und festen Schlüssel."
+
+[labels.de.model.instagram_connector_channel.field.name]
+label = "Bezeichnung"
+description = "Lesbarer Kanalname."
+
+[labels.de.model.instagram_connector_channel.field.channel_key]
+label = "Kanalschlüssel"
+description = "Stabiler externer Kanalschlüssel mit Namensraum."
+
+[labels.de.model.instagram_connector_channel.field.connection_id]
+label = "Verbindung"
+description = "Vorhandene native Connectors-Verbindung für genehmigten Empfang."
+
+[labels.de.model.instagram_connector_channel.field.provider]
+label = "Anbieter"
+description = "Typ des externen Dienstes."
+
+[labels.de.model.instagram_connector_channel.field.provider.options]
+game = "Spiel"
+other = "Andere"
+instagram = "Instagram"
+
+[labels.de.model.instagram_connector_channel.field.direction]
+label = "Richtung"
+description = "Konfigurierte Flussrichtung"
+
+[labels.de.model.instagram_connector_channel.field.direction.options]
+inbound = "Eingehend"
+outbound = "Ausgehend"
+both = "Beide"
+
+[labels.de.model.instagram_connector_channel.field.visibility]
+label = "Sichtbarkeit"
+description = "Explizite Zielgruppenklassifikation. Privat ist Standard; nur ausdrücklich genehmigte öffentliche Nachrichten werden automatisch weitergeleitet."
+
+[labels.de.model.instagram_connector_channel.field.visibility.options]
+private = "Privat"
+dm = "Direktnachricht"
+support = "Kundenhilfe"
+
+[labels.de.model.instagram_connector_channel.field.allow_public_mirror]
+label = "Öffentliche Weiterleitung erlauben"
+description = "Explizite Zustimmung zur öffentlichen Weiterleitung. Niemals aus einem Eingang ableiten."
+
+[labels.de.model.instagram_connector_channel.field.enabled]
+label = "Aktiviert"
+description = "Vom Betreiber geprüfte Kanalkonfiguration."
+
+[labels.de.model.instagram_connector_message]
+name = "Nachricht"
+description = "Nachricht einer genehmigten externen Quelle. Unveränderlich; beim Erstellen keine automatische externe Wirkung."
+plural = "Nachrichten"
+
+[labels.de.model.instagram_connector_message.guard]
+message = "Beobachtete Nachrichten sind unveränderlich; nutzen Sie ein getrenntes Korrektur- oder Aufbewahrungsverfahren."
+
+[labels.de.model.instagram_connector_message.field.event_key]
+label = "Ereignisschlüssel"
+description = "Stabiler eindeutiger Ereignisschlüssel; unverändert bei Wiederholungen."
+
+[labels.de.model.instagram_connector_message.field.external_event_id]
+label = "Externes Ereignis"
+description = "Ursprüngliche Ereigniskennung beim Anbieter."
+
+[labels.de.model.instagram_connector_message.field.source_channel]
+label = "Quellkanal"
+description = "Explizite Datensatzkennung des registrierten Quellkanals."
+
+[labels.de.model.instagram_connector_message.field.origin]
+label = "Herkunft"
+description = "Vertrauenswürdiger Quelldienst."
+
+[labels.de.model.instagram_connector_message.field.origin.options]
+game = "Spiel"
+other = "Andere"
+instagram = "Instagram"
+
+[labels.de.model.instagram_connector_message.field.sender_id]
+label = "Absender"
+description = "Beobachtete externe Absenderkennung, kein verifizierter Kontakt."
+
+[labels.de.model.instagram_connector_message.field.sender_name]
+label = "Absendername"
+description = "Beobachteter Anzeigename."
+
+[labels.de.model.instagram_connector_message.field.content]
+label = "Inhalt"
+description = "Autorisierte Textnachricht; kann personenbezogene Daten enthalten."
+
+[labels.de.model.instagram_connector_message.field.occurred_at]
+label = "Zeitpunkt des Ereignisses"
+description = "Zeitpunkt des Quellereignisses, falls bekannt."
+
+[labels.de.model.instagram_connector_participant]
+name = "Teilnehmer"
+description = "Erstmals beobachteter externer Benutzer; erstellt keinen OBOP-Kontakt und behauptet keine vollständige Gruppenmitgliedschaft."
+plural = "Teilnehmerliste"
+
+[labels.de.model.instagram_connector_participant.field.identity_key]
+label = "Identitätsschlüssel"
+description = "Stabiler Identitätsschlüssel aus Quellbereich und Absender."
+
+[labels.de.model.instagram_connector_participant.field.origin]
+label = "Herkunft"
+description = "Dienst, in dem dieser Benutzer beobachtet wurde."
+
+[labels.de.model.instagram_connector_participant.field.origin.options]
+game = "Spiel"
+other = "Andere"
+instagram = "Instagram"
+
+[labels.de.model.instagram_connector_participant.field.source_scope]
+label = "Quellbereich"
+description = "Vertrauenswürdiger externer Verbindungsbereich."
+
+[labels.de.model.instagram_connector_participant.field.external_author_id]
+label = "Externer Autor"
+description = "Beobachtete externe Kennung."
+
+[labels.de.model.instagram_connector_participant.field.display_name]
+label = "Anzeigename"
+description = "Anzeigename beim ersten akzeptierten Ereignis."
+
+[labels.de.model.instagram_connector_participant.field.first_seen_on]
+label = "Erstmals gesehen am"
+description = "Zeitpunkt der ersten beobachteten Nachricht."
+
+[labels.de.model.instagram_connector_outbound]
+name = "Ausgehend"
+description = "Vom Betreiber verfasste Nachricht. Nur nach Genehmigung durch einen Manager kann sie über den konfigurierten Connector versandt werden."
+plural = "Ausgangsnachrichten"
+
+[labels.de.model.instagram_connector_outbound.guard]
+message = "Genehmigte und stornierte Versandaufträge können nicht geändert oder gelöscht werden."
+
+[labels.de.model.instagram_connector_outbound.field.number]
+label = "Nummer"
+description = "Stabile Nummer des Versandauftrags."
+
+[labels.de.model.instagram_connector_outbound.field.route_key]
+label = "Routenschlüssel"
+description = "Exakte Kennung der aktivierten Zielroute."
+
+[labels.de.model.instagram_connector_outbound.field.content]
+label = "Inhalt"
+description = "Geprüfter Ausgangstext."
+
+[labels.de.model.instagram_connector_outbound.field.state]
+label = "Status"
+description = "Genehmigungsstatus"
+
+[labels.de.model.instagram_connector_outbound.field.state.options]
+draft = "Entwurf"
+approved = "Genehmigt"
+cancelled = "Storniert"
+
+[labels.de.model.instagram_connector_outbound.action.approve]
+label = "Genehmigen"
+description = "Diese Nachricht für den konfigurierten externen Versand genehmigen."
+
+[labels.de.model.instagram_connector_outbound.action.cancel]
+label = "Abbrechen"
+description = "Ungesendeten Entwurf verwerfen."
+
+[labels.de.model.instagram_connector_route]
+name = "Versandroute"
+description = "Autorisierte Zuordnung zu einem ausdrücklich genehmigten externen Ziel."
+plural = "Versandrouten"
+
+[labels.de.model.instagram_connector_route.guard]
+message = "Quelle, Modus und Ziel sind fest. Zum Ändern deaktivieren und eine neue Route erstellen."
+
+[labels.de.model.instagram_connector_route.field.name]
+label = "Bezeichnung"
+description = "Routenbezeichnung."
+
+[labels.de.model.instagram_connector_route.field.route_key]
+label = "Routenschlüssel"
+description = "Stabiler eindeutiger Routenschlüssel."
+
+[labels.de.model.instagram_connector_route.field.mode]
+label = "Modus"
+description = "Automatische Weiterleitung von der Quelle oder genehmigte manuelle Nachricht."
+
+[labels.de.model.instagram_connector_route.field.mode.options]
+manual = "Manuell"
+
+[labels.de.model.instagram_connector_route.field.source_channel]
+label = "Quellkanal"
+description = "Registrierter Quellkanal für öffentliche Weiterleitung erforderlich."
+
+[labels.de.model.instagram_connector_route.field.destination_provider]
+label = "Zielanbieter"
+description = "Genehmigter Adapter; private Nachrichtendienste erlauben nur manuelle Antworten."
+
+[labels.de.model.instagram_connector_route.field.destination_provider.options]
+instagram = "Instagram"
+
+[labels.de.model.instagram_connector_route.field.destination_channel]
+label = "Zielkanal"
+description = "Exakte Zielkennung beim Anbieter; keine Zugangsdaten."
+
+[labels.de.model.instagram_connector_route.field.enabled]
+label = "Aktiviert"
+description = "Vom Betreiber genehmigte Route, standardmäßig deaktiviert."

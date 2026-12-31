@@ -53,3 +53,43 @@ it("names each list as the page it opens does", async () => {
   await act(async () => root.unmount());
   host.remove();
 });
+
+it("lists only installed and authorized provider extension models under Connectors", async () => {
+  provideCatalogue("en", {});
+  await setLanguage("en", false);
+  const module = {
+    id: "connectors",
+    name: "Connectors",
+    models: [model("connection")],
+  } as ModuleMeta;
+  const provider = {
+    id: "discord_connector",
+    name: "Discord Connector",
+    launcher: false,
+    models: [model("discord_connector_message", "Messages")],
+  } as ModuleMeta;
+  const app = { id: "connectors", name: "Connectors", color: "#000000", module };
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <DataProvider
+        token="t"
+        modules={[module, provider]}
+        apps={[app]}
+        notify={() => {}}
+        confirm={async () => true}
+        linkFor={() => null}
+      >
+        <ConnectorsNav app={app} route={{ model: "discord_connector_message" } as Route} />
+      </DataProvider>,
+    ),
+  );
+  const link = host.querySelector('a[href="#/connectors/discord_connector_message"]');
+  expect(link?.textContent).toBe("Messages");
+  expect(link?.getAttribute("aria-current")).toBe("page");
+  expect(host.textContent).toContain("Discord Connector");
+  expect(host.textContent).not.toContain("Telegram Connector");
+  await act(async () => root.unmount());
+  host.remove();
+});

@@ -1,7 +1,9 @@
 [
   "Compatible",
+  "Discord",
   "Error",
   "General",
+  "Instagram",
   "Manual",
   "No",
   "Normal",
@@ -13,9 +15,11 @@
   "Stock",
   "Stripe",
   "Subtotal",
+  "Telegram",
   "Ticket",
   "Tickets",
   "Total",
   "Visible",
-  "Webhook"
+  "Webhook",
+  "WhatsApp"
 ]

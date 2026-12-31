@@ -1,0 +1,23 @@
+[labels.en.model.telegram_connector_channel]
+name = "Channel"
+plural = "Channels"
+
+[labels.en.model.telegram_connector_message]
+name = "Message"
+plural = "Messages"
+
+[labels.en.model.telegram_connector_participant]
+name = "Observed participant"
+plural = "Observed participants"
+
+[labels.en.model.telegram_connector_outbound]
+name = "Approved message"
+plural = "Approved messages"
+
+[labels.en.model.telegram_connector_route]
+name = "Route"
+plural = "Routes"
+
+[labels.en.model.telegram_connector_public_message]
+name = "Public message"
+plural = "Public messages"

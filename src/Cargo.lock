@@ -2087,6 +2087,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-messaging-bridge"
+version = "0.2.6"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "hmac",
+ "jiff",
+ "obop-outbound",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "obop-migrate"
 version = "0.2.6"
 dependencies = [

@@ -7,10 +7,12 @@
   "Dashboards",
   "Details",
   "Diesel",
+  "Discord",
   "Engine",
   "Filter",
   "Helpdesk",
   "Hybrid",
+  "Instagram",
   "Job",
   "Jobs",
   "Journal",
@@ -30,6 +32,7 @@
   "Status",
   "Stripe",
   "Support",
+  "Telegram",
   "Test",
   "Text",
   "Ticket",
@@ -38,5 +41,6 @@
   "Transit",
   "Version",
   "Webhook",
-  "Website"
+  "Website",
+  "WhatsApp"
 ]
