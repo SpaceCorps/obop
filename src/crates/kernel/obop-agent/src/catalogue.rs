@@ -287,7 +287,8 @@ pub fn build_with(d: &Dispatcher, person: &Principal, rules: Rules) -> Catalogue
         // A level that offers no actions does not show a status as a field to set: the call
         // would be refused (see `Offered::effect_of_call`).
         if rules.verdict(&o.module, Effect::Commit) == Verdict::Refuse
-            && let Some(props) = tool["input_schema"]["properties"].as_object_mut()
+            // Mutable indexing inserts a null value for absent properties (e.g. setting.get).
+            && let Some(props) = tool["input_schema"].get_mut("properties").and_then(J::as_object_mut)
         {
             for g in &o.governed {
                 props.remove(g.as_str());
