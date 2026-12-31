@@ -22,6 +22,12 @@
 //! and the bank line's own `state` is not changed. The link row's id is the bank line's id, so a
 //! line gets one booking even when two runs race; `get` reads it.
 //!
+//! An entry line belongs to one bank transaction: `match`, `reconcile`, `book` and an edit of
+//! `settles_line_id` refuse an item that another transaction pays or is matched to, or that is the
+//! bank side of another one's booking. A create is not screened, so that an import stays possible:
+//! what it says it pays is checked when the transaction is booked, matched or reconciled, and only
+//! saying it does not keep a booked transaction from the bank side of its own booking.
+//!
 //! `unbook` takes a booking back in one batch of the store (docs/ISSUES.md Q11): the draft move is
 //! cancelled, the bank line is unmatched (its `settles_line_id`, and its `move_line_id` when that
 //! is a line of the move, are emptied) and the link row is deleted, so the invoice can be paid
@@ -370,8 +376,19 @@ fn settled_items(env: Env<'_>) -> Result<Vec<(String, String)>, String> {
         .collect())
 }
 
+/// The items matched and reconciled transactions are matched to (`move_line_id`; one left on an
+/// unmatched transaction holds nothing).
+fn matched_items(env: Env<'_>) -> Result<Vec<String>, String> {
+    Ok(list(env, "accounting_bank_statement_line")?
+        .into_iter()
+        .filter(|(_, f)| text(f, "state") != "unmatched")
+        .map(|(_, f)| text(&f, "move_line_id"))
+        .filter(|item| !item.is_empty())
+        .collect())
+}
+
 /// The posted invoices that are not yet linked to a bank line and whose receivable item no bank
-/// transaction settles, with their amounts.
+/// transaction settles or is matched to, with their amounts.
 pub fn candidates(env: Env<'_>) -> Result<Vec<Candidate>, String> {
     let taken: Vec<String> = list(env, MODEL)?
         .iter()
@@ -379,6 +396,7 @@ pub fn candidates(env: Env<'_>) -> Result<Vec<Candidate>, String> {
         .filter(|s| !s.is_empty())
         .collect();
     let settled = settled_items(env)?;
+    let matched = matched_items(env)?;
     let mlines = list(env, "accounting_move_line")?;
     let posting = list(env, "invoice_posting").unwrap_or_default();
     let credits = list(env, "invoice_credit").unwrap_or_default();
@@ -405,7 +423,7 @@ pub fn candidates(env: Env<'_>) -> Result<Vec<Candidate>, String> {
             .and_then(|(m, _)| receivable_item(&mlines, m));
         if item
             .as_ref()
-            .is_some_and(|item| settled.iter().any(|(s, _)| s == item))
+            .is_some_and(|item| settled.iter().any(|(s, _)| s == item) || matched.contains(item))
         {
             continue;
         }
@@ -730,6 +748,8 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
                         .into(),
                 );
             }
+            // Asked here: the candidates below leave a held item's invoice out, in other words.
+            free_for(env, &item, &lid)?;
             settles_line_id = item;
         }
         let c = candidates(env)?
@@ -754,6 +774,10 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
     // A payment that settles an item is booked to the account of that item, so that the item is
     // paid where it was owed.
     let target = if settles_line_id.is_empty() {
+        // An item the bank line names by itself is held by no other transaction either.
+        if !own.is_empty() {
+            free_for(env, &own, &lid)?;
+        }
         own
     } else {
         settles_line_id.clone()
@@ -1126,7 +1150,8 @@ fn argument(input: &Value, name: &str) -> Option<String> {
 }
 
 /// Match and reconcile: the entry line is the bank's side of this transaction, of the same amount,
-/// that no other transaction names; reconciling wants its entry posted.
+/// that no other transaction holds, and neither does another one hold what this one says it pays;
+/// reconciling wants the entry posted.
 fn fits(env: Env<'_>, input: &Value, reconcile: bool) -> Result<(), String> {
     let Some(id) = argument(input, "id") else {
         return Ok(());
@@ -1134,7 +1159,10 @@ fn fits(env: Env<'_>, input: &Value, reconcile: bool) -> Result<(), String> {
     let Some(bank) = row(env, LINE_MODEL, &id)? else {
         return Ok(());
     };
-    let item = argument(input, "move_line_id").unwrap_or_else(|| text(&bank, "move_line_id"));
+    // Only match writes an item that comes with the call: reconcile judges the stored one.
+    let item = argument(input, "move_line_id")
+        .filter(|_| !reconcile)
+        .unwrap_or_else(|| text(&bank, "move_line_id"));
     let Some(line) = row(env, "accounting_move_line", &item)? else {
         return Ok(());
     };
@@ -1207,9 +1235,10 @@ fn fits(env: Env<'_>, input: &Value, reconcile: bool) -> Result<(), String> {
             &[("bank", &amount(wanted)), ("item", &amount(held))],
         ));
     }
-    match booking(env, &id)? {
-        // The booking decided which side is the bank's.
-        Some(link) if text(&link, "move_id") == mid => {}
+    // The booking decided which side is the bank's: that line is then this transaction's own, and
+    // any other line of its entry is an item like any other.
+    let (booked, own_side) = match booking(env, &id)? {
+        Some(link) if text(&link, "move_id") == mid => (true, bank_side(env, &bank, &line)?),
         Some(_) => {
             return Err(say(
                 [
@@ -1249,30 +1278,186 @@ fn fits(env: Env<'_>, input: &Value, reconcile: bool) -> Result<(), String> {
                     &[],
                 ));
             }
+            (false, false)
         }
+    };
+    // A transaction that pays the item holds it like one that is matched to it.
+    if paid_by_another(env, &item, &id, own_side)? {
+        return Err(already_paid());
     }
-    let taken = env
+    free_for(env, &item, &id)?;
+    // A create is not screened, so what this one says it pays is asked for here too.
+    let pays = text(&bank, "settles_line_id");
+    if !pays.is_empty() && pays != item && held_by_another(env, &pays, &id)?.is_some() {
+        return Err(pays_a_held_item(booked));
+    }
+    Ok(())
+}
+
+/// Whether another transaction pays `item`. Nobody pays the bank side of a booking, so a payment
+/// that is only named, as a create may name one, does not take a transaction's `own_side` from it:
+/// there only a booked payment counts.
+fn paid_by_another(env: Env<'_>, item: &str, id: &str, own_side: bool) -> Result<bool, String> {
+    let payers = env
         .store
         .backend()
+        .find(LINE_MODEL, "settles_line_id", &J::from(item))
+        .map_err(|e| format!("cannot read {LINE_MODEL}: {e}"))?;
+    for (other, _) in payers {
+        if other != id && (!own_side || booking(env, &other)?.is_some()) {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn already_matched() -> String {
+    say(
+        [
+            "Another bank transaction is already matched to this journal item.",
+            "Dieser Buchungszeile ist bereits eine andere Banktransaktion zugeordnet.",
+            "Une autre transaction bancaire est déjà rapprochée de cette ligne d’écriture.",
+            "Inna transakcja bankowa jest już dopasowana do tego wiersza zapisu.",
+            "Toinen pankkitapahtuma on jo kohdistettu tähän tositeriviin.",
+            "En annan banktransaktion är redan matchad mot den här verifikationsraden.",
+            "Otro movimiento bancario ya está emparejado con esta línea del asiento.",
+        ],
+        &[],
+    )
+}
+
+fn already_paid() -> String {
+    say(
+        [
+            "Another bank transaction already pays this journal item.",
+            "Eine andere Banktransaktion bezahlt diese Buchungszeile bereits.",
+            "Une autre transaction bancaire règle déjà cette ligne d’écriture.",
+            "Inna transakcja bankowa już opłaca ten wiersz zapisu.",
+            "Toinen pankkitapahtuma maksaa jo tämän tositerivin.",
+            "En annan banktransaktion betalar redan den här verifikationsraden.",
+            "Otro movimiento bancario ya paga esta línea del asiento.",
+        ],
+        &[],
+    )
+}
+
+/// What a transaction says it pays is another one's. A booked transaction cannot be edited, so it
+/// is told to take its booking back instead. The words name the paying transaction: the step is
+/// taken there, not on the one that holds the item.
+fn pays_a_held_item(booked: bool) -> String {
+    say(
+        if booked {
+            [
+                "The journal item this transaction pays belongs to another bank transaction: use Undo booking on the paying transaction first.",
+                "Die Buchungszeile, die diese Transaktion bezahlt, gehört zu einer anderen Banktransaktion: Nehmen Sie zuerst die zahlende Transaktion mit „Buchung rückgängig machen“ zurück.",
+                "La ligne d’écriture réglée par cette transaction appartient à une autre transaction bancaire : utilisez d’abord « Annuler la comptabilisation » sur la transaction qui paie.",
+                "Wiersz zapisu opłacany przez tę transakcję należy do innej transakcji bankowej: najpierw wycofaj płacącą transakcję przez „Cofnij księgowanie”.",
+                "Tämän tapahtuman maksama tositerivi kuuluu toiselle pankkitapahtumalle: peru ensin maksava tapahtuma toiminnolla ”Kumoa kirjaus”.",
+                "Verifikationsraden som den här transaktionen betalar hör till en annan banktransaktion: ta först tillbaka den betalande transaktionen med ”Ångra bokföringen”.",
+                "La línea del asiento que paga este movimiento pertenece a otro movimiento bancario: use primero «Deshacer el registro contable» en el movimiento que paga.",
+            ]
+        } else {
+            [
+                "The journal item this transaction pays belongs to another bank transaction: remove it from the paying transaction first.",
+                "Die Buchungszeile, die diese Transaktion bezahlt, gehört zu einer anderen Banktransaktion: Entfernen Sie sie zuerst bei der zahlenden Transaktion.",
+                "La ligne d’écriture réglée par cette transaction appartient à une autre transaction bancaire : retirez-la d’abord de la transaction qui paie.",
+                "Wiersz zapisu opłacany przez tę transakcję należy do innej transakcji bankowej: najpierw usuń go z płacącej transakcji.",
+                "Tämän tapahtuman maksama tositerivi kuuluu toiselle pankkitapahtumalle: poista se ensin maksavalta tapahtumalta.",
+                "Verifikationsraden som den här transaktionen betalar hör till en annan banktransaktion: ta först bort den från den betalande transaktionen.",
+                "La línea del asiento que paga este movimiento pertenece a otro movimiento bancario: quítela primero del movimiento que paga.",
+            ]
+        },
+        &[],
+    )
+}
+
+/// Whether `line`, of the entry the transaction `booked` was booked as, is its bank side: a line
+/// with that transaction's own signed amount, so the other side of a transfer stays free for the
+/// other bank's transaction. Where the entry has such a line on the default account of the
+/// transaction's journal, only those are, as a split entry may take the same amount from another
+/// account. With none there (booked with another bank account, or a journal without a default
+/// one) every line of that amount is.
+fn bank_side(env: Env<'_>, booked: &Fields, line: &Fields) -> Result<bool, String> {
+    let side = |l: &Fields| int(l, "debit").saturating_sub(int(l, "credit"));
+    let wanted = int(booked, "amount");
+    if side(line) != wanted {
+        return Ok(false);
+    }
+    let own = row(env, "accounting_journal", &text(booked, "journal_id"))?
+        .map(|j| text(&j, "default_account_id"))
+        .unwrap_or_default();
+    if own.is_empty() || text(line, "account_id") == own {
+        return Ok(true);
+    }
+    let entry = J::from(text(line, "move_id"));
+    Ok(!env
+        .store
+        .backend()
+        .find("accounting_move_line", "move_id", &entry)
+        .map_err(|e| format!("cannot read accounting_move_line: {e}"))?
+        .iter()
+        .any(|(_, l)| text(l, "account_id") == own && side(l) == wanted))
+}
+
+/// Why `item` is not for the transaction `id`, to match it or to pay it: another one is matched
+/// to it or booked it as its bank side ([`bank_side`]).
+fn held_by_another(env: Env<'_>, item: &str, id: &str) -> Result<Option<String>, String> {
+    let b = env.store.backend();
+    let matched = b
         .find(LINE_MODEL, "move_line_id", &J::from(item))
         .map_err(|e| format!("cannot read {LINE_MODEL}: {e}"))?
         .iter()
-        .any(|(other, f)| *other != id && text(f, "state") != "unmatched");
-    if taken {
-        return Err(say(
-            [
-                "Another bank transaction is already matched to this journal item.",
-                "Dieser Buchungszeile ist bereits eine andere Banktransaktion zugeordnet.",
-                "Une autre transaction bancaire est déjà rapprochée de cette ligne d’écriture.",
-                "Inna transakcja bankowa jest już dopasowana do tego wiersza zapisu.",
-                "Toinen pankkitapahtuma on jo kohdistettu tähän tositeriviin.",
-                "En annan banktransaktion är redan matchad mot den här verifikationsraden.",
-                "Otro movimiento bancario ya está emparejado con esta línea del asiento.",
-            ],
-            &[],
-        ));
+        .any(|(other, f)| other != id && text(f, "state") != "unmatched");
+    if matched {
+        return Ok(Some(already_matched()));
     }
-    Ok(())
+    let Some(line) = row(env, "accounting_move_line", item)? else {
+        return Ok(None);
+    };
+    let entry = text(&line, "move_id");
+    for (_, link) in b
+        .find(MODEL, "move_id", &J::from(entry.as_str()))
+        .map_err(|e| format!("cannot read {MODEL}: {e}"))?
+    {
+        let other = text(&link, "bank_line_id");
+        if other != id
+            && let Some(booked) = row(env, LINE_MODEL, &other)?
+            && bank_side(env, &booked, &line)?
+            && entry_stands(&*b, &entry)?
+        {
+            // Undoing that booking would not free the line: it cancels the entry.
+            return Ok(Some(say(
+                [
+                    "This journal item is the bank line of another transaction's booking, so only that transaction can use it.",
+                    "Diese Buchungszeile ist die Bankzeile der Buchung einer anderen Transaktion, daher kann nur jene Transaktion sie verwenden.",
+                    "Cette ligne d’écriture est la ligne bancaire de la comptabilisation d’une autre transaction : seule cette transaction-là peut l’utiliser.",
+                    "Ten wiersz zapisu jest wierszem bankowym księgowania innej transakcji, więc może go użyć tylko tamta transakcja.",
+                    "Tämä tositerivi on toisen tapahtuman kirjauksen pankkirivi, joten vain se tapahtuma voi käyttää sitä.",
+                    "Verifikationsraden är bankraden i en annan transaktions bokföring, så bara den transaktionen kan använda den.",
+                    "Esta línea del asiento es la línea bancaria del registro contable de otro movimiento, así que solo ese movimiento puede usarla.",
+                ],
+                &[],
+            )));
+        }
+    }
+    Ok(None)
+}
+
+/// Refuse an item that another transaction holds, in the words of how it holds it.
+fn free_for(env: Env<'_>, item: &str, id: &str) -> Result<(), String> {
+    held_by_another(env, item, id)?.map_or(Ok(()), Err)
+}
+
+/// An edit that names a new item for the transaction to pay: one that no other transaction holds.
+/// That another one pays it already is refused by the field itself, which is unique.
+fn may_settle(env: Env<'_>, input: &Value) -> Result<(), String> {
+    let (Some(id), Some(item)) = (argument(input, "id"), argument(input, "settles_line_id")) else {
+        return Ok(());
+    };
+    match row(env, LINE_MODEL, &id)? {
+        Some(bank) if text(&bank, "settles_line_id") != item => free_for(env, &item, &id),
+        _ => Ok(()),
+    }
 }
 
 fn take_back_first() -> String {
@@ -1444,6 +1629,18 @@ fn tie(d: &Arc<Dispatcher>, store: &Store) {
             let d = dw.upgrade().ok_or("the dispatcher is gone")?;
             may_change(Env { d: &d, store: &st }, input)?;
             Ok(None)
+        }),
+    );
+    // Naming the item to pay is checked and written as one step, so that no match comes between.
+    let (st, dw) = (store.clone(), Arc::downgrade(d));
+    d.around(
+        "accounting_bank_statement_line.update",
+        Box::new(move |_, input, run| {
+            let d = dw.upgrade().ok_or("the dispatcher is gone")?;
+            d.serialized(|| {
+                may_settle(Env { d: &d, store: &st }, input)?;
+                run(input)
+            })?
         }),
     );
     let (st, dw) = (store.clone(), Arc::downgrade(d));
