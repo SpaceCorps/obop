@@ -555,13 +555,9 @@ struct Ran {
 /// with `--example` builds it as a test, not as the program), so a run that way builds it first
 /// with `cargo build -p obop --example customer_probe`, and the test says so when it is missing.
 fn probe_bin() -> PathBuf {
-    let mut path = std::env::current_exe().unwrap();
-    path.pop();
-    if path.ends_with("deps") {
-        path.pop();
-    }
-    let bin = path
-        .join("examples")
+    // Cargo places examples beside the main binary, even with per-crate test directories.
+    let bin = PathBuf::from(env!("CARGO_BIN_EXE_obop"))
+        .with_file_name("examples")
         .join(format!("customer_probe{}", std::env::consts::EXE_SUFFIX));
     assert!(
         bin.exists(),
