@@ -26,7 +26,7 @@ import { actionTitle, fieldTitle } from "../labels.ts";
 import { PHONE_QUERY, useMedia } from "../media.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { useRoute } from "../route.ts";
-import { Button, Icon, Segmented } from "../ui.tsx";
+import { Button, Icon, Notice, Segmented } from "../ui.tsx";
 import {
   buildGrid,
   cellEditable,
@@ -55,6 +55,14 @@ import "./grid.css";
 type Committed = "saved" | "same" | { why: string };
 /** A cell whose text was not taken: what was typed, and why. */
 type Wrong = { text: string; why: string };
+/**
+ * The entries of the period `key`: null when none were read. `error` says why the last read failed,
+ * and is empty while they are asked for again; with one, `rows` may be out of date.
+ */
+type Loaded = { key: string; rows: Row[] | null; error?: string };
+
+const withRow = (rows: Row[], row: Row): Row[] =>
+  rows.some((r) => r.id === row.id) ? rows.map((r) => (r.id === row.id ? row : r)) : [...rows, row];
 
 const me = (): string => {
   try {
@@ -147,21 +155,13 @@ export function GridView(p: ViewProps) {
   const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set());
   const unfold = (owner: string) =>
     setFolded((f) => (f.has(owner) ? new Set([...f].filter((x) => x !== owner)) : f));
-  const [loaded, setLoaded] = useState<{ key: string; rows: Row[] } | null>(null);
+  const [loaded, setLoaded] = useState<Loaded | null>(null);
+  // What was saved here. A read that began before a save may be answered without it.
+  const saved = useRef<Row[]>([]);
+  const heading = useRef<HTMLHeadingElement>(null);
   // Below 360 px the strip of days scrolls inside itself: keep the chosen day in view.
   const strip = useRef<HTMLDivElement>(null);
   const scroll = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const box = scroll.current;
-    const cell = box?.querySelector<HTMLElement>("thead .today");
-    if (box) box.scrollLeft = cell ? Math.max(0, cell.offsetLeft - box.clientWidth / 2) : 0;
-  }, [days, phone]);
-  useEffect(() => {
-    const s = strip.current;
-    const tab = s?.querySelector<HTMLElement>('[aria-selected="true"]');
-    if (s && tab && s.scrollWidth > s.clientWidth)
-      s.scrollLeft = tab.offsetLeft - (s.clientWidth - tab.offsetWidth) / 2;
-  }, [pickedDay, phone, weekly]);
 
   const mine = scope === "mine" && !!spec?.owner && !!user;
   const filter = useMemo<ServerFilter[] | null>(() => {
@@ -179,10 +179,16 @@ export function GridView(p: ViewProps) {
   useEffect(() => {
     if (!filter) return;
     let live = true;
+    const before = saved.current.length;
+    // The failure of another period is over: coming back to it asks again.
+    setLoaded((was) => (was?.error !== undefined && was.key !== key ? null : was));
     void weekRows(d.token, p.model.name, filter).then((r) => {
       if (!live) return;
-      if ("error" in r) d.notify(serverMessage(r.error), "error");
-      else setLoaded({ key, rows: r.rows });
+      setLoaded((was) =>
+        "error" in r
+          ? { key, rows: was?.key === key ? was.rows : null, error: r.error }
+          : { key, rows: saved.current.slice(before).reduce(withRow, r.rows) },
+      );
     });
     return () => {
       live = false;
@@ -191,13 +197,29 @@ export function GridView(p: ViewProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, d.token, d.mutations, p.model.name]);
 
-  const rows = useMemo<Row[]>(() => {
-    if (!spec) return [];
-    if (filter) return loaded?.key === key ? loaded.rows : [];
-    // The browser holds the records (a search the server cannot answer): narrow them here.
-    return p.rows.filter((r) => !mine || r[spec.owner!.name] === user);
-  }, [spec, filter, loaded, key, p.rows, mine, user]);
-  const ready = !filter || loaded?.key === key;
+  const here = loaded?.key === key ? loaded : null;
+  // Without a filter the browser holds the records (a search the server cannot answer).
+  const read = filter ? here?.rows : p.rows;
+  const rows = useMemo<Row[]>(
+    () => (spec && read ? read.filter((r) => !mine || r[spec.owner!.name] === user) : []),
+    [spec, read, mine, user],
+  );
+  // Whether it is known what is there. If not, nothing is typed, submitted or added up: a cell that
+  // looks empty may have an entry, and its hours would be written twice.
+  const ready = !filter || (!!here && here.error === undefined);
+  const failed = filter && here?.error;
+  const gone = !!failed && !read;
+  useEffect(() => {
+    const box = scroll.current;
+    const cell = box?.querySelector<HTMLElement>("thead .today");
+    if (box) box.scrollLeft = cell ? Math.max(0, cell.offsetLeft - box.clientWidth / 2) : 0;
+  }, [days, phone, gone]);
+  useEffect(() => {
+    const s = strip.current;
+    const tab = s?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (s && tab && s.scrollWidth > s.clientWidth)
+      s.scrollLeft = tab.offsetLeft - (s.clientWidth - tab.offsetWidth) / 2;
+  }, [pickedDay, phone, weekly, gone]);
 
   const grid = useMemo(
     () =>
@@ -206,10 +228,11 @@ export function GridView(p: ViewProps) {
             rows,
             spec,
             days,
-            extra.filter((x) => !spec.owner || !mine || x.owner === user),
+            // A line added by hand waits for the entries too, which may be its own.
+            read ? extra.filter((x) => !spec.owner || !mine || x.owner === user) : [],
           )
         : null,
-    [rows, spec, days, extra, mine, user],
+    [rows, spec, days, read, extra, mine, user],
   );
   const entries = useMemo(
     () => grid?.lines.flatMap((l) => Object.values(l.cells).flat()) ?? [],
@@ -233,7 +256,7 @@ export function GridView(p: ViewProps) {
   const submit = spec ? submitActionOf(p.model.actions, spec) : undefined;
   // Each person submits their own period: a manager who looks at everyone's submits only theirs.
   const drafts =
-    grid && spec
+    ready && grid && spec
       ? submittable(grid, spec).filter((r) => !spec.owner || r[spec.owner.name] === user)
       : [];
 
@@ -292,6 +315,7 @@ export function GridView(p: ViewProps) {
 
   /** Type `text` into the cell of line `l` on `day`. */
   const commit = async (l: GridLine, day: string, text: string): Promise<Committed> => {
+    if (!ready) return { why: t("Could not load records") };
     const typed = text.trim();
     const minutes = typed === "" ? null : parseCellHours(typed);
     if (typed !== "" && (minutes === null || minutes > 1440))
@@ -316,6 +340,13 @@ export function GridView(p: ViewProps) {
     if (r.kind === "approval") {
       notifySent(d.notify, r.planId);
       return "same";
+    }
+    // Shown from the answer of the save, not only once the period is read again: that takes time and
+    // can fail, and the cell would be empty for a second entry.
+    const row = r.value as Row | undefined;
+    if (plan.kind !== "delete" && row?.id) {
+      saved.current.push(row);
+      setLoaded((was) => (was?.rows ? { ...was, rows: withRow(was.rows, row) } : was));
     }
     return "saved";
   };
@@ -388,6 +419,7 @@ export function GridView(p: ViewProps) {
       />
     ) : null;
 
+  const count = ready ? String(drafts.length) : "…";
   const submitButton =
     submit && p.canUpdate ? (
       <Button
@@ -396,14 +428,11 @@ export function GridView(p: ViewProps) {
         disabled={busy || drafts.length === 0}
         onClick={() => void submitPeriod()}
       >
-        {drafts.length
-          ? weekly
-            ? t("{action} week ({count})", {
-                action: actionTitle(submit),
-                count: String(drafts.length),
-              })
-            : t("Submit month ({count})", { count: String(drafts.length) })
-          : t("Nothing to submit")}
+        {ready && !drafts.length
+          ? t("Nothing to submit")
+          : weekly
+            ? t("{action} week ({count})", { action: actionTitle(submit), count })
+            : t("Submit month ({count})", { count })}
       </Button>
     ) : null;
 
@@ -418,6 +447,7 @@ export function GridView(p: ViewProps) {
           field={spec.line}
           value={adding}
           onChange={(v) => addLine(String(v ?? ""))}
+          readOnly={!ready}
           compact
         />
       </div>
@@ -459,7 +489,7 @@ export function GridView(p: ViewProps) {
           <Icon name="chevron-right" size={16} />
         </button>
       </div>
-      <h2 className="calhead" aria-live="polite">
+      <h2 className="calhead" aria-live="polite" ref={heading} tabIndex={-1}>
         {weekly
           ? weekHeading(days)
           : fmt.dateOf(dayDate(days[0]!), { month: "long", year: "numeric", timeZone: "UTC" })}
@@ -468,6 +498,27 @@ export function GridView(p: ViewProps) {
       {scopeSwitch}
       {!phone && submitButton}
     </div>
+  );
+
+  const notice = failed && (
+    <Notice
+      tone="danger"
+      title={t("Could not load records")}
+      action={
+        <Button
+          onClick={() => {
+            // The button that was pressed goes away.
+            heading.current?.focus();
+            setLoaded((was) => was && { ...was, error: "" });
+            d.refreshAll();
+          }}
+        >
+          {t("Try again")}
+        </Button>
+      }
+    >
+      {serverMessage(failed)}
+    </Notice>
   );
 
   // Workers are named by the employee linked to their login (personName, S7).
@@ -523,7 +574,8 @@ export function GridView(p: ViewProps) {
   // instead of "No time recorded" over the entries the search counts (U223).
   const elsewhere = ready && !!p.server?.filter.length && p.total > 0;
   const empty =
-    grid.lines.length === 0 &&
+    !failed &&
+    (!ready || grid.lines.length === 0) &&
     (elsewhere ? (
       <div className="tsgrid-none hint">
         <p>
@@ -559,6 +611,19 @@ export function GridView(p: ViewProps) {
           : t("Loading…")}
       </p>
     ));
+  const busyNow = (!ready && !failed) || busy || undefined;
+  /** A sum, once it is known. */
+  const sum = (minutes: number, text: (m: number) => string = durationText) =>
+    ready ? text(minutes) : "…";
+  const daySum = (minutes: number) => (ready ? hours(minutes) : "");
+
+  if (gone)
+    return (
+      <div ref={root} className={phone ? "tsgrid tsgrid-phone" : "tsgrid"}>
+        {nav}
+        {notice}
+      </div>
+    );
 
   if (phone) {
     const item = (l: GridLine) => (
@@ -575,6 +640,7 @@ export function GridView(p: ViewProps) {
           spec={spec}
           label={t("{task} on {day}", { task: lineTitle(l), day: dayLong(pickedDay) })}
           disabled={!p.canUpdate}
+          held={!ready}
           commit={commit}
           wrong={wrong[`${l.key}|${pickedDay}`]}
           mark={(to) => markCell(`${l.key}|${pickedDay}`, to)}
@@ -586,9 +652,10 @@ export function GridView(p: ViewProps) {
       <div
         ref={root}
         className={weekly ? "tsgrid tsgrid-phone" : "tsgrid tsgrid-phone tsgrid-month"}
-        aria-busy={!ready || busy || undefined}
+        aria-busy={busyNow}
       >
         {nav}
+        {notice}
         {review}
         <div
           ref={strip}
@@ -606,13 +673,15 @@ export function GridView(p: ViewProps) {
             >
               <span className="tsgrid-dname">{weekdayShort(day)}</span>
               <span className="tsgrid-dnum">{dayNumber(day)}</span>
-              <span className="tsgrid-dsum num">{daySumText(grid.dayTotals[day] ?? 0) || "·"}</span>
+              <span className="tsgrid-dsum num">
+                {sum(grid.dayTotals[day] ?? 0, daySumText) || "·"}
+              </span>
             </button>
           ))}
         </div>
         <div className="tsgrid-dayhead">
           <h3>{dayLong(pickedDay)}</h3>
-          <span className="num">{durationText(grid.dayTotals[pickedDay] ?? 0)}</span>
+          <span className="num">{sum(grid.dayTotals[pickedDay] ?? 0)}</span>
         </div>
         {empty}
         <ul className="tsgrid-list">
@@ -622,8 +691,7 @@ export function GridView(p: ViewProps) {
                   <li key={g.owner} className="tsgrid-person">
                     {foldButton(g)}
                     <span className="num">
-                      {durationText(g.dayTotals[pickedDay] ?? 0)} · {periodName}{" "}
-                      {durationText(g.total)}
+                      {sum(g.dayTotals[pickedDay] ?? 0)} · {periodName} {sum(g.total)}
                     </span>
                   </li>
                 ),
@@ -640,7 +708,7 @@ export function GridView(p: ViewProps) {
         {adder}
         <div className="tsgrid-foot">
           <span>
-            {periodName} <strong className="num">{durationText(grid.total)}</strong>
+            {periodName} <strong className="num">{sum(grid.total)}</strong>
           </span>
           {submitButton}
         </div>
@@ -666,6 +734,7 @@ export function GridView(p: ViewProps) {
             spec={spec}
             label={t("{task} on {day}", { task: lineTitle(l), day: dayLong(day) })}
             disabled={!p.canUpdate}
+            held={!ready}
             commit={commit}
             wrong={wrong[`${l.key}|${day}`]}
             mark={(to) => markCell(`${l.key}|${day}`, to)}
@@ -673,16 +742,13 @@ export function GridView(p: ViewProps) {
           />
         </td>
       ))}
-      <td className="tsgrid-total num">{hours(l.total)}</td>
+      <td className="tsgrid-total num">{daySum(l.total)}</td>
     </tr>
   );
   return (
-    <div
-      ref={root}
-      className={weekly ? "tsgrid" : "tsgrid tsgrid-month"}
-      aria-busy={!ready || busy || undefined}
-    >
+    <div ref={root} className={weekly ? "tsgrid" : "tsgrid tsgrid-month"} aria-busy={busyNow}>
       {nav}
+      {notice}
       {review}
       <div ref={scroll} className="tsgrid-scroll">
         <table className="tsgrid-table">
@@ -716,10 +782,10 @@ export function GridView(p: ViewProps) {
                       </th>
                       {days.map((day) => (
                         <td key={day} className="num">
-                          {hours(g.dayTotals[day] ?? 0)}
+                          {daySum(g.dayTotals[day] ?? 0)}
                         </td>
                       ))}
-                      <td className="tsgrid-total num">{durationText(g.total)}</td>
+                      <td className="tsgrid-total num">{sum(g.total)}</td>
                     </tr>
                   ),
                   ...shownLines(g).map(row),
@@ -744,10 +810,10 @@ export function GridView(p: ViewProps) {
                   key={day}
                   className={`num${day === today ? " today" : ""}${weekend(day) ? " weekend" : ""}`}
                 >
-                  {hours(grid.dayTotals[day] ?? 0)}
+                  {daySum(grid.dayTotals[day] ?? 0)}
                 </td>
               ))}
-              <td className="tsgrid-total num">{durationText(grid.total)}</td>
+              <td className="tsgrid-total num">{sum(grid.total)}</td>
             </tr>
           </tfoot>
         </table>
@@ -765,6 +831,8 @@ function Cell(p: {
   spec: GridSpec;
   label: string;
   disabled: boolean;
+  /** It is not known what is in the cell: it is read only, but a text already begun stays. */
+  held: boolean;
   commit: (l: GridLine, day: string, text: string) => Promise<Committed>;
   wrong: Wrong | undefined;
   mark: (to: Wrong | null) => void;
@@ -776,7 +844,10 @@ function Cell(p: {
   // Read as "7 h 45"; typed as "7:45" once the box has the focus.
   const shown = minutes ? durationClock(minutes) : "";
   const [text, setText] = useState(shown);
-  const [focused, setFocused] = useState(false);
+  const [focused, setFocused] = useState<false | "read" | "type">(false);
+  // What the box held when it was entered: left as it was, it says nothing about the entry, which
+  // may have come or changed in the meantime.
+  const began = useRef("");
   // What was typed, shown until the server's answer changes the cell (or the write fails).
   const [pending, setPending] = useState<string | null>(null);
   const saving = useRef(false);
@@ -814,6 +885,7 @@ function Cell(p: {
       cancelled.current = false;
       return;
     }
+    if (text === began.current && (p.held || !p.wrong)) return;
     if (saving.current) return;
     saving.current = true;
     const typed = text;
@@ -847,15 +919,17 @@ function Cell(p: {
         aria-label={p.label}
         aria-invalid={p.wrong ? true : undefined}
         aria-describedby={p.wrong ? whyId : undefined}
+        readOnly={p.held && focused !== "type"}
         placeholder="0:00"
         title={t("Hours: 8, 1.5 or 1:30")}
         value={
           focused ? text : (pending ?? p.wrong?.text ?? (minutes ? durationText(minutes) : ""))
         }
         onFocus={(e) => {
-          const start = p.wrong?.text ?? shown;
+          const start = p.wrong?.text ?? pending ?? shown;
+          began.current = start;
           setText(start);
-          setFocused(true);
+          setFocused(p.held ? "read" : "type");
           // Swap "1 h 30" for "1:30" and select it now, not after the next render: a render that
           // changes the value drops the selection, and what is typed next would be appended.
           const box = e.currentTarget;
@@ -866,7 +940,10 @@ function Cell(p: {
           setFocused(false);
           void save();
         }}
-        onChange={(e) => setText(e.target.value)}
+        onChange={(e) => {
+          setText(e.target.value);
+          setFocused("type");
+        }}
         onKeyDown={onKey}
       />
       {p.wrong && (
