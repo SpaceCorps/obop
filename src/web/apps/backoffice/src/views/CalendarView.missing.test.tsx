@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-// The calendar when one of the requests behind it fails: what is missing is said, and what did load
-// stays.
+// The calendar when one of the requests behind it fails or is slow: what is missing is said, what did
+// load stays, no day is called empty before its records are there, and the arrows always work.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -39,7 +39,16 @@ const event = modelOf("events_event", [
   field("starts_at", { kind: "datetime" }),
   field("ends_at", { kind: "datetime" }),
 ]);
-const task = modelOf("projects_task", [field("due_on", { kind: "date" })]);
+const task = modelOf("projects_task", [
+  field("due_on", { kind: "date" }),
+  field("state", { kind: "select", options: ["open", "cancelled"] }),
+]);
+const booking = modelOf("appointments_appointment", [
+  field("day", { kind: "date", required: true }),
+  field("start_minute", { kind: "number", ui: { display: "time_of_day" } }),
+  field("end_minute", { kind: "number", ui: { display: "time_of_day" } }),
+]);
+booking.ui = { calendar: { start: "day" } };
 
 const ROWS: Record<string, Row[]> = {
   // Today is Wednesday 10 March 2027; the month shows 28 February to 10 April.
@@ -55,6 +64,10 @@ const ROWS: Record<string, Row[]> = {
     { id: "g", name: "Talk", starts_at: "2027-03-10T14:00:00Z", ends_at: "2027-03-10T16:00:00Z" },
   ],
   projects_task: [{ id: "t", name: "Report", due_on: "2027-03-11" }],
+  appointments_appointment: [
+    { id: "p", name: "Fitting", day: "2027-03-10", start_minute: 540, end_minute: 600 },
+    { id: "q", name: "Repair", day: "2027-03-17", start_minute: 540, end_minute: 600 },
+  ],
 };
 
 /** The three requests: the records that start in the range, the earlier ones, those without a date. */
@@ -66,6 +79,8 @@ let failing: Kind[];
 let hold: boolean;
 let waiting: Asked[];
 let asked: Kind[];
+/** How many records the server says start in the range, when more than it sends. */
+let mainTotal: number | undefined;
 /** How many earlier records the server says there are, when more than it sends. */
 let earlierTotal: number | undefined;
 const REASON = "The server had a problem";
@@ -86,7 +101,7 @@ const server = (url: unknown, init?: RequestInit): Promise<Response> => {
   asked.push(kind);
   const failed = failing.includes(kind);
   const rows = ROWS[name]!.filter((r) => filter.every((f) => passes(r, f)));
-  const total = (kind === "earlier" && earlierTotal) || rows.length;
+  const total = (kind === "earlier" ? earlierTotal : kind === "main" && mainTotal) || rows.length;
   const reply = () =>
     failed
       ? Response.json({ error: REASON }, { status: 500 })
@@ -151,7 +166,7 @@ async function show(model: ModelMeta = leave, more: Partial<ViewProps> = {}) {
 const names = () => [
   ...new Set(
     [...container.querySelectorAll(".cal-ev, .tg-ev")].map(
-      (e) => /Anna|Ben|Cara|Dan|Fair|Talk|Report/.exec(e.textContent!)?.[0],
+      (e) => /Anna|Ben|Cara|Dan|Fair|Talk|Report|Fitting|Repair/.exec(e.textContent!)?.[0],
     ),
   ),
 ];
@@ -170,6 +185,39 @@ const expectMissing = () => {
   expect(alert()?.textContent).toContain(REASON);
   expect(button("Try again")).toBeDefined();
 };
+/** The message stands where the days were, and the bar is there. */
+const expectFailed = () => {
+  expect(alert()?.textContent).toContain("Could not load the calendar");
+  expect(alert()?.textContent).toContain(REASON);
+  expect(container.querySelector(DAYS)).toBeNull();
+  expect(container.querySelector(".cal-legend, .calendar > .hint")).toBeNull();
+  for (const label of ["Previous", "Today", "Next", "Month", "Week", "Try again"])
+    expect(button(label)).toBeDefined();
+};
+const DAYS = ".monthgrid, .weeklist, .tg";
+const busy = () => container.querySelector(DAYS)?.getAttribute("aria-busy") === "true";
+const signs = () => container.querySelectorAll(".cal-wait").length;
+const said = () => container.querySelector(".viewbar [role=status]")?.textContent;
+/** Longer than a wait that is not worth a sign. */
+const long = () => act(async () => new Promise((r) => setTimeout(r, 350)));
+/** Gives all that wait, the oldest first. */
+const answerAll = async () => {
+  hold = false;
+  for (const w of waiting.splice(0)) await w.answer();
+  await settle();
+};
+/** Runs `f` with the days that were brought into view. */
+const scrolling = async (f: (days: (string | null)[]) => Promise<void>) => {
+  const days: (string | null)[] = [];
+  Element.prototype.scrollIntoView = function (this: Element) {
+    days.push(this.getAttribute("data-day"));
+  };
+  try {
+    await f(days);
+  } finally {
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  }
+};
 const phone = () =>
   vi.stubGlobal("matchMedia", (q: string) => ({
     matches: q.includes("max-width"),
@@ -187,6 +235,7 @@ beforeEach(async () => {
   hold = false;
   waiting = [];
   asked = [];
+  mainTotal = undefined;
   earlierTotal = undefined;
   container = document.body.appendChild(document.createElement("div"));
   root = createRoot(container);
@@ -329,8 +378,7 @@ describe("the other requests", () => {
     failing = ["main"];
     await act(async () => data.refreshAll());
     await settle();
-    expect(container.querySelector(".calendar")).toBeNull();
-    expect(container.textContent).toContain("Could not load the calendar");
+    expectFailed();
     failing = ["earlier"];
     await press("Try again");
     expect(names()).toEqual(["Ben", "Cara"]);
@@ -385,5 +433,350 @@ describe("a day when all goes well", () => {
     await show();
     expect(container.textContent).toContain("Showing the first 3 of 7,002 records in this period.");
     expect(alert()).toBeNull();
+  });
+});
+
+describe("a month or week that cannot be loaded", () => {
+  it("keeps the bar in the month, and the arrows go back to the month that works", async () => {
+    await show();
+    failing = ["main"];
+    button("Next").focus();
+    await press("Next");
+    expect(heading()).toBe("April 2027");
+    expectFailed();
+    expect(document.activeElement).toBe(button("Next"));
+    failing = [];
+    await press("Previous");
+    expect(heading()).toBe("March 2027");
+    expect(alert()).toBeNull();
+    expect(names()).toEqual(["Anna", "Ben", "Cara"]);
+  });
+
+  it("keeps the bar in a week with times, and Today and Month work", async () => {
+    await show(booking);
+    expect(names()).toEqual(["Fitting"]);
+    failing = ["main"];
+    await press("Next");
+    expectFailed();
+    failing = [];
+    await press("Today");
+    expect(alert()).toBeNull();
+    expect(names()).toEqual(["Fitting"]);
+    failing = ["main"];
+    await press("Next");
+    failing = [];
+    await press("Month");
+    expect(names()).toEqual(["Fitting", "Repair"]);
+  });
+
+  it.each(["Month", "Week"])("keeps the bar on a phone (%s)", async (scale) => {
+    phone();
+    failing = ["main"];
+    await show();
+    await press(scale);
+    expectFailed();
+    failing = [];
+    await press("Next");
+    expect(alert()).toBeNull();
+    expect(container.querySelector(DAYS)).not.toBeNull();
+  });
+
+  it("says nothing of it in another month, nor on coming back, until that one has answered", async () => {
+    failing = ["main"];
+    await show();
+    expectFailed();
+    failing = [];
+    hold = true;
+    await press("Next");
+    expect(alert()).toBeNull();
+    expect(busy()).toBe(true);
+    await press("Previous");
+    expect(alert()).toBeNull();
+    expect(busy()).toBe(true);
+    await answerAll();
+    expect(names()).toEqual(["Anna", "Ben", "Cara"]);
+  });
+
+  it("loads with Try again, once in vain, and the focus goes to the heading", async () => {
+    failing = ["main"];
+    await show();
+    button("Try again").focus();
+    await press("Try again");
+    expectFailed();
+    expect(document.activeElement).toBe(container.querySelector(".calhead"));
+    failing = [];
+    hold = true;
+    await press("Try again");
+    expect(alert()).toBeNull();
+    await long();
+    expect(signs()).toBe(42);
+    await answerAll();
+    expect(signs()).toBe(0);
+    expect(names()).toEqual(["Anna", "Ben", "Cara"]);
+    expect(document.activeElement).toBe(container.querySelector(".calhead"));
+  });
+
+  it("keeps the message while it is read again behind it", async () => {
+    failing = ["main"];
+    await show();
+    hold = true;
+    failing = [];
+    await act(async () => data.refreshAll());
+    await long();
+    expectFailed();
+    await answerAll();
+    expect(names()).toEqual(["Anna", "Ben", "Cara"]);
+  });
+});
+
+describe("a month or week that is still loading", () => {
+  it("shows a sign in each day of the month only after a moment, and offers no day", async () => {
+    const made = vi.fn();
+    hold = true;
+    await show(leave, { newWith: made });
+    expect(busy()).toBe(true);
+    expect(signs()).toBe(0);
+    expect(said()).toBe("");
+    const day = () => container.querySelector<HTMLButtonElement>(".daycell.today .daynum")!;
+    expect(day().disabled).toBe(true);
+    await act(async () => day().click());
+    expect(made).not.toHaveBeenCalled();
+    await long();
+    expect(signs()).toBe(42);
+    expect(said()).toBe("Loading");
+    expect(day().disabled).toBe(true);
+    await answerAll();
+    expect([busy(), signs(), said()]).toEqual([false, 0, ""]);
+    await act(async () => day().click());
+    expect(made).toHaveBeenCalledOnce();
+  });
+
+  it("does so in a week with times", async () => {
+    const made = vi.fn();
+    Object.assign(HTMLElement.prototype, { setPointerCapture() {} });
+    const pressDay = () =>
+      act(async () => {
+        const init = { bubbles: true, button: 0 };
+        container.querySelector(".tg-day")!.dispatchEvent(new MouseEvent("pointerdown", init));
+        container.querySelector(".tg-body")!.dispatchEvent(new MouseEvent("pointerup", init));
+      });
+    try {
+      hold = true;
+      await show(booking, { newWith: made });
+      expect(busy()).toBe(true);
+      await pressDay();
+      expect(made).not.toHaveBeenCalled();
+      await long();
+      expect(signs()).toBe(7);
+      await answerAll();
+      expect([busy(), signs()]).toEqual([false, 0]);
+      expect(names()).toEqual(["Fitting"]);
+      await pressDay();
+      expect(made).toHaveBeenCalledOnce();
+    } finally {
+      delete (HTMLElement.prototype as { setPointerCapture?: unknown }).setPointerCapture;
+    }
+  });
+
+  it("does not call a day empty in the week of a phone", async () => {
+    phone();
+    await show(task);
+    expect(container.textContent).toContain("Nothing planned");
+    hold = true;
+    await press("Next");
+    expect(container.textContent).not.toContain("Nothing planned");
+    await long();
+    expect(signs()).toBe(7);
+    await answerAll();
+    expect(container.textContent!.match(/Nothing planned/g)).toHaveLength(7);
+    expect(signs()).toBe(0);
+  });
+
+  it("counts nothing in the month of a phone", async () => {
+    phone();
+    const labels = () =>
+      [...container.querySelectorAll(".daybtn")].map((b) => b.getAttribute("aria-label")).join();
+    await show();
+    await press("Month");
+    expect(labels()).toContain("1 record");
+    hold = true;
+    await press("Next");
+    expect(labels()).not.toMatch(/\d records?/);
+    await answerAll();
+    expect(labels()).toContain("0 records");
+  });
+
+  it("does not show the counts of the month before", async () => {
+    const rows = ROWS.projects_task!;
+    ROWS.projects_task = [
+      ...rows,
+      { id: "x", name: "Gone", due_on: "2027-03-12", state: "cancelled" },
+    ];
+    mainTotal = 6000;
+    try {
+      await show(task);
+      expect(container.textContent).toContain("Showing the first 2 of 6,000");
+      expect(container.querySelector(".cal-gone")!.textContent).toBe("Show cancelled (1)");
+      await act(async () => container.querySelector<HTMLInputElement>(".cal-gone input")!.click());
+      hold = true;
+      await press("Next");
+      expect(container.textContent).not.toContain("Showing the first");
+      expect(container.querySelector(".cal-gone")!.textContent).toBe("Show cancelled (…)");
+      await press("Previous");
+      expect(container.textContent).toContain("Showing the first 2 of 6,000");
+    } finally {
+      ROWS.projects_task = rows;
+    }
+  });
+
+  it("does not show the missing records of the month before", async () => {
+    failing = ["earlier"];
+    await show();
+    expectMissing();
+    hold = true;
+    await press("Next");
+    expect(alert()).toBeNull();
+    await answerAll();
+    expectMissing();
+  });
+
+  it("drops the records of another search once the wait is long", async () => {
+    await show();
+    hold = true;
+    const filter = [{ field: "name", op: "eq", value: "Ben" }] as ServerFilter[];
+    await show(leave, { server: { filter, order: [] } });
+    expect(busy()).toBe(true);
+    expect(names()).toEqual(["Anna", "Ben", "Cara"]);
+    await long();
+    expect(names()).toEqual([]);
+    await answerAll();
+    expect(names()).toEqual(["Ben"]);
+  });
+});
+
+describe("another date field", () => {
+  it("has its own answer, and its own failure", async () => {
+    await show();
+    const choose = (value: string) =>
+      act(async () => {
+        const select = container.querySelector<HTMLSelectElement>(".viewbar select")!;
+        select.value = value;
+        select.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+    hold = true;
+    await choose("end_on");
+    expect(busy()).toBe(true);
+    expect(container.textContent).not.toContain("not shown");
+    failing = ["main", "earlier"];
+    await answerAll();
+    await choose("start_on");
+    await settle();
+    failing = [];
+    await choose("end_on");
+    await settle();
+    expect(alert()).toBeNull();
+    expect(names()).toEqual(["Ben"]);
+    expect(container.textContent).toContain("2 records have no end on and are not shown.");
+  });
+});
+
+describe("what is known already", () => {
+  it("stays without a sign while the same month is read again", async () => {
+    await show();
+    hold = true;
+    await act(async () => data.refreshAll());
+    await long();
+    expect(names()).toEqual(["Anna", "Ben", "Cara"]);
+    expect([busy(), signs(), said()]).toEqual([false, 0, ""]);
+    expect(button("New record on Wednesday, March 10, 2027").hasAttribute("disabled")).toBe(false);
+    await answerAll();
+    expect(names()).toEqual(["Anna", "Ben", "Cara"]);
+  });
+
+  it("is shown at once in a week of the month that was loaded", async () => {
+    await show();
+    hold = true;
+    await press("Week");
+    await long();
+    expect(names()).toEqual(["Anna", "Ben", "Cara"]);
+    expect([busy(), signs()]).toEqual([false, 0]);
+    await answerAll();
+  });
+
+  it("is not enough for a week when the month had more records than it could hold", async () => {
+    mainTotal = 6000;
+    await show();
+    hold = true;
+    await press("Week");
+    expect(busy()).toBe(true);
+    await answerAll();
+    expect(busy()).toBe(false);
+  });
+
+  it("shows the right month when two are asked for quickly and answer in the wrong order", async () => {
+    await show(task);
+    hold = true;
+    await press("Next");
+    await press("Next");
+    const [april, may] = [waiting.slice(0, 2), waiting.slice(2)];
+    for (const w of may) await w.answer();
+    expect(heading()).toBe("May 2027");
+    expect(busy()).toBe(false);
+    failing = ["main"];
+    for (const w of april) await w.answer();
+    expect(busy()).toBe(false);
+    expect(alert()).toBeNull();
+  });
+});
+
+describe("the week list of a phone is brought to a day", () => {
+  it("only once the records are there, also after a failure and Try again, and once", async () => {
+    phone();
+    await scrolling(async (days) => {
+      failing = ["main"];
+      await show();
+      expect(days).toEqual([]);
+      failing = [];
+      hold = true;
+      await press("Try again");
+      await long();
+      expect(days).toEqual([]);
+      await answerAll();
+      expect(days).toEqual(["2027-03-10"]);
+      await act(async () => data.refreshAll());
+      await settle();
+      expect(days).toEqual(["2027-03-10"]);
+    });
+  });
+
+  it("again on coming back from a week that failed", async () => {
+    phone();
+    await scrolling(async (days) => {
+      await show();
+      failing = ["main"];
+      await press("Next");
+      failing = [];
+      await press("Previous");
+      expect(days).toEqual(["2027-03-10", "2027-03-10"]);
+    });
+  });
+
+  it("and to a day that was tapped in a month that was still loading", async () => {
+    phone();
+    await scrolling(async (days) => {
+      await show();
+      await press("Month");
+      hold = true;
+      await press("Next");
+      days.length = 0;
+      const tapped = [...container.querySelectorAll<HTMLElement>(".daybtn")].find((b) =>
+        b.getAttribute("aria-label")!.includes("April 15"),
+      )!;
+      await act(async () => tapped.click());
+      await settle();
+      expect(days).toEqual([]);
+      await answerAll();
+      expect(days).toEqual(["2027-04-15"]);
+    });
   });
 });

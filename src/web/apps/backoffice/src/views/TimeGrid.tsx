@@ -5,6 +5,7 @@ import {
   useState,
   type CSSProperties,
   type PointerEvent,
+  type ReactNode,
 } from "react";
 import { fmt, t } from "@obop/ui";
 import { companyMinute, minuteOfDay } from "../format.ts";
@@ -40,6 +41,9 @@ export type TimeGridProps = {
   days: string[];
   events: CalEvent[];
   today: string;
+  /** The records of the days are not here yet: nothing is counted, and `wait` stands in each day. */
+  busy?: boolean;
+  wait?: ReactNode;
   /** The zone whose clock the grid shows; none: the company's. */
   zone?: string | null;
   selectedId: string;
@@ -295,7 +299,7 @@ export function TimeGrid(p: TimeGridProps) {
   };
 
   return (
-    <div className="tg" role="group" aria-label={t("Week")}>
+    <div className="tg" role="group" aria-label={t("Week")} aria-busy={p.busy || undefined}>
       <div className="tg-head" aria-hidden="true">
         <div className="tg-gutter" />
         {p.days.map(header)}
@@ -329,12 +333,12 @@ export function TimeGrid(p: TimeGridProps) {
         </div>
       )}
       <div className="tg-window">
-        {above.length > 0 && (
+        {above.length > 0 && !p.busy && (
           <button type="button" className="tg-off up" onClick={() => reveal(above)}>
             {t("{count} more above", { count: above.length })}
           </button>
         )}
-        {below.length > 0 && (
+        {below.length > 0 && !p.busy && (
           <button type="button" className="tg-off down" onClick={() => reveal(below)}>
             {t("{count} more below", { count: below.length })}
           </button>
@@ -384,6 +388,7 @@ export function TimeGrid(p: TimeGridProps) {
                     });
                   }}
                 >
+                  {p.wait}
                   {(() => {
                     const { placed, overflow } = placeDay(mine, maxCols);
                     return (
