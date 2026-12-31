@@ -25,7 +25,7 @@
 body {
   font-family: var(--font-studio);
 }
-:root:not([data-radius="sharp"]) .btn:is(.primary, .ghost, .large) {
+:root:not([data-radius]) .btn:is(.primary, .ghost, .large) {
   border-radius: var(--radius-pill);
 }
 .btn.primary {
@@ -77,12 +77,4 @@ body {
   --danger: var(--palette-danger);
   --accent-soft-strong: color-mix(in srgb, var(--studio-card), var(--palette-secondary) 18%);
   --accent-soft: color-mix(in srgb, var(--studio-card), var(--palette-accent) 12%);
-}
-:root[data-palette][data-radius="soft"] {
-  --radius-md: var(--palette-field);
-  --radius-lg: var(--palette-box);
-  --radius-xl: var(--palette-box);
-}
-:root[data-palette][data-radius="soft"] .btn {
-  border-radius: var(--palette-field);
 }

@@ -960,7 +960,7 @@ button.avatar {
     box-shadow: none;
   }
 }
-/* On a phone a choice in a form (Mode, Density, Corners) fills its row instead of leaving an empty
+/* On a phone a choice in a form (for example, Mode) fills its row instead of leaving an empty
    track beside it. The view switchers are not in a .stack and keep their size. */
 @media (max-width: 40rem) {
   .stack > .switcher {
