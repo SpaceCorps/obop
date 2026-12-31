@@ -29,7 +29,7 @@ Las mismas solicitudes están en la página _Aprobaciones_, detrás del botón c
 
 ## Tus chats
 
-_Historial de chats_ enumera tus chats. Puedes buscar en ellos, renombrarlos, archivarlos y eliminarlos.
+Abre _Chats_ en la parte superior del panel para buscar, renombrar o archivar conversaciones. Para eliminar una, selecciona la papelera junto a ella y confirma.
 
 - En obop solo tú puedes abrir tus chats.
 - _Eliminar_ quita un chat y sus mensajes de la base de datos para siempre. Una copia de seguridad hecha antes todavía los contiene.

@@ -282,6 +282,8 @@ export function TopBar(props: {
           trigger={<Avatar name={props.email || "?"} size={30} />}
           items={[
             { heading: props.email || t("Signed in") },
+            // The Customize launcher also opens on Theme, available to every account.
+            { label: t("Settings"), icon: "settings", onSelect: props.onTheme },
             { label: t("Theme"), icon: "sun", onSelect: props.onTheme },
             languages,
             ...(entry

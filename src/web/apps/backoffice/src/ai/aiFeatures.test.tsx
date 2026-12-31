@@ -106,7 +106,7 @@ const chatRow = (title: string) =>
     (b) => b.querySelector(".ai-session-title")?.textContent === title,
   )!;
 const open = async (title: string) => {
-  await click(button("Chat history"));
+  await click(button("Chats"));
   await click(chatRow(title));
   await settleAll();
 };
@@ -272,7 +272,7 @@ describe("the model of a chat", () => {
     }));
     earlier = [{ id: "old", title: "Older chat", modified_at: now(), model: "claude-opus-5-6" }];
     await openSheet();
-    await click(button("Chat history"));
+    await click(button("Chats"));
     await click(button("Show earlier chats"));
     await settleAll();
     await click(chatRow("Older chat"));
@@ -394,7 +394,7 @@ describe("which chats are busy or have news", () => {
     await open("Overdue invoices");
     const answer = hold();
     await say("Slow question");
-    await click(button("Chat history"));
+    await click(button("Chats"));
     expect(chatRow("Overdue invoices").querySelector(".ai-state .spinner")).toBeTruthy();
     expect(chatRow("Overdue invoices").textContent).toContain("The assistant is working…");
     expect(entry().getAttribute("aria-label")).toBe("AI assistant (working)");
@@ -405,7 +405,7 @@ describe("which chats are busy or have news", () => {
     await click(chatRow("Overdue invoices"));
     await settleAll();
     expect(entry().getAttribute("aria-label")).toBe("AI assistant");
-    await click(button("Chat history"));
+    await click(button("Chats"));
     expect(chatRow("Overdue invoices").textContent).not.toContain("New answer");
   });
 
@@ -427,7 +427,7 @@ describe("which chats are busy or have news", () => {
     status = { ...status, running: ["s2"] };
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     await openSheet();
-    await click(button("Chat history"));
+    await click(button("Chats"));
     expect(chatRow("Old plan").querySelector(".ai-state .spinner")).toBeTruthy();
     // The top-bar button tells of this tab's turns only.
     expect(entry().getAttribute("aria-label")).toBe("AI assistant");
@@ -458,7 +458,7 @@ describe("which chats are busy or have news", () => {
     const question = { id: "m8", role: "user", content: "Slow question", seq: 1 };
     messages.s1 = [question];
     status = { ...status, running: ["s1"] };
-    await click(button("Chat history"));
+    await click(button("Chats"));
     await answer(json(504, {}));
     expect(chatRow("Overdue invoices").querySelector(".ai-state .spinner")).toBeTruthy();
     expect(chatRow("Overdue invoices").textContent).not.toContain("New answer");
@@ -480,7 +480,7 @@ describe("which chats are busy or have news", () => {
     await open("Overdue invoices");
     const answer = hold();
     await say("Too fast");
-    await click(button("Chat history"));
+    await click(button("Chats"));
     await answer(
       json(200, {
         value: { status: "rate_limited", notice: "Slow down.", messages: [], plan_ids: [] },
@@ -501,7 +501,7 @@ describe("which chats are busy or have news", () => {
     // The list holds the new chat without a name until the server has stored the message.
     sessions = [{ id: "s-new", title: "", modified_at: now() }, ...sessions];
     await say("What   is overdue?");
-    await click(button("Chat history"));
+    await click(button("Chats"));
     expect(chatRow("What is overdue?").querySelector(".ai-state .spinner")).toBeTruthy();
     sessions = [{ id: "s-new", title: "Overdue", modified_at: now() }, ...sessions.slice(1)];
     await answer();
@@ -517,7 +517,7 @@ describe("which chats are busy or have news", () => {
     await act(async () => void vi.advanceTimersByTime(5000));
     await settleAll();
     expect(entry().getAttribute("aria-label")).toBe("AI assistant (new answer)");
-    await click(button("Chat history"));
+    await click(button("Chats"));
     await click(button("Chat actions: Old plan"));
     sessions = sessions.filter((s) => s.id !== "s2");
     await click(named<HTMLButtonElement>('[role="menuitem"]', "Archive"));

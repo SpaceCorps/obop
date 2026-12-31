@@ -120,7 +120,7 @@ test.describe("the assistant on an instance that has a model", () => {
     await expect(thread(sheet(page))).toContainText(question);
 
     // The history lists it under a day heading.
-    await sheet(page).getByRole("button", { name: "Chat history" }).click();
+    await sheet(page).getByRole("button", { name: "Chats" }).click();
     const list = history(sheet(page));
     await expect(list.getByRole("heading", { name: "Today", level: 3 })).toBeVisible();
     const row = list.getByRole("button", { name: question, exact: true });
@@ -131,7 +131,7 @@ test.describe("the assistant on an instance that has a model", () => {
     await page.reload();
     await expect(button).toBeVisible();
     await button.click();
-    await sheet(page).getByRole("button", { name: "Chat history" }).click();
+    await sheet(page).getByRole("button", { name: "Chats" }).click();
     await expect(row).toHaveCount(1);
     await row.click();
     await expect(thread(sheet(page))).toContainText(question);
@@ -683,6 +683,61 @@ test.describe("the assistant on an instance that has a model", () => {
     }
   });
 
+  for (const user of ["root", "sam"] as const) {
+    test(`Account Settings opens the Customize tabs available to ${user}`, async ({
+      page,
+      signIn,
+    }) => {
+      await signIn(user);
+      await page.getByRole("button", { name: "Account", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Settings", exact: true }).click();
+      await expect(page.getByRole("tab", { name: "Theme", selected: true })).toBeVisible();
+      await expect(page.getByRole("tab", { name: "Security" })).toBeVisible();
+      await expect(page.getByRole("tab", { name: "AI agents" })).toHaveCount(
+        user === "root" ? 1 : 0,
+      );
+    });
+  }
+
+  test("Chats opens beyond the first three and confirms deletion without closing the sheet", async ({
+    page,
+    api,
+    signIn,
+  }) => {
+    const titles = ["Atlas", "Birch", "Cedar", "Dahlia", "Elm"].map((name) => name + " " + tag());
+    for (const title of titles) await api.run("root", "ai_session.create", { title });
+    await signIn("root");
+    await aiButton(page).click();
+    const panel = sheet(page);
+    const chats = panel.getByRole("button", { name: "Chats", exact: true });
+    await chats.click();
+    await expect(search(page)).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(chats).toBeFocused();
+    await expect(history(panel)).toBeHidden();
+    await chats.click();
+    await composer(panel).click();
+    await expect(history(panel)).toBeHidden();
+    await chats.click();
+    const list = history(panel);
+    for (const name of titles)
+      await expect(list.getByRole("button", { name, exact: true })).toBeVisible();
+    const oldest = titles[0]!;
+    await list.getByRole("button", { name: oldest, exact: true }).click();
+    await expect(list).toBeHidden();
+    await chats.click();
+    const remove = list.getByRole("button", { name: "Delete " + oldest, exact: true });
+    await remove.click();
+    const ask = page.getByRole("alertdialog", { name: "Delete this chat?" });
+    await expect(ask).toContainText(oldest);
+    await ask.getByRole("button", { name: "Cancel" }).click();
+    await expect(remove).toBeVisible();
+    await remove.click();
+    await ask.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(remove).toHaveCount(0);
+    await expect(list.getByRole("button", { name: titles[1]!, exact: true })).toBeVisible();
+  });
+
   test("the keyboard is in the message field when the panel opens and back where it was when it closes", async ({
     page,
     signIn,
@@ -710,7 +765,7 @@ test.describe("the assistant on an instance that has a model", () => {
     await sheet(page).getByRole("button", { name: "New chat", exact: true }).press("Enter");
     await expect(sheet(page).getByRole("heading", { name: "How can I help?" })).toBeVisible();
     await expect(composer(sheet(page))).toBeFocused();
-    await sheet(page).getByRole("button", { name: "Chat history" }).press("Enter");
+    await sheet(page).getByRole("button", { name: "Chats" }).press("Enter");
     await history(sheet(page)).getByRole("button", { name: question, exact: true }).press("Enter");
     await expect(thread(sheet(page))).toContainText(question);
     await expect(composer(sheet(page))).toBeFocused();
@@ -747,7 +802,7 @@ test.describe("the assistant's model, questions, status and voice", () => {
     // After a reload the chat still has it, and a new chat begins with it as the last pick.
     await page.reload();
     await aiButton(page).click();
-    await sheet(page).getByRole("button", { name: "Chat history" }).click();
+    await sheet(page).getByRole("button", { name: "Chats" }).click();
     await history(sheet(page)).getByRole("button", { name: first, exact: true }).click();
     await expect(picker).toHaveAccessibleName("AI model: Claude Opus 5.6");
     await sheet(page).getByRole("button", { name: "New chat", exact: true }).click();
@@ -794,16 +849,18 @@ test.describe("the assistant's model, questions, status and voice", () => {
     await composer(panel).press("Enter");
     await expect(working(panel)).toBeVisible();
     await panel.getByRole("button", { name: "New chat", exact: true }).click();
-    const firstTab = panel.locator(".ai-recent", { hasText: first });
-    await expect(firstTab.locator(".spinner")).toBeVisible();
+    const chats = panel.getByRole("button", { name: "Chats", exact: true });
+    await expect(chats.locator(".spinner")).toBeVisible();
     await say(panel, second, FAKE_ANSWER);
     await composer(panel).fill("Leave this draft here");
-    await expect(firstTab).toContainText("New answer", { timeout: 15000 });
-    await firstTab.click();
+    await expect(chats).toContainText("New answer", { timeout: 15000 });
+    await chats.click();
+    await history(panel).locator(".ai-session", { hasText: first }).click();
     await expect(thread(panel)).toContainText(first);
     await expect(thread(panel)).not.toContainText(second);
     await expect(composer(panel)).toHaveValue("");
-    await panel.locator(".ai-recent", { hasText: second }).click();
+    await chats.click();
+    await history(panel).locator(".ai-session", { hasText: second }).click();
     await expect(composer(panel)).toHaveValue("Leave this draft here");
     await expect(thread(panel)).toContainText(second);
   });
@@ -819,10 +876,14 @@ test.describe("the assistant's model, questions, status and voice", () => {
     await composer(sheet(page)).fill(question);
     await composer(sheet(page)).press("Enter");
     await expect(working(sheet(page))).toBeVisible();
-    await sheet(page).getByRole("button", { name: "Chat history" }).click();
+    await sheet(page).getByRole("button", { name: "Chats" }).click();
     const row = history(sheet(page)).locator(".ai-session", { hasText: question });
     await expect(row.locator(".spinner")).toBeVisible();
+    // Escape dismisses the picker first, then the sheet. The answer arrives off screen.
     await page.keyboard.press("Escape");
+    await expect(history(sheet(page))).toBeHidden();
+    await page.keyboard.press("Escape");
+    await expect(sheet(page)).toHaveCount(0);
     await expect(entry).toHaveAttribute("aria-label", "AI assistant (working)");
     await expect(entry).toHaveAttribute("aria-label", "AI assistant (new answer)", {
       timeout: 15_000,
@@ -844,7 +905,7 @@ test.describe("the assistant's model, questions, status and voice", () => {
       .toBeGreaterThan(0);
     await signIn("dana");
     await aiButton(page).click();
-    await sheet(page).getByRole("button", { name: "Chat history" }).click();
+    await sheet(page).getByRole("button", { name: "Chats" }).click();
     const row = history(sheet(page)).locator(".ai-session", { hasText: question });
     await expect(row.locator(".spinner")).toBeVisible();
     await elsewhere;
@@ -984,7 +1045,7 @@ test.describe("the assistant on a phone", () => {
     const title = `${question.slice(0, 60)}...`;
     await signIn("sam");
     await aiButton(page).tap();
-    await sheet(page).getByRole("button", { name: "Chat history" }).tap();
+    await sheet(page).getByRole("button", { name: "Chats" }).tap();
     const list = history(sheet(page));
     const row = list.getByRole("button", { name: title, exact: true });
     await expect(row).toBeVisible();
@@ -998,7 +1059,7 @@ test.describe("the assistant on a phone", () => {
     await expect(list).toBeHidden();
     // The chat has the focus, not the field: no keyboard comes up over what was opened to be read.
     await expect(thread(sheet(page))).toBeFocused();
-    await expect(sheet(page).getByRole("button", { name: "Chat history" })).toBeVisible();
+    await expect(sheet(page).getByRole("button", { name: "Chats" })).toBeVisible();
   });
 });
 
@@ -1123,7 +1184,7 @@ test.describe("the page of the assistant on a narrow screen", () => {
     await chat(api, "sam", question);
     await page.setViewportSize({ width: 700, height: 820 });
     await signIn("sam", "/ai");
-    const toggle = page.getByRole("button", { name: "Chat history", exact: true });
+    const toggle = page.getByRole("button", { name: "Chats", exact: true });
     await expect(toggle).toBeVisible();
     await expect(history(page)).toBeHidden();
     // The page is the assistant's own: no menu of its tables beside it, whose links all led back here.
@@ -1135,7 +1196,7 @@ test.describe("the page of the assistant on a narrow screen", () => {
     // Choosing a chat shows it, and the button is back to opening the history.
     await row.click();
     await expect(thread(page)).toContainText(question);
-    await expect(page.getByRole("button", { name: "Chat history", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Chats", exact: true })).toBeVisible();
 
     await page.setViewportSize({ width: 1200, height: 820 });
     await expect(history(page)).toBeVisible();

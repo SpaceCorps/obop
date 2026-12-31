@@ -29,7 +29,7 @@ Samat pyynnöt ovat sivulla _Hyväksynnät_, yläpalkin valintamerkkipainikkeen 
 
 ## Keskustelusi
 
-_Keskusteluhistoria_ luettelee keskustelusi. Voit hakea niistä, nimetä niitä uudelleen, arkistoida ja poistaa niitä.
+Avaa paneelin yläreunasta _Keskustelut_. Voit hakea keskusteluja, nimetä niitä uudelleen tai arkistoida niitä. Poista keskustelu valitsemalla sen vieressä oleva roskakori ja vahvistamalla poisto.
 
 - obopissa vain sinä voit avata keskustelusi.
 - _Poista_ poistaa keskustelun ja sen viestit tietokannasta pysyvästi. Aiemmin otettu varmuuskopio sisältää ne edelleen.

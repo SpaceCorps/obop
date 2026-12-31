@@ -296,7 +296,7 @@ describe("the top-bar button", () => {
 describe("the history", () => {
   it("asks the server for the list and the messages in the shape it takes", async () => {
     await openSheet();
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     await act(async () => button("Overdue invoices")!.click());
     await settle();
     const of = (c: string) => calls.find((x) => x.command === c)?.body;
@@ -316,7 +316,7 @@ describe("the history", () => {
 
   it("lists the chats under day headings and opens one", async () => {
     await openSheet();
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     const text = document.body.textContent ?? "";
     expect(text).toContain("Today");
     expect(text).toContain("Overdue invoices");
@@ -335,7 +335,7 @@ describe("the history", () => {
 
   it("searches after the typing pauses", async () => {
     await openSheet();
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     vi.useFakeTimers();
     typeInto(q<HTMLInputElement>("input[type=search]")!, "old");
     await act(async () => void vi.advanceTimersByTime(400));
@@ -348,7 +348,7 @@ describe("the history", () => {
 
   it("asks before it deletes a chat for good", async () => {
     await openSheet();
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     await act(async () => button("Chat actions: Overdue invoices")!.click());
     await act(async () => button("Delete")!.click());
     expect(document.body.textContent).toContain("deleted for good");
@@ -922,7 +922,7 @@ describe("a turn that outlives the chat that is open", () => {
     await settleAll();
   };
   const openChat = async (title: string) => {
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     await settle();
     await act(async () => chatRow(title)!.click());
     await settleAll();
@@ -1038,7 +1038,7 @@ describe("a turn that outlives the chat that is open", () => {
     await openSheet();
     let open: () => void = () => {};
     gate = new Promise<void>((r) => (open = r));
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     await act(async () => button("Old plan")!.click());
     expect(q("[aria-label='Loading the chat']")).toBeTruthy();
     await act(async () => button("New chat")!.click());
@@ -1099,7 +1099,7 @@ describe("a turn that outlives the chat that is open", () => {
     await openChat("Old plan");
     // The person goes back to the chat that is working, whose read is slow, and the turn ends meanwhile.
     const letThrough = slowReads();
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     await act(async () => chatRow("Slow question")!.click());
     await settle();
     expect(q("[aria-label='Loading the chat']")).toBeTruthy();
@@ -1147,7 +1147,7 @@ describe("a turn that outlives the chat that is open", () => {
 describe("what the panel keeps while the sheet is closed", () => {
   it("keeps the draft and the open chat, and forgets them at sign-out", async () => {
     await openSheet();
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     await act(async () => button("Overdue invoices")!.click());
     await settleAll();
     typeInto(box(), "half a thought");
@@ -1336,7 +1336,7 @@ describe("when a turn does not end in an answer", () => {
 describe("the thread", () => {
   const openOld = async () => {
     await openSheet();
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     await act(async () => button("Overdue invoices")!.click());
     await settleAll();
   };
@@ -1500,7 +1500,7 @@ describe("the history and the long chat", () => {
       archived: false,
     });
     await openSheet();
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     await settleAll();
     expect(document.body.textContent).not.toContain("Archived thing");
     expect(document.body.textContent).not.toContain("Much older chat");
@@ -1527,7 +1527,7 @@ describe("the history and the long chat", () => {
 
   it("offers no 'earlier chats' button when the server has no more", async () => {
     await openSheet();
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     await settleAll();
     expect(button("Show earlier chats")).toBeUndefined();
   });
@@ -1545,7 +1545,7 @@ describe("the history and the long chat", () => {
     // Two rows more than a page: the newest page holds seq 3 and up, and two lie before it.
     messagesBy.s1 = rowsOfChat(MESSAGE_PAGE + 2);
     await openSheet();
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     await act(async () => button("Overdue invoices")!.click());
     await settleAll();
     expect(button("Load older messages")).toBeTruthy();
@@ -1566,7 +1566,7 @@ describe("the history and the long chat", () => {
   it("offers no older messages for a full page that starts at the first message of the chat", async () => {
     messagesBy.s1 = rowsOfChat(MESSAGE_PAGE);
     await openSheet();
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     await act(async () => button("Overdue invoices")!.click());
     await settleAll();
     expect(q(".ai-thread")!.textContent).toContain("An earlier question");
@@ -1578,7 +1578,7 @@ describe("the history and the long chat", () => {
     const total = MESSAGE_PAGE * 2 + MESSAGE_PAGE / 2;
     messagesBy.s1 = rowsOfChat(total);
     await openSheet();
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     await act(async () => button("Overdue invoices")!.click());
     await settleAll();
     const reads = () => calls.filter((c) => c.command === "ai_message.list");
@@ -1604,7 +1604,7 @@ describe("the history and the long chat", () => {
       { id: "b1", role: "user", content: "The first", seq: 1 },
     ];
     await openSheet();
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     await act(async () => button("Overdue invoices")!.click());
     await settleAll();
     const text = q(".ai-thread")!.textContent ?? "";
@@ -1865,9 +1865,9 @@ describe("the page", () => {
     await mount(<AiPage token="tok" />);
     expect(q(".ai-page .ai-panel.ai-page")).toBeTruthy();
     expect(q(".ai-page .ai-history-btn")).toBeTruthy();
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     expect(q(".ai-panel")?.getAttribute("data-view")).toBe("history");
-    await act(async () => button("Back to the chat")!.click());
+    await act(async () => button("Chats")!.click());
     expect(q(".ai-panel")?.getAttribute("data-view")).toBe("chat");
   });
 });
@@ -1882,7 +1882,7 @@ const askNow = async (text: string) => {
   await settleAll();
 };
 const openFromHistory = async (title: string) => {
-  await act(async () => button("Chat history")!.click());
+  await act(async () => button("Chats")!.click());
   await settle();
   await act(async () => button(title)!.click());
   await settleAll();
@@ -2140,7 +2140,7 @@ describe("what the panel knows of the server", () => {
     }
     await act(async () => entry().click());
     await settleAll();
-    await act(async () => button("Chat history")!.click());
+    await act(async () => button("Chats")!.click());
     expect(q(".ai-sessions")?.textContent).toContain("Your chats could not be loaded.");
     expect(q(".ai-sessions")?.textContent).not.toContain("No chats yet.");
     down = false;

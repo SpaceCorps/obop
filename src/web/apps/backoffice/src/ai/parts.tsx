@@ -8,6 +8,7 @@ import {
   CopyButton,
   fmt,
   Icon,
+  IconButton,
   Input,
   Menu,
   Notice,
@@ -518,6 +519,7 @@ export function SessionList({
                         type="button"
                         className="ai-session"
                         data-chat={s.id}
+                        title={s.title || t("New chat")}
                         aria-current={s.id === activeId || undefined}
                         onClick={() => onOpen(s.id)}
                       >
@@ -555,6 +557,13 @@ export function SessionList({
                             onSelect: () => setAsking(s),
                           },
                         ]}
+                      />
+                      <IconButton
+                        className="ai-delete"
+                        size="sm"
+                        icon="trash"
+                        label={t("Delete {name}", { name: s.title || t("New chat") })}
+                        onClick={() => setAsking(s)}
                       />
                     </>
                   )}

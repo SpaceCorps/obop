@@ -95,21 +95,14 @@
   border-block-end: 1px solid var(--border);
 }
 .ai-head h2 {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+  display: none;
   margin: 0;
   font-size: var(--text-base);
   font-weight: var(--weight-semibold);
-  min-inline-size: 0;
-  white-space: nowrap;
 }
-.ai-head h2 span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.ai-head h2 .ico {
-  flex-shrink: 0;
+.ai-history-btn[aria-expanded="true"] {
+  background: var(--surface-2);
+  color: var(--accent-ink);
 }
 .ai-head-gap {
   flex: 1;
@@ -142,17 +135,8 @@
   /* Room for a hint on one or two lines, without leaving a narrow window at its side. */
   min-inline-size: min(15rem, 100vw - 7rem);
 }
-/* Where there is a model to choose and the header is short, the title is the sparkle alone and "New
-   chat" its plus sign (both keep their words for a screen reader): in the longest languages the
-   model's name would be cut to a letter or two. */
+/* Keep Chats legible when the model picker shares a narrow header. */
 @media (max-width: 40rem) {
-  .ai-head:has(.ai-model) h2 span {
-    position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-  }
   .ai-head:has(.ai-model) .ai-new {
     inline-size: 2.75rem;
     padding-inline: 0;
@@ -182,6 +166,7 @@
   }
 }
 .ai-body {
+  position: relative;
   display: flex;
   flex: 1;
   min-block-size: 0;
@@ -196,66 +181,55 @@
 .ai-chat {
   flex: 1;
 }
-/* The sheet shows the history or the chat, one at a time. */
-.ai-sheet [data-view="chat"] .ai-side,
-.ai-sheet [data-view="history"] .ai-chat {
+/* The header opens the list over the conversation. Phones use the whole space below it. */
+.ai-side {
   display: none;
 }
-.ai-sheet .ai-side {
-  flex: 1;
-}
-/* The page has both, the history beside the chat; on a narrow page it falls back to one at a time,
-   and the history button of the header (hidden while both are there) switches between them. */
-.ai-page .ai-side {
-  inline-size: 20rem;
-  border-inline-end: 1px solid var(--border);
-  flex-shrink: 0;
-}
-.ai-switch {
+[data-view="history"] .ai-side {
   display: flex;
-  align-items: center;
-  gap: var(--space-1);
-  padding: var(--space-1) var(--space-3);
-  border-block-end: 1px solid var(--border);
+  position: absolute;
+  z-index: var(--z-popover);
+  inset-block-start: var(--space-2);
+  inset-inline-start: var(--space-3);
+  inline-size: min(25rem, 100% - 2 * var(--space-3));
+  max-block-size: min(32rem, 100% - 2 * var(--space-2));
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-3);
 }
-.ai-history-btn {
-  flex-shrink: 0;
+@media (max-width: 30rem) {
+  [data-view="history"] .ai-side {
+    position: static;
+    flex: 1;
+    max-block-size: none;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  [data-view="history"] .ai-chat {
+    display: none;
+  }
 }
-.ai-switch .ai-recent {
-  min-block-size: 2.75rem;
-  font-size: var(--text-sm);
-}
-.ai-switch .ai-recent[aria-current] {
-  background: var(--surface-2);
-  color: var(--accent-ink);
-  box-shadow: inset 0 -2px var(--accent-fill);
-  font-weight: var(--weight-semibold);
-}
-.ai-page .ai-switch {
-  display: none;
-}
-@media (max-width: 50rem) {
-  .ai-page .ai-switch {
+/* A wide full page already has room for a permanent sidebar. */
+@media (width > 50rem) {
+  .ai-page .ai-history-btn {
+    display: none;
+  }
+  .ai-page .ai-head h2 {
+    display: block;
+  }
+  .ai-page .ai-panel .ai-side {
     display: flex;
-  }
-  .ai-page .ai-side {
-    inline-size: 100%;
-    border-inline-end: 0;
-  }
-  .ai-page [data-view="chat"] .ai-side,
-  .ai-page [data-view="history"] .ai-chat {
-    display: none;
-  }
-}
-
-@media (max-width: 34rem) {
-  .ai-switch .ai-recent:nth-child(n + 4) {
-    display: none;
-  }
-}
-@media (max-width: 26rem) {
-  .ai-switch .ai-recent:nth-child(n + 3) {
-    display: none;
+    position: static;
+    z-index: auto;
+    inline-size: 20rem;
+    flex-shrink: 0;
+    max-block-size: none;
+    border: 0;
+    border-inline-end: 1px solid var(--border);
+    border-radius: 0;
+    box-shadow: none;
   }
 }
 
@@ -291,6 +265,9 @@
   align-items: center;
   gap: var(--space-1);
   padding-inline: var(--space-2) var(--space-3);
+}
+.ai-delete:is(:hover, :focus-visible) {
+  color: var(--danger-ink);
 }
 .ai-sessions li.on {
   background: var(--surface-2);
