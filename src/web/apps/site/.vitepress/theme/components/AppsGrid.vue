@@ -27,8 +27,6 @@ const samples = examples.map((example) => {
   };
 });
 const included = apps.filter((a) => a.builtin).length;
-const barHeight = (rows: (typeof examples)[number]["rows"], value: unknown) =>
-  (Number(value) / Math.max(1, ...rows.map((row) => Number(row[1])))) * 100 + "%";
 </script>
 <template>
   <div class="picker">
@@ -84,6 +82,9 @@ const barHeight = (rows: (typeof examples)[number]["rows"], value: unknown) =>
         </div>
       </div>
     </div>
+    <dialog class="app-zoom" aria-label="App preview">
+      <form method="dialog"><button class="btn primary" aria-label="Close preview">×</button></form>
+    </dialog>
     <div id="examples" aria-live="polite" lang="en">
       <div
         v-for="item in samples"
@@ -125,25 +126,20 @@ const barHeight = (rows: (typeof examples)[number]["rows"], value: unknown) =>
             <span>{{ item.title }}</span
             ><small>Sample data</small>
           </div>
-          <div :class="'preview-' + item.kind">
-            <div v-for="(row, i) in item.rows" :key="i">
-              <template v-if="item.kind === 'board'">
-                <span>{{ row[0] }}</span>
-                <div v-for="(card, j) in row.slice(1)" :key="j">
-                  {{ card[0] }}<small>{{ card[1] }}</small>
-                </div>
-              </template>
-              <template v-else-if="item.kind === 'bars'">
-                <span>{{ row[1] }}</span
-                ><i :style="{ blockSize: barHeight(item.rows, row[1]) }"></i
-                ><span>{{ row[0] }}</span>
-              </template>
-              <pre v-else-if="item.kind === 'code'">{{ row[0] }}</pre>
-              <template v-else
-                ><span v-for="(value, j) in row" :key="j">{{ value }}</span></template
-              >
-            </div>
-          </div>
+          <button
+            type="button"
+            class="enlarge"
+            :aria-label="'Enlarge ' + item.name"
+            aria-haspopup="dialog"
+          >
+            <img
+              :src="'/pictures/apps/' + item.id + '.png'"
+              :alt="item.name + ' — ' + item.title"
+              loading="lazy"
+              width="1190"
+              height="690"
+            />
+          </button>
         </div>
       </div>
     </div>

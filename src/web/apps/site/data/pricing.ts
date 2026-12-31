@@ -11,7 +11,7 @@ const sizes = [
   { team: 100, visitors: 250000, tokens: 60 },
   { team: 300, visitors: 500000, tokens: 150 },
 ];
-export const example = { team: 10, visitors: 12000 };
+export const example = sizes[1]!;
 export const rates = { occasional: 1, regular: 2, daily: 5 };
 export const additions = [
   { usd: 20, tokens: 20 },

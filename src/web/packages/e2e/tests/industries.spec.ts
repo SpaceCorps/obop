@@ -90,6 +90,11 @@ test("the public home previews apps, approval choices and masked records", async
   await apps.locator('[data-sample="inventory"]').press("Space");
   await expect(preview).toHaveAttribute("data-example", "inventory");
   await expect(preview.getByRole("link")).toHaveAttribute("href", "/apps/inventory/");
+  await preview.getByRole("button", { name: "Enlarge Inventory" }).click();
+  const zoom = apps.getByRole("dialog");
+  await expect(zoom.locator("img")).toHaveAttribute("src", "/pictures/apps/inventory.png");
+  await page.keyboard.press("Escape");
+  await expect(zoom).toBeHidden();
   await apps.locator('label[for="st-live"]').click();
   await expect(preview).toHaveAttribute("data-example", "crm");
   const state = page.locator(".demo-state small");

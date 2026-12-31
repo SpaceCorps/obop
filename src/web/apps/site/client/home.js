@@ -2,6 +2,20 @@
 const picker = document.querySelector(".picker");
 if (picker) {
   const links = [...picker.querySelectorAll("[data-sample]")];
+  const dialog = picker.querySelector(".app-zoom");
+  for (const button of picker.querySelectorAll(".enlarge")) {
+    button.addEventListener("click", () => {
+      const image = button.querySelector("img").cloneNode();
+      dialog.querySelector("img")?.remove();
+      image.loading = "eager";
+      dialog.append(image);
+      dialog.showModal();
+      dialog.scrollTo(0, 0);
+    });
+  }
+  dialog.addEventListener("click", (event) => {
+    if (event.target === dialog) dialog.close();
+  });
   const panels = [...picker.querySelectorAll("[data-example]")];
   function select(id) {
     for (const link of links) {
