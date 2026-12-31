@@ -437,14 +437,13 @@ function ThemeTab(props: Props) {
               </button>
             ))}
           </div>
-          <details className="presets">
-            <summary>daisyUI · {theme.palette || PALETTES.length}</summary>
+          <details className="presets" open>
+            <summary>{t("Themes")}</summary>
             <div className="preset-grid">
               {PALETTES.map((p) => (
                 <button
                   key={p.name}
                   className="preset"
-                  aria-label={"daisyUI " + p.name}
                   aria-pressed={theme.palette === p.name}
                   onClick={() =>
                     set({ palette: p.name, accent: p.hex, mode: p.mode, radius: "soft" })
