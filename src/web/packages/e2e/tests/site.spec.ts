@@ -2046,8 +2046,10 @@ test.describe("website behaviour with JavaScript", () => {
         path,
       ).toEqual([]);
     }
+    await expect(page.locator(".doc-markdown a")).toHaveAttribute("href", "/docs/reference/faq.md");
     // A translated page keeps the language.
     await page.goto(`${base()}/de/docs/agents/`);
+    await expect(page.locator(".doc-markdown a")).toHaveAttribute("href", "/de/docs/agents.md");
     await expect(page.locator('a[href="/de/docs/agents/mcp/"]').first()).toBeAttached();
     const search = await (await request.get(`${base()}/search/`)).text();
     expect(search).toContain('<meta name="robots" content="noindex">');

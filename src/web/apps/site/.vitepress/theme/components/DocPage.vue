@@ -18,7 +18,7 @@ interface Group {
   title: string;
   pages: Item[];
 }
-const { fm, page, m, locale } = useSite();
+const { fm, page, m, locale, md } = useSite();
 const groups = computed(() => (nav as unknown as Record<string, Group[]>)[locale.value] ?? []);
 const flat = computed(() => groups.value.flatMap((g) => g.pages));
 const idx = computed(() => flat.value.findIndex((p) => p.path === fm.value["pagePath"]));
@@ -67,7 +67,7 @@ const edit = computed(() => `${GITHUB}/edit/main/${fm.value["editPath"]}`);
           <button type="button" class="btn" hidden>
             <Icon name="copy" :size="16" /><span aria-live="polite">{{ m.ui.copyMarkdown }}</span>
           </button>
-          <a :href="fm['mdUrl']" type="text/markdown">{{ m.ui.markdownVersion }}</a>
+          <a :href="md" type="text/markdown">{{ m.ui.markdownVersion }}</a>
         </div>
       </PageHeader>
       <UntranslatedBanner />
