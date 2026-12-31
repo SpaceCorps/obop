@@ -1530,6 +1530,17 @@ pub fn platform_router_with_metrics(
     metrics: ops::MetricsAccess,
     extra: Router,
 ) -> Router {
+    platform_router_with_site_policy(api, static_dir, metrics, extra, false)
+}
+
+/// Public marketing retirement redirects are opt-in. The existing router APIs default to off.
+pub fn platform_router_with_site_policy(
+    api: Arc<dyn PlatformApi>,
+    static_dir: Option<&str>,
+    metrics: ops::MetricsAccess,
+    extra: Router,
+    retired_routes: bool,
+) -> Router {
     let plane = ops::PlaneOps::new(metrics);
     let r = Router::new()
         .route("/api/platform/signup", post(p_signup))
@@ -1593,7 +1604,10 @@ pub fn platform_router_with_metrics(
     let r = match static_dir {
         // The control plane serves the marketing site: real 404s, clean-URL redirects and
         // Markdown for agents (docs/site/SITE.md, "Server requirements").
-        Some(dir) => r.fallback_service(website::service(dir.into())),
+        Some(dir) => r.fallback_service(website::service_with_retired_routes(
+            dir.into(),
+            retired_routes,
+        )),
         None => r,
     };
     // The control plane's database is pooled too: a refused call is a 503 here as well (D74),

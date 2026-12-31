@@ -627,6 +627,8 @@ To add a story, update the catalog, `src/web/apps/site/data/industry-stories.jso
 | `OBOP_TRIAL_PER_ACCOUNT_PER_DAY` | 1 to 100, default 5. How many trials one account may start in 24 hours. A start that is refused for another reason (the name is taken, the server is full, the account has one already) does not use up a try. |
 | `OBOP_COMMUNITY` | `0`, `off`, `false` or `no` leaves the forum and the status page out of `platform serve`: `/community` and `/status` answer 404 and the start says so. Unset or anything else keeps them, as before. The website built into the image names neither (`OBOP_SITE_FORUM=0`, a build argument of the `Dockerfile`; build with `--build-arg OBOP_SITE_FORUM=1` for a control plane that runs the forum). |
 
+A public marketing control plane serving the retired community and status URLs may explicitly set `OBOP_SITE_RETIRED_REDIRECTS=1` after the release is validated. With the forum not mounted, the old landing URLs then return 301 to their public about pages and deleted community subpages return 410. Ordinary private/trial deployments leave this unset and retain 404. Request Host and forwarded host headers never enable the policy. A real mounted forum or status route takes precedence.
+
 The two limits without `OBOP_TRIAL_DAYS` stop the start (there would be no trial to limit). `OBOP_PLATFORM_SIGNUPS_PER_HOUR` and `OBOP_TRUST_PROXY` ("Signing up" above) apply to the sign-ups that lead to trials: behind a proxy set `OBOP_TRUST_PROXY=1`, or every visitor shares one address and the limit of five an hour is shared by everyone.
 
 ### What a trial is
