@@ -317,7 +317,6 @@
   "Custom: {groups} only. Choose a level above to fix it.": "machine-drafted",
   "Decide later": "machine-drafted",
   "Delete this chat?": "machine-drafted",
-  "Enter sends, Shift+Enter adds a line": "machine-drafted",
   "Everything": "machine-drafted",
   "All approved, billable time is billed already.": "machine-drafted",
   "Full": "machine-drafted",
@@ -4168,5 +4167,8 @@
   "Models: {list}": "machine-drafted",
   "none": "machine-drafted",
   "Models: any": "machine-drafted",
-  "Connect a model service below and switch a model on.": "machine-drafted"
+  "Connect a model service below and switch a model on.": "machine-drafted",
+  "Attach files": "machine-drafted",
+  "Attached files, saved in Documents:": "machine-drafted",
+  "Remove {name}": "machine-drafted"
 }

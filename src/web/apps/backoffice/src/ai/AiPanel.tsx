@@ -20,7 +20,7 @@ import {
   useState,
   type KeyboardEvent,
 } from "react";
-import { Button, Icon, IconButton, Notice, Spinner, t, useI18n } from "@obop/ui";
+import { Button, Composer, Icon, IconButton, Notice, Spinner, t, useI18n } from "@obop/ui";
 import { useDataIfAny } from "../data.tsx";
 import { CharCounter } from "../fields.tsx";
 import { codePoints, counterState } from "../limits.ts";
@@ -63,6 +63,7 @@ import {
   type Note,
   type TurnEnd,
 } from "./aiState.ts";
+import { useAttachments } from "./attachments.ts";
 import { AutonomyChip } from "./AutonomyChip.tsx";
 import { recognizer, speechLang, useDictation, type DictationError } from "./dictation.ts";
 import { chosenModel, lastPick, rememberPick } from "./model.ts";
@@ -166,6 +167,7 @@ export function AiPanel({
   /** The open chat runs a turn that another tab started, or one from before a reload. */
   const elsewhere = active !== null && active in remote;
   const dictation = useDictation();
+  const attached = useAttachments(token, data);
   const [sessions, setSessions] = useState<AiSession[]>([]);
   // Where the next page of chats starts (its offset), or null when the list is all shown.
   const [moreChats, setMoreChats] = useState<number | null>(null);
@@ -542,11 +544,15 @@ export function AiPanel({
   }
 
   async function submit(text = draft, typed = text === draft) {
-    const body = text.trim();
+    // A starter or an answer to a question leaves the attached files where they are.
+    const files = typed ? attached.said() : "";
+    const body = [text.trim(), files].filter(Boolean).join("\n\n");
     if (!body || sending || starting || blocked || codePoints(body) > MESSAGE_MAX) return;
+    if (typed && attached.busy) return;
     // What is still being said belongs to this message no more.
     dictation.abort();
     dictation.clearError();
+    if (files) attached.clear();
     let chat = active;
     // Still looking at the chat the words were typed for? A person who opened another chat while the
     // new one was being made is not pulled back into it: its turn runs where they are not looking.
@@ -892,18 +898,68 @@ export function AiPanel({
             </div>
           )}
           <AllowanceMeter allowance={status.allowance} />
-          <form
+          <Composer
             className="ai-composer"
             data-owns-escape={listening || undefined}
             onSubmit={(e) => {
               e.preventDefault();
               void submit();
             }}
+            files={attached.files}
+            attach={
+              attached.available
+                ? {
+                    label: t("Attach files"),
+                    removeLabel: (name) => t("Remove {name}", { name }),
+                    disabled: blocked,
+                    onAdd: attached.add,
+                    onRemove: attached.remove,
+                  }
+                : undefined
+            }
+            actions={
+              <>
+                <AutonomyChip
+                  token={token}
+                  level={level}
+                  onChanged={(n) => onStatus({ ...status, autonomy: n })}
+                />
+                {canSpeak && (
+                  <IconButton
+                    className="ai-mic composer-round"
+                    icon="mic"
+                    label={t("Voice input")}
+                    aria-pressed={listening}
+                    disabled={blocked}
+                    onClick={talk}
+                  />
+                )}
+                <button
+                  ref={act}
+                  type={turn ? "button" : "submit"}
+                  className={`btn ai-send composer-round${turn ? "" : " composer-send"}`}
+                  disabled={
+                    turn
+                      ? turn.stopping
+                      : starting ||
+                        blocked ||
+                        tooMuch ||
+                        attached.busy ||
+                        (!draft.trim() && !attached.said())
+                  }
+                  aria-label={turn ? undefined : t("Send")}
+                  onClick={turn && active ? () => void stopTurn(token, active) : undefined}
+                >
+                  <Icon name={turn ? "stop" : "arrow-up"} size={16} />
+                  {turn && <span>{turn.stopping ? t("Stopping…") : t("Stop")}</span>}
+                </button>
+              </>
+            }
           >
             <textarea
               ref={composer}
               value={draft}
-              rows={2}
+              rows={1}
               disabled={blocked}
               aria-invalid={tooMuch || undefined}
               aria-describedby={used ? "ai-used" : undefined}
@@ -931,40 +987,7 @@ export function AiPanel({
                 {speechError(dictation.error)}
               </div>
             )}
-            <div className="ai-composer-bar">
-              <AutonomyChip
-                token={token}
-                level={level}
-                onChanged={(n) => onStatus({ ...status, autonomy: n })}
-              />
-              <span className="ai-composer-hint hint">
-                {t("Enter sends, Shift+Enter adds a line")}
-              </span>
-              <span className="ai-composer-acts">
-                {canSpeak && (
-                  <IconButton
-                    className="ai-mic"
-                    icon="mic"
-                    label={t("Voice input")}
-                    aria-pressed={listening}
-                    disabled={blocked}
-                    onClick={talk}
-                  />
-                )}
-                <button
-                  ref={act}
-                  type={turn ? "button" : "submit"}
-                  className={`btn ai-send${turn ? "" : " primary"}`}
-                  disabled={turn ? turn.stopping : starting || blocked || tooMuch || !draft.trim()}
-                  aria-label={turn ? undefined : t("Send")}
-                  onClick={turn && active ? () => void stopTurn(token, active) : undefined}
-                >
-                  <Icon name={turn ? "stop" : "arrow-up"} size={16} />
-                  {turn && <span>{turn.stopping ? t("Stopping…") : t("Stop")}</span>}
-                </button>
-              </span>
-            </div>
-          </form>
+          </Composer>
         </section>
       </div>
     </div>
