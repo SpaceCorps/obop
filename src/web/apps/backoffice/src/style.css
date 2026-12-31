@@ -151,13 +151,18 @@
 
 /* ---------- Workspace ---------- */
 .workspace {
+  --workspace-gutter: 0.75rem;
   display: flex;
   flex: 1;
   gap: 0.75rem;
   min-block-size: 0;
   /* The same column as the top bar: the sidebar, the page and the record panel stay together under
      it, so a page's title and its button no longer stand a screen apart. */
-  padding: 0.75rem max(0.75rem, calc((100% - var(--shell-max)) / 2 + 0.75rem));
+  padding-block: var(--workspace-gutter);
+  padding-inline: max(
+    var(--workspace-gutter),
+    calc((100% - var(--shell-max)) / 2 + var(--workspace-gutter))
+  );
 }
 .sidebar {
   display: flex;
