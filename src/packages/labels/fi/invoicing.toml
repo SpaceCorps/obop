@@ -131,3 +131,7 @@ description = "Laskulle tulostettava postiosoite"
 [labels.fi.model.invoice.field.payment_info]
 label = "Maksutiedot"
 description = "Maksuohje, tulostetaan laskulle"
+
+[labels.fi.model.invoice_line.field.unit]
+label = "Yksikkö"
+description = "Määrän yksikkö sellaisena kuin se tulostetaan, esimerkiksi h tai kpl"
