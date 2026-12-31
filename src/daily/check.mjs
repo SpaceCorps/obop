@@ -187,7 +187,9 @@ function checkTopics() {
 async function checkBuilt(dist) {
   const slugs = readdirSync(BLOG).filter((f) => f.endsWith(".md") && f !== "index.md").map((f) => f.replace(/\.md$/, ""));
   const read = (p) => (existsSync(join(dist, p)) ? readFileSync(join(dist, p), "utf8") : "");
-  const index = read("blog/index.html");
+  // The blog index is paginated: page 1 is /blog/, the rest are /blog/page/<n>/.
+  const pages = existsSync(join(dist, "blog/page")) ? readdirSync(join(dist, "blog/page")).filter((f) => /^\d+$/.test(f)) : [];
+  const index = ["blog/index.html", ...pages.map((n) => `blog/page/${n}/index.html`)].map(read).join("\n");
   const feed = read("blog/feed.xml");
   const sitemap = readdirSync(dist).filter((f) => /^sitemap.*\.xml$/.test(f)).map((f) => read(f)).join("\n");
   for (const s of slugs) {
