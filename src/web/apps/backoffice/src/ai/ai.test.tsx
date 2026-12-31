@@ -2171,6 +2171,19 @@ describe("what the panel knows of the server", () => {
     );
   });
 
+  it("suggests an available model without overriding the saved choice", async () => {
+    status = {
+      ...status,
+      model: "custom",
+      models: ["custom", "gpt-6-luna"],
+      recommendation: { model: "gpt-6-luna", kind: "routine" },
+    };
+    await mount(<AiSettings token="tok" apps={[]} modules={[]} notify={() => {}} />);
+    await settleAll();
+    expect(document.body.textContent).toContain("Recommended for everyday tasks");
+    expect(document.querySelector<HTMLSelectElement>(".ai-settings select")?.value).toBe("custom");
+  });
+
   it("says in Customize why another model than the chosen one answers", async () => {
     status = {
       ...status,

@@ -36,6 +36,7 @@ pub mod egress;
 pub mod llm;
 pub mod module;
 pub mod places;
+mod recommendations;
 pub mod settings;
 pub mod stop;
 mod time_review;

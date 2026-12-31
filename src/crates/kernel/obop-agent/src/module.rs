@@ -220,6 +220,7 @@ fn ai_model() -> ModelDef {
             t("model", "send: the model this chat uses from now on, one of models; left out, the chat keeps its own, or the instance's model is used. The answer says which one was used. configure: the model to ask, one of models, or an empty text for the default; status: the model it asks: the one the instance chose among the models it may use, else the default"),
             t("models", "status: the models this instance may use (the first is the default)").kind(FieldKind::Json).readonly(),
             t("running", "status: the ids of the person's chats that have a turn running now").kind(FieldKind::Json).readonly(),
+            t("recommendation", "status: suggested model and use case among the models available to you, if known").kind(FieldKind::Json).readonly(),
             t("model_note", "status: why the model in use is not the one that was chosen, when that is so").readonly(),
             t("allowance", "status: what the AI service says of this instance's allowance: spent_usd, limit_usd and resets_at, each null when unknown; null when the service does not say").kind(FieldKind::Json).readonly(),
             t("plan", "status: the plan of the hosting, when there is one").readonly(),
@@ -1273,6 +1274,9 @@ fn status(b: &dyn Backend, a: &Agent, who: &Actor) -> Result<Value, String> {
     v["reason"] = if ok { J::Null } else { J::from(reason) };
     v["model"] = J::from(choice.model.as_str());
     v["models"] = json!(a.cfg.models);
+    if let Some((id, kind)) = crate::recommendations::best(&a.cfg.models) {
+        v["recommendation"] = json!({"model":id,"kind":kind});
+    }
     v["model_note"] = choice.note.map_or(J::Null, J::from);
     v["running"] = json!(chat::running_sessions(b, &who.id)?);
     v["plan"] = a.cfg.plan.clone().map_or(J::Null, J::from);
