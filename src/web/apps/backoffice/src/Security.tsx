@@ -12,6 +12,7 @@ import {
 } from "@obop/ui";
 import { search, updateSettings, type Row, type Settings } from "./api.ts";
 import { Icon } from "./ui.tsx";
+import { PersonalGoogle } from "./PersonalGoogle.tsx";
 import { AgentTokensSection } from "./AgentTokens.tsx";
 import { PasskeysSection } from "./Passkeys.tsx";
 import {
@@ -85,6 +86,7 @@ export function SecurityTab({
         notify={notify}
       />
       <SessionsSection token={token} notify={notify} onSignOut={signedOut} />
+      <PersonalGoogle token={token} />
       <ConnectedAppsSection token={token} notify={notify} />
       <AgentTokensSection token={token} notify={notify} />
       <DevicesSection token={token} notify={notify} isAdmin={isAdmin} me={me} />

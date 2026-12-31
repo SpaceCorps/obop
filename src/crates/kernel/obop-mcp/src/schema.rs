@@ -533,6 +533,18 @@ pub fn tools(d: &Dispatcher, p: &Principal) -> Vec<J> {
             continue;
         };
         let input = match models.get(model) {
+            _ if model == "personal_google" => match cmd {
+                "gmail_read" => {
+                    json!({"type":"object","properties":{"id":{"type":"string"}},"required":["id"]})
+                }
+                "gmail_search" => {
+                    json!({"type":"object","properties":{"query":{"type":"string"},"after":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":10}}})
+                }
+                "calendar_events" => {
+                    json!({"type":"object","properties":{"start":{"type":"string","format":"date-time"},"end":{"type":"string","format":"date-time"},"after":{"type":"string"},"limit":{"type":"integer","minimum":1,"maximum":10}},"required":["start","end"]})
+                }
+                _ => json!({"type":"object","properties":{}}),
+            },
             Some(m) => input_schema(m, cmd),
             None if model == obop_commands::plans::MODEL => plan_input_schema(cmd),
             None => {

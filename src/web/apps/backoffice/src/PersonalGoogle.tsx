@@ -1,0 +1,90 @@
+import { useEffect, useState } from "react";
+import { Button, Notice, t } from "@obop/ui";
+import { call } from "./api.ts";
+
+type Status = { connected: boolean; gmail: boolean; calendar: boolean; setup?: string };
+
+export function PersonalGoogle({ token }: { token: string }) {
+  const [status, setStatus] = useState<Status>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    let active = true;
+    setStatus(undefined);
+    void call(token, "personal_google.status").then((r) => {
+      if (active && r.kind === "ok") setStatus(r.value as Status);
+    });
+    return () => {
+      active = false;
+    };
+  }, [token]);
+  if (!status) return null;
+  async function change(connect: boolean) {
+    setBusy(true);
+    setError("");
+    const r = await call(token, connect ? "personal_google.connect" : "personal_google.disconnect");
+    setBusy(false);
+    if (r.kind !== "ok") {
+      setError(r.kind === "error" ? r.message : t("Try again."));
+      return;
+    }
+    if (!connect) {
+      setStatus({ connected: false, gmail: false, calendar: false });
+      return;
+    }
+    const url = new URL((r.value as { url: string }).url);
+    const state = url.searchParams.get("state");
+    if (!state || !/^[a-f0-9]{48}$/.test(state)) {
+      setError(t("Try again."));
+      return;
+    }
+    // The Google callback needs a top-level, same-browser navigation.
+    document.cookie =
+      "personal_google_state=" +
+      state +
+      "; Max-Age=600; Path=/oauth/personal-google; SameSite=Lax" +
+      (location.protocol === "https:" ? "; Secure" : "");
+    window.location.assign(url.href);
+  }
+  return (
+    <section className="stack" lang="en" aria-labelledby="personal-google">
+      <h3 id="personal-google" className="overline">
+        Gmail and Google Calendar
+      </h3>
+      <p>
+        {status.connected
+          ? [status.gmail && "Gmail", status.calendar && "Primary calendar"]
+              .filter(Boolean)
+              .join(" · ") + " connected for your account."
+          : "Connect your own Google account to search invoices and check your schedule in chat."}
+      </p>
+      <p className="muted">
+        Read-only access. When you ask the assistant, it sends message text, readable attachments or
+        event titles and times to your configured AI service. Answers can remain in chat history.
+      </p>
+      {status.setup && <p className="muted">{status.setup}</p>}
+      {error && <Notice tone="danger">{error}</Notice>}
+      <div className="row">
+        {!status.setup && (
+          <Button disabled={busy} onClick={() => void change(true)}>
+            {status.connected ? "Reconnect Google" : "Connect Google"}
+          </Button>
+        )}
+        {status.connected && (
+          <Button disabled={busy} onClick={() => void change(false)}>
+            Disconnect Google
+          </Button>
+        )}
+      </div>
+      {status.connected && (
+        <p className="muted">
+          Disconnecting removes the saved grant here. You can also{" "}
+          <a href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">
+            remove access at Google
+          </a>
+          .
+        </p>
+      )}
+    </section>
+  );
+}

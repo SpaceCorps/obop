@@ -164,6 +164,28 @@ fn page(title: &str, text: &str, back: Option<&str>, name: &str) -> Response {
         .into_response()
 }
 
+/// Bind the grant to the browser that started it as well as the account in PKCE state.
+/// A forwarded authorization link must never connect a different person's mailbox.
+pub async fn personal_google(
+    State(s): State<Arc<HttpState>>,
+    Query(q): Query<HashMap<String, String>>,
+    headers: HeaderMap,
+) -> Response {
+    blocking(move ||{
+        let brand=read_brand(&s);
+        let name=brand.brand().name();
+        let base=s.back_office.get().map_or("/",String::as_str).trim_end_matches('/');
+        let back=format!("{base}/#/customize/security");
+        let ok=if let (Some(rt),Some(state),Some(code))=(s.connectors.get(),q.get("state"),q.get("code")) {
+            let bound=headers.get(header::COOKIE).and_then(|v|v.to_str().ok()).is_some_and(|cookies|
+                cookies.split(';').any(|kv|kv.trim().strip_prefix("personal_google_state=")==Some(state.as_str())));
+            bound && !q.contains_key("error") && rt.personal_callback(state,code).is_ok()
+        }else{false};
+        if ok{page("Connected",&taking_you_back(name),Some(&back),name)}
+        else{page("Not connected","Start again from Security in the same browser and grant access to Gmail or Calendar.",Some(&back),name)}
+    }).await
+}
+
 /// `GET /oauth/callback?state=..&code=..`.
 pub async fn oauth_callback(
     State(s): State<Arc<HttpState>>,

@@ -736,6 +736,7 @@ pub const INTERNAL_TABLES: [&str; 69] = [
     "connector_job",
     "connector_key",
     "connector_oauth_state",
+    "connector_personal_google",
     "connector_origin",
     "connector_pseudonym",
     "connector_pseudonym_key",
