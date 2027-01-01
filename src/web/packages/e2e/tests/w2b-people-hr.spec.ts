@@ -278,7 +278,10 @@ test.describe("employees", () => {
       await record.getByLabel("Working days").fill("3");
       await record.getByRole("button", { name: "Create" }).click();
       // Saved as a draft; the one big button sends it.
-      await expect(record.getByText("Dec 21 – Dec 23")).toBeVisible();
+      // The record includes the year on both dates outside the year of the leave.
+      const year = await page.evaluate(() => new Date().getFullYear());
+      const range = year === 2026 ? "Dec 21 – Dec 23" : "Dec 21, 2026 – Dec 23, 2026";
+      await expect(record.getByText(range, { exact: true })).toBeVisible();
       await record.getByRole("button", { name: /^Request/ }).click();
       await expect(record.getByText("Requested", { exact: true }).first()).toBeVisible();
 

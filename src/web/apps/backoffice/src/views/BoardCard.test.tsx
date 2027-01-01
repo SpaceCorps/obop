@@ -77,7 +77,8 @@ describe("the dates of a card", () => {
     field("planned_on", { kind: "date" }),
     field("sent_on", { kind: "date" }),
   ];
-  const row = { id: "c", name: "Autumn", planned_on: "2026-12-24", sent_on: "2026-11-26" };
+  const year = new Date().getFullYear();
+  const row = { id: "c", name: "Autumn", planned_on: `${year}-12-24`, sent_on: `${year}-11-26` };
 
   it("names every date after the first", async () => {
     await show(fields, row, { date: "planned_on", facts: ["sent_on"] });
