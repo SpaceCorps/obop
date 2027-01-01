@@ -14,7 +14,7 @@ The [README](https://github.com/SpaceCorps/obop/blob/main/README.md) calls it an
 Three commitments define the product. It is free software under [AGPL-3.0-only](https://www.gnu.org/licenses/agpl-3.0.html) with no paid tier in the software. Every capability is a typed command reachable from the CLI, the REST API and [MCP](https://modelcontextprotocol.io/), so the web interface is one client among several. And it is one Rust binary plus PostgreSQL, with SQLite for local use. The post on [one command and three doors](/blog/one-command-three-doors-cli-rest-mcp/) shows the second point in practice.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/what-obop-is-and-is-not-yet/apps-list-page.png" alt="Screenshot of the list of apps on the obop website, captured from a local build of the site." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/what-obop-is-and-is-not-yet/apps-list-page.png" alt="Screenshot of the list of apps on the obop website, captured from a local build of the site." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The list of apps, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -33,7 +33,7 @@ The [roadmap page](/roadmap/) has a "Built today" list. In short:
 The agent side is the part most people ask about. An agent gets a scoped token, sees personal data as placeholders, and can only propose the steps a module marks as needing approval, which a person then decides. Read [how agents propose and people approve](/blog/how-obop-agents-propose-and-people-approve/), [agent tokens, scopes and revocation](/blog/obop-agent-tokens-scopes-and-revocation/) and [masking personal data](/blog/masking-personal-data-from-ai-agents/).
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/what-obop-is-and-is-not-yet/roadmap-page.png" alt="Screenshot of the roadmap page of the obop website, captured from a local build of the site: the heading and the start of the Built today list." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/what-obop-is-and-is-not-yet/roadmap-page.png" alt="Screenshot of the roadmap page of the obop website, captured from a local build of the site: the heading and the start of the Built today list." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The roadmap page, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 

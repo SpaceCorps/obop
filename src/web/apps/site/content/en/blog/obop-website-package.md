@@ -30,8 +30,8 @@ obop serve --public-site --static web/apps/backoffice/dist
 The environment variable `OBOP_PUBLIC_SITE=1` does the same. With the site on, visitors see it at the root address and the back office moves to `/admin/`, so build the back office for that path. If it runs behind a proxy, set the proxy option so that rate limits see real visitor addresses. The [deployment notes](https://github.com/SpaceCorps/obop/blob/main/docs/DEPLOY.md) explain both.
 
 <figure>
-<img src="/blog/obop-website-package/public-home.png" alt="Real screenshot of the public home page served by a local obop instance with invented sample content and a four-item menu." width="1200" height="750" style="max-width:100%;height:auto">
-<figcaption>Screenshot of a local site. The page with the slug home is the front page.</figcaption>
+<img src="/blog/obop-website-package/public-home.png" alt="The home page of the sample Fernhill Goods shop, served by the Website package." width="1300" height="840" style="max-width:100%;height:auto">
+<figcaption>The local demo site uses the sample shop and journal created by the site seed command.</figcaption>
 </figure>
 
 You set the site name, tagline, accent colour, footer text and the shop checkout's links to your terms and privacy pages with `obop site set KEY VALUE`, or in the Site settings screen. Menu entries can sit in the top menu or in the footer, and can be nested.
@@ -45,7 +45,7 @@ Start small. Create one page with the slug `home`, one about page and one page f
 Pages and posts move through draft, published and archived. Publishing needs the website manager group, and an assistant that tries it gets a plan instead of a result. Nothing changes until a person approves. Publishing a page with no date sets today. A draft address answers as not found.
 
 <figure>
-<img src="/blog/obop-website-package/pages.png" alt="Real screenshot of the page list on a local build with sample data: two published pages and one draft." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/obop-website-package/pages.png" alt="Real screenshot of the page list on a local build with sample data: two published pages and one draft." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the page list. The draft is not on the public site.</figcaption>
 </figure>
 
@@ -62,7 +62,7 @@ So do not treat the approval as a lock on your public text. The package gives wr
 When the site is on, there is a contact page with a form. It asks for name, email, an optional phone, a message and a consent box. A hidden field catches simple bots, requests are checked against a forged-form token, and each source is rate limited. The package limits submissions to ten per hour for each source, with a higher cap across all sources.
 
 <figure>
-<img src="/blog/obop-website-package/submissions.png" alt="Real screenshot of the form submissions list on a local build: one new message from an invented visitor." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/obop-website-package/submissions.png" alt="Real screenshot of the form submissions list on a local build: one new message from an invented visitor." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot after sending one test message on a local site.</figcaption>
 </figure>
 

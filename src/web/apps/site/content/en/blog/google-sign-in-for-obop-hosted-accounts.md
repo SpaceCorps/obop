@@ -16,7 +16,7 @@ It covers the account of the person who owns instances. It does not cover the us
 A control plane that has a Google OAuth client shows **Continue with Google** above the email and password boxes at `/app/`. It works for a new account and for an account that was made with Google before. The background is in [DEPLOY.md](https://github.com/SpaceCorps/obop/blob/main/docs/DEPLOY.md), in the section on Continue with Google.
 
 <figure>
-<img src="/blog/google-sign-in-for-obop-hosted-accounts/signup-with-google.png" alt="Real screenshot of the obop sign-up app running locally with a made-up Google client: a Continue with Google button above email and password boxes." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/google-sign-in-for-obop-hosted-accounts/signup-with-google.png" alt="Real screenshot of the obop sign-up app running locally with a made-up Google client: a Continue with Google button above email and password boxes." width="1380" height="940" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a local control plane. The client id is invented and points at no Google project.</figcaption>
 </figure>
 
@@ -50,7 +50,7 @@ No. An identity is never bound to an account that already exists. If someone reg
 The reason is stated in the code: linking by address alone would let a mistaken or malicious provider claim accounts that hold other people's instances. The cost is listed in [ISSUES.md](https://github.com/SpaceCorps/obop/blob/main/docs/ISSUES.md) as AA18. No email address is confirmed on password sign-up, so someone who registers an address first keeps it.
 
 <figure>
-<img src="/blog/google-sign-in-for-obop-hosted-accounts/account-exists.png" alt="Real screenshot of the local sign-up app showing the message that an account with this email address already exists and to use its password." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/google-sign-in-for-obop-hosted-accounts/account-exists.png" alt="Real screenshot of the local sign-up app showing the message that an account with this email address already exists and to use its password." width="1380" height="940" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the refusal text, reached by opening the app with the error word in the address.</figcaption>
 </figure>
 

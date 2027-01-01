@@ -32,7 +32,7 @@ It adds two permission groups, `field_service.user` and `field_service.manager`.
 A job is in one of five states: scheduled, on the way, in progress, done or cancelled. Named actions move it forward. On my way, Start work and Complete job are the buttons a technician sees. Only a job that has not started can be cancelled, and that needs `field_service.manager`.
 
 <figure>
-<img src="/blog/field-service-jobs-in-obop/board.png" alt="Real screenshot of the jobs board on a local build with sample data: columns for scheduled, on the way, in progress and done, with priority and date on each card." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/field-service-jobs-in-obop/board.png" alt="Real screenshot of the jobs board on a local build with sample data: columns for scheduled, on the way, in progress and done, with priority and date on each card." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of five sample jobs on the board.</figcaption>
 </figure>
 
@@ -45,7 +45,7 @@ A done or cancelled job cannot be changed, and neither can its parts. If somethi
 The app has a My day screen that lists today's jobs in time order with the address, the planned duration and the next step. If your user account is linked to an employee record, it is about your jobs. If it is not, it says so and shows every job of the day. An HR manager makes the link on the employee record.
 
 <figure>
-<img src="/blog/field-service-jobs-in-obop/myday.png" alt="Real screenshot of the My day screen on a local build with sample data: two jobs with start time, address, technician and a Get signature button on the one in progress." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/field-service-jobs-in-obop/myday.png" alt="Real screenshot of the My day screen on a local build with sample data: two jobs with start time, address, technician and a Get signature button on the one in progress." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a sample day with one job in progress and one done.</figcaption>
 </figure>
 
@@ -58,7 +58,7 @@ A job has lines for parts used. Each line picks a product and a quantity, with a
 You can mark a job as needing a signature. Such a job cannot be completed until both the signer's name and the sign-off day are filled in. In a test on a local build, completing one without them was refused with the message that the customer has to sign off first.
 
 <figure>
-<img src="/blog/field-service-jobs-in-obop/sign.png" alt="Real screenshot of the sign-off dialog on a local build: a field for the name of the person signing and a note that signing confirms the work was done that day." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/field-service-jobs-in-obop/sign.png" alt="Real screenshot of the sign-off dialog on a local build: a field for the name of the person signing and a note that signing confirms the work was done that day." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the sign-off dialog for a sample job.</figcaption>
 </figure>
 

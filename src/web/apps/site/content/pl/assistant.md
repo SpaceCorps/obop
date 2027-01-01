@@ -18,7 +18,7 @@ Back office obop ma asystenta AI. Jest częścią bezpłatnego wydania na licenc
 Otwórz go przyciskiem _Asystent AI_ na górnym pasku albo skrótem Ctrl+J (Cmd+J na Macu) i napisz, czego chcesz się dowiedzieć lub co ma się stać.
 
 <figure class="shot">
-<img src="/pictures/assistant/chat.pl.png" alt="Asystent w back office. Osoba pyta, które leady są jeszcze otwarte, i dostaje listę czterech z ich sumą. Potem prosi o nowy lead dla kawiarni, a karta informuje, że ta zmiana czeka na zatwierdzenie." width="640" height="760" loading="lazy">
+<img src="/pictures/assistant/chat.pl.png" alt="Asystent w back office. Osoba pyta, które leady są jeszcze otwarte, i dostaje listę czterech z ich sumą. Potem prosi o nowy lead dla kawiarni, a karta informuje, że ta zmiana czeka na zatwierdzenie." width="640" height="880" loading="lazy">
 <figcaption>Prawdziwy back office z przykładowymi danymi. Odpowiedzi na tym obrazie pochodzą ze skryptu, a nie z modelu AI.</figcaption>
 </figure>
 
@@ -43,7 +43,7 @@ Administrator wybiera jeden z czterech poziomów dla całej instancji w aplikacj
 </div>
 
 <figure class="shot">
-<img src="/pictures/assistant/levels.pl.png" alt="Sekcja AI w aplikacji Dostosowanie: przełącznik, który włącza asystenta, i suwak z czterema pozycjami: Tylko odczyt, Czytaj i przygotowuj, Asystent i Pełny. Stoi na pozycji Asystent." width="688" height="442" loading="lazy">
+<img src="/pictures/assistant/levels.pl.png" alt="Sekcja AI w aplikacji Dostosowanie: przełącznik, który włącza asystenta, i suwak z czterema pozycjami: Tylko odczyt, Czytaj i przygotowuj, Asystent i Pełny. Stoi na pozycji Asystent." width="672" height="256" loading="lazy">
 <figcaption>Cztery poziomy w aplikacji Dostosowanie.</figcaption>
 </figure>
 

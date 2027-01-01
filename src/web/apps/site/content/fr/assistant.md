@@ -18,7 +18,7 @@ Le back-office d'obop a un assistant IA. Il fait partie de la version libre et g
 Ouvrez-le avec le bouton _Assistant IA_ de la barre du haut, ou avec Ctrl+J (Cmd+J sur un Mac), et écrivez ce que vous voulez savoir ou ce qui doit se passer.
 
 <figure class="shot">
-<img src="/pictures/assistant/chat.fr.png" alt="L'assistant dans le back-office. Une personne demande quelles pistes sont encore ouvertes et reçoit une liste de quatre pistes avec leur total. Elle demande ensuite une nouvelle piste pour un café, et une carte indique que cette modification attend une approbation." width="640" height="760" loading="lazy">
+<img src="/pictures/assistant/chat.fr.png" alt="L'assistant dans le back-office. Une personne demande quelles pistes sont encore ouvertes et reçoit une liste de quatre pistes avec leur total. Elle demande ensuite une nouvelle piste pour un café, et une carte indique que cette modification attend une approbation." width="640" height="880" loading="lazy">
 <figcaption>Le vrai back-office avec des données d'exemple. Les réponses de cette image viennent d'un script, pas d'un modèle d'IA.</figcaption>
 </figure>
 
@@ -43,7 +43,7 @@ Un administrateur choisit l'un des quatre niveaux pour toute l'instance, sous _P
 </div>
 
 <figure class="shot">
-<img src="/pictures/assistant/levels.fr.png" alt="La page IA de Personnaliser : un interrupteur qui active l'assistant, et un curseur avec les quatre positions Lecture seule, Lire et préparer, Assistant et Total. Il est sur Assistant." width="688" height="442" loading="lazy">
+<img src="/pictures/assistant/levels.fr.png" alt="La page IA de Personnaliser : un interrupteur qui active l'assistant, et un curseur avec les quatre positions Lecture seule, Lire et préparer, Assistant et Total. Il est sur Assistant." width="672" height="276" loading="lazy">
 <figcaption>Les quatre niveaux dans Personnaliser.</figcaption>
 </figure>
 

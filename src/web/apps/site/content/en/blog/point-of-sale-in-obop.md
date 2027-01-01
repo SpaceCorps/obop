@@ -27,8 +27,8 @@ Installing it also installs Inventory and adds the groups `pos.user` and `pos.ma
 The register is a touch-first screen for a [point of sale](https://en.wikipedia.org/wiki/Point_of_sale). You open or resume a session, tap products in a grid or scan a [barcode](https://en.wikipedia.org/wiki/Barcode), change quantities, give a discount on a line and press Pay. It takes cash, card or both, shows the change and lets you print a receipt.
 
 <figure>
-<img src="/blog/point-of-sale-in-obop/register.png" alt="Real screenshot of the obop register on a local build with sample products: a product grid, three lines in the cart, a total of 34.50 euro and a Pay button, with a Not for fiscal use badge." width="1200" height="750" style="max-width:100%;height:auto">
-<figcaption>Screenshot of the register with invented products.</figcaption>
+<img src="/blog/point-of-sale-in-obop/register.png" alt="A desk lamp and an office chair in the point-of-sale register, with €116 due." width="1920" height="1140" style="max-width:100%;height:auto">
+<figcaption>A local register with a two-item sale ready for payment.</figcaption>
 </figure>
 
 Card payments are only recorded. The package does not talk to a card terminal. You take the payment on the terminal and may store its reference. Card numbers must never be stored in obop, only the provider's reference; the [PCI Security Standards Council](https://www.pcisecuritystandards.org/) sets the rules for card data.
@@ -42,7 +42,7 @@ Line totals and the sale total are computed from the lines. Tax included in the 
 A sale cannot be marked paid until the payments cover the total. A line needs at least one unit, no price below zero and at most 100 percent off. Receipt numbers such as R-2026-000042 are a gapless series that starts again each year. A paid, refunded or cancelled sale, its lines and its payments are frozen. A cancelled sale keeps its number.
 
 <figure>
-<img src="/blog/point-of-sale-in-obop/sales.png" alt="Real screenshot of the sales list on a local build with three numbered receipts, two paid and one refunded, with totals." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/point-of-sale-in-obop/sales.png" alt="Real screenshot of the sales list on a local build with three numbered receipts, two paid and one refunded, with totals." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the sales list with gapless receipt numbers.</figcaption>
 </figure>
 
@@ -61,7 +61,7 @@ If the till has a stock location, paying a sale creates a draft stock move for e
 A refund needs `pos.manager` and an approval. It creates draft moves back into stock, which the warehouse validates or cancels, depending on whether the goods came back. A cash refund of a sale from a closed session comes out of the session that is open at that till now. With no open session, the server refuses it, so money never leaves a drawer that nobody is counting. See [pos_cash.rs](https://github.com/SpaceCorps/obop/blob/main/src/crates/modules/obop-finance/src/pos_cash.rs).
 
 <figure>
-<img src="/blog/point-of-sale-in-obop/sale.png" alt="Real screenshot of a paid sale on a local build, showing tax total, total, the state steps, a note that paid sales cannot be changed and the stock location." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/point-of-sale-in-obop/sale.png" alt="Real screenshot of a paid sale on a local build, showing tax total, total, the state steps, a note that paid sales cannot be changed and the stock location." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a paid sale, which can only be reversed by a refund.</figcaption>
 </figure>
 

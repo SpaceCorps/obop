@@ -14,7 +14,7 @@ Sales, Invoicing and Purchase all need to say who a document is for and what is 
 The two modules are built in and written in Rust. Contacts lives in [crates/modules/base/src/lib.rs](https://github.com/SpaceCorps/obop/blob/main/src/crates/modules/base/src/lib.rs), where its module id is `base`. Products lives in [crates/modules/product/src/lib.rs](https://github.com/SpaceCorps/obop/blob/main/src/crates/modules/product/src/lib.rs) and declares `base` as a dependency. The earlier post on [the shared data model](/blog/obop-data-model-one-shared-model/) explains why one shared record per thing matters, and the [apps and modules concept](/docs/concepts/apps-and-modules/) explains how modules are installed.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/contacts-and-products-base/apps-contacts-page.png" alt="Screenshot of the Contacts app page on the obop website, captured from a local build of the site: the name Contacts, its tagline, maturity, version and licence." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/contacts-and-products-base/apps-contacts-page.png" alt="Screenshot of the Contacts app page on the obop website, captured from a local build of the site: the name Contacts, its tagline, maturity, version and licence." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The Contacts app page, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -47,7 +47,7 @@ Storing money as a whole number avoids rounding errors, so 120,000 means 1,200.0
 Reading is open to the `product.user` group, and writing needs `product.manager`. A salesperson can see the catalogue but cannot change it.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/contacts-and-products-base/apps-products-page.png" alt="Screenshot of the Products app page on the obop website, captured from a local build of the site: the name Products, the tagline Your products and prices, maturity, version and licence." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/contacts-and-products-base/apps-products-page.png" alt="Screenshot of the Products app page on the obop website, captured from a local build of the site: the name Products, the tagline Your products and prices, maturity, version and licence." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The Products app page, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -78,7 +78,7 @@ The module's tests check this. A person with `base.user` reads the real name and
 The agent can still work with the record, because the same token stands for the same value. A test also checks that an agent can create a contact with a real value, and that a token written back is restored to the stored original. Narrowing what an agent may do further is the job of [agent tokens and scopes](/blog/obop-agent-tokens-scopes-and-revocation/), and the post on [masking personal data](/blog/masking-personal-data-from-ai-agents/) goes deeper. The [Model Context Protocol](https://modelcontextprotocol.io/) site describes the protocol agents use.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/contacts-and-products-base/docs-data-classes-page.png" alt="Screenshot of the data classes and masking page of the obop documentation, captured from a local build of the site." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/contacts-and-products-base/docs-data-classes-page.png" alt="Screenshot of the data classes and masking page of the obop documentation, captured from a local build of the site." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The data classes and masking page of the documentation, captured from a local build. A real page, not a design preview.</figcaption>
 </figure>
 

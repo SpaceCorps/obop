@@ -46,7 +46,7 @@ curl -s -X POST http://127.0.0.1:8080/api/lead/create \
 A person who opens that lead sees the real name and email. The agent only handled placeholders. That is the idea behind the [mask-and-restore design](https://github.com/SpaceCorps/obop/blob/main/docs/spec/security-privacy.md) in the security spec, and it is why an agent can still draft, triage and link records. For the same idea in a general setting, the Wikipedia article on [tokenization in data security](https://en.wikipedia.org/wiki/Tokenization_%28data_security%29) describes a token that stands in for a value held elsewhere.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/masking-personal-data-from-ai-agents/docs-masking-tokens-page.png" alt="Screenshot of the Masking tokens page of the obop documentation, captured from a local build of the website: the heading, the section What an agent receives and the first JSON example." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/masking-personal-data-from-ai-agents/docs-masking-tokens-page.png" alt="Screenshot of the Masking tokens page of the obop documentation, captured from a local build of the website: the heading, the section What an agent receives and the first JSON example." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The masking tokens page in the docs, captured from a local build of this site. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -87,7 +87,7 @@ Then check your own fields. A module cannot be installed unless every field has 
 If you want a plain-language comparison of masking, tokenization and encryption in general, here is a third-party video: [Tokenization vs Encryption vs Masking: How Sensitive Data Is Protected](https://www.youtube.com/watch?v=aiOublCiR0E) on the Cyber Security Entertainment channel. It is about the general ideas, not about obop.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/masking-personal-data-from-ai-agents/docs-data-classes-page.png" alt="Screenshot of the Data classes and masking page of the obop documentation, captured from a local build of the website: the heading and the table of the seven data classes." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/masking-personal-data-from-ai-agents/docs-data-classes-page.png" alt="Screenshot of the Data classes and masking page of the obop documentation, captured from a local build of the website: the heading and the table of the seven data classes." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The data classes page in the docs, captured locally. A real page, not a design preview.</figcaption>
 </figure>
 

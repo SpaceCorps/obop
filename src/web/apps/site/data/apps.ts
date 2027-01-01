@@ -451,6 +451,20 @@ export const APP_COPY: AppCopy[] = [
     },
   },
   {
+    id: "equipment",
+    cards: {
+      "equipment_item.retire": { text: "Permanently retire an available item." },
+      "equipment_item.report_lost": {
+        text: "Mark an issued item as lost and retain its last holder.",
+      },
+    },
+    category: "operations",
+    name: "Equipment",
+    tagline: "Company assets and their holders",
+    purpose:
+      "Track the equipment your company owns. Assign individual devices to employees, record repairs and returns, and review each item's history.",
+  },
+  {
     id: "inventory",
     category: "operations",
     name: "Inventory",

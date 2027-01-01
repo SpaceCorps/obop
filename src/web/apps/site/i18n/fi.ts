@@ -558,6 +558,7 @@ export const fi: Messages = {
       projects: "Projektit ja tehtävät",
       helpdesk: "Asiakastuen tiketit",
       fleet: "Ajoneuvot ja kuljettajat",
+      equipment: "Yrityksen laitteet ja niiden haltijat",
       inventory: "Varastokirjanpito ja saldot varastoittain",
       purchase: "Toimittajat ja ostotilaukset",
       manufacturing: "Osaluettelot",

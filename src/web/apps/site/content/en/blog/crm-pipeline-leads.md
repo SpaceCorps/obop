@@ -12,7 +12,7 @@ The obop CRM app keeps track of possible sales as leads that move through four s
 The [CRM app page](/apps/crm/) puts it in one sentence: keep track of possible sales, from the first contact until you win or lose them. The module is built in and written in Rust, in [crates/modules/crm/src/lib.rs](https://github.com/SpaceCorps/obop/blob/main/src/crates/modules/crm/src/lib.rs). It has a single model, `lead`, and it depends on the base module for contacts. That is the whole of the app today: a lead list, a board and four actions.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/crm-pipeline-leads/apps-crm-page.png" alt="Screenshot of the CRM app page on the obop website, captured from a local build: the name CRM, the tagline Follow your sales leads, its maturity, version and licence, and the description of leads." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/crm-pipeline-leads/apps-crm-page.png" alt="Screenshot of the CRM app page on the obop website, captured from a local build: the name CRM, the tagline Follow your sales leads, its maturity, version and licence, and the description of leads." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The CRM app page, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -65,7 +65,7 @@ Yes, and none of the four actions needs approval. The module declares no approva
 The same commands work in three places: the command line, the REST API and MCP. The post [one command, three doors](/blog/one-command-three-doors-cli-rest-mcp/) shows the pattern, and the [REST reference](/docs/reference/rest-api/) lists the call shape. An agent token can be narrowed to the `crm.user` group only, as [agent tokens, scopes and revocation](/blog/obop-agent-tokens-scopes-and-revocation/) explains. The [approvals documentation](/docs/agents/approvals/) lists which actions wait for a person, and the [Model Context Protocol](https://modelcontextprotocol.io/) site describes the protocol agents use to call them.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/crm-pipeline-leads/docs-approvals-page.png" alt="Screenshot of the approvals page of the obop documentation, captured from a local build of the site." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/crm-pipeline-leads/docs-approvals-page.png" alt="Screenshot of the approvals page of the obop documentation, captured from a local build of the site." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The approvals page of the documentation, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 

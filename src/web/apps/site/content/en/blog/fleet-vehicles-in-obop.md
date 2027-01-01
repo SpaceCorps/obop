@@ -26,7 +26,7 @@ The list and board views use the same fields. The board groups vehicles by state
 A vehicle is available, in service, in maintenance or retired. Every new vehicle starts as available, and the state changes only through actions. Dispatch puts an available vehicle in service, and return to pool brings it back. Send to workshop and back in service do the same for maintenance.
 
 <figure>
-<img src="/blog/fleet-vehicles-in-obop/vehicles.png" alt="Real screenshot of the vehicle board on a local build with sample data: one vehicle available, one in service, none in maintenance and one retired." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/fleet-vehicles-in-obop/vehicles.png" alt="Real screenshot of the vehicle board on a local build with sample data: one vehicle available, one in service, none in maintenance and one retired." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the vehicle board with invented vehicles.</figcaption>
 </figure>
 
@@ -41,7 +41,7 @@ A driver is active or suspended. Suspend and reactivate change that status, and 
 The licence expiry date is the same. The driver list has a filter for active drivers whose licence expires within 30 days, and the date is marked when it is near or past. That is a warning on screen, not a lock. If an expired licence must stop a trip, a person has to look before pressing dispatch.
 
 <figure>
-<img src="/blog/fleet-vehicles-in-obop/drivers.png" alt="Real screenshot of the driver list on a local build with sample data: two invented drivers with phone, licence number and an active or suspended state." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/fleet-vehicles-in-obop/drivers.png" alt="Real screenshot of the driver list on a local build with sample data: two invented drivers with phone, licence number and an active or suspended state." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the driver list. One driver is suspended and can still be assigned.</figcaption>
 </figure>
 
@@ -52,7 +52,7 @@ Licence number and expiry are classed as confidential HR data and are limited to
 A service job is planned, done or cancelled. It starts as planned, and you complete or cancel it. The list opens without cancelled jobs, so its total leaves out work that did not happen.
 
 <figure>
-<img src="/blog/fleet-vehicles-in-obop/services.png" alt="Real screenshot of the service list on a local build with sample data: three jobs with vehicle, kind, date, cost and state, and a cost total." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/fleet-vehicles-in-obop/services.png" alt="Real screenshot of the service list on a local build with sample data: three jobs with vehicle, kind, date, cost and state, and a cost total." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the service list with a cost total of the jobs shown.</figcaption>
 </figure>
 

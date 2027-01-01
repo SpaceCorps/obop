@@ -371,6 +371,7 @@ describe("the site's own grouping of the apps is pinned", () => {
       projects: "people",
       helpdesk: "customers",
       fleet: "operations",
+      equipment: "operations",
       inventory: "operations",
       purchase: "operations",
       manufacturing: "operations",
@@ -1327,8 +1328,8 @@ describe("the plain layer says AI agents and explains the word once; the technic
   // no price or total an AI agent can read (Accounting, Expenses, Timesheets, Contacts, HR, Connectors).
   // Now only an app that has such an amount says it, and this list is the whole set: a new money field
   // in clear, or a new sensitive field next to one, changes it and the test says so.
-  test("the sentence that a price or a total is shown is on exactly four pages, in every language", () => {
-    const withTail = ["ecommerce", "fleet", "pos", "purchase"];
+  test("the sentence that a price or a total is shown is on exactly five pages, in every language", () => {
+    const withTail = ["ecommerce", "equipment", "fleet", "pos", "purchase"];
     for (const locale of LOCALES) {
       const t = messages[locale].apps.store;
       expect(t.safeMoneyClear.length, locale).toBeGreaterThan(10);
@@ -1478,7 +1479,7 @@ describe("the maturity the site states", () => {
 
   test("a marketplace app keeps its manifest's word", () => {
     const marketplace = apps.filter((a) => !a.builtin);
-    expect(marketplace).toHaveLength(22);
+    expect(marketplace).toHaveLength(23);
     for (const app of marketplace)
       expect(app.meta.maturity, app.id).toBe(maturityOf(`packages/${app.id}.toml`));
     const sign = apps.find((a) => a.id === "sign")!;

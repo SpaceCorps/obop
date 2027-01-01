@@ -26,7 +26,7 @@ That command installs the package and its dependencies from the catalogue, with 
 The line amount is quantity times unit price, and the order total is the sum of the lines. A new line takes the product's cost as its unit price when you give none, and takes its description from the product. A new order is dated today in the instance currency, which you can change to another [ISO 4217](https://en.wikipedia.org/wiki/ISO_4217) code. Money is stored in minor units, such as cents.
 
 <figure>
-<img src="/blog/purchase-orders-in-obop/orders.png" alt="Real screenshot of the purchase order list on a local build with sample data: four numbered orders in sent, draft, confirmed and received states with totals." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/purchase-orders-in-obop/orders.png" alt="Real screenshot of the purchase order list on a local build with sample data: four numbered orders in sent, draft, confirmed and received states with totals." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a local instance with an invented vendor and orders.</figcaption>
 </figure>
 
@@ -42,7 +42,7 @@ An order moves through draft, sent, confirmed and received, or is cancelled befo
 Note what send does not do. It marks the state and contacts nobody. You still email or print the order yourself. Confirm does not contact the vendor either. A sent order is a [request for quotation](https://en.wikipedia.org/wiki/Request_for_quotation) in the package's own wording. A confirmed order is what was approved: the order and its lines are no longer changed, except its notes, expected day, receiving location and the units that arrived.
 
 <figure>
-<img src="/blog/purchase-orders-in-obop/order.png" alt="Real screenshot of a confirmed purchase order on a local build, with its state steps, total, the Receive goods button, vendor, dates and receiving location." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/purchase-orders-in-obop/order.png" alt="Real screenshot of a confirmed purchase order on a local build, with its state steps, total, the Receive goods button, vendor, dates and receiving location." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a confirmed order waiting for the delivery.</figcaption>
 </figure>
 
@@ -53,7 +53,7 @@ For a general introduction, the video [What is a purchase order? The PO process 
 If the order has a receiving location, receive creates one draft stock move for each line. Units that a receipt with this order's number already books are not booked a second time. Each move is marked as a receipt and carries the order number as its source document. The warehouse then validates the moves, and only then does the stock change. Without a receiving location, the order is marked received and no move is made.
 
 <figure>
-<img src="/blog/purchase-orders-in-obop/receipt-move.png" alt="Real screenshot of a draft receipt stock move on a local build, created by receiving a purchase order, with destination Receiving dock and quantity 100." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/purchase-orders-in-obop/receipt-move.png" alt="Real screenshot of a draft receipt stock move on a local build, created by receiving a purchase order, with destination Receiving dock and quantity 100." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a draft receipt made by the receive action.</figcaption>
 </figure>
 

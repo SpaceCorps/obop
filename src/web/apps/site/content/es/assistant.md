@@ -18,7 +18,7 @@ El back office de obop tiene un asistente de IA. Forma parte de la versión grat
 Ábrelo con el botón _Asistente de IA_ de la barra superior, o con Ctrl+J (Cmd+J en un Mac), y escribe lo que quieres saber o lo que debe ocurrir.
 
 <figure class="shot">
-<img src="/pictures/assistant/chat.es.png" alt="El asistente en el back office. Una persona pregunta qué oportunidades siguen abiertas y recibe una lista de cuatro con su total. Después pide una oportunidad nueva para un café, y una tarjeta dice que ese cambio espera la aprobación." width="640" height="760" loading="lazy">
+<img src="/pictures/assistant/chat.es.png" alt="El asistente en el back office. Una persona pregunta qué oportunidades siguen abiertas y recibe una lista de cuatro con su total. Después pide una oportunidad nueva para un café, y una tarjeta dice que ese cambio espera la aprobación." width="640" height="880" loading="lazy">
 <figcaption>El back office real con datos de ejemplo. Las respuestas de esta imagen vienen de un script, no de un modelo de IA.</figcaption>
 </figure>
 
@@ -43,7 +43,7 @@ Un administrador elige uno de cuatro niveles para toda la instancia, en _Persona
 </div>
 
 <figure class="shot">
-<img src="/pictures/assistant/levels.es.png" alt="La página de IA de Personalizar: un interruptor que activa el asistente y un control deslizante con las cuatro posiciones Solo lectura, Leer y preparar, Asistente y Total. Está en Asistente." width="688" height="442" loading="lazy">
+<img src="/pictures/assistant/levels.es.png" alt="La página de IA de Personalizar: un interruptor que activa el asistente y un control deslizante con las cuatro posiciones Solo lectura, Leer y preparar, Asistente y Total. Está en Asistente." width="672" height="276" loading="lazy">
 <figcaption>Los cuatro niveles en Personalizar.</figcaption>
 </figure>
 

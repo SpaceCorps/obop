@@ -14,7 +14,7 @@ A module is the way an app is built; the [apps and modules page](/docs/concepts/
 A package is one `obop.toml`-format text file with no code, which is why an administrator can install it at runtime. The post on [writing a module manifest](/blog/writing-an-obop-module-manifest/) shows the format. The marketplace page says there are 24 bundled packages while the directory holds more files than that, so treat any count as approximate and read the [catalog on the site](/marketplace/), which lists name, id, version and description for each.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/modules-and-marketplace/docs-marketplace-page.png" alt="Screenshot of the Marketplace page on the obop website, captured from a local build: the heading, the bundled catalog paragraph and the first rows of the package table with Project and Helpdesk." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/modules-and-marketplace/docs-marketplace-page.png" alt="Screenshot of the Marketplace page on the obop website, captured from a local build: the heading, the bundled catalog paragraph and the first rows of the package table with Project and Helpdesk." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The marketplace page, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -65,7 +65,7 @@ packages/<id>.toml         the obop.toml of each package listed
 Point an instance at the host with the environment variable `OBOP_MARKETPLACE_URL=https://example.com/market`, listed in the [environment reference](/docs/reference/environment/). The instance shows the bundled catalog first and your host after it; if the same id exists in both, the bundled one wins. Every download is validated like an upload, and responses are limited to 1 MiB. The loading code is [marketplace.rs](https://github.com/SpaceCorps/obop/blob/main/src/crates/kernel/obop-pkg-catalog/src/marketplace.rs). Before you publish, run `obop modules check --catalog FILE`, which also demands what the marketplace demands.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/modules-and-marketplace/apps-directory-page.png" alt="Screenshot of the Apps page on the obop website, captured from a local build: the directory of built-in and installable apps that each have an app page." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/modules-and-marketplace/apps-directory-page.png" alt="Screenshot of the Apps page on the obop website, captured from a local build: the directory of built-in and installable apps that each have an app page." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The apps directory, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 

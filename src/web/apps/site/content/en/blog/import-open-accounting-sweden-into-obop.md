@@ -39,7 +39,7 @@ OAS has four account kinds. obop has twelve account types, so the mapping loses 
 The built-in table uses ranges by Swedish chart class and is marked unverified in the code. Read the printed mapping before you accept it. For the Swedish chart of accounts, the source to check against is the [BAS organisation](https://www.bas.se/), and bookkeeping rules come from [Bokföringsnämnden](https://www.bfn.se/).
 
 <figure>
-<img src="/blog/import-open-accounting-sweden-into-obop/chart-of-accounts.png" alt="Real screenshot of the obop chart of accounts on a local build after importing invented data: six accounts with their mapped types." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/import-open-accounting-sweden-into-obop/chart-of-accounts.png" alt="Real screenshot of the obop chart of accounts on a local build after importing invented data: six accounts with their mapped types." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot after the import, with invented accounts.</figcaption>
 </figure>
 
@@ -59,7 +59,7 @@ total debit 7580000 = total credit 7580000 (minor units), all posted
 The check compares per account debit and credit totals with the totals OAS computes from the same file. A difference fails the run. The amounts are öre, so 7580000 is 75,800 kronor.
 
 <figure>
-<img src="/blog/import-open-accounting-sweden-into-obop/journal-entries.png" alt="Real screenshot of four posted journal entries on a local build with OAS series journals and amounts in SEK, from invented data." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/import-open-accounting-sweden-into-obop/journal-entries.png" alt="Real screenshot of four posted journal entries on a local build with OAS series journals and amounts in SEK, from invented data." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the posted entries. We set the currency of the two imported journals to SEK before taking it.</figcaption>
 </figure>
 

@@ -20,8 +20,8 @@ The package itself computes nothing. It stores definitions. The back office read
 This split has a practical effect. Because a tile is a record, you can list it, edit it and create it through the [REST API](/docs/reference/rest-api/) or the [command line](/docs/reference/cli/), like a contact or a lead. There is no separate report file to keep somewhere else.
 
 <figure>
-<img src="/blog/dashboards-in-obop/dashboard.png" alt="Real screenshot of a sales dashboard on a local build with sample data: two number tiles, a no access tile, a bar chart, a ring chart, a line chart and a table of leads." width="1200" height="1400" style="max-width:100%;height:auto">
-<figcaption>Screenshot of invented leads. The tile named Unknown model points at a model that does not exist, on purpose.</figcaption>
+<img src="/blog/dashboards-in-obop/dashboard.png" alt="The Sales overview dashboard shows nine leads, two won deals and a breakdown of the pipeline by stage." width="1920" height="1140" style="max-width:100%;height:auto">
+<figcaption>A shared sales dashboard on a local instance with example leads.</figcaption>
 </figure>
 
 ## What can a tile show?
@@ -35,7 +35,7 @@ In the screenshot above, the line chart counts leads by the month they are expec
 A tile can also be filtered. The package describes the filter as field names mapped to exact values, such as only paid orders. In the back office you add conditions in the tile form instead of writing that yourself.
 
 <figure>
-<img src="/blog/dashboards-in-obop/add-tile.png" alt="Real screenshot of the Add a tile dialog on a local build: a record type picker, the kind of tile, how to combine records, filter conditions and a title." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/dashboards-in-obop/add-tile.png" alt="Real screenshot of the Add a tile dialog on a local build: a record type picker, the kind of tile, how to combine records, filter conditions and a title." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the tile form: pick the records, the shape and the conditions.</figcaption>
 </figure>
 
@@ -44,7 +44,7 @@ A tile can also be filtered. The package describes the filter as field names map
 Open the Dashboards app, choose New dashboard and give it a title. Then add tiles. Edit mode lets you move a tile earlier or later with arrow buttons, change it or remove it.
 
 <figure>
-<img src="/blog/dashboards-in-obop/edit-mode.png" alt="Real screenshot of dashboard edit mode on a local build with sample data: buttons to add a tile or a dashboard, and arrows, pencil and bin on each tile." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/dashboards-in-obop/edit-mode.png" alt="Real screenshot of dashboard edit mode on a local build with sample data: buttons to add a tile or a dashboard, and arrows, pencil and bin on each tile." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of edit mode with invented data.</figcaption>
 </figure>
 

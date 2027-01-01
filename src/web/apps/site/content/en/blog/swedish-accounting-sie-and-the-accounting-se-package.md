@@ -16,7 +16,7 @@ The models are these: a Swedish company record (name, organisation number, VAT n
 The work started in our own earlier project, [open-accounting-sweden](https://github.com/SpaceCorps/open-accounting-sweden). The plan is to carry its domain model over as data models and importers, not to port its server code. If you want the general idea of packages first, read [writing an obop module manifest](/blog/writing-an-obop-module-manifest/) and the [apps and modules concept page](/docs/concepts/apps-and-modules/).
 
 <figure>
-<img src="/blog/swedish-accounting-sie-and-the-accounting-se-package/apps-accounting-page.png" alt="Real screenshot of the obop site built locally: the Accounting app page with its maturity, version and a short description." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/swedish-accounting-sie-and-the-accounting-se-package/apps-accounting-page.png" alt="Real screenshot of the obop site built locally: the Accounting app page with its maturity, version and a short description." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the Accounting app page from a local build of this site. The Swedish package builds on this app.</figcaption>
 </figure>
 
@@ -69,7 +69,7 @@ The tests use generated files only. The format has never been run against Fortno
 An importer for the older project's SQLite file also exists, `obop import oas`, for company, accounts, vouchers, customers and receipts. It too has only met generated data. The [roadmap](/roadmap/) says in plain words that the Swedish package is experimental and that nothing in it has been checked against the tax authority.
 
 <figure>
-<img src="/blog/swedish-accounting-sie-and-the-accounting-se-package/docs-cli-reference.png" alt="Real screenshot of the CLI reference page of the obop documentation, built and served locally; it lists the global options of the obop command." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/swedish-accounting-sie-and-the-accounting-se-package/docs-cli-reference.png" alt="Real screenshot of the CLI reference page of the obop documentation, built and served locally; it lists the global options of the obop command." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the CLI reference page from a local build of this site. The sie commands are described in the repository specification, not on this page.</figcaption>
 </figure>
 

@@ -30,7 +30,7 @@ Announcing, one small step in [event planning](https://en.wikipedia.org/wiki/Eve
 A programme item has a title, a presenter name, a space, a start and an end. Two items cannot use one space at the same time; the server refuses with "The space is already in use at that time". Items that follow each other back to back are fine, and cancelling an event frees its spaces.
 
 <figure>
-<img src="/blog/events-and-registrations-in-obop/programme.png" alt="Real screenshot of the programme item list on a local build with sample data: three items of an open evening with presenter and space." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/events-and-registrations-in-obop/programme.png" alt="Real screenshot of the programme item list on a local build with sample data: three items of an open evening with presenter and space." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a three-item programme with invented presenters.</figcaption>
 </figure>
 
@@ -41,7 +41,7 @@ One limit: the package does not check that an item falls inside the event's own 
 Each attendee entry has a name, optional email, phone and note, and a party size of at least one. One entry can cover a family or a group. An entry starts as expected. At the door, `check_in` marks it checked in, and it works only once. The manager can `cancel` an expected entry.
 
 <figure>
-<img src="/blog/events-and-registrations-in-obop/attendees.png" alt="Real screenshot of the attendee list on a local build with sample data: four invented attendees with party size, two checked in and two expected." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/events-and-registrations-in-obop/attendees.png" alt="Real screenshot of the attendee list on a local build with sample data: four invented attendees with party size, two checked in and two expected." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the attendee list during check-in.</figcaption>
 </figure>
 
@@ -56,7 +56,7 @@ curl -s -X POST http://127.0.0.1:8080/api/events_attendee/check_in \
 The event adds up the numbers for you. Expected people is the sum of party sizes of all entries that are not cancelled, checked in or not. Arrived people is the sum for those checked in. In the example, four entries make seven expected people, and two checked-in entries make five arrivals.
 
 <figure>
-<img src="/blog/events-and-registrations-in-obop/arrivals.png" alt="Real screenshot of an announced event on a local build with sample data, showing seven expected people and five arrived people." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/events-and-registrations-in-obop/arrivals.png" alt="Real screenshot of an announced event on a local build with sample data, showing seven expected people and five arrived people." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the arrival counts on the event record.</figcaption>
 </figure>
 

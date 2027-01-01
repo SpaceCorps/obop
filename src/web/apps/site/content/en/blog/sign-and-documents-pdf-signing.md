@@ -12,14 +12,14 @@ PDF signing in obop means that a member of staff sends a PDF from the Documents 
 Documents is a register of business documents: folders, and records with a kind, an owner, an expiry date, a confidentiality level and a draft, published and archived flow. You can upload the file itself, up to 25 MiB. Confidentiality is enforced: confidential and restricted documents are visible only to their owner and to managers. See the [Documents app page](/apps/documents/) and [documents.toml](https://github.com/SpaceCorps/obop/blob/main/src/packages/documents.toml).
 
 <figure>
-<img src="/blog/sign-and-documents-pdf-signing/apps-documents-page.png" alt="Real screenshot of the Documents app page on a local build of the obop site, with its name, maturity and version." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/sign-and-documents-pdf-signing/apps-documents-page.png" alt="Real screenshot of the Documents app page on a local build of the obop site, with its name, maturity and version." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the Documents app page, from a local build of this site.</figcaption>
 </figure>
 
 Sign holds templates and signature requests with a draft, sent, signed, declined and expired flow. The package is version 0.3.2 and depends on Documents. Its definition is in [sign.toml](https://github.com/SpaceCorps/obop/blob/main/src/packages/sign.toml), and the [Sign app page](/apps/sign/) marks it experimental and says to try it with sample data first.
 
 <figure>
-<img src="/blog/sign-and-documents-pdf-signing/apps-sign-page.png" alt="Real screenshot of the Sign app page on a local build of the obop site, showing Experimental, version 0.3.2 and the warning about typed names." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/sign-and-documents-pdf-signing/apps-sign-page.png" alt="Real screenshot of the Sign app page on a local build of the obop site, showing Experimental, version 0.3.2 and the warning about typed names." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the Sign app page, from a local build of this site.</figcaption>
 </figure>
 

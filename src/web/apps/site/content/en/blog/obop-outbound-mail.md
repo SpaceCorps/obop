@@ -26,7 +26,7 @@ The same command is `POST /api/outbound_mail/send` over the [REST API](/docs/ref
 Administrators open Customize, then Mail. A server is one of two kinds. The first is your own SMTP relay, with a host, a port, a user name, a password and a security setting of `starttls`, `tls` or `none`. The second is a provider reached through a [Connectors](/docs/concepts/connectors/) connection: Postmark, SendGrid, Mailgun, Microsoft Graph or the Gmail API.
 
 <figure>
-<img src="/blog/obop-outbound-mail/mail-servers.png" alt="Real screenshot of the Mail tab on a local build with sample data: an enabled default SMTP server, a second server switched off and the delivery log below." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/obop-outbound-mail/mail-servers.png" alt="Real screenshot of the Mail tab on a local build with sample data: an enabled default SMTP server, a second server switched off and the delivery log below." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot from a local build in log-only mode, with invented servers.</figcaption>
 </figure>
 
@@ -41,7 +41,7 @@ A relay on a private network address is refused unless a person switches on an e
 A template has a key, such as `invoice`, a language, a subject and a text. Placeholders are names in double braces. The languages are English, German, French, Polish, Finnish, Swedish and Spanish. If there is no template in the requested language, the English one is used. If there is none, the call is refused.
 
 <figure>
-<img src="/blog/obop-outbound-mail/templates.png" alt="Real screenshot of the mail templates list on a local build with sample data: one English invoice template with a number placeholder in the subject." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/obop-outbound-mail/templates.png" alt="Real screenshot of the mail templates list on a local build with sample data: one English invoice template with a number placeholder in the subject." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of one invented template.</figcaption>
 </figure>
 
@@ -56,7 +56,7 @@ A temporary failure, such as a network error or a busy relay, is retried after 1
 Delivery is at least once. If the process crashes after the relay accepted a message and before obop wrote that down, it sends again with the same Message-ID. Sent, cancelled and failed messages are removed after 90 days unless `OBOP_MAIL_RETENTION_DAYS` says otherwise.
 
 <figure>
-<img src="/blog/obop-outbound-mail/deliveries.png" alt="Real screenshot of the deliveries list on a local build with sample data: four messages with recipient, mail server, kind and sent status." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/obop-outbound-mail/deliveries.png" alt="Real screenshot of the deliveries list on a local build with sample data: four messages with recipient, mail server, kind and sent status." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the delivery log. Nothing was actually sent: the server ran in log-only mode.</figcaption>
 </figure>
 

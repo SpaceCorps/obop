@@ -60,7 +60,7 @@ SpaceCorps plans to run a dedicated server per business on [Sliplane](https://sl
 Extra NVMe storage is planned at 15 euro per 50 GB and month. The numbers come from one file, [hosting.ts](https://github.com/SpaceCorps/obop/blob/main/src/web/apps/site/data/hosting.ts), which also stops the site build if a price drops below three times the provider's. Adding people to such a server would cost nothing extra, because the price follows the server, not the users.
 
 <figure>
-<img src="/blog/obop-pricing-and-hosting/pricing-page-planned-servers.png" alt="Real screenshot of the obop pricing page on a local build: a free self-hosted card and three planned dedicated server cards, marked not yet offered or charged." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/obop-pricing-and-hosting/pricing-page-planned-servers.png" alt="Real screenshot of the obop pricing page on a local build: a free self-hosted card and three planned dedicated server cards, marked not yet offered or charged." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the pricing page from a local build of this site.</figcaption>
 </figure>
 
@@ -71,7 +71,7 @@ None of this can be bought. There is no billing, no terms of sale and no data pr
 The pricing page also shows three proposed plans, Solo, Team and Business, with a monthly AI allowance. They are a separate proposal that the owner has not ratified, so they are not decided, offered or charged. We covered them in [hosted obop with an AI allowance](/blog/hosted-obop-with-an-ai-allowance-planned/), and do not repeat the detail here.
 
 <figure>
-<img src="/blog/obop-pricing-and-hosting/pricing-page-larger-servers.png" alt="Real screenshot of the pricing page on a local build showing the larger planned servers and the heading for proposed hosted plans, not decided and not offered." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/obop-pricing-and-hosting/pricing-page-larger-servers.png" alt="Real screenshot of the pricing page on a local build showing the larger planned servers and the heading for proposed hosted plans, not decided and not offered." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the lower part of the same page.</figcaption>
 </figure>
 

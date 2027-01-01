@@ -14,7 +14,7 @@ The [Invoicing app page](/apps/invoicing/) describes it in one line: prepare inv
 An invoice has a customer (a reference to a contact), an optional source sale order, a currency, a state, a total, a number, an issue date, a due date and two free-text references. The currency defaults to the instance's currency, and an amount is a whole number of minor units, so 120,000 means 1,200.00 in a two-decimal currency, as described by [ISO 4217](https://en.wikipedia.org/wiki/ISO_4217). The total is not typed in: it is computed as the sum of the lines, and each line's amount is its quantity times its unit price. The package text on the site is blunt about the gaps: there are no credit notes, and payments are not tracked.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/invoicing-app-gapless-numbers/apps-invoicing-page.png" alt="Screenshot of the Invoicing app page on the obop website, captured from a local build: the app name, its maturity, version and licence, and the description of drafts and posting." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/invoicing-app-gapless-numbers/apps-invoicing-page.png" alt="Screenshot of the Invoicing app page on the obop website, captured from a local build: the app name, its maturity, version and licence, and the description of drafts and posting." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The Invoicing app page, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -69,7 +69,7 @@ The quickest way is the demo described in the [getting started guide](/docs/gett
 For a short video on why gaps in invoice numbers matter and how a counter should behave, see [Continuous Number Sequence Performance Improvements in Dynamics 365 - TechTalk](https://www.youtube.com/watch?v=q-oxbuBcElc) from the Microsoft Dynamics 365 Community channel. It is about another product and is not about obop; it is included because it discusses the cost of gapless numbering.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/invoicing-app-gapless-numbers/apps-sales-page.png" alt="Screenshot of the Sales app page on the obop website, captured from a local build: the app name, its version and licence and the text about confirming an order to prepare a draft invoice." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/invoicing-app-gapless-numbers/apps-sales-page.png" alt="Screenshot of the Sales app page on the obop website, captured from a local build: the app name, its version and licence and the text about confirming an order to prepare a draft invoice." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The Sales app page, captured from a local build of the site. It says that confirming an order prepares a draft invoice. A real page, not a design preview.</figcaption>
 </figure>
 

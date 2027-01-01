@@ -16,7 +16,7 @@ Every ticket gets a number such as `TCK-00042` from a series when it is created.
 Saved filters cover tickets that are not closed, unassigned tickets, your own and overdue ones. Because the whole app is described in one file, the list, form and board are generated from it. The [module manifest post](/blog/writing-an-obop-module-manifest/) explains that format.
 
 <figure>
-<img src="/blog/helpdesk-package-tickets-and-ai-triage/apps-helpdesk-page.png" alt="Real screenshot of the Helpdesk app page on a local build of the obop site, showing its name, maturity and version." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/helpdesk-package-tickets-and-ai-triage/apps-helpdesk-page.png" alt="Real screenshot of the Helpdesk app page on a local build of the obop site, showing its name, maturity and version." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the Helpdesk app page, from a local build of this site. It does not show a ticket board.</figcaption>
 </figure>
 
@@ -49,7 +49,7 @@ A fuller engine with pausing, warnings and business calendars is written up in t
 The [example workflows page](/docs/agents/workflows/) starts with this case. The agent gets a token with the `helpdesk.agent` scope and nothing else. It is asked to list open tickets that have no category, read each subject and description, set the category and priority, and report what it changed.
 
 <figure>
-<img src="/blog/helpdesk-package-tickets-and-ai-triage/docs-agent-workflows-page.png" alt="Real screenshot of the example workflows documentation page showing the helpdesk triage prompt, from a local build of the site." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/helpdesk-package-tickets-and-ai-triage/docs-agent-workflows-page.png" alt="Real screenshot of the example workflows documentation page showing the helpdesk triage prompt, from a local build of the site." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the example workflows page, from a local build of this site.</figcaption>
 </figure>
 

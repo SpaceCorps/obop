@@ -20,7 +20,7 @@ The command installs the package and registers three groups: `hr.user`, `hr.mana
 A new employee starts as onboarding. `activate` moves the record to active, and `offboard` moves it to offboarded. No step moves it back, and the record stays.
 
 <figure>
-<img src="/blog/hr-employees-and-leave-in-obop/employees.png" alt="Real screenshot of the employee gallery in the back office on a local build with sample data: four invented people with initials, department, job title and status." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/hr-employees-and-leave-in-obop/employees.png" alt="Real screenshot of the employee gallery in the back office on a local build with sample data: four invented people with initials, department, job title and status." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the employee gallery with invented people.</figcaption>
 </figure>
 
@@ -46,7 +46,7 @@ A request names the employee, a type of leave (paid, unpaid, parental, study or 
 Once sent, approved, refused or cancelled, the dates, type and day count cannot be edited or the request deleted. The reason and the sick leave note stay writable, because a certificate often arrives late. To change a sent request, withdraw it first.
 
 <figure>
-<img src="/blog/hr-employees-and-leave-in-obop/time-off.png" alt="Real screenshot of the time off list on a local build with sample data, showing four leave requests with type, first day, last day, working days and state." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/hr-employees-and-leave-in-obop/time-off.png" alt="Real screenshot of the time off list on a local build with sample data, showing four leave requests with type, first day, last day, working days and state." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the time off list, with drafts and requested leave.</figcaption>
 </figure>
 
@@ -57,7 +57,7 @@ People see only their own requests; `hr.manager` sees all of them. The server fi
 No. `request` and `approve` refuse days that another requested or approved leave of the same employee already holds. Drafts, refused and cancelled requests hold nothing. The message says only that the days overlap. It gives no dates or names. The check lives in [obop-leave](https://github.com/SpaceCorps/obop/blob/main/src/crates/modules/obop-leave/src/lib.rs) and runs under the write lock, so two requests sent at once cannot both pass.
 
 <figure>
-<img src="/blog/hr-employees-and-leave-in-obop/overlap.png" alt="Real screenshot of a draft leave request on a local build with sample data, refused because its days overlap another request that is asked for or approved." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/hr-employees-and-leave-in-obop/overlap.png" alt="Real screenshot of a draft leave request on a local build with sample data, refused because its days overlap another request that is asked for or approved." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the refusal when a second request covers the same days.</figcaption>
 </figure>
 

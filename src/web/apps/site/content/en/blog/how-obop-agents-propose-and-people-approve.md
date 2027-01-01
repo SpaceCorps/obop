@@ -22,7 +22,7 @@ The permission and the approval are two different things. [Workflows and approva
 The [Invoicing app page](/apps/invoicing/) shows the same fact to a reader who is not a developer: the Post card carries the note "AI needs a person's approval".
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/how-obop-agents-propose-and-people-approve/invoicing-app-page-agents-section.png" alt="Screenshot of the Invoicing app page on the obop website, run locally: the cards Post and Cancel, where Post is marked AI needs a person's approval, and the start of the section AI agents and this app." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/how-obop-agents-propose-and-people-approve/invoicing-app-page-agents-section.png" alt="Screenshot of the Invoicing app page on the obop website, run locally: the cards Post and Cancel, where Post is marked AI needs a person's approval, and the start of the section AI agents and this app." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The Invoicing app page on this site, captured from a local build. Real page, not a design preview.</figcaption>
 </figure>
 
@@ -50,7 +50,7 @@ We repeated this on a local build with the sample data, using an agent token wit
 The back office has an Approvals page, with a count of waiting requests in the top bar. A request opens as a short sentence, "An agent asks to post customer invoice", with each field shown from and to. In our run the only change was the state, from Draft to Posted. It also says who asked, when, and when the request expires. The buttons say what will happen: "Approve and post" or "Reject".
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/how-obop-agents-propose-and-people-approve/approvals-page-waiting-request.png" alt="Screenshot of the obop back office on a local build with sample data: the Approvals page lists one waiting request to post a draft invoice, and the side panel shows the state change from Draft to Posted with the buttons Reject and Approve and post." width="1200" height="700" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/how-obop-agents-propose-and-people-approve/approvals-page-waiting-request.png" alt="Screenshot of the obop back office on a local build with sample data: the Approvals page lists one waiting request to post a draft invoice, and the side panel shows the state change from Draft to Posted with the buttons Reject and Approve and post." width="1920" height="1200" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The Approvals page of a local build, with sample data. A real screenshot of the request created by the REST call above.</figcaption>
 </figure>
 
@@ -82,7 +82,7 @@ The design is written down in [docs/spec/ai.md](https://github.com/SpaceCorps/ob
 If you prefer to watch an explainer first, IBM Technology has a video on the idea behind MCP: [What is MCP? Integrate AI Agents with Databases & APIs](https://www.youtube.com/watch?v=eur8dUO9mvE). It is a third-party video about MCP in general, not about obop.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/how-obop-agents-propose-and-people-approve/docs-approval-loop-page.png" alt="Screenshot of the obop documentation page The approval loop, captured from a local build of the website: the heading, the list of steps that need approval and the start of the loop." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/how-obop-agents-propose-and-people-approve/docs-approval-loop-page.png" alt="Screenshot of the obop documentation page The approval loop, captured from a local build of the website: the heading, the list of steps that need approval and the start of the loop." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The approval loop page in the docs, the source for the steps above. A real page, captured locally.</figcaption>
 </figure>
 

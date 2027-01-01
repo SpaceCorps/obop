@@ -48,7 +48,7 @@ curl -s -X POST http://127.0.0.1:8080/api/lead/search \
 An instance describes itself at `GET /api/openapi.json`, an [OpenAPI](https://spec.openapis.org/oas/v3.1.0) 3.1 document. With a token it lists only the commands that token may use. On our local demo instance, with a token of four groups, it listed 65 paths. Generated clients and published SDKs are planned for a later wave ([docs/spec/integrations.md](https://github.com/SpaceCorps/obop/blob/main/docs/spec/integrations.md)); the OpenAPI document is what you can use today. The longer [REST API reference](/docs/reference/rest-api/) covers filters, paging, bulk calls and every status code.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/one-command-three-doors-cli-rest-mcp/docs-rest-api-reference.png" alt="Screenshot of the REST API reference page of the obop documentation, captured from a local build of the website: the introduction mentions GET /api/openapi.json and the start of the Endpoints table." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/one-command-three-doors-cli-rest-mcp/docs-rest-api-reference.png" alt="Screenshot of the REST API reference page of the obop documentation, captured from a local build of the website: the introduction mentions GET /api/openapi.json and the start of the Endpoints table." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The REST API reference in the docs, captured from a local build of this site. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -63,7 +63,7 @@ Three details of the MCP door are worth knowing, all from the docs:
 - The browser sign-in (OAuth) for Claude Desktop, claude.ai and Claude Code is built but not tried with those apps; only our own test client and automated tests have used it. The snippets for each client are marked "documented, not tried".
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/one-command-three-doors-cli-rest-mcp/docs-connect-over-mcp.png" alt="Screenshot of the Connect over MCP page of the obop documentation, captured from a local build of the website: the heading, the lead sentence and the start of the section Remote MCP: connect by URL." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/one-command-three-doors-cli-rest-mcp/docs-connect-over-mcp.png" alt="Screenshot of the Connect over MCP page of the obop documentation, captured from a local build of the website: the heading, the lead sentence and the start of the section Remote MCP: connect by URL." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The Connect over MCP page in the docs. A real page, captured locally.</figcaption>
 </figure>
 
@@ -99,7 +99,7 @@ The email and the name are mask tokens, and `expected_revenue_minor` is money in
 The back office is not a separate system. Its screens are generated from the app's description and call the same commands. In the screenshot below, the Post button on a draft invoice runs `invoice.post`, the command an agent can only propose.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/one-command-three-doors-cli-rest-mcp/back-office-invoice-post-button.png" alt="Screenshot of the obop back office on a local build with sample data: the Invoicing app lists one draft invoice for 1,200.00 euros and its side panel shows the state Draft, a Post button and a Print button." width="1200" height="640" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/one-command-three-doors-cli-rest-mcp/back-office-invoice-post-button.png" alt="Screenshot of the obop back office on a local build with sample data: the Invoicing app lists one draft invoice for 1,200.00 euros and its side panel shows the state Draft, a Post button and a Print button." width="1920" height="1140" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The Invoicing app in the back office of a local build with sample data. A real screenshot.</figcaption>
 </figure>
 

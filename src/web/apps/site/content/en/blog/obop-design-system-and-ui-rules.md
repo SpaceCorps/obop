@@ -32,7 +32,7 @@ The root element carries three attributes: `data-theme` (`light` or `dark`, and 
 The accent colour is a setting of the theme, and `applyTheme()` expands it into a ramp of custom properties. The colour maths in `colors.ts` includes a correction so an accent can still reach AA contrast. The [brand page](/brand/) of the website shows the logo, colour, typography and accessibility rules to the public.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/obop-design-system-and-ui-rules/brand-page.png" alt="Screenshot of the obop brand page on the website, captured from a local build of the site in its dark theme." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/obop-design-system-and-ui-rules/brand-page.png" alt="Screenshot of the obop brand page on the website, captured from a local build of the site in its dark theme." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The brand page, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -74,7 +74,7 @@ vp check && vp test && vp run i18n:check
 The [UX specification](https://github.com/SpaceCorps/obop/blob/main/docs/spec/ux.md) is much larger than what is built, and it marks proposals as proposals. It plans tokens in the format of the [Design Tokens Community Group](https://www.w3.org/community/design-tokens/), a compiler that emits the CSS, a compact and a touch density for accountants and warehouse scanners, business branding with an automatic contrast check, and [WCAG 2.2](https://www.w3.org/TR/WCAG22/) AA as a release gate. It also says that visual regression tests and per-pull-request preview sites are not built, on purpose for now, because they need infrastructure the owner has yet to decide on. Treat the specification as a plan and the [roadmap](/roadmap/) as the place to look for status.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/obop-design-system-and-ui-rules/home-page.png" alt="Screenshot of the obop home page, captured from a local build of the site in its dark theme." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/obop-design-system-and-ui-rules/home-page.png" alt="Screenshot of the obop home page, captured from a local build of the site in its dark theme." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The home page, captured from a local build of the site, built with the same tokens. A real page, not a design preview.</figcaption>
 </figure>
 

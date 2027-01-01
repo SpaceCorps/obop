@@ -60,14 +60,14 @@ There are five places, and they write the same setting or hand it over.
 5. **The sign-up app** of the planned hosted service has the slider too and hands the level to the new instance as its starting level.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/agent-autonomy-levels-in-obop/first-run-step-agent-level.png" alt="Screenshot of the first-run step of a local obop instance: the question How much should your agents do for you, a slider with the four stops Read only, Read and draft, Assistant and Full, and the buttons Save and continue and Decide later." width="1100" height="720" loading="lazy" style="max-width:100%;height:auto">
-<figcaption>A real screenshot of the first-run step on a local build of the pull request branch, at the default position, Assistant.</figcaption>
+<img src="/blog/agent-autonomy-levels-in-obop/first-run-step-agent-level.png" alt="First-time setup offers four levels of autonomy, with Assistant selected and options to save or decide later." width="1100" height="720" loading="lazy" style="max-width:100%;height:auto">
+<figcaption>A new administrator can choose how much the assistant may do or leave that decision for later.</figcaption>
 </figure>
 
 The slider works from the keyboard, with the arrow keys, Home, End, Page Up and Page Down, and a sentence under it says what the position means. The slider's own words are not the server's sentences quoted above, and they say more. For Full they read: "Creates and edits records at once. Posting, sending, paying, deleting and moving a status still wait for you. It can never approve anything or touch users and keys."
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/agent-autonomy-levels-in-obop/customize-ai-slider-at-full.png" alt="Screenshot of the Customize page, AI tab, on a local build: the switch Turn the AI assistant on, the slider moved to Full with its sentence about drafts, and a Save button that has not been pressed." width="1100" height="720" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/agent-autonomy-levels-in-obop/customize-ai-slider-at-full.png" alt="Screenshot of the Customize page, AI tab, on a local build: the switch Turn the AI assistant on, the slider moved to Full with its sentence about drafts, and a Save button that has not been pressed." width="1920" height="1140" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>A real screenshot of Customize, AI. We moved the slider to Full and did not press Save. The sentence under the slider was reworded after the picture was taken, and the one quoted above is the current one.</figcaption>
 </figure>
 

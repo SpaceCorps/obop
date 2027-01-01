@@ -16,7 +16,7 @@ A project shows its progress as the share of tasks that are done, not counting c
 Tasks move from to do to in progress to done with named actions. You can also complete a task straight from to do, reopen a done one, or cancel one that was never started. A task can only pick milestones of its own project, and you cannot add a task to a project that is done.
 
 <figure>
-<img src="/blog/projects-and-timesheets-in-obop/tasks.png" alt="Real screenshot of the task board on a local build with sample data: columns for to do, in progress and done, with estimates and due dates on each card." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/projects-and-timesheets-in-obop/tasks.png" alt="Real screenshot of the task board on a local build with sample data: columns for to do, in progress and done, with estimates and due dates on each card." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a sample project on a kanban board.</figcaption>
 </figure>
 
@@ -39,7 +39,7 @@ A time entry belongs to one task, one worker and one day, with a number of minut
 Entries open on a week grid: one line per task, a column per day, and hours typed into the cells. **Submit week** sends the drafts of the week for approval. See the [timesheets.toml](https://github.com/SpaceCorps/obop/blob/main/src/packages/timesheets.toml) file for every field. A general explanation of what a [timesheet](https://en.wikipedia.org/wiki/Timesheet) is for is on Wikipedia.
 
 <figure>
-<img src="/blog/projects-and-timesheets-in-obop/week-grid.png" alt="Real screenshot of the week grid on a local build: tasks as rows, Monday to Sunday as columns, hours in cells and a Submit week button." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/projects-and-timesheets-in-obop/week-grid.png" alt="Real screenshot of the week grid on a local build: tasks as rows, Monday to Sunday as columns, hours in cells and a Submit week button." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a sample week with three tasks.</figcaption>
 </figure>
 
@@ -58,7 +58,7 @@ The worker and assignee names are personal data, and the classes on those fields
 Approving an entry does not bill it. Billing is a separate step, and it needs the Invoicing app as well. On a project, **Bill time** asks for a customer, an hourly rate and a period, then shows a preview. The customer and rate come from the project unless you change them.
 
 <figure>
-<img src="/blog/projects-and-timesheets-in-obop/bill-time.png" alt="Real screenshot of the Bill time dialog on a local build: customer, hourly rate, period, one line per task and a total for three approved entries." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/projects-and-timesheets-in-obop/bill-time.png" alt="Real screenshot of the Bill time dialog on a local build: customer, hourly rate, period, one line per task and a total for three approved entries." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the preview for sample hours at an invented rate.</figcaption>
 </figure>
 

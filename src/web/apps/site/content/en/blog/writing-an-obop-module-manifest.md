@@ -93,7 +93,7 @@ An action moves a `select` field, usually `state`, from one option to another. O
 With `approval = true`, a person who holds `assets.manager` runs it directly, but an AI agent can only propose it, and a person decides the proposal on the Approvals page. This is the same rule the bundled Invoicing app uses for posting. The post on [how agents propose and people approve](/blog/how-obop-agents-propose-and-people-approve/) follows one such request from start to finish, and the [approvals documentation](/docs/agents/approvals/) is the reference. An action can also carry assertions, which are conditions that must hold first, and effects, which change other records in the same transaction.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/writing-an-obop-module-manifest/docs-module-tutorial-section.png" alt="Screenshot of the Module manifest reference page of the obop documentation, captured from a local build of the website: the heading, the table of contents with the tutorial section and the first paragraph." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/writing-an-obop-module-manifest/docs-module-tutorial-section.png" alt="Screenshot of the Module manifest reference page of the obop documentation, captured from a local build of the website: the heading, the table of contents with the tutorial section and the first paragraph." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The manifest reference in the docs, captured from a local build. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -120,7 +120,7 @@ obop modules install docs/modules/assets.toml --db sqlite:///tmp/x.db
 `obop modules describe` prints what the package declares: models, groups, actions, field kinds and classes. Add `--json` for a stable shape. The install command runs exactly the checks of an upload and then registers the models. If you would rather not write the file by hand, the Customize app has a Module builder form that writes the `obop.toml` for you. The guide also notes that a real end-to-end test installs the tutorial module and triggers every documented error, so the example file in [docs/modules/assets.toml](https://github.com/SpaceCorps/obop/blob/main/docs/modules/assets.toml) is not a sketch.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/writing-an-obop-module-manifest/docs-helpdesk-app-page.png" alt="Screenshot of the Helpdesk app page on the obop website, captured from a local build: the app name, its maturity, version and licence, and a short description." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/writing-an-obop-module-manifest/docs-helpdesk-app-page.png" alt="Screenshot of the Helpdesk app page on the obop website, captured from a local build: the app name, its maturity, version and licence, and a short description." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The Helpdesk app page, generated from the metadata in <code>packages/helpdesk.toml</code>. A real page captured locally.</figcaption>
 </figure>
 

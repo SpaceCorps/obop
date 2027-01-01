@@ -22,7 +22,7 @@ It registers the groups `appointments.user`, who reads and writes appointments, 
 Give the resource a name and a kind. Capacity is optional and says how many bookings it can serve at once. Leave it empty for a meeting room or a consultant, so only one booking fits at a time. Set it to eight for a group class. An inactive resource cannot be picked for new bookings.
 
 <figure>
-<img src="/blog/appointments-booking-in-obop/resources.png" alt="Real screenshot of the resource list on a local build with sample data: a meeting room without a capacity and a studio with capacity eight." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/appointments-booking-in-obop/resources.png" alt="Real screenshot of the resource list on a local build with sample data: a meeting room without a capacity and a studio with capacity eight." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of two invented resources.</figcaption>
 </figure>
 
@@ -33,7 +33,7 @@ One point to get right: capacity counts overlapping appointment records, not peo
 Choose what the appointment is and who is coming, then the resource, the day and the time. You can also pick a contact record, and its name and email address are copied in. The form then shows the free half-hour slots of that resource on that day, from 08:00 to 18:00, wider if a booking lies outside those hours. A free slot fills in the start and end. Booked times are struck through, and on today's date past slots cannot be chosen.
 
 <figure>
-<img src="/blog/appointments-booking-in-obop/free-times.png" alt="Real screenshot of the new appointment form on a local build with sample data, showing fourteen free half-hour slots for a meeting room with the booked times struck through." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/appointments-booking-in-obop/free-times.png" alt="Real screenshot of the new appointment form on a local build with sample data, showing fourteen free half-hour slots for a meeting room with the booked times struck through." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the free times in the booking form.</figcaption>
 </figure>
 
@@ -57,7 +57,7 @@ An appointment is scheduled, confirmed, done, cancelled or no-show:
 Done, cancelled and no-show records cannot be changed. Book a new appointment instead. That keeps the history honest when you later count how often people missed a time.
 
 <figure>
-<img src="/blog/appointments-booking-in-obop/calendar.png" alt="Real screenshot of the appointment calendar week view on a local build with sample data, with coloured bookings for a meeting room and a studio." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/appointments-booking-in-obop/calendar.png" alt="Real screenshot of the appointment calendar week view on a local build with sample data, with coloured bookings for a meeting room and a studio." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the week calendar, coloured by resource.</figcaption>
 </figure>
 

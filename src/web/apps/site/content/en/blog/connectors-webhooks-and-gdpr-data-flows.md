@@ -14,7 +14,7 @@ Open **Connectors** from the app launcher and you get a catalogue of services. T
 The catalogue is honest about maturity. A service is marked **Working** when it is implemented and tested end to end against a local counterpart: webhook send, webhook receive, REST API pull and CSV export. It is marked **Generic adapter** when a generic engine is configured for it (Slack, Stripe, GitHub, DocuSeal, Google Drive, Zapier, Make, n8n) and tested locally, not against the service itself. It is marked **Definition only** for Google and Microsoft calendar and contacts, which need your own OAuth client and where nothing runs yet.
 
 <figure>
-<img src="/blog/connectors-webhooks-and-gdpr-data-flows/apps-connectors-page.png" alt="Real screenshot of the obop site built locally: the Connectors app page showing maturity Stable, version 0.2.3 and a note that the controls support GDPR compliance." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/connectors-webhooks-and-gdpr-data-flows/apps-connectors-page.png" alt="Real screenshot of the obop site built locally: the Connectors app page showing maturity Stable, version 0.2.3 and a note that the controls support GDPR compliance." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the Connectors app page from a local build of this site.</figcaption>
 </figure>
 
@@ -73,7 +73,7 @@ Quite a lot, and the document says so. You decide the purposes and the legal bas
 Agents use the same commands through MCP and REST. Connecting, pausing, resuming, retrying and revoking a connection, withdrawing a basis, and any policy that releases more than the default are proposals that a person approves, and credentials never appear in a tool result. See [agent tokens](/blog/obop-agent-tokens-scopes-and-revocation/) and [the MCP guide](/docs/agents/mcp/).
 
 <figure>
-<img src="/blog/connectors-webhooks-and-gdpr-data-flows/docs-connectors-concept.png" alt="Real screenshot of the obop documentation page Connectors and compliant data flows, from a local build of the site, with the notice that this supports compliance and does not provide it." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/connectors-webhooks-and-gdpr-data-flows/docs-connectors-concept.png" alt="Real screenshot of the obop documentation page Connectors and compliant data flows, from a local build of the site, with the notice that this supports compliance and does not provide it." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the Connectors concept page from a local build of this site.</figcaption>
 </figure>
 

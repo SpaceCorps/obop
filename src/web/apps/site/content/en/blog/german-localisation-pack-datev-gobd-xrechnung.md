@@ -47,7 +47,7 @@ Another open point is DATEV Connect online, which depends on DATEV's own develop
 This is why the plan keeps the account list separate from the role mapping that taxes and postings use, so that a pack can publish its mappings and load a list the user supplies.
 
 <figure>
-<img src="/blog/german-localisation-pack-datev-gobd-xrechnung/roadmap-page.png" alt="Real screenshot of the obop roadmap page from a local build of this site, showing the waves and the statement of what is planned." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/german-localisation-pack-datev-gobd-xrechnung/roadmap-page.png" alt="Real screenshot of the obop roadmap page from a local build of this site, showing the waves and the statement of what is planned." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the roadmap page from a local build of this site.</figcaption>
 </figure>
 
@@ -60,7 +60,7 @@ What does exist is the e-invoice reader. The crate [obop-edi](https://github.com
 The Accounting app is a beta whose page says tax amounts are typed in by hand. Ledger rules that matter for the GoBD, such as posted entries that cannot be edited, are discussed in [books protected by the database](/blog/books-protected-by-the-database/), and the [Invoicing app](/apps/invoicing/) already gives gapless numbers ([invoicing and gapless numbers](/blog/invoicing-app-gapless-numbers/)).
 
 <figure>
-<img src="/blog/german-localisation-pack-datev-gobd-xrechnung/apps-accounting-page.png" alt="Real screenshot of the obop site built locally: the Accounting app page, showing maturity Beta, version 0.7.0 and the note that tax amounts are typed in by hand." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/german-localisation-pack-datev-gobd-xrechnung/apps-accounting-page.png" alt="Real screenshot of the obop site built locally: the Accounting app page, showing maturity Beta, version 0.7.0 and the note that tax amounts are typed in by hand." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the Accounting app page from a local build of this site.</figcaption>
 </figure>
 

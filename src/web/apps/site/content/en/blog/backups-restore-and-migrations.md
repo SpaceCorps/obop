@@ -21,7 +21,7 @@ obop restore --db postgres://.../new --from FILE
 A restore goes into an empty database unless you pass `--force`, and it writes the records in one transaction, so a failure leaves the target as it was. A backup also moves between SQLite and PostgreSQL, which is how you move a local trial to a real server. The [CLI reference](/docs/reference/cli/) and the [self-hosting reference](/docs/reference/self-hosting/) list the commands, and the post on [self-hosting obop with Docker and PostgreSQL](/blog/self-hosting-obop-docker-postgresql/) shows the first setup.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/backups-restore-and-migrations/docs-self-hosting-page.png" alt="Screenshot of the self-hosting reference page of the obop documentation, captured from a local build of the site." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/backups-restore-and-migrations/docs-self-hosting-page.png" alt="Screenshot of the self-hosting reference page of the obop documentation, captured from a local build of the site." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The self-hosting reference, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -79,7 +79,7 @@ obop migrate run --db URL --disk-ok
 ```
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/backups-restore-and-migrations/docs-cli-reference-page.png" alt="Screenshot of the command line reference page of the obop documentation, captured from a local build of the site." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/backups-restore-and-migrations/docs-cli-reference-page.png" alt="Screenshot of the command line reference page of the obop documentation, captured from a local build of the site." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The CLI reference, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 

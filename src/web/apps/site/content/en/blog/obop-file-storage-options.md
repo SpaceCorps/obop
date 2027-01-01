@@ -33,7 +33,7 @@ Changing a variable does not move files. The records still name files in the old
 Yes. An administrator opens Connectors, then File storage, and picks obop's own storage, a connected Google Drive, an S3 bucket or a SharePoint or OneDrive for Business site. Choosing a place first writes a small test file, reads it back and deletes it. After that, new uploads from every app go there. The repository marks this choice as built, with the decision still proposed.
 
 <figure>
-<img src="/blog/obop-file-storage-options/file-storage-page.png" alt="Real screenshot of the File storage page on a local build: obop's own storage in use and ready, Google Drive not connected, and buttons to connect Microsoft 365 or an S3 bucket." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/obop-file-storage-options/file-storage-page.png" alt="Real screenshot of the File storage page on a local build: obop's own storage in use and ready, Google Drive not connected, and buttons to connect Microsoft 365 or an S3 bucket." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a fresh local instance using obop's own storage.</figcaption>
 </figure>
 
@@ -46,7 +46,7 @@ Older files stay where they were and still open. Move older files here copies ea
 Every file is encrypted inside the server before it leaves, with [ChaCha20-Poly1305](https://www.rfc-editor.org/rfc/rfc8439) under a key of its own. Requests go over HTTPS only and are signed with [Signature Version 4](https://docs.aws.amazon.com/AmazonS3/latest/API/sig-v4-authenticating-requests.html). A file that was changed or swapped in the bucket is refused. No public or signed link to the bucket is ever made.
 
 <figure>
-<img src="/blog/obop-file-storage-options/connect-s3.png" alt="Real screenshot of the connect dialog for an S3 bucket on a local build: name, endpoint, bucket, folder and region fields, followed by legal basis and test steps." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/obop-file-storage-options/connect-s3.png" alt="Real screenshot of the connect dialog for an S3 bucket on a local build: name, endpoint, bucket, folder and region fields, followed by legal basis and test steps." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the settings step when connecting a bucket, with nothing entered.</figcaption>
 </figure>
 
@@ -67,7 +67,7 @@ The page can keep files in the workspace drive of a connected Google account, in
 This matters: everybody who can open that drive or site can read every file in it, whatever obop would let them see. Obop's permissions do not reach into Google or Microsoft. Choose a drive whose members are the right people.
 
 <figure>
-<img src="/blog/obop-file-storage-options/google-drive.png" alt="Real screenshot of the Google Drive connector page on a local build with no account connected, showing the setup steps for your own Google client." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/obop-file-storage-options/google-drive.png" alt="Real screenshot of the Google Drive connector page on a local build with no account connected, showing the setup steps for your own Google client." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the Google Drive page before a client is registered.</figcaption>
 </figure>
 

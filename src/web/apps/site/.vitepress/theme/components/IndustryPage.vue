@@ -62,7 +62,8 @@ const groups = [...new Set(catalog.map((i) => i.group))].map((group) => ({
       <div class="wrap">
         <h2>Included apps</h2>
         <p>
-          These apps and their dependencies are installed alongside the
+          Every instance includes <a href="/apps/equipment/">Equipment</a> and HR for company assets
+          and their holders. This selection adds the apps below to the
           <a href="/apps/">built-in apps</a>.
         </p>
         <div class="industry-apps">

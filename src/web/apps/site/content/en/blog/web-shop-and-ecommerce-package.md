@@ -14,7 +14,7 @@ Two packages make it. `website` holds pages, blog posts, menu items and contact 
 The pages are server-rendered HTML in seven languages, with no login and no client framework. Visitors get a product grid at `/shop`, product pages, a cart, a confirmation page, a contact form, a sitemap and a feed.
 
 <figure>
-<img src="/blog/web-shop-and-ecommerce-package/apps-ecommerce-page.png" alt="Real screenshot of the eCommerce app page on a local build of the obop site, showing maturity Beta and version 0.6.2." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/web-shop-and-ecommerce-package/apps-ecommerce-page.png" alt="Real screenshot of the eCommerce app page on a local build of the obop site, showing maturity Beta and version 0.6.2." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the eCommerce app page, from a local build of this site. It is not a picture of a running shop.</figcaption>
 </figure>
 
@@ -33,7 +33,7 @@ obop serve --public-site --static web/apps/backoffice/dist --db sqlite://shop.db
 The back office must first be built with `OBOP_ADMIN_BASE=/admin/`. In production set `OBOP_PUBLIC_URL` so that canonical links and the sitemap use your real address. Settings such as the shop name, accent colour and currency are changed with `obop site set KEY VALUE`. The whole list is in [STOREFRONT.md](https://github.com/SpaceCorps/obop/blob/main/docs/STOREFRONT.md). For running the server itself, see [self-hosting with Docker and PostgreSQL](/blog/self-hosting-obop-docker-postgresql/).
 
 <figure>
-<img src="/blog/web-shop-and-ecommerce-package/docs-web-shop-page.png" alt="Real screenshot of the Run a web shop documentation page from a local build of the obop site." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/web-shop-and-ecommerce-package/docs-web-shop-page.png" alt="Real screenshot of the Run a web shop documentation page from a local build of the obop site." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the web shop documentation page, from a local build of this site.</figcaption>
 </figure>
 

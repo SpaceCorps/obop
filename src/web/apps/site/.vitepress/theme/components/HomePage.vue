@@ -112,7 +112,7 @@ const ownership = [
                 :src="`/pictures/assistant/chat.${locale}.png`"
                 :alt="m.home.assistantAlt"
                 width="640"
-                height="760"
+                height="880"
                 loading="lazy"
               />
               <figcaption>{{ m.home.assistantCaption }}</figcaption>

@@ -26,7 +26,7 @@ The [finance specification](https://github.com/SpaceCorps/obop/blob/main/docs/sp
 The architecture document adds the role split: an owner role for schema changes and a runtime role without DDL, so a stolen runtime credential cannot drop a trigger. That is decision D77, which the register marks PROPOSED. All of this is the plan for the Accounting module in wave 1, targeted for 2027, and a target is not a promise. The [roadmap](/roadmap/) says the same.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/books-protected-by-the-database/apps-accounting-page.png" alt="Screenshot of the Accounting app page on the obop website, captured from a local build: maturity Beta, version 0.7.0, and the text that a posted entry is corrected by reversing it." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/books-protected-by-the-database/apps-accounting-page.png" alt="Screenshot of the Accounting app page on the obop website, captured from a local build: maturity Beta, version 0.7.0, and the text that a posted entry is corrected by reversing it." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The Accounting app page, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -69,6 +69,6 @@ Agents stay outside this boundary. They draft, and a person posts, as shown in [
 - [Security and privacy](/docs/reference/security/) and the [roadmap](/roadmap/).
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/books-protected-by-the-database/apps-invoicing-page.png" alt="Screenshot of the Invoicing app page on the obop website, captured from a local build of the site." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/books-protected-by-the-database/apps-invoicing-page.png" alt="Screenshot of the Invoicing app page on the obop website, captured from a local build of the site." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The Invoicing app page, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>

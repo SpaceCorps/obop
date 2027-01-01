@@ -7,6 +7,7 @@ type Industry = { name: string; group: string; apps: string[] };
 type Story = { title: string; steps: { app: string; text: string }[] };
 
 const stepTitles: Record<string, string> = {
+  equipment: "Check company equipment",
   inventory: "Check stock by location",
   purchase: "Review the purchase order",
   pos: "Take payment at the till",
