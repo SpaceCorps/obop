@@ -1,5 +1,7 @@
 {
   " Show records.": " Show records.",
+  "No results found": "No results found",
+  "Search Marketplace": "Search Marketplace",
   "“{label}” is still used by other records. Remove or change them first.": "“{label}” is still used by other records. Remove or change them first.",
   "“{name}” is an archived {model}. Restore it instead of making a second one?": "“{name}” is an archived {model}. Restore it instead of making a second one?",
   "“{name}” is not chosen yet: pick it from the list or create it": "“{name}” is not chosen yet: pick it from the list or create it",

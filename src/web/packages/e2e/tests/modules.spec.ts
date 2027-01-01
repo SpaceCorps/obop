@@ -94,6 +94,36 @@ test.describe("Customize > Modules", () => {
     await expect(page.getByRole("tab", { name: /^Marketplace/ })).toContainText("27");
   });
 
+  test("an empty installed search continues in the Marketplace with the same words", async ({
+    page,
+    signIn,
+  }) => {
+    await signIn("root", MODULES);
+    await expect(card(page, "Contacts")).toBeVisible();
+    const search = page.getByRole("textbox", { name: "Search modules" });
+    const more = page.getByRole("button", { name: "Search Marketplace" });
+    await search.fill("Contacts");
+    await expect(more).toHaveCount(0);
+    await page.getByLabel("Category").selectOption({ label: "Finance" });
+    await search.fill("time-tracking");
+    await expect(page.getByText("No results found", { exact: true })).toBeVisible();
+    await more.click();
+    await expect(page.getByRole("tab", { name: /^Marketplace/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(search).toHaveValue("time-tracking");
+    await expect(card(page, "Timesheets")).toBeVisible();
+    await expect(page.getByRole("article")).toHaveCount(1);
+    await search.fill("missing from both lists");
+    await expect(page.getByText("No module matches")).toBeVisible();
+    await expect(more).toHaveCount(0);
+    await page.getByRole("tab", { name: /^Installed/ }).click();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(search).toHaveValue("");
+    await expect(card(page, "Contacts")).toBeVisible();
+  });
+
   test("search, category and sort narrow the list", async ({ page, signIn }) => {
     await signIn("root", `${MODULES}&view=marketplace`);
     await expect(card(page, "Timesheets")).toBeVisible();

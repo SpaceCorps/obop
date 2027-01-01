@@ -52,6 +52,14 @@ export function ModulesPage({
     [data.installed, data.market],
   );
   const filtering = q.trim() !== "" || category !== "";
+  const offerMarketplace = tab === "installed" && q.trim() !== "";
+  const clearFilters = {
+    label: t("Clear filters"),
+    onClick: () => {
+      setQ("");
+      setCategory("");
+    },
+  };
   const cardKind = tab === "marketplace" ? "market" : "installed";
   const ready = updates.filter((r) => r.update_compatible !== false);
   // A count of zero before the lists are there would be wrong.
@@ -194,13 +202,15 @@ export function ModulesPage({
           <EmptyState
             icon="plug"
             title={
-              filtering
-                ? t("No module matches")
-                : tab === "updates"
-                  ? t("Everything is up to date")
-                  : tab === "marketplace"
-                    ? t("The marketplace has nothing to offer")
-                    : t("No modules are installed")
+              offerMarketplace
+                ? t("No results found")
+                : filtering
+                  ? t("No module matches")
+                  : tab === "updates"
+                    ? t("Everything is up to date")
+                    : tab === "marketplace"
+                      ? t("The marketplace has nothing to offer")
+                      : t("No modules are installed")
             }
             hint={
               filtering
@@ -212,16 +222,20 @@ export function ModulesPage({
                   : undefined
             }
             action={
-              filtering
+              offerMarketplace
                 ? {
-                    label: t("Clear filters"),
+                    label: t("Search Marketplace"),
                     onClick: () => {
-                      setQ("");
+                      // Keep the search, but don't hide matches behind the installed category.
                       setCategory("");
+                      view.go({ tab: "marketplace", id: "" });
                     },
                   }
-                : undefined
+                : filtering
+                  ? clearFilters
+                  : undefined
             }
+            secondary={offerMarketplace ? clearFilters : undefined}
           />
         ) : (
           <ul className="mod-grid" aria-label={t("Modules")}>
