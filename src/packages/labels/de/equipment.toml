@@ -681,6 +681,10 @@ description = "Ob die vergebenen Lizenzen die aktuelle Anzahl der Lizenzen des T
 label = "Abrechnung übernommen"
 description = "Ob die vergebenen Lizenzen die aktuelle Abrechnung des Tools tragen"
 
+[labels.de.model.equipment_software_tool.field.seats_behind]
+label = "Lizenzen mit altem Preis"
+description = "Ob vergebene Lizenzen noch einen alten Preis des Tools tragen"
+
 [labels.de.model.equipment_software_tool.field.seat_warning]
 label = "Lizenzwarnung"
 description = "Weist darauf hin, wenn die vergebenen Lizenzen noch einen alten Preis des Tools haben"
@@ -768,9 +772,37 @@ description = "Wie oft das Tool abgerechnet wurde, wie die Lizenz es zuletzt üb
 monthly = "Monatlich"
 yearly = "Jährlich"
 
-[labels.de.model.equipment_software_seat.field.ended_price]
-label = "Preis bei Ende"
-description = "Was die Lizenz pro Monat an dem Tag kostete, an dem sie endete"
+[labels.de.model.equipment_software_seat.field.cost]
+label = "Kosten"
+description = "Was die Lizenz pro Monat kostet oder bei ihrem Ende gekostet hat: der Betrag, den der Bericht addiert"
+
+[labels.de.model.equipment_software_seat.field.cost_now]
+label = "Kosten jetzt"
+description = "Was die Lizenz jetzt pro Monat kostet: ihr Preis, solange die Person sie hat, nichts, sobald sie beendet ist"
+
+[labels.de.model.equipment_software_seat.field.open_tool_id]
+label = "Tool, solange vergeben"
+description = "Das Tool, solange die Person die Lizenz hat"
+
+[labels.de.model.equipment_software_seat.field.tool_name]
+label = "Name des Tools bei der Aktualisierung"
+description = "Der Name des Tools, als das Paket aktualisiert wurde; einmal verwendet, um ältere Lizenzen ihrem Tool zuzuordnen"
+
+[labels.de.model.equipment_software_seat.field.ended_total]
+label = "Gesamtpreis bei Ende"
+description = "Der Preis des Tools für alle seine Lizenzen an dem Tag, an dem die Lizenz endete"
+
+[labels.de.model.equipment_software_seat.field.ended_seats]
+label = "Lizenzen bei Ende"
+description = "Für wie viele Lizenzen das Tool an dem Tag bezahlt hat, an dem die Lizenz endete"
+
+[labels.de.model.equipment_software_seat.field.ended_billing]
+label = "Abrechnung bei Ende"
+description = "Wie oft das Tool an dem Tag abgerechnet wurde, an dem die Lizenz endete: monatlich, jährlich"
+
+[labels.de.model.equipment_software_seat.field.ended_billing.options]
+monthly = "Monatlich"
+yearly = "Jährlich"
 
 [labels.de.model.equipment_software_seat.field.price]
 label = "Preis"

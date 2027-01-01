@@ -681,6 +681,10 @@ description = "Si las licencias asignadas tienen el número actual de licencias 
 label = "Facturación aplicada"
 description = "Si las licencias asignadas tienen la facturación actual de la herramienta"
 
+[labels.es.model.equipment_software_tool.field.seats_behind]
+label = "Licencias con un precio antiguo"
+description = "Si las licencias asignadas siguen con un precio antiguo de la herramienta"
+
 [labels.es.model.equipment_software_tool.field.seat_warning]
 label = "Aviso de licencias"
 description = "Lo indica cuando las licencias asignadas siguen con un precio antiguo de la herramienta"
@@ -768,9 +772,37 @@ description = "Con qué frecuencia se facturaba la herramienta, tal como la lice
 monthly = "Mensual"
 yearly = "Anual"
 
-[labels.es.model.equipment_software_seat.field.ended_price]
-label = "Precio al finalizar"
-description = "Lo que costaba la licencia al mes el día en que finalizó"
+[labels.es.model.equipment_software_seat.field.cost]
+label = "Coste"
+description = "Lo que cuesta la licencia al mes, o lo que costaba cuando terminó: el importe que suma el informe"
+
+[labels.es.model.equipment_software_seat.field.cost_now]
+label = "Coste actual"
+description = "Lo que cuesta la licencia al mes ahora: su precio mientras la persona la tiene, nada una vez finalizada"
+
+[labels.es.model.equipment_software_seat.field.open_tool_id]
+label = "Herramienta, mientras está asignada"
+description = "La herramienta, mientras la persona tiene la licencia"
+
+[labels.es.model.equipment_software_seat.field.tool_name]
+label = "Nombre de la herramienta en la actualización"
+description = "El nombre de la herramienta cuando se actualizó el paquete; se usa una vez, para vincular las licencias anteriores a su herramienta"
+
+[labels.es.model.equipment_software_seat.field.ended_total]
+label = "Precio total al finalizar"
+description = "El precio de la herramienta por todas sus licencias el día en que finalizó la licencia"
+
+[labels.es.model.equipment_software_seat.field.ended_seats]
+label = "Licencias al finalizar"
+description = "Por cuántas licencias pagaba la herramienta el día en que finalizó la licencia"
+
+[labels.es.model.equipment_software_seat.field.ended_billing]
+label = "Facturación al finalizar"
+description = "Con qué frecuencia se facturaba la herramienta el día en que finalizó la licencia: mensual, anual"
+
+[labels.es.model.equipment_software_seat.field.ended_billing.options]
+monthly = "Mensual"
+yearly = "Anual"
 
 [labels.es.model.equipment_software_seat.field.price]
 label = "Precio"

@@ -681,6 +681,10 @@ description = "Om de utdelade licenserna har verktygets nuvarande antal licenser
 label = "Faktureringen följd"
 description = "Om de utdelade licenserna har verktygets nuvarande fakturering"
 
+[labels.sv.model.equipment_software_tool.field.seats_behind]
+label = "Licenser med gammalt pris"
+description = "Om utdelade licenser fortfarande har ett gammalt pris för verktyget"
+
 [labels.sv.model.equipment_software_tool.field.seat_warning]
 label = "Licensvarning"
 description = "Säger till när de utdelade licenserna fortfarande har ett gammalt pris för verktyget"
@@ -768,9 +772,37 @@ description = "Hur ofta verktyget fakturerades, så som licensen senast fick det
 monthly = "Månadsvis"
 yearly = "Årsvis"
 
-[labels.sv.model.equipment_software_seat.field.ended_price]
-label = "Pris vid avslut"
-description = "Vad licensen kostade per månad den dag den avslutades"
+[labels.sv.model.equipment_software_seat.field.cost]
+label = "Kostnad"
+description = "Vad licensen kostar per månad, eller vad den kostade när den avslutades: beloppet som rapporten summerar"
+
+[labels.sv.model.equipment_software_seat.field.cost_now]
+label = "Kostnad nu"
+description = "Vad licensen kostar per månad nu: dess pris så länge personen har den, ingenting när den har avslutats"
+
+[labels.sv.model.equipment_software_seat.field.open_tool_id]
+label = "Verktyg, medan utdelad"
+description = "Verktyget, så länge personen har licensen"
+
+[labels.sv.model.equipment_software_seat.field.tool_name]
+label = "Verktygets namn vid uppdateringen"
+description = "Verktygets namn när paketet uppdaterades; används en gång, för att koppla äldre licenser till sitt verktyg"
+
+[labels.sv.model.equipment_software_seat.field.ended_total]
+label = "Totalpris vid avslut"
+description = "Verktygets pris för alla dess licenser den dag licensen avslutades"
+
+[labels.sv.model.equipment_software_seat.field.ended_seats]
+label = "Licenser vid avslut"
+description = "Hur många licenser verktyget betalade för den dag licensen avslutades"
+
+[labels.sv.model.equipment_software_seat.field.ended_billing]
+label = "Fakturering vid avslut"
+description = "Hur ofta verktyget fakturerades den dag licensen avslutades: månadsvis, årsvis"
+
+[labels.sv.model.equipment_software_seat.field.ended_billing.options]
+monthly = "Månadsvis"
+yearly = "Årsvis"
 
 [labels.sv.model.equipment_software_seat.field.price]
 label = "Pris"

@@ -681,6 +681,10 @@ description = "Onko annetuilla lisensseillä työkalun nykyinen lisenssimäärä
 label = "Laskutus päivitetty"
 description = "Onko annetuilla lisensseillä työkalun nykyinen laskutus"
 
+[labels.fi.model.equipment_software_tool.field.seats_behind]
+label = "Lisenssit vanhalla hinnalla"
+description = "Onko annetuilla lisensseillä vielä työkalun vanha hinta"
+
 [labels.fi.model.equipment_software_tool.field.seat_warning]
 label = "Lisenssivaroitus"
 description = "Kertoo, kun annetuilla lisensseillä on vielä työkalun vanha hinta"
@@ -768,9 +772,37 @@ description = "Kuinka usein työkalu laskutettiin, sellaisena kuin lisenssi sen 
 monthly = "Kuukausittain"
 yearly = "Vuosittain"
 
-[labels.fi.model.equipment_software_seat.field.ended_price]
-label = "Hinta päättyessä"
-description = "Mitä lisenssi maksoi kuukaudessa päivänä, jona se päättyi"
+[labels.fi.model.equipment_software_seat.field.cost]
+label = "Kustannus"
+description = "Mitä lisenssi maksaa kuukaudessa tai mitä se maksoi päättyessään: summa, jonka raportti laskee yhteen"
+
+[labels.fi.model.equipment_software_seat.field.cost_now]
+label = "Kustannus nyt"
+description = "Mitä lisenssi maksaa nyt kuukaudessa: sen hinta niin kauan kuin henkilöllä on se, ei mitään, kun se on päättynyt"
+
+[labels.fi.model.equipment_software_seat.field.open_tool_id]
+label = "Työkalu, kun lisenssi on käytössä"
+description = "Työkalu niin kauan kuin henkilöllä on lisenssi"
+
+[labels.fi.model.equipment_software_seat.field.tool_name]
+label = "Työkalun nimi päivityksessä"
+description = "Työkalun nimi, kun paketti päivitettiin; käytetty kerran vanhempien lisenssien liittämiseen työkaluunsa"
+
+[labels.fi.model.equipment_software_seat.field.ended_total]
+label = "Kokonaishinta päättyessä"
+description = "Työkalun hinta kaikista lisensseistä päivänä, jona lisenssi päättyi"
+
+[labels.fi.model.equipment_software_seat.field.ended_seats]
+label = "Lisenssit päättyessä"
+description = "Kuinka monesta lisenssistä työkalu maksoi päivänä, jona lisenssi päättyi"
+
+[labels.fi.model.equipment_software_seat.field.ended_billing]
+label = "Laskutus päättyessä"
+description = "Kuinka usein työkalu laskutettiin päivänä, jona lisenssi päättyi: kuukausittain, vuosittain"
+
+[labels.fi.model.equipment_software_seat.field.ended_billing.options]
+monthly = "Kuukausittain"
+yearly = "Vuosittain"
 
 [labels.fi.model.equipment_software_seat.field.price]
 label = "Hinta"

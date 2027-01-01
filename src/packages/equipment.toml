@@ -1089,7 +1089,7 @@ write_group = "equipment.manager"
 
   [model.ui]
   title = "{name}"
-  subtitle = "{seat_warning} {price_warning} | {vendor_id}"
+  subtitle = "{seat_warning} | {price_warning} | {vendor_id}"
   list = ["name", "seat_warning", "price_warning", "used_seats", "seats", "unused_cost", "state", "vendor_id", "monthly_cost"]
   quick_create = ["name", "category_id", "total_price", "seats"]
   order = "name asc"
@@ -1128,7 +1128,7 @@ write_group = "equipment.manager"
 
   [[model.ui.filter]]
   label = "Seats at an old price"
-  where = "seat_warning != null"
+  where = "seats_behind = true"
 
   [[model.field]]
   name = "name"
@@ -1207,7 +1207,7 @@ write_group = "equipment.manager"
   description = "How many people have a seat now"
   class = "internal"
   kind = "number"
-  computed = 'count(equipment_software_seat where state == "active")'
+  computed = 'count(equipment_software_seat[tool_id] where state == "active")'
 
   [[model.field]]
   name = "free_seats"
@@ -1215,7 +1215,7 @@ write_group = "equipment.manager"
   class = "internal"
   kind = "number"
   group = "equipment.manager"
-  computed = "seats - count(equipment_software_seat where is_set(open_seat))"
+  computed = "seats - count(equipment_software_seat[tool_id] where is_set(open_seat))"
 
   # A seat without a price of its own follows the tool: it counts at the price of a seat.
   [[model.field]]
@@ -1224,7 +1224,7 @@ write_group = "equipment.manager"
   class = "financial"
   kind = "money"
   group = "equipment.manager"
-  computed = 'sum(equipment_software_seat.own_price where is_set(open_seat)) + count(equipment_software_seat where is_set(open_seat) && !is_set(own_price)) * seat_price'
+  computed = 'sum(equipment_software_seat[tool_id].own_price where is_set(open_seat)) + count(equipment_software_seat[tool_id] where is_set(open_seat) && !is_set(own_price)) * seat_price'
 
     [model.field.ui]
     currency_from = "currency"
@@ -1291,7 +1291,7 @@ write_group = "equipment.manager"
   class = "financial"
   kind = "bool"
   group = "equipment.manager"
-  computed = 'count(equipment_software_seat where is_set(open_seat)) == 0 || (max(equipment_software_seat.tool_total where is_set(open_seat)) == total_price && min(equipment_software_seat.tool_total where is_set(open_seat)) == total_price)'
+  computed = 'count(equipment_software_seat[tool_id] where is_set(open_seat)) == 0 || (max(equipment_software_seat[tool_id].tool_total where is_set(open_seat)) == total_price && min(equipment_software_seat[tool_id].tool_total where is_set(open_seat)) == total_price)'
 
     [model.field.ui]
     hidden = true
@@ -1302,7 +1302,7 @@ write_group = "equipment.manager"
   class = "internal"
   kind = "bool"
   group = "equipment.manager"
-  computed = 'count(equipment_software_seat where is_set(open_seat)) == 0 || (max(equipment_software_seat.tool_seats where is_set(open_seat)) == seats && min(equipment_software_seat.tool_seats where is_set(open_seat)) == seats)'
+  computed = 'count(equipment_software_seat[tool_id] where is_set(open_seat)) == 0 || (max(equipment_software_seat[tool_id].tool_seats where is_set(open_seat)) == seats && min(equipment_software_seat[tool_id].tool_seats where is_set(open_seat)) == seats)'
 
     [model.field.ui]
     hidden = true
@@ -1313,7 +1313,20 @@ write_group = "equipment.manager"
   class = "internal"
   kind = "bool"
   group = "equipment.manager"
-  computed = 'if(billing == "yearly", count(equipment_software_seat where is_set(open_seat) && tool_billing != "yearly"), count(equipment_software_seat where is_set(open_seat) && tool_billing == "yearly")) == 0'
+  computed = 'if(billing == "yearly", count(equipment_software_seat[tool_id] where is_set(open_seat) && tool_billing != "yearly"), count(equipment_software_seat[tool_id] where is_set(open_seat) && tool_billing == "yearly")) == 0'
+
+    [model.field.ui]
+    hidden = true
+
+  # The filter "Seats at an old price" asks this: a warning that is not shown is an empty text, and
+  # an empty text counts as a value.
+  [[model.field]]
+  name = "seats_behind"
+  description = "Whether seats people have are still at an old price of the tool"
+  class = "financial"
+  kind = "bool"
+  group = "equipment.manager"
+  computed = "!(price_followed && seats_followed && billing_followed)"
 
     [model.field.ui]
     hidden = true
@@ -1323,7 +1336,7 @@ write_group = "equipment.manager"
   description = "Says so when the seats people have are still at an old price of the tool"
   class = "financial"
   group = "equipment.manager"
-  computed = 'if(price_followed && seats_followed && billing_followed, "", "⚠ Seats are at an old price: use Change price")'
+  computed = 'if(seats_behind, "⚠ Seats are at an old price: use Change price", "")'
 
   # Give a seat asks for it, writes it on the seat and then empties it.
   [[model.field]]
@@ -1383,14 +1396,14 @@ write_group = "equipment.manager"
     [[model.action.effect]]
     kind = "create"
     model = "equipment_software_seat"
-    map = { tool_id = "$self.id", employee_id = "$self.employee_id", tool_total = "$self.total_price", tool_seats = "$self.seats", tool_billing = "$self.billing" }
+    map = { tool_id = "$self.id", open_tool_id = "$self.id", employee_id = "$self.employee_id", tool_total = "$self.total_price", tool_seats = "$self.seats", tool_billing = "$self.billing" }
 
     [[model.action.effect]]
     kind = "set"
     set = { employee_id = "$null" }
 
-  # Without a `from`, like Give a seat. Every seat of the tool takes what the price is made of; an
-  # ended one keeps the price it ended at.
+  # Without a `from`, like Give a seat. Every seat somebody has takes what the price is made of; an
+  # ended one is not written and keeps the price it ended at.
   [[model.action]]
   name = "change_price"
   description = "Change the price, the billing or the number of seats; the seats people have follow"
@@ -1407,6 +1420,7 @@ write_group = "equipment.manager"
     kind = "update"
     model = "equipment_software_seat"
     children = true
+    via = "open_tool_id"
     set = { tool_total = "$self.total_price", tool_seats = "$self.seats", tool_billing = "$self.billing" }
 
   [[model.action]]
@@ -1449,11 +1463,11 @@ write_group = "equipment.manager"
   [model.ui]
   title = "{employee_id}"
   subtitle = "{tool_id}"
-  list = ["employee_id", "tool_id", "price", "price_source", "started_on", "ended_on", "state"]
+  list = ["employee_id", "tool_id", "price", "cost_now", "price_source", "started_on", "ended_on", "state"]
   order = "started_on desc"
   default_view = "list"
   menu = "reporting"
-  report = { rows = "employee_id", cols = "tool_id", measure = "price" }
+  report = { rows = "employee_id", cols = "tool_id", measure = "cost" }
   default_filter = "Active"
 
   [[model.ui.section]]
@@ -1464,8 +1478,9 @@ write_group = "equipment.manager"
   label = "Dates"
   fields = ["started_on", "ended_on"]
 
-  # Change price writes what the price is made of on every seat of the tool, ended ones too: they
-  # are read-only, and an ended seat shows the price it ended at.
+  # Change price writes what the price is made of on the seats people have. A seat that had ended
+  # before 0.3.0 is tied to its tool by the update like any other and is written too, which shows
+  # nowhere: an ended seat reads the price it ended at.
   [model.guard]
   immutable_when = ["ended"]
   mutable_fields = ["tool_total", "tool_seats", "tool_billing"]
@@ -1508,6 +1523,33 @@ write_group = "equipment.manager"
     [model.field.ui]
     currency_from = "tool_id.currency"
 
+  # Set while the person has the seat, emptied when it ends: Change price writes the seats that
+  # point at the tool here, so the seats that ended over the years do not count towards the most
+  # records one action may write.
+  [[model.field]]
+  name = "open_tool_id"
+  description = "The tool, while the person has the seat"
+  class = "none"
+  kind = "ref"
+  to = "equipment_software_tool"
+  group = "equipment.manager"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  # Only for the update from a version before 0.3.0: a seat given before is tied to its tool by
+  # the name of the tool, the one way an update can fill a ref.
+  [[model.field]]
+  name = "tool_name"
+  description = "The name of the tool when the package was updated; used once, to tie older seats to their tool"
+  class = "none"
+  group = "equipment.manager"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
   # A formula cannot read the tool, so Give a seat and Change price copy what the price is made of.
   [[model.field]]
   name = "tool_total"
@@ -1546,9 +1588,12 @@ write_group = "equipment.manager"
     [model.field.ui]
     hidden = true
 
+  # What the price was made of on the day the seat ended. Change price never writes these, so an
+  # ended seat keeps what it cost. A seat that ended before they existed takes them from its tool
+  # when the package is updated: what it cost before that is not known.
   [[model.field]]
-  name = "ended_price"
-  description = "What the seat cost per month on the day it ended"
+  name = "ended_total"
+  description = "The price of the tool for all its seats on the day the seat ended"
   class = "financial"
   kind = "money"
   group = "equipment.manager"
@@ -1559,14 +1604,67 @@ write_group = "equipment.manager"
     aggregate = "none"
     currency_from = "tool_id.currency"
 
-  # Without `aggregate` the report shows the average of the prices.
+  [[model.field]]
+  name = "ended_seats"
+  description = "How many seats the tool paid for on the day the seat ended"
+  class = "internal"
+  kind = "number"
+  group = "equipment.manager"
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+    aggregate = "none"
+
+  [[model.field]]
+  name = "ended_billing"
+  description = "How often the tool was billed on the day the seat ended: monthly, yearly"
+  class = "internal"
+  kind = "select"
+  group = "equipment.manager"
+  options = ["monthly", "yearly"]
+  readonly = true
+
+    [model.field.ui]
+    hidden = true
+
+  # Shown and not added up: a table of seats lists ended ones too, and `cost_now` has the total.
   [[model.field]]
   name = "price"
   description = "What the seat costs per month: the price set for this person, else the price of a seat of the tool"
   class = "financial"
   kind = "money"
   group = "equipment.manager"
-  computed = 'if(is_set(ended_price), ended_price, if(is_set(own_price), own_price, if(tool_seats > 0, tool_total / (tool_seats * if(tool_billing == "yearly", 12, 1)), 0)))'
+  computed = 'if(is_set(own_price), own_price, if(is_set(open_seat), if(tool_seats > 0, tool_total / (tool_seats * if(tool_billing == "yearly", 12, 1)), 0), if(ended_seats > 0, ended_total / (ended_seats * if(ended_billing == "yearly", 12, 1)), 0)))'
+
+    [model.field.ui]
+    aggregate = "none"
+    currency_from = "tool_id.currency"
+
+  # What the report adds up: `price` under a name of its own, because `price` is not added up in
+  # a table. The report opens on the seats people have; without that filter it also says what
+  # the ended ones cost. Without `aggregate` it would show the average.
+  [[model.field]]
+  name = "cost"
+  description = "What the seat costs per month, or what it cost when it ended: the figure the report adds up"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  computed = "price"
+
+    # Not hidden: a hidden field is not among the measures a report offers.
+    [model.field.ui]
+    aggregate = "sum"
+    currency_from = "tool_id.currency"
+
+  # What the totals of a table add up.
+  [[model.field]]
+  name = "cost_now"
+  description = "What the seat costs per month now: its price while the person has it, nothing once it has ended"
+  class = "financial"
+  kind = "money"
+  group = "equipment.manager"
+  computed = "if(is_set(open_seat), price, 0)"
 
     [model.field.ui]
     aggregate = "sum"
@@ -1632,7 +1730,7 @@ write_group = "equipment.manager"
 
     [[model.action.effect]]
     kind = "set"
-    set = { ended_on = "$today", open_seat = "$null", ended_price = "$self.price" }
+    set = { ended_on = "$today", open_seat = "$null", open_tool_id = "$null", ended_total = "$self.tool_total", ended_seats = "$self.tool_seats", ended_billing = "$self.tool_billing" }
 
 [[migration]]
 from = "<0.3.0"
@@ -1657,3 +1755,48 @@ model = "equipment_software_seat"
 field = "tool_billing"
 source = "tool_id.billing"
 description = "Seats given before take the billing of their tool"
+
+# A seat that had ended keeps what its tool asked on the day of the update. A seat somebody has
+# gets the same values and replaces them on the day it ends.
+[[migration]]
+from = "<0.3.0"
+op = "fill_from"
+model = "equipment_software_seat"
+field = "ended_total"
+source = "tool_id.total_price"
+description = "Seats that had ended keep the price of their tool"
+
+[[migration]]
+from = "<0.3.0"
+op = "fill_from"
+model = "equipment_software_seat"
+field = "ended_seats"
+source = "tool_id.seats"
+description = "Seats that had ended keep the number of seats of their tool"
+
+[[migration]]
+from = "<0.3.0"
+op = "fill_from"
+model = "equipment_software_seat"
+field = "ended_billing"
+source = "tool_id.billing"
+description = "Seats that had ended keep the billing of their tool"
+
+# Ties the seats given before to their tool, so that Change price reaches them. Two tools of one
+# name cannot be told apart: their older seats stay untied and the tool goes on saying that seats
+# are at an old price, until those seats are ended and given again.
+[[migration]]
+from = "<0.3.0"
+op = "fill_from"
+model = "equipment_software_seat"
+field = "tool_name"
+source = "tool_id.name"
+description = "Seats given before note the name of their tool"
+
+[[migration]]
+from = "<0.3.0"
+op = "link_by_name"
+model = "equipment_software_seat"
+field = "open_tool_id"
+source = "tool_name"
+description = "Seats given before are tied to their tool for Change price"

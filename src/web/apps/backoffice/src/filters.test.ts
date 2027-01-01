@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { Command, FieldMeta, ModelMeta } from "./api.ts";
 import {
+  boolFields,
   CUSTOM_OPS,
   dateFilters,
   defaultFilter,
@@ -339,6 +340,18 @@ describe("option fields", () => {
   it("the status first", () => {
     const m = model("x", [f("kind", "select", { options: ["a"] }), ...ticket.fields]);
     expect(optionFields(m, m.fields).map((x) => x.name)).toEqual(["state", "kind", "priority"]);
+  });
+});
+
+describe("yes/no fields", () => {
+  it("a hidden helper field is not offered, and does not take the place of one that is", () => {
+    const fields = [
+      f("price_followed", "bool", { ui: { hidden: true } }),
+      f("seats_followed", "bool", { ui: { hidden: true } }),
+      f("paying", "bool"),
+      f("active", "bool"),
+    ];
+    expect(boolFields(fields).map((x) => x.name)).toEqual(["paying"]);
   });
 });
 

@@ -681,6 +681,10 @@ description = "Si les licences attribuées portent le nombre actuel de licences 
 label = "Facturation reprise"
 description = "Si les licences attribuées portent la facturation actuelle de l’outil"
 
+[labels.fr.model.equipment_software_tool.field.seats_behind]
+label = "Licences à un ancien prix"
+description = "Si des licences attribuées sont encore à un ancien prix de l’outil"
+
 [labels.fr.model.equipment_software_tool.field.seat_warning]
 label = "Avertissement sur les licences"
 description = "Le signale lorsque les licences attribuées sont encore à un ancien prix de l’outil"
@@ -768,9 +772,37 @@ description = "À quelle fréquence l’outil était facturé, tel que la licenc
 monthly = "Mensuelle"
 yearly = "Annuelle"
 
-[labels.fr.model.equipment_software_seat.field.ended_price]
-label = "Prix à la fin"
-description = "Ce que la licence coûtait par mois le jour où elle a pris fin"
+[labels.fr.model.equipment_software_seat.field.cost]
+label = "Coût"
+description = "Ce que la licence coûte par mois, ou ce qu'elle coûtait à sa fin : le montant que le rapport additionne"
+
+[labels.fr.model.equipment_software_seat.field.cost_now]
+label = "Coût actuel"
+description = "Ce que la licence coûte par mois maintenant : son prix tant que la personne l’a, rien une fois qu’elle a pris fin"
+
+[labels.fr.model.equipment_software_seat.field.open_tool_id]
+label = "Outil, tant qu’attribuée"
+description = "L’outil, tant que la personne a la licence"
+
+[labels.fr.model.equipment_software_seat.field.tool_name]
+label = "Nom de l’outil à la mise à jour"
+description = "Le nom de l’outil au moment de la mise à jour du paquet ; utilisé une fois, pour rattacher les anciennes licences à leur outil"
+
+[labels.fr.model.equipment_software_seat.field.ended_total]
+label = "Prix total à la fin"
+description = "Le prix de l’outil pour toutes ses licences le jour où la licence a pris fin"
+
+[labels.fr.model.equipment_software_seat.field.ended_seats]
+label = "Licences à la fin"
+description = "Pour combien de licences l’outil payait le jour où la licence a pris fin"
+
+[labels.fr.model.equipment_software_seat.field.ended_billing]
+label = "Facturation à la fin"
+description = "À quelle fréquence l’outil était facturé le jour où la licence a pris fin : mensuelle, annuelle"
+
+[labels.fr.model.equipment_software_seat.field.ended_billing.options]
+monthly = "Mensuelle"
+yearly = "Annuelle"
 
 [labels.fr.model.equipment_software_seat.field.price]
 label = "Prix"
