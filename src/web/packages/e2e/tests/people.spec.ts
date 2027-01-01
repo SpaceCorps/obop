@@ -32,8 +32,9 @@ test.describe("people administration", () => {
       await page.getByRole("button", { name: "New person" }).click();
       const dialog = page.getByRole("dialog", { name: "New person" });
       await dialog.getByLabel("Username").fill(name);
-      // Sales has one group: one switch.
-      await dialog.getByRole("switch", { name: "Can use Sales" }).check();
+      const sales = dialog.getByRole("radiogroup", { name: "Access to Sales" });
+      await expect(sales.getByRole("radio", { name: "Manager", exact: true })).not.toBeChecked();
+      await sales.getByRole("radio", { name: "User", exact: true }).click();
       await dialog.getByRole("button", { name: "Create person" }).click();
       const shown = page.getByRole("dialog", { name: "Temporary password" });
       await expect(shown).toBeVisible();
@@ -62,8 +63,15 @@ test.describe("people administration", () => {
       // dialog; her open session sees it at once. Manager holds both groups of Inventory.
       await row.getByRole("button", { name: `Access of ${name}`, exact: true }).click();
       const access = page.getByRole("dialog", { name: `Access of ${name}` });
-      await expect(access.getByRole("switch", { name: "Can use Sales" })).toBeChecked();
-      await access.getByRole("switch", { name: "Can use CRM" }).check();
+      await expect(
+        access
+          .getByRole("radiogroup", { name: "Access to Sales" })
+          .getByRole("radio", { name: "User", exact: true }),
+      ).toBeChecked();
+      await access
+        .getByRole("radiogroup", { name: "Access to CRM" })
+        .getByRole("radio", { name: "User", exact: true })
+        .click();
       await access
         .getByRole("radiogroup", { name: "Access to Inventory" })
         .getByRole("radio", { name: "Manager", exact: true })
