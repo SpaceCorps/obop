@@ -12,13 +12,13 @@ keywords = ["field-service", "jobs", "technicians"]
 categories = ["services"]
 maturity = "experimental"
 requires_core = "^0.2.2"
-changelog = "0.4.0: the quantity of a part cannot be below zero. the customer signs with the action Customer signs, and a signed job, its parts and its report stay fixed, so what was signed is what is shown; a field service manager can remove the signature with Change after signing (an agent only proposes it), and the customer signs again. Signed on is set by the server. A job signed before this update can still be completed. 0.3.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The job actions are named as a technician says them, On my way, Start work and Complete job, the same on the job, the board and My day. 0.4.1: Managers can see all records. Assign owner logins to existing records before ordinary users can see them."
+changelog = "0.4.0: the quantity of a part cannot be below zero. the customer signs with the action Customer signs, and a signed job, its parts and its report stay fixed, so what was signed is what is shown; a field service manager can remove the signature with Change after signing (an agent only proposes it), and the customer signs again. Signed on is set by the server. A job signed before this update can still be completed. 0.3.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The job actions are named as a technician says them, On my way, Start work and Complete job, the same on the job, the board and My day. 0.4.1: Managers can see all records. New assignments use the employee login from HR 0.4.1 or later. Assign owner logins to existing records on upgrade."
 home = "field_service_job"
 
 [module.dependencies]
 base = "^0.2"
 product = "^0.2"
-hr = ">=0.2, <1"
+hr = ">=0.4.1, <1"
 
 [[model]]
 name = "field_service_job"
@@ -83,10 +83,10 @@ write_group = "field_service.user"
 
   [[model.field]]
   name = "owner"
-  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  description = "Login responsible for the record. Taken from the assigned employee when linked, otherwise from the creator."
   class = "internal"
   personal_data = true
-  default = "$user"
+  fill_from = "technician_id.user"
 
   [[model.field]]
   name = "name"

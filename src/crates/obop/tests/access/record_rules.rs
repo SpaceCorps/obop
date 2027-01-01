@@ -179,3 +179,48 @@ fn private_knowledge_and_project_membership_apply_to_search_and_children() {
         assert_eq!(run(&bob, "projects_task.search", json!({}))["total"], n);
     }
 }
+
+#[test]
+fn assigned_shifts_and_jobs_follow_the_employee_login() {
+    let a = App::new();
+    for name in ["hr", "planning", "field_service"] {
+        a.installer
+            .install(&Bundled.fetch(name).unwrap(), "marketplace", "test")
+            .unwrap();
+    }
+    let admin = Principal::user("boss", &["platform.admin"]);
+    let run = |cmd: &str, v: J| call(&a, &admin, Surface::Rest, cmd, v).unwrap();
+    let bob = run("hr_employee.create", json!({"name":"Bob","user":"bob"}))["id"].clone();
+    let ann = run("hr_employee.create", json!({"name":"Ann","user":"ann"}))["id"].clone();
+    let customer = run("party.create", json!({"name":"Customer"}))["id"].clone();
+    let shift = run(
+        "planning_shift.create",
+        json!({"name":"Morning","employee_id":bob,"start_minute":660,"end_minute":700}),
+    )["id"]
+        .clone();
+    let job = run(
+        "field_service_job.create",
+        json!({"name":"Service","technician_id":bob,"customer_id":customer}),
+    )["id"]
+        .clone();
+    let visible = |login: &str| {
+        let p = Principal::user(login, &["planning.user", "field_service.user"]);
+        [
+            ("planning_shift.get", &shift),
+            ("field_service_job.get", &job),
+        ]
+        .map(|(cmd, id)| call(&a, &p, Surface::Rest, cmd, json!({"id":id})).is_ok())
+    };
+    assert_eq!(visible("bob"), [true, true]);
+    assert_eq!(visible("ann"), [false, false]);
+    run(
+        "planning_shift.update",
+        json!({"id":shift,"employee_id":ann}),
+    );
+    run(
+        "field_service_job.update",
+        json!({"id":job,"technician_id":ann}),
+    );
+    assert_eq!(visible("bob"), [false, false]);
+    assert_eq!(visible("ann"), [true, true]);
+}

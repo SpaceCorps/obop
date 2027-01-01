@@ -12,11 +12,11 @@ keywords = ["planning", "shifts", "rota"]
 categories = ["people"]
 maturity = "beta"
 requires_core = "^0.2.2"
-changelog = "Refused since 0.4.0: a change or deletion of a confirmed shift, apart from its title, role and note (a planner reopens it with Reopen, and it is confirmed again), and a shift of no length. 0.4.1: the list of shifts starts with the shift's title, so a narrow list still says which shift each row is. Refused since 0.3.1: a shift that ends before it starts, and a shift of an employee who already has one at an overlapping time on that day. 0.3.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Shifts, shown on the calendar and coloured by employee; roles and templates sit under Configuration. Start and end read as times of day and are never added up, and a time outside 00:00 to 23:59 is refused. A shift can be given only to an employee who has not left. The first state reads Not published. 0.4.2: Open shifts stay visible to everyone. Assign an owner login to each allocated shift."
+changelog = "Refused since 0.4.0: a change or deletion of a confirmed shift, apart from its title, role and note (a planner reopens it with Reopen, and it is confirmed again), and a shift of no length. 0.4.1: the list of shifts starts with the shift's title, so a narrow list still says which shift each row is. Refused since 0.3.1: a shift that ends before it starts, and a shift of an employee who already has one at an overlapping time on that day. 0.3.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Shifts, shown on the calendar and coloured by employee; roles and templates sit under Configuration. Start and end read as times of day and are never added up, and a time outside 00:00 to 23:59 is refused. A shift can be given only to an employee who has not left. The first state reads Not published. 0.4.2: Open shifts stay visible to everyone. New assignments use the employee login from HR 0.4.1 or later. Assign owner logins to existing records on upgrade."
 home = "planning_shift"
 
 [module.dependencies]
-hr = ">=0.2, <1"
+hr = ">=0.4.1, <1"
 
 [[model]]
 name = "planning_role"
@@ -151,10 +151,10 @@ write_group = "planning.manager"
 
   [[model.field]]
   name = "owner"
-  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  description = "Login responsible for the record. Taken from the assigned employee when linked, otherwise from the creator."
   class = "internal"
   personal_data = true
-  default = "$user"
+  fill_from = "employee_id.user"
 
   [[model.field]]
   name = "open_to_all"

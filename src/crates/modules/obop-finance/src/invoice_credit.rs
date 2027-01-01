@@ -192,12 +192,14 @@ fn takes_back(b: &dyn Backend, credit: &str, mid: &str) -> Result<bool, String> 
     Ok(false)
 }
 
-/// The number of an invoice as a message names it (its id while it has none).
+/// Ledger messages may name posted invoices. Never identify a private draft
+/// by its id (or a number assigned by an import) in an accounting refusal.
 fn number_of(b: &dyn Backend, id: &str) -> Result<String, String> {
-    let n = get(b, "invoice", id)?
+    Ok(get(b, "invoice", id)?
+        .filter(|f| text(f, "state") == "posted")
         .map(|f| text(&f, "number"))
-        .unwrap_or_default();
-    Ok(if n.is_empty() { id.to_string() } else { n })
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "[unavailable]".to_string()))
 }
 
 /// Build the plan. Reads only; every refusal is in words.
@@ -671,12 +673,13 @@ fn line_create(b: &dyn Backend, _: &str, x: &Args) -> Result<(), String> {
     }
 }
 
-fn line_change(b: &dyn Backend, x: &Args) -> Result<bool, String> {
+fn on_credit(b: &dyn Backend, x: &Args) -> Result<bool, String> {
     let Some(line) = get(b, "invoice_line", &given(x, "id"))? else {
         return Ok(false);
     };
-    Ok(draft_note(b, &text(&line, "invoice_id"))?.is_some()
-        || draft_note(b, &given(x, "invoice_id"))?.is_some())
+    // Only the stored parent matters for deletion. Never consult another draft
+    // named in a stray invoice_id on a delete request.
+    Ok(draft_note(b, &text(&line, "invoice_id"))?.is_some())
 }
 
 fn line_update(b: &dyn Backend, _: &str, x: &Args) -> Result<(), String> {
@@ -684,14 +687,14 @@ fn line_update(b: &dyn Backend, _: &str, x: &Args) -> Result<(), String> {
     let changes = ["invoice_id", "product_id", "quantity", "unit_price_minor"]
         .iter()
         .any(|k| differs(x, &stored, k));
-    match changes && line_change(b, x)? {
+    match changes && (on_credit(b, x)? || draft_note(b, &given(x, "invoice_id"))?.is_some()) {
         true => Err(LINES_FIXED.into()),
         false => Ok(()),
     }
 }
 
 fn line_delete(b: &dyn Backend, _: &str, x: &Args) -> Result<(), String> {
-    match line_change(b, x)? {
+    match on_credit(b, x)? {
         true => Err(LINES_FIXED.into()),
         false => Ok(()),
     }
@@ -716,6 +719,14 @@ fn cancel_note(
     run: &dyn Fn(&Value) -> Result<Value, String>,
 ) -> Result<Value, String> {
     let id = map_of(input).map(|x| given(x, "id")).unwrap_or_default();
+    // The linked journal entry can change before the generated cancel runs.
+    // Check access first, even on an implicit cancellation through update.
+    if !env
+        .d
+        .record_visible(env.store, &Actor::of(p), "invoice", &id)
+    {
+        return Err(obop_commands::errors::no_record("invoice", &id));
+    }
     let b = env.store.backend();
     let Some((lid, link)) = draft_note(&*b, &id)? else {
         return run(input);

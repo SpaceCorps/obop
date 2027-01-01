@@ -193,6 +193,7 @@ fn a_dry_run_writes_nothing_and_an_agent_may_only_dry_run() {
     let groups = [
         "invoicing.user",
         "timesheets.manager",
+        "timesheets.user",
         "projects.user",
         "projects.manager",
     ];
@@ -478,6 +479,7 @@ fn time_that_is_not_approved_is_counted_by_state_and_names_who_has_drafts() {
     let groups = [
         "invoicing.user",
         "timesheets.manager",
+        "timesheets.user",
         "projects.user",
         "projects.manager",
     ];
