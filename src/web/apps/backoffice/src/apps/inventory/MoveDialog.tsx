@@ -13,7 +13,7 @@ import { fromEdit, toEdit, type Edit } from "../../edit.ts";
 import { FieldInput } from "../../fields.tsx";
 import { fieldTitle } from "../../labels.ts";
 import { serverMessage } from "../../serverMessage.ts";
-import { Button, Dialog, Icon } from "../../ui.tsx";
+import { Button, Dialog, Icon, Notice } from "../../ui.tsx";
 import {
   firstLocation,
   ITEM,
@@ -61,10 +61,17 @@ const FIELDS: Record<Kind, string[]> = {
 
 type Stock = { location: string; lot: string; quantity: number };
 
-/** The stock items of `product`: the units per location and lot. */
-function useStockOf(product: string): Stock[] | null {
+type Read = { ask: { product: string }; rows: Stock[] | null; error?: string };
+
+/**
+ * The stock items of `product`: the units per location and lot, read again with the records. Until
+ * that is answered, and when it fails, `rows` only say which places and lots there are to choose.
+ */
+function useStockOf(product: string) {
   const d = useData();
-  const [stock, setStock] = useState<{ product: string; rows: Stock[] } | null>(null);
+  // A new one each time it is asked: coming back to a product does not bring its old answer back.
+  const ask = useMemo(() => ({ product }), [product, d.mutations]);
+  const [stock, setStock] = useState<Read | null>(null);
   useEffect(() => {
     if (!product) return;
     let live = true;
@@ -72,19 +79,27 @@ function useStockOf(product: string): Stock[] | null {
       filter: [{ field: "product_id", op: "eq", value: product }],
       limit: 500,
     }).then((r) => {
-      if (!live || "error" in r) return;
+      if (!live) return;
+      if ("error" in r)
+        return setStock((s) => ({
+          ask,
+          rows: s?.ask.product === product ? s.rows : null,
+          error: r.error,
+        }));
       const rows = r.rows.map((i) => ({
         location: String(i.location_id ?? ""),
         lot: String(i.lot ?? ""),
         quantity: Number(i.quantity ?? 0),
       }));
-      setStock({ product, rows });
+      setStock({ ask, rows });
     });
     return () => {
       live = false;
     };
-  }, [d.token, product]);
-  return product && stock?.product === product ? stock.rows : null;
+  }, [d.token, product, ask]);
+  const mine = product && stock?.ask.product === product ? stock : null;
+  const reading = !!product && mine?.ask !== ask;
+  return { stock: mine?.rows ?? null, reading, unread: reading ? undefined : mine?.error };
 }
 
 /** Units per location, summed over the lots. */
@@ -110,7 +125,8 @@ export function MoveDialog(p: { kind: Kind; onClose: () => void }) {
   const productField = fields.find((f) => f.name === "product_id");
   const product = productField ? String(values.product_id ?? "") : "";
   const leaves = p.kind !== "receipt";
-  const stock = useStockOf(product);
+  const { stock, reading, unread } = useStockOf(leaves ? product : "");
+  const known = !!stock && !reading && !unread;
   const scrapAt = new Set(locations.filter((l) => l.kind === "scrap").map((l) => l.id));
   // Where the product is: the most first, scrap left out.
   const held =
@@ -119,11 +135,16 @@ export function MoveDialog(p: { kind: Kind; onClose: () => void }) {
           .filter(([loc, n]) => n > 0 && !scrapAt.has(loc))
           .sort((a, b) => b[1] - a[1])
       : [];
-  // The locations a kind starts with; the person may pick others. Goods leave from where most of
-  // them are.
+  // Where most of them were when the product was chosen: a place on screen stays when the stock
+  // changes.
+  const most = held[0]?.[0] ?? "";
+  const [start, setStart] = useState({ product: "", from: "" });
+  const started = start.product === product && !!start.from;
+  if (most && locations.length && !started) setStart({ product, from: most });
+  // The locations a kind starts with; the person may pick others.
   const preset: Record<string, string> = {
     to_location_id: p.kind === "receipt" ? firstLocation(locations, "receiving") : "",
-    from_location_id: held[0]?.[0] ?? "",
+    from_location_id: started ? start.from : most,
   };
   const value = (f: FieldMeta): Edit =>
     f.name in values ? values[f.name]! : toEdit(f, preset[f.name] || undefined);
@@ -155,16 +176,21 @@ export function MoveDialog(p: { kind: Kind; onClose: () => void }) {
       : [];
   const [lotValue, setLotValue] = useState<{ at: string; lot: string }>({ at: "", lot: "" });
   const lotKey = `${product}|${from}`;
-  const lot = lotField && lots.includes(lotValue.lot) && lotValue.at === lotKey ? lotValue.lot : "";
+  const lot = lotField && lotValue.at === lotKey ? lotValue.lot : "";
+  // A chosen lot stays when the last of it is taken meanwhile.
+  if (lot && !lots.includes(lot)) lots.push(lot);
   const lotThere = (name: string) =>
     (stock ?? [])
       .filter((s) => s.location === from && s.lot === name)
       .reduce((n, s) => n + s.quantity, 0);
-  const there = leaves && stock && from ? lotThere(lot) : null;
+  const lotCount = (name: string) => (known ? ` (${fmt.integer(lotThere(name))})` : "");
+  const there = known && from ? lotThere(lot) : null;
   const over = there !== null && Number.isFinite(qty) && qty > 0 && qty > there;
-  const overKey = `${product}|${from}|${lot}|${qty}`;
+  const overKey = `${product}|${from}|${lot}|${qty}|${there}`;
 
   async function submit() {
+    // The button keeps the focus while the stock is read, and Enter does not ask it.
+    if (reading) return;
     setFailed("");
     const body: Record<string, unknown> = { kind: p.kind };
     const errs: Record<string, string> = {};
@@ -221,7 +247,12 @@ export function MoveDialog(p: { kind: Kind; onClose: () => void }) {
       footer={
         <>
           <Button onClick={p.onClose}>{t("Cancel")}</Button>
-          <Button variant="primary" loading={busy} onClick={() => void submit()}>
+          <Button
+            variant="primary"
+            loading={busy}
+            aria-disabled={reading || undefined}
+            onClick={() => void submit()}
+          >
             {over && overOk === overKey ? ANYWAY[p.kind]() : copy.button}
           </Button>
         </>
@@ -263,7 +294,10 @@ export function MoveDialog(p: { kind: Kind; onClose: () => void }) {
                   {error}
                 </p>
               )}
-              {f.name === "from_location_id" && leaves && product && stock && (
+              {f.name === "from_location_id" && reading && (
+                <p className="hint sup-there">{t("Loading…")}</p>
+              )}
+              {f.name === "from_location_id" && known && (
                 <p className="hint sup-there">
                   {from
                     ? t("On hand here: {count}", { count: fmt.integer(there ?? 0) })
@@ -286,16 +320,19 @@ export function MoveDialog(p: { kind: Kind; onClose: () => void }) {
               value={lot}
               onChange={(e) => setLotValue({ at: lotKey, lot: e.currentTarget.value })}
             >
-              <option value="">
-                {t("Without a lot")} ({fmt.integer(lotThere(""))})
-              </option>
+              <option value="">{t("Without a lot") + lotCount("")}</option>
               {lots.map((name) => (
                 <option key={name} value={name}>
-                  {name} ({fmt.integer(lotThere(name))})
+                  {name + lotCount(name)}
                 </option>
               ))}
             </select>
           </div>
+        )}
+        {unread && (
+          <Notice tone="warning" title={t("Could not load records")}>
+            {serverMessage(unread)}
+          </Notice>
         )}
         {over && (
           <p role="alert" className="sup-note sup-short">
