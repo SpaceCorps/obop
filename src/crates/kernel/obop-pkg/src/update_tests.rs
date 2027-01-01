@@ -597,6 +597,18 @@ fn rename_and_set_default_run_in_one_batch_and_rename_rolls_back() {
                 && d.contains("rename upd_item.plate to registration")),
         "the audit entry names the data steps"
     );
+    // About reads the installed release of visible modules, never the marketplace offer.
+    let reader = Principal::user("viewer", &["upd.user"]);
+    let metadata = d.meta(Surface::Rest, &reader);
+    let release = metadata.iter().find(|m| m.id == "upd").unwrap();
+    assert_eq!(release.version, "0.2.0");
+    assert_eq!(release.changelog, "Plate becomes registration.");
+    assert!(!release.versioned_with_core);
+    assert!(
+        !d.meta(Surface::Rest, &Principal::user("other", &[]))
+            .iter()
+            .any(|m| m.id == "upd")
+    );
     // The row offers the way back, and taking it reverses the rename.
     let rows = inst.module_rows();
     let row = list(&rows)
