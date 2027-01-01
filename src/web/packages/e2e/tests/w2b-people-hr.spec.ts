@@ -256,12 +256,17 @@ test.describe("employees", () => {
       expect(twice.status, JSON.stringify(twice.json)).toBe(400);
       await api.create("root", "hr_employee", { name: uid("Someone Else") });
 
+      // The record shows month and day alone for dates in the current year.
+      const year = await page.evaluate(() => new Date().getFullYear());
+      const filed = `${year}-12-01`;
+      const firstDay = `${year}-12-21`;
+      const lastDay = `${year}-12-23`;
       // HR files leave for her: it is hers, not HR's (B27).
       const byHr = await api.create("root", "hr_leave_request", {
         employee_id: eve.id,
         leave_kind: "paid",
-        start_on: "2026-12-01",
-        end_on: "2026-12-01",
+        start_on: filed,
+        end_on: filed,
         days: 1,
       });
       expect(byHr.requested_by).toBe("eve");
@@ -273,8 +278,8 @@ test.describe("employees", () => {
       const record = page.getByRole("dialog", { name: "Leave request record" });
       // The Employee field already holds her own record.
       await expect(record.getByRole("combobox", { name: "Employee" })).toHaveValue(eve.name);
-      await record.getByLabel("First day").fill("2026-12-21");
-      await record.getByLabel("Last day").fill("2026-12-23");
+      await record.getByLabel("First day").fill(firstDay);
+      await record.getByLabel("Last day").fill(lastDay);
       await record.getByLabel("Working days").fill("3");
       await record.getByRole("button", { name: "Create" }).click();
       // Saved as a draft; the one big button sends it.
@@ -285,8 +290,8 @@ test.describe("employees", () => {
       const mine = (await api.list("eve", "hr_leave_request")).filter(
         (r) => r.employee_id === eve.id,
       );
-      expect(mine.map((r) => r.start_on).sort()).toEqual(["2026-12-01", "2026-12-21"]);
-      const asked = mine.find((r) => r.start_on === "2026-12-21");
+      expect(mine.map((r) => r.start_on).sort()).toEqual([filed, firstDay]);
+      const asked = mine.find((r) => r.start_on === firstDay);
       expect(asked?.state).toBe("requested");
       expect(asked?.requested_by).toBe("eve");
       // No sideways scroll on the phone.
