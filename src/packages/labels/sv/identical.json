@@ -4,9 +4,11 @@
   "Budget",
   "Deadline",
   "Diesel",
+  "Discord",
   "Filter",
   "Hybrid",
   "Incident",
+  "Instagram",
   "Journal",
   "Lead",
   "Leads",
@@ -24,8 +26,10 @@
   "Status",
   "Stripe",
   "Support",
+  "Telegram",
   "Test",
   "Text",
   "Version",
-  "Webhook"
+  "Webhook",
+  "WhatsApp"
 ]

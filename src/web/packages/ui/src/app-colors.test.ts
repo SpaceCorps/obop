@@ -16,6 +16,21 @@ describe("the Equipment tile", () => {
   });
 });
 
+describe("first-party messaging extensions", () => {
+  it("uses the native Connectors glyph and accessible tile color", () => {
+    for (const id of [
+      "discord_connector",
+      "telegram_connector",
+      "whatsapp_connector",
+      "instagram_connector",
+    ]) {
+      expect(appIconName(id), id).toBe("connectors");
+      expect(appColor(id), id).toBe(appColor("connectors"));
+      expect(contrast("#ffffff", appColor(id)), id).toBeGreaterThan(3);
+    }
+  });
+});
+
 describe("every app that ships", () => {
   const packages = readdirSync(new URL("../../../../packages/", import.meta.url))
     .filter((f) => f.endsWith(".toml"))

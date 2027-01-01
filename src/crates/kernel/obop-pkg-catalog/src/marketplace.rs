@@ -178,6 +178,7 @@ const BUNDLED: &[Bundle] = &[
     bundle!("accounting_se"),
     bundle!("appointments"),
     bundle!("dashboards"),
+    bundle!("discord_connector"),
     bundle!("documents"),
     bundle!("ecommerce"),
     bundle!("email_marketing"),
@@ -188,6 +189,7 @@ const BUNDLED: &[Bundle] = &[
     bundle!("fleet"),
     bundle!("helpdesk"),
     bundle!("hr"),
+    bundle!("instagram_connector"),
     bundle!("inventory"),
     bundle!("knowledge"),
     bundle!("manufacturing"),
@@ -198,9 +200,11 @@ const BUNDLED: &[Bundle] = &[
     bundle!("sign"),
     bundle!("sign_docuseal"),
     bundle!("subscriptions"),
+    bundle!("telegram_connector"),
     bundle!("timesheets"),
     bundle!("venue_bookings"),
     bundle!("website"),
+    bundle!("whatsapp_connector"),
 ];
 
 /// The English manifest with its labels documents appended: one TOML document, which is what
@@ -375,6 +379,60 @@ crm = ">=0.2, <1"
     }
 
     #[test]
+    fn messaging_extensions_require_the_next_core_and_do_not_install_optional_modules() {
+        use crate::resolve::{World, plan_install};
+        use crate::semver::Version;
+        use std::collections::BTreeMap;
+
+        for id in [
+            "discord_connector",
+            "telegram_connector",
+            "whatsapp_connector",
+            "instagram_connector",
+        ] {
+            let manifest = Manifest::parse(&Bundled.fetch(id).unwrap()).unwrap();
+            let listing = Listing::from_manifest(&manifest);
+            let stub = listing.stub().unwrap();
+            assert_eq!(listing.launcher, Some(false));
+            assert_eq!(
+                stub.module.supported_modules,
+                manifest.module.supported_modules
+            );
+            assert_eq!(
+                listing.dependencies,
+                BTreeMap::from([("connectors".into(), "^0.2.7".into())])
+            );
+            assert_eq!(
+                listing.supported_modules,
+                BTreeMap::from([
+                    ("crm".into(), "^0.2.6".into()),
+                    ("helpdesk".into(), "^0.5.4".into()),
+                    ("observability".into(), "^0.2.6".into()),
+                ])
+            );
+            let world = |core| World {
+                core,
+                builtin: BTreeMap::from([("connectors".into(), vec!["connection".into()])]),
+                installed: BTreeMap::new(),
+                market: &|_| Ok(None),
+                registered: &|_| false,
+            };
+            let old = plan_install(&world(Version::new(0, 2, 7)), &manifest, "marketplace");
+            assert!(!old.ok());
+            assert!(
+                old.blockers
+                    .iter()
+                    .any(|b| b.kind == "core" && b.module == id)
+            );
+            let next = plan_install(&world(Version::new(0, 2, 8)), &manifest, "marketplace");
+            assert!(next.ok(), "{id}: {:?}", next.blockers);
+            assert_eq!(next.work().map(|s| s.id.as_str()).collect::<Vec<_>>(), [id]);
+            let unsupported = plan_install(&world(Version::new(0, 3, 0)), &manifest, "marketplace");
+            assert!(!unsupported.ok());
+        }
+    }
+
+    #[test]
     fn bundled_catalog_is_valid() {
         let l = Bundled.list().unwrap();
         let ids: Vec<_> = l.iter().map(|x| x.id.as_str()).collect();
@@ -385,6 +443,7 @@ crm = ">=0.2, <1"
                 "accounting_se",
                 "appointments",
                 "dashboards",
+                "discord_connector",
                 "documents",
                 "ecommerce",
                 "email_marketing",
@@ -395,6 +454,7 @@ crm = ">=0.2, <1"
                 "fleet",
                 "helpdesk",
                 "hr",
+                "instagram_connector",
                 "inventory",
                 "knowledge",
                 "manufacturing",
@@ -405,9 +465,11 @@ crm = ">=0.2, <1"
                 "sign",
                 "sign_docuseal",
                 "subscriptions",
+                "telegram_connector",
                 "timesheets",
                 "venue_bookings",
-                "website"
+                "website",
+                "whatsapp_connector",
             ]
         );
         let mut sorted = ids.clone();

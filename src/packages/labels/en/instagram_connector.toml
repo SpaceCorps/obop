@@ -1,0 +1,27 @@
+[labels.en.model.instagram_connector_channel]
+name = "Channel"
+plural = "Channels"
+
+[labels.en.model.instagram_connector_message]
+name = "Message"
+plural = "Messages"
+
+[labels.en.model.instagram_connector_participant]
+name = "Observed participant"
+plural = "Observed participants"
+
+[labels.en.model.instagram_connector_outbound]
+name = "Approved message"
+plural = "Approved messages"
+
+[labels.en.model.instagram_connector_route]
+name = "Route"
+plural = "Routes"
+
+[labels.en.model.instagram_connector_handoff]
+name = "Module handoff"
+plural = "Module handoffs"
+
+[labels.en.model.instagram_connector_handoff_receipt]
+name = "Handoff receipt"
+plural = "Handoff receipts"

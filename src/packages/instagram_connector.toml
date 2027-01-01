@@ -1,0 +1,561 @@
+[module]
+id = "instagram_connector"
+version = "0.2.0"
+name = "Instagram Connector"
+summary = "Approved Instagram messaging through native OBOP Connectors."
+description = "An independent extension of Connectors for authorized Instagram messages, explicit source and destination scope, and approved outbound delivery. The optional Rust bridge uses the official provider API; installation alone makes no connection or sends messages."
+author = "SpaceCorps"
+license = "AGPL-3.0-only"
+homepage = "https://github.com/SpaceCorps/obop"
+repository = "https://github.com/SpaceCorps/obop"
+keywords = ["connectors", "instagram", "messaging"]
+categories = ["platform", "productivity"]
+icon = "messages"
+maturity = "beta"
+requires_core = ">=0.2.8,<0.3"
+launcher = false
+
+[module.dependencies]
+connectors = "^0.2.7"
+
+[module.supported_modules]
+crm = "^0.2.6"
+helpdesk = "^0.5.4"
+observability = "^0.2.6"
+
+[[model]]
+name = "instagram_connector_channel"
+description = "A configured community or service channel; external connection authorization remains in OBOP Connectors."
+read_group = "instagram_connector.reader"
+write_group = "instagram_connector.manager"
+
+  [model.ui]
+  title = "{name}"
+  list = ["name","channel_key","connection_id","provider","visibility","allow_public_mirror","enabled","direction"]
+  order = "name asc"
+  menu = "configuration"
+
+  [model.guard]
+  mutable_fields = ["name","enabled","direction","allow_public_mirror"]
+  message = "A channel keeps its original provider and stable key."
+
+  [[model.field]]
+  name = "name"
+  description = "Human-readable channel label"
+  class = "none"
+  kind = "text"
+  required = true
+  max_length = 100
+
+  [[model.field]]
+  name = "channel_key"
+  description = "Stable namespaced external channel key"
+  class = "none"
+  kind = "text"
+  required = true
+  unique = true
+  max_length = 128
+
+  [[model.field]]
+  name = "connection_id"
+  description = "Existing native Connectors connection for approved ingestion"
+  class = "none"
+  kind = "ref"
+  to = "connection"
+  required = false
+
+  [[model.field]]
+  name = "provider"
+  description = "External service type"
+  class = "none"
+  kind = "select"
+  required = true
+  options = ["game", "other", "instagram"]
+
+  [[model.field]]
+  name = "direction"
+  description = "Configured flow direction"
+  class = "none"
+  kind = "select"
+  required = true
+  options = ["inbound","outbound","both"]
+
+  [[model.field]]
+  name = "visibility"
+  description = "Explicit audience classification. Private is the default; only explicitly approved public messages may mirror automatically."
+  class = "none"
+  kind = "select"
+  options = ["private", "dm", "support"]
+  required = true
+  default = "private"
+
+  [[model.field]]
+  name = "allow_public_mirror"
+  description = "Explicit public-channel mirroring opt-in. Never infer from an incoming event."
+  class = "none"
+  kind = "bool"
+  default = false
+
+  [[model.field]]
+  name = "enabled"
+  description = "Operator-reviewed channel configuration"
+  class = "none"
+  kind = "bool"
+  default = false
+
+[[model]]
+name = "instagram_connector_message"
+description = "Message observed from an approved external source. Immutable; no outbound effects on creation unless an operator configures a native connector."
+read_group = "instagram_connector.reader"
+write_group = "instagram_connector.ingest"
+read_only = true
+
+  [model.ui]
+  title = "{sender_name}"
+  subtitle = "{origin} · {external_event_id}"
+  list = ["source_channel","origin","sender_name","content"]
+  order = "external_event_id desc"
+  menu = "main"
+  menu_order = 1
+
+  [model.guard]
+  append_only = true
+  message = "Observed messages are immutable; use a separate correction or authorized retention procedure."
+
+  [[model.field]]
+  name = "event_key"
+  description = "Stable namespaced unique event key; reused unchanged on retry"
+  class = "none"
+  kind = "text"
+  required = true
+  unique = true
+  max_length = 160
+
+  [[model.field]]
+  name = "external_event_id"
+  description = "Provider's original event identifier"
+  class = "none"
+  kind = "text"
+  required = true
+  max_length = 128
+
+  [[model.field]]
+  name = "source_channel"
+  description = "Explicit registered source channel record ID"
+  class = "none"
+  kind = "ref"
+  to = "instagram_connector_channel"
+  required = true
+
+  [[model.field]]
+  name = "origin"
+  description = "Trusted source service"
+  class = "none"
+  kind = "select"
+  required = true
+  options = ["game", "other", "instagram"]
+
+  [[model.field]]
+  name = "sender_id"
+  description = "Observed external sender identifier, not a verified party"
+  class = "internal"
+  kind = "text"
+  personal_data = true
+  required = true
+  max_length = 128
+
+  [[model.field]]
+  name = "sender_name"
+  description = "Observed display label"
+  class = "internal"
+  kind = "text"
+  personal_data = true
+  required = true
+  max_length = 100
+
+  [[model.field]]
+  name = "content"
+  description = "Authorized text message; can contain personal data"
+  class = "internal"
+  kind = "longtext"
+  personal_data = true
+  required = true
+  min_length = 1
+  max_length = 2000
+
+  [[model.field]]
+  name = "occurred_at"
+  description = "Source event occurrence time if available"
+  class = "none"
+  kind = "datetime"
+
+[[model]]
+name = "instagram_connector_participant"
+description = "First observed external user; does not create an OBOP party or claim full guild membership."
+read_group = "instagram_connector.reader"
+write_group = "instagram_connector.ingest"
+read_only = true
+
+  [model.ui]
+  title = "{display_name}"
+  list = ["display_name","origin","external_author_id","source_scope","first_seen_on"]
+  order = "first_seen_on desc"
+  menu = "main"
+  menu_order = 2
+
+  [model.guard]
+  append_only = true
+
+  [[model.field]]
+  name = "identity_key"
+  description = "Stable source-scope and sender identity key"
+  class = "none"
+  kind = "text"
+  required = true
+  unique = true
+  max_length = 160
+
+  [[model.field]]
+  name = "origin"
+  description = "Service where this user was observed"
+  class = "none"
+  kind = "select"
+  required = true
+  options = ["game", "other", "instagram"]
+
+  [[model.field]]
+  name = "source_scope"
+  description = "Trusted external connection scope"
+  class = "none"
+  kind = "text"
+  required = true
+  max_length = 128
+
+  [[model.field]]
+  name = "external_author_id"
+  description = "Observed external ID"
+  class = "internal"
+  kind = "text"
+  personal_data = true
+  required = true
+  max_length = 128
+
+  [[model.field]]
+  name = "display_name"
+  description = "Observed label at first accepted event"
+  class = "internal"
+  kind = "text"
+  personal_data = true
+  required = true
+  max_length = 100
+
+  [[model.field]]
+  name = "first_seen_on"
+  description = "Time of first observed message"
+  class = "none"
+  kind = "datetime"
+  required = true
+
+[[model]]
+name = "instagram_connector_outbound"
+description = "Operator-composed message. Only a manager-approved queued message may be transmitted by an explicitly configured OBOP outbound connector."
+read_group = "instagram_connector.reader"
+write_group = "instagram_connector.operator"
+
+  [model.ui]
+  title = "{number}"
+  list = ["number","route_key","state","content"]
+  default_view = "list"
+  menu = "main"
+  menu_order = 3
+
+  [model.guard]
+  immutable_when = ["approved","cancelled"]
+  message = "Approved and cancelled outbound requests cannot be edited or deleted."
+
+  [[model.field]]
+  name = "number"
+  description = "Stable outbound request number"
+  class = "none"
+  kind = "sequence"
+  format = "COMM-{seq:08}"
+
+  [[model.field]]
+  name = "route_key"
+  description = "Exact enabled destination route identifier"
+  class = "none"
+  kind = "text"
+  required = true
+  max_length = 128
+
+  [[model.field]]
+  name = "content"
+  description = "Reviewed outbound text"
+  class = "internal"
+  kind = "longtext"
+  personal_data = true
+  required = true
+  min_length = 1
+  max_length = 2000
+
+  [[model.field]]
+  name = "state"
+  description = "Approval state"
+  class = "none"
+  kind = "select"
+  required = true
+  options = ["draft","approved","cancelled"]
+
+  [[model.action]]
+  name = "approve"
+  description = "Approve this exact message for configured external delivery"
+  field = "state"
+  from = "draft"
+  to = "approved"
+  group = "instagram_connector.manager"
+  approval = true
+
+  [[model.action]]
+  name = "cancel"
+  description = "Discard an unsent draft"
+  field = "state"
+  from = "draft"
+  to = "cancelled"
+  group = "instagram_connector.manager"
+  approval = false
+
+[[model]]
+name = "instagram_connector_route"
+description = "Authorized one-hop mapping to an explicitly approved external destination."
+read_group = "instagram_connector.reader"
+write_group = "instagram_connector.manager"
+
+  [model.ui]
+  title = "{name}"
+  list = ["name","route_key","mode","source_channel","destination_provider","destination_channel","enabled"]
+  menu = "configuration"
+
+  [model.guard]
+  mutable_fields = ["name","enabled"]
+  message = "Source, mode and destination are fixed. Disable and create a new route to change them."
+
+  [[model.field]]
+  name = "name"
+  description = "Route label"
+  class = "none"
+  kind = "text"
+  required = true
+  max_length = 100
+
+  [[model.field]]
+  name = "route_key"
+  description = "Stable unique routing key"
+  class = "none"
+  kind = "text"
+  required = true
+  unique = true
+  max_length = 128
+
+  [[model.field]]
+  name = "mode"
+  description = "Automatic mirror from source or approved manual compose"
+  class = "none"
+  kind = "select"
+  required = true
+  options = ["manual"]
+
+  [[model.field]]
+  name = "source_channel"
+  description = "Registered source channel required for public mirror routes"
+  class = "none"
+  kind = "ref"
+  to = "instagram_connector_channel"
+  required = false
+
+  [[model.field]]
+  name = "destination_provider"
+  description = "Approved configured adapter; private messaging providers are manual replies only"
+  class = "none"
+  kind = "select"
+  required = true
+  options = ["instagram"]
+  default = "instagram"
+
+  [[model.field]]
+  name = "destination_channel"
+  description = "Exact provider destination identifier; no credential"
+  class = "none"
+  kind = "text"
+  required = true
+  min_length = 1
+  max_length = 100
+
+  [[model.field]]
+  name = "enabled"
+  description = "Operator-authorized route, disabled by default"
+  class = "none"
+  kind = "bool"
+  default = false
+
+
+[[model]]
+name = "instagram_connector_handoff"
+description = "Explicit staff-approved handoff from a selected message to an existing native Helpdesk or CRM module."
+read_group = "instagram_connector.reader"
+write_group = "instagram_connector.operator"
+
+  [model.ui]
+  title = "{number}"
+  list = ["number", "source_message", "target_module", "target_record", "state"]
+  menu = "main"
+
+  [model.guard]
+  immutable_when = ["approved", "cancelled"]
+  message = "Approved or cancelled handoffs are immutable."
+
+  [[model.field]]
+  name = "number"
+  description = "Stable handoff number."
+  class = "none"
+  kind = "sequence"
+  format = "HANDOFF-{seq:08}"
+
+  [[model.field]]
+  name = "source_message"
+  description = "Selected existing message; one handoff per target module."
+  class = "none"
+  kind = "ref"
+  to = "instagram_connector_message"
+  required = true
+  unique = true
+  unique_with = ["target_module"]
+
+  [[model.field]]
+  name = "target_module"
+  description = "Optional native target module; installation is not automatic."
+  class = "none"
+  kind = "select"
+  required = true
+  options = ["helpdesk", "crm"]
+
+  [[model.field]]
+  name = "target_record"
+  description = "Existing CRM lead ID for association; leave empty for a new Helpdesk ticket."
+  class = "internal"
+  kind = "text"
+  max_length = 128
+
+  [[model.field]]
+  name = "subject"
+  description = "Manually reviewed Helpdesk subject; no automatic chat copy."
+  class = "internal"
+  personal_data = true
+  kind = "text"
+  max_length = 200
+
+  [[model.field]]
+  name = "summary"
+  description = "Minimal manually approved support context; not raw message content."
+  class = "internal"
+  personal_data = true
+  kind = "longtext"
+  max_length = 2000
+
+  [[model.field]]
+  name = "priority"
+  description = "Priority for a new Helpdesk ticket."
+  class = "none"
+  kind = "select"
+  options = ["low", "normal", "high", "urgent"]
+  default = "normal"
+
+  [[model.field]]
+  name = "state"
+  description = "Approval state"
+  class = "none"
+  kind = "select"
+  required = true
+  options = ["draft", "approved", "cancelled"]
+
+  [[model.action]]
+  name = "approve"
+  description = "Approve this exact native module handoff."
+  field = "state"
+  from = "draft"
+  to = "approved"
+  group = "instagram_connector.manager"
+  approval = true
+
+  [[model.action]]
+  name = "cancel"
+  description = "Discard an unapproved handoff."
+  field = "state"
+  from = "draft"
+  to = "cancelled"
+  group = "instagram_connector.manager"
+
+[[model]]
+name = "instagram_connector_handoff_receipt"
+description = "Immutable receipt linking a source message to the actual authorized native target record. No chat body is copied."
+read_group = "instagram_connector.manager"
+write_group = "instagram_connector.receipt_publisher"
+read_only = true
+
+  [model.ui]
+  title = "{handoff_number}"
+  list = ["handoff_number", "source_message", "target_module", "target_record", "target_reference"]
+  menu = "main"
+
+  [model.guard]
+  append_only = true
+
+  [[model.field]]
+  name = "receipt_key"
+  description = "Stable unique handoff receipt key."
+  class = "none"
+  kind = "text"
+  required = true
+  unique = true
+  max_length = 160
+
+  [[model.field]]
+  name = "handoff_number"
+  description = "Stable handoff number."
+  class = "none"
+  kind = "text"
+  required = true
+  max_length = 128
+
+  [[model.field]]
+  name = "source_message"
+  description = "Selected existing message; one handoff per target module."
+  class = "none"
+  kind = "ref"
+  to = "instagram_connector_message"
+  required = true
+  unique = true
+  unique_with = ["target_module"]
+
+  [[model.field]]
+  name = "target_module"
+  description = "Native module that actually owns the target record."
+  class = "none"
+  kind = "select"
+  required = true
+  options = ["helpdesk", "crm"]
+
+  [[model.field]]
+  name = "target_record"
+  description = "Actual native Helpdesk ticket or CRM lead identifier."
+  class = "internal"
+  kind = "text"
+  required = true
+  max_length = 128
+
+  [[model.field]]
+  name = "target_reference"
+  description = "Native ticket number or lead identifier, not customer data."
+  class = "internal"
+  kind = "text"
+  required = true
+  max_length = 128

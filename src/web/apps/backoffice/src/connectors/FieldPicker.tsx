@@ -24,6 +24,9 @@ type Props = {
   raised: string[];
   /** Only these models can be chosen (an inbound connection has one target). */
   only?: string;
+  /** A native recipe fixes its minimal field set but still shows policy treatment. */
+  locked?: boolean;
+  exactAllow?: string[];
 };
 
 const tone = (tr: Treatment) =>
@@ -65,19 +68,25 @@ export function FieldPicker(p: Props) {
       {chosen.map((name) => {
         const info = available.find((x) => x.model.name === name);
         if (!info) return null;
-        const fields = info.model.fields.filter(listable);
+        const fields = info.model.fields.filter(
+          (f) => listable(f) && (!p.locked || (p.value[name] ?? []).includes(f.name)),
+        );
         return (
           <fieldset key={name} className="cx-model">
             <legend>{modelTitle(info.model, info.module.id)}</legend>
             <ul className="cx-fields">
               {fields.map((f) => {
-                const tr = treat(f);
+                const tr =
+                  p.exactAllow?.includes(`${name}.${f.name}`) && p.providerMax.includes(f.class)
+                    ? "allow"
+                    : treat(f);
                 const on = (p.value[name] ?? []).includes(f.name);
                 return (
                   <li key={f.name}>
                     <Checkbox
                       label={fieldTitle(f)}
                       checked={on}
+                      disabled={p.locked}
                       onChange={(e) => toggle(name, f.name, e.target.checked)}
                     />
                     <span className="cx-field-meta">
@@ -95,7 +104,7 @@ export function FieldPicker(p: Props) {
                 );
               })}
             </ul>
-            {!p.only && (
+            {!p.only && !p.locked && (
               <Button
                 size="sm"
                 variant="ghost"
@@ -111,7 +120,7 @@ export function FieldPicker(p: Props) {
           </fieldset>
         );
       })}
-      {addable.length > 0 && !(p.only && chosen.length > 0) && (
+      {!p.locked && addable.length > 0 && !(p.only && chosen.length > 0) && (
         <Select
           label={t("Add a model")}
           value=""

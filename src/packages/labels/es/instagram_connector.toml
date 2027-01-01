@@ -1,0 +1,314 @@
+# Machine-drafted; native speaker review pending.
+[labels.es.module]
+name = "Conector de Instagram"
+description = "Extensión independiente de Connectors para mensajes Instagram autorizados, fuentes y destinos explícitos y envíos aprobados. El puente Rust opcional utiliza la API oficial; instalarlo no conecta ni envía nada."
+summary = "Mensajes Instagram aprobados mediante Connectors nativos de OBOP."
+
+[labels.es.model.instagram_connector_channel]
+name = "Canal"
+description = "Canal configurado de una comunidad o servicio; la autorización permanece en OBOP Connectors."
+plural = "Canales"
+
+[labels.es.model.instagram_connector_channel.guard]
+message = "Un canal conserva su proveedor original y su clave estable."
+
+[labels.es.model.instagram_connector_channel.field.name]
+label = "Nombre"
+description = "Nombre de canal legible."
+
+[labels.es.model.instagram_connector_channel.field.channel_key]
+label = "Clave del canal"
+description = "Clave externa estable de canal con espacio de nombres."
+
+[labels.es.model.instagram_connector_channel.field.connection_id]
+label = "Conexión"
+description = "Conexión nativa existente de Connectors para recepción aprobada."
+
+[labels.es.model.instagram_connector_channel.field.provider]
+label = "Proveedor"
+description = "Tipo de servicio externo."
+
+[labels.es.model.instagram_connector_channel.field.provider.options]
+game = "Juego"
+other = "Otro"
+instagram = "Instagram"
+
+[labels.es.model.instagram_connector_channel.field.direction]
+label = "Dirección"
+description = "Dirección de flujo configurada"
+
+[labels.es.model.instagram_connector_channel.field.direction.options]
+inbound = "Entrante"
+outbound = "Saliente"
+both = "Ambos"
+
+[labels.es.model.instagram_connector_channel.field.visibility]
+label = "Visibilidad"
+description = "Clasificación explícita de audiencia. Privado por defecto; solo los mensajes públicos aprobados expresamente pueden reenviarse automáticamente."
+
+[labels.es.model.instagram_connector_channel.field.visibility.options]
+private = "Privado"
+dm = "Mensaje directo"
+support = "Soporte"
+
+[labels.es.model.instagram_connector_channel.field.allow_public_mirror]
+label = "Permitir reenvío público"
+description = "Consentimiento explícito para reenvío público. Nunca deducirlo de un evento entrante."
+
+[labels.es.model.instagram_connector_channel.field.enabled]
+label = "Habilitado"
+description = "Configuración del canal revisada por el operador."
+
+[labels.es.model.instagram_connector_message]
+name = "Mensaje"
+description = "Mensaje de una fuente externa aprobada. Inmutable; su creación no activa efectos externos automáticos."
+plural = "Mensajes"
+
+[labels.es.model.instagram_connector_message.guard]
+message = "Los mensajes observados son inmutables; utilice un procedimiento separado de corrección o conservación."
+
+[labels.es.model.instagram_connector_message.field.event_key]
+label = "Clave del evento"
+description = "Clave de evento estable y única; sin cambios en los reintentos."
+
+[labels.es.model.instagram_connector_message.field.external_event_id]
+label = "Evento externo"
+description = "Identificador original de evento del proveedor."
+
+[labels.es.model.instagram_connector_message.field.source_channel]
+label = "Canal de origen"
+description = "Identificador explícito del registro del canal de origen."
+
+[labels.es.model.instagram_connector_message.field.origin]
+label = "Origen"
+description = "Servicio de origen de confianza."
+
+[labels.es.model.instagram_connector_message.field.origin.options]
+game = "Juego"
+other = "Otro"
+instagram = "Instagram"
+
+[labels.es.model.instagram_connector_message.field.sender_id]
+label = "Remitente"
+description = "Identificador externo observado del remitente, no un contacto verificado."
+
+[labels.es.model.instagram_connector_message.field.sender_name]
+label = "Nombre del remitente"
+description = "Nombre visible observado."
+
+[labels.es.model.instagram_connector_message.field.content]
+label = "Contenido"
+description = "Mensaje de texto autorizado; puede contener datos personales."
+
+[labels.es.model.instagram_connector_message.field.occurred_at]
+label = "Fecha del evento"
+description = "Hora del evento de origen si está disponible."
+
+[labels.es.model.instagram_connector_participant]
+name = "Participante"
+description = "Usuario externo observado por primera vez; no crea un contacto OBOP ni afirma conocer todos los miembros del grupo."
+plural = "Participantes"
+
+[labels.es.model.instagram_connector_participant.field.identity_key]
+label = "Clave de identidad"
+description = "Clave de identidad estable basada en ámbito de origen y remitente."
+
+[labels.es.model.instagram_connector_participant.field.origin]
+label = "Origen"
+description = "Servicio donde se observó al usuario."
+
+[labels.es.model.instagram_connector_participant.field.origin.options]
+game = "Juego"
+other = "Otro"
+instagram = "Instagram"
+
+[labels.es.model.instagram_connector_participant.field.source_scope]
+label = "Ámbito de origen"
+description = "Ámbito de conexión externa de confianza."
+
+[labels.es.model.instagram_connector_participant.field.external_author_id]
+label = "Autor externo"
+description = "Identificador externo observado."
+
+[labels.es.model.instagram_connector_participant.field.display_name]
+label = "Nombre visible"
+description = "Nombre observado en el primer evento aceptado."
+
+[labels.es.model.instagram_connector_participant.field.first_seen_on]
+label = "Primera observación"
+description = "Fecha del primer mensaje observado."
+
+[labels.es.model.instagram_connector_outbound]
+name = "Saliente"
+description = "Mensaje redactado por el operador. Solo un mensaje aprobado por el responsable puede enviarse mediante el conector configurado."
+plural = "Mensajes salientes"
+
+[labels.es.model.instagram_connector_outbound.guard]
+message = "Las solicitudes de envío aprobadas y canceladas no se pueden editar ni eliminar."
+
+[labels.es.model.instagram_connector_outbound.field.number]
+label = "Número"
+description = "Número estable de solicitud de envío."
+
+[labels.es.model.instagram_connector_outbound.field.route_key]
+label = "Clave de ruta"
+description = "Identificador exacto de la ruta de destino habilitada."
+
+[labels.es.model.instagram_connector_outbound.field.content]
+label = "Contenido"
+description = "Texto saliente revisado."
+
+[labels.es.model.instagram_connector_outbound.field.state]
+label = "Estado"
+description = "Estado de aprobación"
+
+[labels.es.model.instagram_connector_outbound.field.state.options]
+draft = "Borrador"
+approved = "Aprobado"
+cancelled = "Cancelado"
+
+[labels.es.model.instagram_connector_outbound.action.approve]
+label = "Aprobar"
+description = "Aprobar este mensaje exacto para el envío externo configurado."
+
+[labels.es.model.instagram_connector_outbound.action.cancel]
+label = "Cancelar"
+description = "Descartar un borrador no enviado."
+
+[labels.es.model.instagram_connector_route]
+name = "Ruta"
+description = "Asignación autorizada a un destino externo aprobado expresamente."
+plural = "Rutas"
+
+[labels.es.model.instagram_connector_route.guard]
+message = "Origen, modo y destino son fijos. Deshabilite la ruta y cree otra para cambiarlos."
+
+[labels.es.model.instagram_connector_route.field.name]
+label = "Nombre"
+description = "Etiqueta de ruta."
+
+[labels.es.model.instagram_connector_route.field.route_key]
+label = "Clave de ruta"
+description = "Clave de ruta única y estable."
+
+[labels.es.model.instagram_connector_route.field.mode]
+label = "Modo"
+description = "Reenvío automático desde la fuente o mensaje manual aprobado."
+
+[labels.es.model.instagram_connector_route.field.mode.options]
+manual = "Manual"
+
+[labels.es.model.instagram_connector_route.field.source_channel]
+label = "Canal de origen"
+description = "Se requiere un canal de origen registrado para el reenvío público."
+
+[labels.es.model.instagram_connector_route.field.destination_provider]
+label = "Proveedor de destino"
+description = "Adaptador aprobado; los servicios privados solo permiten respuestas manuales."
+
+[labels.es.model.instagram_connector_route.field.destination_provider.options]
+instagram = "Instagram"
+
+[labels.es.model.instagram_connector_route.field.destination_channel]
+label = "Canal de destino"
+description = "Identificador exacto de destino del proveedor; sin credenciales."
+
+[labels.es.model.instagram_connector_route.field.enabled]
+label = "Habilitado"
+description = "Ruta autorizada por el operador, deshabilitada por defecto."
+
+[labels.es.model.instagram_connector_handoff]
+name = "Transferencia"
+description = "Transferencia explícita aprobada por el personal de un mensaje seleccionado a un módulo Helpdesk o CRM nativo existente."
+plural = "Transferencias"
+
+[labels.es.model.instagram_connector_handoff.guard]
+message = "Las transferencias aprobadas o canceladas son inmutables."
+
+[labels.es.model.instagram_connector_handoff.field.number]
+label = "Número"
+description = "Número de transferencia estable."
+
+[labels.es.model.instagram_connector_handoff.field.source_message]
+label = "Mensaje de origen"
+description = "Mensaje existente seleccionado; una transferencia por módulo de destino."
+
+[labels.es.model.instagram_connector_handoff.field.target_module]
+label = "Módulo de destino"
+description = "Módulo de destino nativo opcional; sin instalación automática."
+
+[labels.es.model.instagram_connector_handoff.field.target_module.options]
+helpdesk = "Servicio de asistencia"
+crm = "CRM"
+
+[labels.es.model.instagram_connector_handoff.field.target_record]
+label = "Registro de destino"
+description = "Identificador de un prospecto CRM existente para asociarlo; dejar vacío para un nuevo ticket Helpdesk."
+
+[labels.es.model.instagram_connector_handoff.field.subject]
+label = "Asunto"
+description = "Asunto Helpdesk revisado manualmente; sin copia automática del chat."
+
+[labels.es.model.instagram_connector_handoff.field.summary]
+label = "Resumen"
+description = "Contexto mínimo de soporte aprobado manualmente; no contenido bruto del mensaje."
+
+[labels.es.model.instagram_connector_handoff.field.priority]
+label = "Prioridad"
+description = "Prioridad de un nuevo ticket Helpdesk."
+
+[labels.es.model.instagram_connector_handoff.field.priority.options]
+low = "Baja"
+normal = "Normal"
+high = "Alta"
+urgent = "Urgente"
+
+[labels.es.model.instagram_connector_handoff.field.state]
+label = "Estado"
+description = "Estado de aprobación"
+
+[labels.es.model.instagram_connector_handoff.field.state.options]
+draft = "Borrador"
+approved = "Aprobado"
+cancelled = "Cancelado"
+
+[labels.es.model.instagram_connector_handoff.action.approve]
+label = "Aprobar"
+description = "Aprobar esta transferencia exacta al módulo nativo."
+
+[labels.es.model.instagram_connector_handoff.action.cancel]
+label = "Cancelar"
+description = "Descartar una transferencia no aprobada."
+
+[labels.es.model.instagram_connector_handoff_receipt]
+name = "Recibo de transferencia"
+description = "Recibo inmutable que vincula el mensaje de origen al registro nativo autorizado real. No copia contenido del chat."
+plural = "Recibos de transferencia"
+
+[labels.es.model.instagram_connector_handoff_receipt.field.receipt_key]
+label = "Clave del recibo"
+description = "Clave única y estable del recibo de transferencia."
+
+[labels.es.model.instagram_connector_handoff_receipt.field.handoff_number]
+label = "Número de transferencia"
+description = "Número de transferencia estable."
+
+[labels.es.model.instagram_connector_handoff_receipt.field.source_message]
+label = "Mensaje de origen"
+description = "Mensaje existente seleccionado; una transferencia por módulo de destino."
+
+[labels.es.model.instagram_connector_handoff_receipt.field.target_module]
+label = "Módulo de destino"
+description = "Módulo nativo al que pertenece realmente el registro de destino."
+
+[labels.es.model.instagram_connector_handoff_receipt.field.target_module.options]
+helpdesk = "Servicio de asistencia"
+crm = "CRM"
+
+[labels.es.model.instagram_connector_handoff_receipt.field.target_record]
+label = "Registro de destino"
+description = "Identificador real del ticket Helpdesk nativo o del prospecto CRM."
+
+[labels.es.model.instagram_connector_handoff_receipt.field.target_reference]
+label = "Referencia de destino"
+description = "Número de ticket nativo o identificador del prospecto, no datos del cliente."

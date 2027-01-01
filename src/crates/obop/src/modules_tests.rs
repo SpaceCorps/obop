@@ -80,18 +80,46 @@ fn every_existing_model_has_the_default_extensions() {
             seen += 1;
         }
     }
+    // Messaging evidence requires a directly held writer group, even for an administrator.
+    // Keep an exact inventory: new read-only models or an accidentally mutable evidence model
+    // must both fail this test. All other extension defaults remain checked below.
+    let evidence_models = BTreeSet::from([
+        "discord_connector_message",
+        "discord_connector_participant",
+        "discord_connector_public_message",
+        "discord_connector_handoff_receipt",
+        "telegram_connector_message",
+        "telegram_connector_participant",
+        "telegram_connector_public_message",
+        "telegram_connector_handoff_receipt",
+        "whatsapp_connector_message",
+        "whatsapp_connector_participant",
+        "whatsapp_connector_handoff_receipt",
+        "instagram_connector_message",
+        "instagram_connector_participant",
+        "instagram_connector_handoff_receipt",
+    ]);
+    let mut observed_evidence = BTreeSet::new();
     for manifest in bundled() {
         let module = manifest.to_module().unwrap();
         for def in &module.models {
+            let read_only = evidence_models.contains(def.name);
             assert_eq!(
                 bare(&def.ext),
-                ModelExt::default(),
+                ModelExt {
+                    read_only,
+                    ..ModelExt::default()
+                },
                 "package model {}",
                 def.name
             );
+            if read_only {
+                observed_evidence.insert(def.name);
+            }
             seen += 1;
         }
     }
+    assert_eq!(observed_evidence, evidence_models);
     assert!(seen > 40, "only {seen} models were checked");
     assert_eq!(ModelExt::default().history.off_reason, None);
     assert_eq!(ModelExt::default().history.retention_days, None);
@@ -102,7 +130,7 @@ fn every_existing_model_has_the_default_extensions() {
 #[test]
 fn the_core_version_is_the_workspace_version() {
     assert_eq!(obop_types::CORE_VERSION, env!("CARGO_PKG_VERSION"));
-    assert_eq!(obop_types::CORE_VERSION, "0.2.7");
+    assert_eq!(obop_types::CORE_VERSION, "0.2.8");
     let v = Version::parse(obop_types::CORE_VERSION).unwrap();
     // The compatibility policy: while below 1.0 a minor bump is breaking, so ^0.2 is 0.2.x.
     assert!(Req::parse("^0.2").unwrap().matches(&v));
@@ -112,7 +140,7 @@ fn the_core_version_is_the_workspace_version() {
 #[test]
 fn every_bundled_package_declares_its_metadata() {
     let all = bundled();
-    assert_eq!(all.len(), 27);
+    assert_eq!(all.len(), 31);
     let builtin: BTreeSet<String> = App::new().modules.iter().map(|m| m.id.clone()).collect();
     let ids: BTreeSet<String> = all.iter().map(|m| m.module.id.clone()).collect();
     for m in &all {
@@ -125,7 +153,16 @@ fn every_bundled_package_declares_its_metadata() {
         // (D90) `^0.2.1`, and an action assertion on `now()` (D88, 2026-12-23) `^0.2.5`.
         // eCommerce fills a listing's picture from the product and names the record's `id` in its
         // `public_url`, which the core of 0.2.5 added as well.
-        let expected = if id == "events" || id == "appointments" || id == "ecommerce" {
+        let expected = if [
+            "discord_connector",
+            "telegram_connector",
+            "whatsapp_connector",
+            "instagram_connector",
+        ]
+        .contains(&id.as_str())
+        {
+            ">=0.2.8,<0.3"
+        } else if id == "events" || id == "appointments" || id == "ecommerce" {
             "^0.2.5"
         } else if uses_hints_or_guards(m) {
             "^0.2.2"
@@ -271,7 +308,7 @@ fn installing_timesheets_alone_pulls_projects_and_a_dependency_on_base_is_the_co
 }
 
 #[test]
-fn all_23_packages_install_with_their_dependencies_and_the_module_list_shows_every_edge() {
+fn all_bundled_packages_install_with_their_dependencies_and_the_module_list_shows_every_edge() {
     let app = App::new();
     let admin = Principal::user("root", &[ADMIN_GROUP]);
     let call = |id: &str, input: Value| {
@@ -304,8 +341,8 @@ fn all_23_packages_install_with_their_dependencies_and_the_module_list_shows_eve
             .unwrap()
             .value,
     );
-    // 7 built-in (6 modules and the admin module) plus 27.
-    assert_eq!(rows.len(), app.modules.len() + 27);
+    // Built-in modules plus 31 first-party packages, including the four connector extensions.
+    assert_eq!(rows.len(), app.modules.len() + 31);
     for r in &rows {
         let Value::Map(m) = r else { panic!() };
         let id = format!("{:?}", m["id"]);
@@ -348,7 +385,7 @@ fn all_23_packages_install_with_their_dependencies_and_the_module_list_shows_eve
         by("projects")["dependents"],
         Value::List(vec![Value::text("timesheets")])
     );
-    assert_eq!(by("base")["version"], Value::text("0.2.7"));
+    assert_eq!(by("base")["version"], Value::text("0.2.8"));
     assert_eq!(by("base")["license"], Value::text("AGPL-3.0-only"));
     let Value::List(base_dependents) = &by("base")["dependents"] else {
         panic!()
@@ -385,7 +422,7 @@ fn the_check_command_applies_the_catalogue_rules_and_reports_warnings() {
         .map(|p| p.to_string_lossy().to_string())
         .collect();
     files.sort();
-    assert_eq!(files.len(), 27);
+    assert_eq!(files.len(), 31);
     let refs: Vec<&str> = files.iter().map(String::as_str).collect();
     assert!(
         modules_check_files_with(&refs, false, true).is_ok(),
@@ -516,7 +553,7 @@ fn the_tree_list_and_plan_commands_run() {
         "{t}"
     );
     let t = app.installer.tree(Some("field_service")).unwrap();
-    assert!(t.contains("base ^0.2  [built in, core 0.2.7]"), "{t}");
+    assert!(t.contains("base ^0.2  [built in, core 0.2.8]"), "{t}");
     assert!(
         t.contains("hr >=0.2, <1  [not installed, marketplace offers 0.7.0]"),
         "{t}"
@@ -574,9 +611,9 @@ async fn the_core_version_is_served_and_an_agent_proposes_a_plan_that_one_approv
     let human = login.1["token"].as_str().unwrap().to_string();
     // The one core version, everywhere it is reported.
     let meta = get(&r, &human, "/api/meta").await;
-    assert_eq!(meta["core_version"], "0.2.7");
+    assert_eq!(meta["core_version"], "0.2.8");
     let api = get(&r, &human, "/api/openapi.json").await;
-    assert_eq!(api["info"]["version"], "0.2.7");
+    assert_eq!(api["info"]["version"], "0.2.8");
     // The plan over HTTP, read-only.
     let (s, plan) = post(
         &r,
@@ -588,7 +625,7 @@ async fn the_core_version_is_served_and_an_agent_proposes_a_plan_that_one_approv
     assert_eq!(s, 200, "{plan}");
     let v = &plan["value"];
     assert_eq!(v["ok"], true);
-    assert_eq!(v["core_version"], "0.2.7");
+    assert_eq!(v["core_version"], "0.2.8");
     assert_eq!(v["steps"][0]["id"], "projects");
     assert_eq!(v["steps"][0]["license"], "AGPL-3.0-only");
     assert_eq!(v["steps"][1]["id"], "timesheets");

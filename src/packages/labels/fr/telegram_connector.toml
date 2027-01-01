@@ -1,0 +1,348 @@
+# Machine-drafted; native speaker review pending.
+[labels.fr.module]
+name = "Connecteur Telegram"
+description = "Extension indépendante de Connectors pour les messages Telegram autorisés, les sources et destinations explicites et l’envoi approuvé. La passerelle Rust facultative utilise l’API officielle ; l’installation seule ne connecte ni n’envoie rien."
+summary = "Messages Telegram approuvés via les connecteurs natifs OBOP."
+
+[labels.fr.model.telegram_connector_channel]
+name = "Canal"
+description = "Canal configuré pour une communauté ou un service ; l’autorisation reste dans OBOP Connectors."
+plural = "Canaux"
+
+[labels.fr.model.telegram_connector_channel.guard]
+message = "Un canal conserve son fournisseur d’origine et sa clé stable."
+
+[labels.fr.model.telegram_connector_channel.field.name]
+label = "Nom"
+description = "Nom de canal lisible."
+
+[labels.fr.model.telegram_connector_channel.field.channel_key]
+label = "Clé du canal"
+description = "Clé externe stable du canal avec espace de noms."
+
+[labels.fr.model.telegram_connector_channel.field.connection_id]
+label = "Connexion"
+description = "Connexion native Connectors existante pour la réception approuvée."
+
+[labels.fr.model.telegram_connector_channel.field.provider]
+label = "Fournisseur"
+description = "Type de service externe."
+
+[labels.fr.model.telegram_connector_channel.field.provider.options]
+game = "Jeu"
+other = "Autre"
+telegram = "Telegram"
+
+[labels.fr.model.telegram_connector_channel.field.direction]
+label = "Sens"
+description = "Sens du flux configuré"
+
+[labels.fr.model.telegram_connector_channel.field.direction.options]
+inbound = "Entrant"
+outbound = "Sortant"
+both = "Les deux"
+
+[labels.fr.model.telegram_connector_channel.field.visibility]
+label = "Visibilité"
+description = "Classification explicite du public. Privé par défaut ; seuls les messages publics expressément approuvés peuvent être diffusés automatiquement."
+
+[labels.fr.model.telegram_connector_channel.field.visibility.options]
+private = "Privé"
+public = "Public autorisé"
+dm = "Message direct"
+clan = "Clan de jeu"
+party = "Groupe de jeu"
+support = "Assistance"
+staff = "Équipe interne"
+
+[labels.fr.model.telegram_connector_channel.field.allow_public_mirror]
+label = "Autoriser la diffusion publique"
+description = "Accord explicite à la diffusion publique. Ne jamais le déduire d’un événement entrant."
+
+[labels.fr.model.telegram_connector_channel.field.enabled]
+label = "Activé"
+description = "Configuration du canal vérifiée par l’opérateur."
+
+[labels.fr.model.telegram_connector_message]
+name = "Message reçu"
+description = "Message d’une source externe approuvée. Immuable ; aucun effet externe automatique lors de sa création."
+plural = "Messages"
+
+[labels.fr.model.telegram_connector_message.guard]
+message = "Les messages observés sont immuables ; utilisez une procédure distincte de correction ou de conservation."
+
+[labels.fr.model.telegram_connector_message.field.event_key]
+label = "Clé d’événement"
+description = "Clé d’événement unique et stable ; inchangée lors des nouvelles tentatives."
+
+[labels.fr.model.telegram_connector_message.field.external_event_id]
+label = "Événement externe"
+description = "Identifiant original de l’événement chez le fournisseur."
+
+[labels.fr.model.telegram_connector_message.field.source_channel]
+label = "Canal source"
+description = "Identifiant explicite du canal source enregistré."
+
+[labels.fr.model.telegram_connector_message.field.origin]
+label = "Origine"
+description = "Service source de confiance."
+
+[labels.fr.model.telegram_connector_message.field.origin.options]
+game = "Jeu"
+other = "Autre"
+telegram = "Telegram"
+
+[labels.fr.model.telegram_connector_message.field.sender_id]
+label = "Expéditeur"
+description = "Identifiant externe observé de l’expéditeur, pas un contact vérifié."
+
+[labels.fr.model.telegram_connector_message.field.sender_name]
+label = "Nom de l’expéditeur"
+description = "Nom d’affichage observé."
+
+[labels.fr.model.telegram_connector_message.field.content]
+label = "Contenu"
+description = "Message texte autorisé ; peut contenir des données personnelles."
+
+[labels.fr.model.telegram_connector_message.field.occurred_at]
+label = "Date de l’événement"
+description = "Date de l’événement source, si connue."
+
+[labels.fr.model.telegram_connector_participant]
+name = "Personne observée"
+description = "Utilisateur externe observé pour la première fois ; ne crée pas de contact OBOP et ne prétend pas connaître tous les membres du groupe."
+plural = "Personnes observées"
+
+[labels.fr.model.telegram_connector_participant.field.identity_key]
+label = "Clé d’identité"
+description = "Clé d’identité stable basée sur le périmètre et l’expéditeur."
+
+[labels.fr.model.telegram_connector_participant.field.origin]
+label = "Origine"
+description = "Service où cet utilisateur a été observé."
+
+[labels.fr.model.telegram_connector_participant.field.origin.options]
+game = "Jeu"
+other = "Autre"
+telegram = "Telegram"
+
+[labels.fr.model.telegram_connector_participant.field.source_scope]
+label = "Périmètre source"
+description = "Périmètre de connexion externe de confiance."
+
+[labels.fr.model.telegram_connector_participant.field.external_author_id]
+label = "Auteur externe"
+description = "Identifiant externe observé."
+
+[labels.fr.model.telegram_connector_participant.field.display_name]
+label = "Nom d’affichage"
+description = "Nom observé lors du premier événement accepté."
+
+[labels.fr.model.telegram_connector_participant.field.first_seen_on]
+label = "Observé pour la première fois le"
+description = "Date du premier message observé."
+
+[labels.fr.model.telegram_connector_outbound]
+name = "Sortant"
+description = "Message rédigé par l’opérateur. Seul un envoi approuvé par un responsable peut passer par le connecteur configuré."
+plural = "Messages sortants"
+
+[labels.fr.model.telegram_connector_outbound.guard]
+message = "Les demandes d’envoi approuvées ou annulées ne peuvent être modifiées ni supprimées."
+
+[labels.fr.model.telegram_connector_outbound.field.number]
+label = "Numéro"
+description = "Numéro stable de demande d’envoi."
+
+[labels.fr.model.telegram_connector_outbound.field.route_key]
+label = "Clé de route"
+description = "Identifiant exact de la route de destination activée."
+
+[labels.fr.model.telegram_connector_outbound.field.content]
+label = "Contenu"
+description = "Texte sortant vérifié."
+
+[labels.fr.model.telegram_connector_outbound.field.state]
+label = "État"
+description = "État d’approbation"
+
+[labels.fr.model.telegram_connector_outbound.field.state.options]
+draft = "Brouillon"
+approved = "Approuvé"
+cancelled = "Annulé"
+
+[labels.fr.model.telegram_connector_outbound.action.approve]
+label = "Approuver"
+description = "Approuver ce message précis pour l’envoi externe configuré."
+
+[labels.fr.model.telegram_connector_outbound.action.cancel]
+label = "Annuler"
+description = "Abandonner un brouillon non envoyé."
+
+[labels.fr.model.telegram_connector_route]
+name = "Route d’envoi"
+description = "Association autorisée à une destination externe explicitement approuvée."
+plural = "Routes d’envoi"
+
+[labels.fr.model.telegram_connector_route.guard]
+message = "La source, le mode et la destination sont fixes. Désactivez la route et créez-en une nouvelle pour les modifier."
+
+[labels.fr.model.telegram_connector_route.field.name]
+label = "Nom"
+description = "Nom de la route."
+
+[labels.fr.model.telegram_connector_route.field.route_key]
+label = "Clé de route"
+description = "Clé de route unique et stable."
+
+[labels.fr.model.telegram_connector_route.field.mode]
+label = "Mode de transmission"
+description = "Diffusion automatique depuis la source ou message manuel approuvé."
+
+[labels.fr.model.telegram_connector_route.field.mode.options]
+mirror = "Diffuser"
+manual = "Manuel"
+
+[labels.fr.model.telegram_connector_route.field.source_channel]
+label = "Canal source"
+description = "Canal source enregistré requis pour une diffusion publique."
+
+[labels.fr.model.telegram_connector_route.field.destination_provider]
+label = "Fournisseur de destination"
+description = "Adaptateur approuvé ; les services privés autorisent uniquement les réponses manuelles."
+
+[labels.fr.model.telegram_connector_route.field.destination_provider.options]
+telegram = "Telegram"
+
+[labels.fr.model.telegram_connector_route.field.destination_channel]
+label = "Canal de destination"
+description = "Identifiant exact de destination chez le fournisseur ; aucun identifiant secret."
+
+[labels.fr.model.telegram_connector_route.field.enabled]
+label = "Activé"
+description = "Route approuvée par l’opérateur, désactivée par défaut."
+
+[labels.fr.model.telegram_connector_public_message]
+name = "Message public"
+description = "Enregistrement minimal, séparé et immuable des messages explicitement publics d’une source approuvée. La boîte de réception ordinaire n’est jamais diffusée automatiquement."
+plural = "Messages publics"
+
+[labels.fr.model.telegram_connector_public_message.field.event_key]
+label = "Clé d’événement"
+description = "Clé stable dans le même espace que l’événement reçu, unique pour éviter la répétition."
+
+[labels.fr.model.telegram_connector_public_message.field.source_channel]
+label = "Canal source"
+description = "Canal OBOP enregistré ; la passerelle vérifie l’accord public avant l’envoi."
+
+[labels.fr.model.telegram_connector_public_message.field.origin]
+label = "Origine"
+description = "Type de service source ; les messages du fournisseur ne doivent jamais être renvoyés automatiquement."
+
+[labels.fr.model.telegram_connector_public_message.field.origin.options]
+game = "Jeu"
+other = "Autre"
+
+[labels.fr.model.telegram_connector_public_message.field.sender_name]
+label = "Nom de l’expéditeur"
+description = "Nom d’affichage public autorisé, jamais un lien d’identité privé."
+
+[labels.fr.model.telegram_connector_public_message.field.content]
+label = "Contenu"
+description = "Message autorisé d’un canal public uniquement."
+
+[labels.fr.model.telegram_connector_handoff]
+name = "Transfert"
+description = "Transfert explicite, approuvé par le personnel, d’un message sélectionné vers un module Helpdesk ou CRM natif existant."
+plural = "Transferts"
+
+[labels.fr.model.telegram_connector_handoff.guard]
+message = "Les transferts approuvés ou annulés sont immuables."
+
+[labels.fr.model.telegram_connector_handoff.field.number]
+label = "Numéro"
+description = "Numéro de transfert stable."
+
+[labels.fr.model.telegram_connector_handoff.field.source_message]
+label = "Message source"
+description = "Message existant sélectionné ; un transfert par module cible."
+
+[labels.fr.model.telegram_connector_handoff.field.target_module]
+label = "Module cible"
+description = "Module cible natif facultatif ; installation non automatique."
+
+[labels.fr.model.telegram_connector_handoff.field.target_module.options]
+helpdesk = "Assistance client"
+crm = "CRM"
+
+[labels.fr.model.telegram_connector_handoff.field.target_record]
+label = "Enregistrement cible"
+description = "Identifiant d’un prospect CRM existant pour l’association ; laisser vide pour un nouveau ticket Helpdesk."
+
+[labels.fr.model.telegram_connector_handoff.field.subject]
+label = "Objet"
+description = "Objet Helpdesk vérifié manuellement ; aucune copie automatique du chat."
+
+[labels.fr.model.telegram_connector_handoff.field.summary]
+label = "Résumé"
+description = "Contexte d’assistance minimal approuvé manuellement ; pas de contenu brut du message."
+
+[labels.fr.model.telegram_connector_handoff.field.priority]
+label = "Priorité"
+description = "Priorité d’un nouveau ticket Helpdesk."
+
+[labels.fr.model.telegram_connector_handoff.field.priority.options]
+low = "Faible"
+normal = "Normale"
+high = "Élevée"
+urgent = "Urgente"
+
+[labels.fr.model.telegram_connector_handoff.field.state]
+label = "État"
+description = "État d’approbation"
+
+[labels.fr.model.telegram_connector_handoff.field.state.options]
+draft = "Brouillon"
+approved = "Approuvé"
+cancelled = "Annulé"
+
+[labels.fr.model.telegram_connector_handoff.action.approve]
+label = "Approuver"
+description = "Approuver ce transfert précis vers le module natif."
+
+[labels.fr.model.telegram_connector_handoff.action.cancel]
+label = "Annuler"
+description = "Abandonner un transfert non approuvé."
+
+[labels.fr.model.telegram_connector_handoff_receipt]
+name = "Reçu de transfert"
+description = "Reçu immuable liant le message source à l’enregistrement natif réellement autorisé. Aucun contenu de conversation n’est copié."
+plural = "Reçus de transfert"
+
+[labels.fr.model.telegram_connector_handoff_receipt.field.receipt_key]
+label = "Clé de reçu"
+description = "Clé unique et stable du reçu de transfert."
+
+[labels.fr.model.telegram_connector_handoff_receipt.field.handoff_number]
+label = "Numéro de transfert"
+description = "Numéro de transfert stable."
+
+[labels.fr.model.telegram_connector_handoff_receipt.field.source_message]
+label = "Message source"
+description = "Message existant sélectionné ; un transfert par module cible."
+
+[labels.fr.model.telegram_connector_handoff_receipt.field.target_module]
+label = "Module cible"
+description = "Module natif auquel appartient réellement l’enregistrement cible."
+
+[labels.fr.model.telegram_connector_handoff_receipt.field.target_module.options]
+helpdesk = "Assistance client"
+crm = "CRM"
+
+[labels.fr.model.telegram_connector_handoff_receipt.field.target_record]
+label = "Enregistrement cible"
+description = "Identifiant réel du ticket Helpdesk natif ou du prospect CRM."
+
+[labels.fr.model.telegram_connector_handoff_receipt.field.target_reference]
+label = "Référence cible"
+description = "Numéro natif du ticket ou identifiant du prospect, pas des données client."

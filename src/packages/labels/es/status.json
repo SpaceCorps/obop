@@ -7,6 +7,7 @@
   "connectors": "machine-drafted",
   "crm": "machine-drafted",
   "dashboards": "machine-drafted",
+  "discord_connector": "machine-drafted",
   "documents": "machine-drafted",
   "ecommerce": "machine-drafted",
   "email_marketing": "machine-drafted",
@@ -18,6 +19,7 @@
   "fleet": "machine-drafted",
   "helpdesk": "machine-drafted",
   "hr": "machine-drafted",
+  "instagram_connector": "machine-drafted",
   "inventory": "machine-drafted",
   "invoicing": "machine-drafted",
   "jobs": "machine-drafted",
@@ -36,7 +38,9 @@
   "sign": "machine-drafted",
   "sign_docuseal": "machine-drafted",
   "subscriptions": "machine-drafted",
+  "telegram_connector": "machine-drafted",
   "timesheets": "machine-drafted",
   "venue_bookings": "machine-drafted",
-  "website": "machine-drafted"
+  "website": "machine-drafted",
+  "whatsapp_connector": "machine-drafted"
 }

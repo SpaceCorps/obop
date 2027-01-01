@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { t } from "@obop/ui";
 import type { App } from "../Chrome.tsx";
 import { useData, useRows } from "../data.tsx";
@@ -16,6 +16,21 @@ import { GoogleDrive } from "./GoogleDrive.tsx";
 import type { Provider } from "./model.ts";
 import { Compliance, Overview, PreviewPage, Register } from "./Sections.tsx";
 import { Wizard } from "./Wizard.tsx";
+
+import { MessagingSetup } from "./MessagingSetup.tsx";
+import {
+  PROVIDER_EXTENSIONS,
+  providerExtension,
+  extensionName,
+  type MessagingRecipe,
+} from "./messagingRecipes.ts";
+
+function extensionTitle(model: string) {
+  const id = providerExtension(model);
+  if (!id) return "";
+  const kind = model.slice(id.length + 1);
+  return `${extensionName[id]} · ${kind === "setup" ? t("Setup") : kind.replaceAll("_", " ")}`;
+}
 
 /** Pages of the app that are not a model's own list. */
 const OWN = [
@@ -45,15 +60,18 @@ const title = (s: Own) =>
               : t("Compliance");
 
 /** Which of the app's pages an address shows; one that names none shows the overview. */
-function sectionOf(app: App, page: string, isAdmin: boolean): string {
+function sectionOf(app: App, page: string, isAdmin: boolean, hasExtension = false): string {
   const adminOnly = ["register", "compliance", "file_storage", "google_drive"];
   const known =
-    (OWN as readonly string[]).includes(page) || app.module.models.some((m) => m.name === page);
+    (OWN as readonly string[]).includes(page) ||
+    app.module.models.some((m) => m.name === page) ||
+    hasExtension;
   return known && !(adminOnly.includes(page) && !isAdmin) ? page : "overview";
 }
 
 /** The page's name for the tab; "" on the overview, the app's home, which the app alone names. */
 export function connectorsTitle(app: App, page: string): string {
+  if (providerExtension(page)) return extensionTitle(page);
   const admin = app.module.models.some((m) => m.name === "processing_register");
   const section = sectionOf(app, page, admin);
   if (section === "overview") return "";
@@ -92,6 +110,19 @@ export function ConnectorsNav({ app, route }: { app: App; route: Route }) {
       {record("data_flow_log")}
       {record("sync_run")}
       {record("consent")}
+      {PROVIDER_EXTENSIONS.map((id) => {
+        const entries = [...d.models.values()].filter((item) => item.module.id === id);
+        if (!entries.length) return null;
+        return (
+          <Fragment key={id}>
+            <span className="overline side-label" aria-hidden="true">
+              {entries[0].module.name}
+            </span>
+            {link(`${id}_setup`, t("Setup"))}
+            {entries.map(({ model }) => record(model.name))}
+          </Fragment>
+        );
+      })}
       {has("processing_register") && (
         <>
           <span className="overline side-label" aria-hidden="true">
@@ -135,11 +166,20 @@ function Frame({ app, label, children }: { app: App; label: string; children: Re
 export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: Go }) {
   const d = useData();
   const providers = useRows("connector_provider");
-  const [wizard, setWizard] = useState<{ initial?: string } | null>(null);
+  const [wizard, setWizard] = useState<{ initial?: string; recipe?: MessagingRecipe } | null>(null);
   const [detail, setDetail] = useState<string | null>(null);
   const isAdmin = d.models.has("processing_register");
-  const model = app.module.models.find((m) => m.name === route.model);
-  const section = sectionOf(app, route.model, isAdmin);
+  const info = d.models.get(route.model);
+  const extension = info && providerExtension(route.model) === info.module.id ? info : undefined;
+  const model = extension?.model ?? app.module.models.find((m) => m.name === route.model);
+  const setupId = providerExtension(route.model);
+  const setup =
+    setupId &&
+    route.model === `${setupId}_setup` &&
+    [...d.models.values()].some((item) => item.module.id === setupId)
+      ? setupId
+      : undefined;
+  const section = sectionOf(app, route.model, isAdmin, !!extension || !!setup);
   // Said on the overview that stands in for such an address.
   const missed = !!route.model && route.model !== section;
 
@@ -154,6 +194,7 @@ export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: 
     <Wizard
       providers={providers.rows as unknown as Provider[]}
       initial={wizard.initial}
+      recipe={wizard.recipe}
       isAdmin={isAdmin}
       onClose={() => setWizard(null)}
       onDone={async (id) => {
@@ -169,6 +210,23 @@ export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: 
     />
   );
   const detailEl = detail && <ConnectionDetail id={detail} onClose={() => setDetail(null)} />;
+
+  if (setup)
+    return (
+      <>
+        <Frame app={app} label={extensionTitle(section)}>
+          <MessagingSetup
+            app={app}
+            extension={setup}
+            providers={providers.rows as unknown as Provider[]}
+            isAdmin={isAdmin}
+            onRecipe={(recipe) => setWizard({ initial: recipe.provider, recipe })}
+          />
+        </Frame>
+        {wizardEl}
+        {detailEl}
+      </>
+    );
 
   if ((OWN as readonly string[]).includes(section)) {
     const s = section as Own;
@@ -214,7 +272,7 @@ export function ConnectorsApp({ app, route, go }: { app: App; route: Route; go: 
     <>
       <ModelPage
         key={model.name}
-        app={app}
+        app={extension ? { ...app, module: extension.module } : app}
         model={model}
         route={{ ...route, model: model.name }}
         go={go}

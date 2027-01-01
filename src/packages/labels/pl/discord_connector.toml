@@ -1,0 +1,348 @@
+# Machine-drafted; native speaker review pending.
+[labels.pl.module]
+name = "Łącznik Discord"
+description = "Niezależne rozszerzenie Connectors do autoryzowanych wiadomości Discord, jawnych źródeł i celów oraz zatwierdzonej wysyłki. Opcjonalny most Rust używa oficjalnego API; sama instalacja nie łączy ani nie wysyła."
+summary = "Zatwierdzone wiadomości Discord przez natywne Connectors OBOP."
+
+[labels.pl.model.discord_connector_channel]
+name = "Kanał"
+description = "Skonfigurowany kanał społeczności lub usługi; autoryzacja pozostaje w OBOP Connectors."
+plural = "Kanały"
+
+[labels.pl.model.discord_connector_channel.guard]
+message = "Kanał zachowuje pierwotnego dostawcę i stały klucz."
+
+[labels.pl.model.discord_connector_channel.field.name]
+label = "Nazwa"
+description = "Czytelna nazwa kanału."
+
+[labels.pl.model.discord_connector_channel.field.channel_key]
+label = "Klucz kanału"
+description = "Stały zewnętrzny klucz kanału z przestrzenią nazw."
+
+[labels.pl.model.discord_connector_channel.field.connection_id]
+label = "Połączenie"
+description = "Istniejące natywne połączenie Connectors do zatwierdzonego odbioru."
+
+[labels.pl.model.discord_connector_channel.field.provider]
+label = "Dostawca"
+description = "Typ usługi zewnętrznej."
+
+[labels.pl.model.discord_connector_channel.field.provider.options]
+game = "Gra"
+other = "Inne"
+discord = "Discord"
+
+[labels.pl.model.discord_connector_channel.field.direction]
+label = "Kierunek"
+description = "Skonfigurowany kierunek przepływu"
+
+[labels.pl.model.discord_connector_channel.field.direction.options]
+inbound = "Przychodzące"
+outbound = "Wychodzące"
+both = "Oba"
+
+[labels.pl.model.discord_connector_channel.field.visibility]
+label = "Widoczność"
+description = "Jawna klasyfikacja odbiorców. Domyślnie prywatne; tylko jawnie zatwierdzone publiczne wiadomości można przekazywać automatycznie."
+
+[labels.pl.model.discord_connector_channel.field.visibility.options]
+private = "Prywatne"
+public = "Publiczne"
+dm = "Wiadomość prywatna"
+clan = "Klan"
+party = "Drużyna"
+support = "Wsparcie"
+staff = "Pracownicy"
+
+[labels.pl.model.discord_connector_channel.field.allow_public_mirror]
+label = "Zezwól na publiczne przekazywanie"
+description = "Jawna zgoda na publiczne przekazywanie. Nigdy nie wnioskuj jej ze zdarzenia przychodzącego."
+
+[labels.pl.model.discord_connector_channel.field.enabled]
+label = "Włączone"
+description = "Konfiguracja kanału sprawdzona przez operatora."
+
+[labels.pl.model.discord_connector_message]
+name = "Wiadomość"
+description = "Wiadomość z zatwierdzonego zewnętrznego źródła. Niezmienna; utworzenie nie wywołuje automatycznych skutków zewnętrznych."
+plural = "Wiadomości"
+
+[labels.pl.model.discord_connector_message.guard]
+message = "Zaobserwowane wiadomości są niezmienne; użyj odrębnej procedury korekty lub retencji."
+
+[labels.pl.model.discord_connector_message.field.event_key]
+label = "Klucz zdarzenia"
+description = "Stały unikalny klucz zdarzenia; niezmienny przy ponawianiu."
+
+[labels.pl.model.discord_connector_message.field.external_event_id]
+label = "Zdarzenie zewnętrzne"
+description = "Oryginalny identyfikator zdarzenia u dostawcy."
+
+[labels.pl.model.discord_connector_message.field.source_channel]
+label = "Kanał źródłowy"
+description = "Jawny identyfikator rekordu zarejestrowanego kanału źródłowego."
+
+[labels.pl.model.discord_connector_message.field.origin]
+label = "Pochodzenie"
+description = "Zaufana usługa źródłowa."
+
+[labels.pl.model.discord_connector_message.field.origin.options]
+game = "Gra"
+other = "Inne"
+discord = "Discord"
+
+[labels.pl.model.discord_connector_message.field.sender_id]
+label = "Nadawca"
+description = "Zaobserwowany zewnętrzny identyfikator nadawcy, nie zweryfikowany kontakt."
+
+[labels.pl.model.discord_connector_message.field.sender_name]
+label = "Nazwa nadawcy"
+description = "Zaobserwowana nazwa wyświetlana."
+
+[labels.pl.model.discord_connector_message.field.content]
+label = "Treść"
+description = "Autoryzowana wiadomość tekstowa; może zawierać dane osobowe."
+
+[labels.pl.model.discord_connector_message.field.occurred_at]
+label = "Czas zdarzenia"
+description = "Czas zdarzenia źródłowego, jeśli dostępny."
+
+[labels.pl.model.discord_connector_participant]
+name = "Uczestnik"
+description = "Po raz pierwszy zaobserwowany użytkownik zewnętrzny; nie tworzy kontaktu OBOP ani nie deklaruje pełnego członkostwa grupy."
+plural = "Uczestnicy"
+
+[labels.pl.model.discord_connector_participant.field.identity_key]
+label = "Klucz tożsamości"
+description = "Stały klucz tożsamości na podstawie zakresu źródła i nadawcy."
+
+[labels.pl.model.discord_connector_participant.field.origin]
+label = "Pochodzenie"
+description = "Usługa, w której zaobserwowano użytkownika."
+
+[labels.pl.model.discord_connector_participant.field.origin.options]
+game = "Gra"
+other = "Inne"
+discord = "Discord"
+
+[labels.pl.model.discord_connector_participant.field.source_scope]
+label = "Zakres źródła"
+description = "Zaufany zakres połączenia zewnętrznego."
+
+[labels.pl.model.discord_connector_participant.field.external_author_id]
+label = "Autor zewnętrzny"
+description = "Zaobserwowany identyfikator zewnętrzny."
+
+[labels.pl.model.discord_connector_participant.field.display_name]
+label = "Nazwa wyświetlana"
+description = "Nazwa zaobserwowana przy pierwszym zaakceptowanym zdarzeniu."
+
+[labels.pl.model.discord_connector_participant.field.first_seen_on]
+label = "Zaobserwowano pierwszy raz"
+description = "Czas pierwszej zaobserwowanej wiadomości."
+
+[labels.pl.model.discord_connector_outbound]
+name = "Wychodzące"
+description = "Wiadomość operatora. Tylko wiadomość zatwierdzona przez kierownika może zostać wysłana przez skonfigurowany łącznik."
+plural = "Wiadomości wychodzące"
+
+[labels.pl.model.discord_connector_outbound.guard]
+message = "Zatwierdzonych i anulowanych zleceń wysyłki nie można zmieniać ani usuwać."
+
+[labels.pl.model.discord_connector_outbound.field.number]
+label = "Numer"
+description = "Stały numer zlecenia wysyłki."
+
+[labels.pl.model.discord_connector_outbound.field.route_key]
+label = "Klucz trasy"
+description = "Dokładny identyfikator włączonej trasy docelowej."
+
+[labels.pl.model.discord_connector_outbound.field.content]
+label = "Treść"
+description = "Sprawdzony tekst wychodzący."
+
+[labels.pl.model.discord_connector_outbound.field.state]
+label = "Stan"
+description = "Stan zatwierdzenia"
+
+[labels.pl.model.discord_connector_outbound.field.state.options]
+draft = "Szkic"
+approved = "Zatwierdzone"
+cancelled = "Anulowane"
+
+[labels.pl.model.discord_connector_outbound.action.approve]
+label = "Zatwierdź"
+description = "Zatwierdź tę wiadomość do skonfigurowanej wysyłki zewnętrznej."
+
+[labels.pl.model.discord_connector_outbound.action.cancel]
+label = "Anuluj"
+description = "Odrzuć niewysłany szkic."
+
+[labels.pl.model.discord_connector_route]
+name = "Trasa"
+description = "Autoryzowane przypisanie do jawnie zatwierdzonego zewnętrznego celu."
+plural = "Trasy"
+
+[labels.pl.model.discord_connector_route.guard]
+message = "Źródło, tryb i cel są stałe. Aby zmienić, wyłącz trasę i utwórz nową."
+
+[labels.pl.model.discord_connector_route.field.name]
+label = "Nazwa"
+description = "Etykieta trasy."
+
+[labels.pl.model.discord_connector_route.field.route_key]
+label = "Klucz trasy"
+description = "Stały unikalny klucz trasy."
+
+[labels.pl.model.discord_connector_route.field.mode]
+label = "Tryb"
+description = "Automatyczne przekazanie ze źródła lub zatwierdzona ręczna wiadomość."
+
+[labels.pl.model.discord_connector_route.field.mode.options]
+mirror = "Przekazuj"
+manual = "Ręczny"
+
+[labels.pl.model.discord_connector_route.field.source_channel]
+label = "Kanał źródłowy"
+description = "Zarejestrowany kanał źródłowy wymagany do przekazywania publicznego."
+
+[labels.pl.model.discord_connector_route.field.destination_provider]
+label = "Dostawca docelowy"
+description = "Zatwierdzony adapter; prywatne usługi dopuszczają tylko ręczne odpowiedzi."
+
+[labels.pl.model.discord_connector_route.field.destination_provider.options]
+discord = "Discord"
+
+[labels.pl.model.discord_connector_route.field.destination_channel]
+label = "Kanał docelowy"
+description = "Dokładny identyfikator celu u dostawcy; bez danych dostępowych."
+
+[labels.pl.model.discord_connector_route.field.enabled]
+label = "Włączone"
+description = "Trasa zatwierdzona przez operatora, domyślnie wyłączona."
+
+[labels.pl.model.discord_connector_public_message]
+name = "Wiadomość publiczna"
+description = "Oddzielny niezmienny i minimalny zapis jawnie publicznych wiadomości zatwierdzonego źródła. Zwykła skrzynka odbiorcza nigdy nie jest przekazywana automatycznie."
+plural = "Wiadomości publiczne"
+
+[labels.pl.model.discord_connector_public_message.field.event_key]
+label = "Klucz zdarzenia"
+description = "Stały klucz w tej samej przestrzeni co zdarzenie przychodzące, unikalny przeciw powtórzeniom."
+
+[labels.pl.model.discord_connector_public_message.field.source_channel]
+label = "Kanał źródłowy"
+description = "Zarejestrowany kanał OBOP; most sprawdza zgodę na publikację przed wysłaniem."
+
+[labels.pl.model.discord_connector_public_message.field.origin]
+label = "Pochodzenie"
+description = "Typ usługi źródłowej; wiadomości dostawcy nie mogą być automatycznie odsyłane."
+
+[labels.pl.model.discord_connector_public_message.field.origin.options]
+game = "Gra"
+other = "Inne"
+
+[labels.pl.model.discord_connector_public_message.field.sender_name]
+label = "Nazwa nadawcy"
+description = "Autoryzowana publiczna nazwa wyświetlana, nigdy prywatne powiązanie tożsamości."
+
+[labels.pl.model.discord_connector_public_message.field.content]
+label = "Treść"
+description = "Tylko autoryzowana wiadomość z kanału publicznego."
+
+[labels.pl.model.discord_connector_handoff]
+name = "Przekazanie"
+description = "Jawne przekazanie wybranej wiadomości do istniejącego natywnego Helpdesk lub CRM, zatwierdzone przez pracownika."
+plural = "Przekazania"
+
+[labels.pl.model.discord_connector_handoff.guard]
+message = "Zatwierdzone lub anulowane przekazania są niezmienne."
+
+[labels.pl.model.discord_connector_handoff.field.number]
+label = "Numer"
+description = "Stały numer przekazania."
+
+[labels.pl.model.discord_connector_handoff.field.source_message]
+label = "Wiadomość źródłowa"
+description = "Wybrana istniejąca wiadomość; jedno przekazanie na moduł docelowy."
+
+[labels.pl.model.discord_connector_handoff.field.target_module]
+label = "Moduł docelowy"
+description = "Opcjonalny natywny moduł docelowy; bez automatycznej instalacji."
+
+[labels.pl.model.discord_connector_handoff.field.target_module.options]
+helpdesk = "Pomoc techniczna"
+crm = "CRM"
+
+[labels.pl.model.discord_connector_handoff.field.target_record]
+label = "Rekord docelowy"
+description = "Identyfikator istniejącej szansy CRM do powiązania; pozostaw puste dla nowego zgłoszenia Helpdesk."
+
+[labels.pl.model.discord_connector_handoff.field.subject]
+label = "Temat"
+description = "Ręcznie sprawdzony temat Helpdesk; bez automatycznego kopiowania czatu."
+
+[labels.pl.model.discord_connector_handoff.field.summary]
+label = "Podsumowanie"
+description = "Minimalny ręcznie zatwierdzony kontekst wsparcia; bez surowej treści wiadomości."
+
+[labels.pl.model.discord_connector_handoff.field.priority]
+label = "Priorytet"
+description = "Priorytet nowego zgłoszenia Helpdesk."
+
+[labels.pl.model.discord_connector_handoff.field.priority.options]
+low = "Niski"
+normal = "Normalny"
+high = "Wysoki"
+urgent = "Pilny"
+
+[labels.pl.model.discord_connector_handoff.field.state]
+label = "Stan"
+description = "Stan zatwierdzenia"
+
+[labels.pl.model.discord_connector_handoff.field.state.options]
+draft = "Szkic"
+approved = "Zatwierdzone"
+cancelled = "Anulowane"
+
+[labels.pl.model.discord_connector_handoff.action.approve]
+label = "Zatwierdź"
+description = "Zatwierdź dokładnie to przekazanie do modułu natywnego."
+
+[labels.pl.model.discord_connector_handoff.action.cancel]
+label = "Anuluj"
+description = "Odrzuć niezatwierdzone przekazanie."
+
+[labels.pl.model.discord_connector_handoff_receipt]
+name = "Potwierdzenie przekazania"
+description = "Niezmienne potwierdzenie wiążące wiadomość źródłową z rzeczywistym autoryzowanym natywnym rekordem. Bez kopiowania treści czatu."
+plural = "Potwierdzenia przekazania"
+
+[labels.pl.model.discord_connector_handoff_receipt.field.receipt_key]
+label = "Klucz potwierdzenia"
+description = "Stały unikalny klucz potwierdzenia przekazania."
+
+[labels.pl.model.discord_connector_handoff_receipt.field.handoff_number]
+label = "Numer przekazania"
+description = "Stały numer przekazania."
+
+[labels.pl.model.discord_connector_handoff_receipt.field.source_message]
+label = "Wiadomość źródłowa"
+description = "Wybrana istniejąca wiadomość; jedno przekazanie na moduł docelowy."
+
+[labels.pl.model.discord_connector_handoff_receipt.field.target_module]
+label = "Moduł docelowy"
+description = "Natywny moduł, który faktycznie przechowuje rekord docelowy."
+
+[labels.pl.model.discord_connector_handoff_receipt.field.target_module.options]
+helpdesk = "Pomoc techniczna"
+crm = "CRM"
+
+[labels.pl.model.discord_connector_handoff_receipt.field.target_record]
+label = "Rekord docelowy"
+description = "Identyfikator rzeczywistego natywnego zgłoszenia Helpdesk lub szansy CRM."
+
+[labels.pl.model.discord_connector_handoff_receipt.field.target_reference]
+label = "Odniesienie docelowe"
+description = "Natywny numer zgłoszenia lub identyfikator szansy, nie dane klienta."

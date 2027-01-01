@@ -12,6 +12,14 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 /// Where the greedy walk over each model's actions (first action leading to a state not
 /// seen yet) must end, starting from the first option of `state`.
 const FINAL_STATE: &[(&str, &str)] = &[
+    ("discord_connector_handoff", "approved"),
+    ("telegram_connector_handoff", "approved"),
+    ("whatsapp_connector_handoff", "approved"),
+    ("instagram_connector_handoff", "approved"),
+    ("discord_connector_outbound", "approved"),
+    ("telegram_connector_outbound", "approved"),
+    ("whatsapp_connector_outbound", "approved"),
+    ("instagram_connector_outbound", "approved"),
     ("accounting_bank_statement_line", "reconciled"),
     ("accounting_fiscal_year", "closed"),
     ("accounting_move", "reversed"),
@@ -196,6 +204,25 @@ impl Maker<'_> {
             String::new()
         };
         for f in fields {
+            // A real native connector requires a configured provider policy, consent and signing
+            // secret. The optional connection reference is exercised by the messaging native
+            // HTTP fixture rather than manufacturing an unapproved fake provider here.
+            if model.ends_with("_connector_channel") && f.name == "connection_id" {
+                continue;
+            }
+            // A handoff is unique per source message and target module. Fresh synthetic messages
+            // let the generic workflow test walk both approvals without violating that rule.
+            if (model.ends_with("_connector_handoff")
+                || model.ends_with("_connector_handoff_receipt"))
+                && f.name == "source_message"
+            {
+                let to = f.to.expect("handoff source is a reference");
+                open.push(to.to_string());
+                let input = self.input(to, None, open);
+                open.pop();
+                m.insert(f.name.to_string(), Value::text(&self.create(to, input)));
+                continue;
+            }
             // Computed values, numbers and read-only fields (D95) are the system's to give.
             if f.computed || f.sequence || f.hints.as_ref().is_some_and(|h| h.readonly) {
                 continue;
@@ -514,7 +541,15 @@ fn every_bundled_package_installs_and_every_model_and_action_works() {
                 .unwrap_or_else(|| panic!("{} is not visible to its own groups", model.name));
             assert_eq!(info.fields.len(), model.field.len(), "{}", model.name);
             assert_eq!(info.actions.len(), model.action.len(), "{}", model.name);
-            assert!(info.can_create && info.can_update, "{}", model.name);
+            assert!(
+                info.can_create && (info.can_update || model.read_only),
+                "{}",
+                model.name
+            );
+            if model.read_only {
+                // D103: only an explicit publisher can write, not implicit platform admin.
+                assert!(!admin_meta[&model.name].can_create, "{}", model.name);
+            }
             // D52: the metadata a client renders carries all six languages.
             for lang in ["de", "fr", "pl", "fi", "sv", "es"] {
                 assert!(info.labels.contains_key(lang), "{} {lang}", model.name);
@@ -787,13 +822,23 @@ fn platform_admin_uninstalls_and_reinstalls_every_package_without_losing_data() 
         )
         .unwrap();
     }
-    // One record per model, made as admin (who holds every group).
+    // One record per model. The fixture explicitly grants publisher groups for D103 read-only
+    // models; an ordinary platform administrator cannot create those records by hand.
+    let mut sample_groups = vec![ADMIN_GROUP];
+    sample_groups.extend(
+        manifests
+            .iter()
+            .flat_map(|m| &m.model)
+            .filter(|m| m.read_only)
+            .map(|m| m.write_group.as_str()),
+    );
+    let publisher = Principal::user("fixture-publisher", &sample_groups);
     let mut mk = Maker {
         app: &app,
-        meta: models_of(&app, &admin),
+        meta: models_of(&app, &publisher),
         pkg_models: BTreeSet::new(),
-        pkg_user: admin.clone(),
-        admin: admin.clone(),
+        pkg_user: publisher.clone(),
+        admin: publisher,
         made: HashMap::new(),
     };
     let mut counts = Vec::new();
@@ -1409,7 +1454,7 @@ fn every_label_file_passes_the_check_command() {
             }
         }
     }
-    assert_eq!(files.len(), 6 * 40);
+    assert_eq!(files.len(), 6 * 44);
     let refs: Vec<&str> = files.iter().map(String::as_str).collect();
     assert!(modules_check_files(&refs, true).is_ok());
 }

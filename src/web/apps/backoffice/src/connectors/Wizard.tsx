@@ -10,6 +10,12 @@ import { Button, Checkbox, Dialog, Input, Notice, Select, Textarea } from "../ui
 import { FieldPicker } from "./FieldPicker.tsx";
 import { PrivacyPreview } from "./PrivacyPreview.tsx";
 import {
+  recipeAllowed,
+  recipeFieldPolicy,
+  recipeTitle,
+  type MessagingRecipe,
+} from "./messagingRecipes.ts";
+import {
   HIGH_RISK,
   blockedModel,
   adequacyLabel,
@@ -31,6 +37,8 @@ type Props = {
   providers: Provider[];
   /** Provider to start from (the Connect button of a catalogue card). */
   initial?: string;
+  /** Optional first-party recipe; still uses native policy, consent and connect. */
+  recipe?: MessagingRecipe;
   isAdmin: boolean;
   onClose: () => void;
   /** Called when the wizard ends; `id` is the connection it made, if any. */
@@ -52,13 +60,17 @@ const stepLabel = (s: Step) =>
 
 export function Wizard(props: Props) {
   const d = useData();
-  const startProvider = props.providers.find((p) => p.id === props.initial);
+  const recipe = props.recipe;
+  const startProvider = props.providers.find((p) => p.id === (recipe?.provider ?? props.initial));
   const [step, setStep] = useState<Step>(startProvider ? "settings" : "provider");
   const [provider, setProvider] = useState<Provider | undefined>(startProvider);
-  const [name, setName] = useState(startProvider?.name ?? "");
-  const [values, setValues] = useState<Record<string, string>>({});
+  const [name, setName] = useState(recipe ? recipeTitle(recipe.kind) : (startProvider?.name ?? ""));
+  const [values, setValues] = useState<Record<string, string>>(recipe ? { ...recipe.values } : {});
   const [secret, setSecret] = useState("");
-  const [allow, setAllow] = useState<Record<string, string[]>>({});
+  const [allow, setAllow] = useState<Record<string, string[]>>(
+    recipe ? { [recipe.model]: [...recipe.fields] } : {},
+  );
+  const [plaintextApproved, setPlaintextApproved] = useState(false);
   const [raised, setRaised] = useState<Record<string, string>>({});
   const [purpose, setPurpose] = useState("");
   const [basis, setBasis] = useState(startProvider?.legal_basis || "consent");
@@ -92,6 +104,7 @@ export function Wizard(props: Props) {
     setSecret("");
     setAllow({});
     setRaised({});
+    setPlaintextApproved(false);
   };
 
   // The classes of the chosen fields, and which of them stay withheld without an acknowledgement.
@@ -110,16 +123,21 @@ export function Wizard(props: Props) {
   const raisedClasses = Object.entries(raised)
     .filter(([c, text]) => max.includes(c) && text.trim().length >= 30)
     .map(([c]) => c);
-  const policy = useMemo(
-    () =>
-      raisedClasses.length
-        ? JSON.stringify({
-            classes: Object.fromEntries(raisedClasses.map((c) => [c, "pseudonymise"])),
-            acks: raisedClasses.map((c) => ({ class: c, text: raised[c]!.trim() })),
-          })
-        : "",
-    [raisedClasses, raised],
-  );
+  const exactFieldPolicy = recipeFieldPolicy(recipe, plaintextApproved);
+  const policy =
+    raisedClasses.length || Object.keys(exactFieldPolicy).length
+      ? JSON.stringify({
+          ...(raisedClasses.length
+            ? {
+                classes: Object.fromEntries(raisedClasses.map((c) => [c, "pseudonymise"])),
+                acks: raisedClasses.map((c) => ({ class: c, text: raised[c]!.trim() })),
+              }
+            : {}),
+          ...(Object.keys(exactFieldPolicy).length ? { fields: exactFieldPolicy } : {}),
+        })
+      : "";
+  const recipeReady = !recipe || recipeAllowed(recipe, d.models, provider, props.isAdmin);
+  const plaintextReady = !recipe || !recipe.plaintext.length || plaintextApproved;
   const flowing = useMemo(() => {
     const s = new Set<string>();
     for (const [model, names] of Object.entries(allow)) {
@@ -150,12 +168,17 @@ export function Wizard(props: Props) {
     step === "provider"
       ? !!provider
       : step === "settings"
-        ? !!name.trim() && missing.length === 0
+        ? !!name.trim() && missing.length === 0 && recipeReady
         : step === "fields"
-          ? chosenFields > 0 && (!inbound || Object.keys(allow).includes(target))
+          ? chosenFields > 0 &&
+            (!inbound || Object.keys(allow).includes(target)) &&
+            recipeReady &&
+            plaintextReady
           : step === "basis"
             ? purpose.trim().length >= 10 &&
               confirmed &&
+              recipeReady &&
+              plaintextReady &&
               (basis !== "legitimate_interest" || note.trim().length >= 20)
             : true;
 
@@ -163,7 +186,7 @@ export function Wizard(props: Props) {
     key === "signing_secret" ? secret : (values[`s:${key}`] ?? "");
 
   async function save() {
-    if (!provider) return;
+    if (!provider || !recipeReady || !plaintextReady) return;
     setBusy(true);
     setError(null);
     let id = connection;
@@ -370,7 +393,9 @@ export function Wizard(props: Props) {
                   required={f.required}
                   hint={f.help}
                   value={values.target_model ?? ""}
+                  disabled={!!recipe}
                   onChange={(e) => {
+                    if (recipe) return;
                     setValues({ ...values, target_model: e.target.value });
                     setAllow({});
                   }}
@@ -417,7 +442,11 @@ export function Wizard(props: Props) {
                 spellCheck={false}
                 value={values[f.key] ?? ""}
                 hint={f.help}
-                onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+                readOnly={!!recipe && Object.hasOwn(recipe.values, f.key)}
+                onChange={(e) => {
+                  if (!recipe || !Object.hasOwn(recipe.values, f.key))
+                    setValues({ ...values, [f.key]: e.target.value });
+                }}
               />
             ) : (
               <Input
@@ -426,7 +455,11 @@ export function Wizard(props: Props) {
                 required={f.required}
                 value={values[f.key] ?? ""}
                 hint={f.help}
-                onChange={(e) => setValues({ ...values, [f.key]: e.target.value })}
+                readOnly={!!recipe && Object.hasOwn(recipe.values, f.key)}
+                onChange={(e) => {
+                  if (!recipe || !Object.hasOwn(recipe.values, f.key))
+                    setValues({ ...values, [f.key]: e.target.value });
+                }}
               />
             );
           })}
@@ -460,14 +493,33 @@ export function Wizard(props: Props) {
                   "Choose the fields that may leave. Only these are sent, and each is treated by its data class.",
                 )}
           </p>
+          {recipe && (
+            <Notice tone="info">
+              {t(
+                "This recipe locks the exact model and fields. Review the preview before approving any text to leave.",
+              )}
+            </Notice>
+          )}
+          {recipe && recipe.plaintext.length > 0 && (
+            <Checkbox
+              label={t("Allow these reviewed text fields to reach the approved destination")}
+              hint={t(
+                "This is a field-specific choice, not a blanket privacy override. Only approved public or manually reviewed messages may leave.",
+              )}
+              checked={plaintextApproved}
+              onChange={(e) => setPlaintextApproved(e.target.checked)}
+            />
+          )}
           <FieldPicker
             models={models}
             providerMax={max}
             inbound={!!inbound}
             value={allow}
-            onChange={setAllow}
+            onChange={recipe ? () => {} : setAllow}
             raised={raisedClasses}
-            only={inbound ? target : undefined}
+            only={recipe?.model ?? (inbound ? target : undefined)}
+            locked={!!recipe}
+            exactAllow={Object.keys(exactFieldPolicy)}
           />
           {highRisk.length > 0 && (
             <fieldset className="cx-ack">

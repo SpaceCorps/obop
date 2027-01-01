@@ -102,6 +102,21 @@ const ALLOWED: Allowed[] = [
   },
   { file: `${BO}/connectors/FileStorage.tsx`, text: "obop", why: WIRE },
   {
+    file: `${BO}/connectors/messagingRecipes.ts`,
+    text: "/obop/out",
+    why: "Exact signed outbound route of the operator-run messaging bridge, not an instance name.",
+  },
+  {
+    file: `${BO}/connectors/messagingRecipes.ts`,
+    text: "/obop/handoff",
+    why: "Exact signed handoff route of the operator-run messaging bridge, not an instance name.",
+  },
+  {
+    file: `${BO}/connectors/MessagingSetup.tsx`,
+    text: "https://github.com/SpaceCorps/obop/blob/main/docs/CONNECTOR-MESSAGING.md",
+    why: "Canonical operator setup guide, shown only while product documentation is visible.",
+  },
+  {
     file: `${UI}/brand.ts`,
     text: "obop",
     why: "The stem of the recovery-codes file where the page has no brand: the control-plane app keeps obop-recovery-codes.txt (spec section 6).",

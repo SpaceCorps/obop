@@ -1,0 +1,348 @@
+# Machine-drafted; native speaker review pending.
+[labels.sv.module]
+name = "Discord-anslutning"
+description = "Fristående Connectors-tillägg för godkända Discord-meddelanden, uttryckliga källor och mål samt godkänd sändning. Den valfria Rust-bryggan använder officiellt API; installationen ensam ansluter eller skickar inget."
+summary = "Godkända Discord-meddelanden genom inbyggda OBOP Connectors."
+
+[labels.sv.model.discord_connector_channel]
+name = "Kanal"
+description = "Konfigurerad kanal för en gemenskap eller tjänst; anslutningsbehörighet finns kvar i OBOP Connectors."
+plural = "Kanaler"
+
+[labels.sv.model.discord_connector_channel.guard]
+message = "En kanal behåller sin ursprungliga leverantör och stabila nyckel."
+
+[labels.sv.model.discord_connector_channel.field.name]
+label = "Namn"
+description = "Läsbart kanalnamn."
+
+[labels.sv.model.discord_connector_channel.field.channel_key]
+label = "Kanalnyckel"
+description = "Stabil extern kanalnyckel med namnrymd."
+
+[labels.sv.model.discord_connector_channel.field.connection_id]
+label = "Anslutning"
+description = "Befintlig inbyggd Connectors-anslutning för godkänt mottagande."
+
+[labels.sv.model.discord_connector_channel.field.provider]
+label = "Leverantör"
+description = "Typ av extern tjänst."
+
+[labels.sv.model.discord_connector_channel.field.provider.options]
+game = "Spel"
+other = "Övrigt"
+discord = "Discord"
+
+[labels.sv.model.discord_connector_channel.field.direction]
+label = "Riktning"
+description = "Konfigurerad flödesriktning"
+
+[labels.sv.model.discord_connector_channel.field.direction.options]
+inbound = "Inkommande"
+outbound = "Utgående"
+both = "Båda"
+
+[labels.sv.model.discord_connector_channel.field.visibility]
+label = "Synlighet"
+description = "Uttrycklig målgruppsklassning. Privat är standard; endast uttryckligen godkända offentliga meddelanden får speglas automatiskt."
+
+[labels.sv.model.discord_connector_channel.field.visibility.options]
+private = "Privat"
+public = "Offentlig"
+dm = "Direktmeddelande"
+clan = "Spelklan"
+party = "Spelgrupp"
+support = "Kundsupport"
+staff = "Personal"
+
+[labels.sv.model.discord_connector_channel.field.allow_public_mirror]
+label = "Tillåt offentlig spegling"
+description = "Uttryckligt samtycke för offentlig spegling. Härled aldrig från inkommande händelse."
+
+[labels.sv.model.discord_connector_channel.field.enabled]
+label = "Aktiverad"
+description = "Operatörsgranskad kanalkonfiguration."
+
+[labels.sv.model.discord_connector_message]
+name = "Meddelande"
+description = "Meddelande från godkänd extern källa. Oföränderligt; ingen automatisk extern åtgärd vid skapande."
+plural = "Meddelanden"
+
+[labels.sv.model.discord_connector_message.guard]
+message = "Observerade meddelanden är oföränderliga; använd separat rättelse- eller bevarandeförfarande."
+
+[labels.sv.model.discord_connector_message.field.event_key]
+label = "Händelsenyckel"
+description = "Stabil unik händelsenyckel; oförändrad vid nytt försök."
+
+[labels.sv.model.discord_connector_message.field.external_event_id]
+label = "Extern händelse"
+description = "Leverantörens ursprungliga händelseidentifierare."
+
+[labels.sv.model.discord_connector_message.field.source_channel]
+label = "Källkanal"
+description = "Uttryckligt post-ID för registrerad källkanal."
+
+[labels.sv.model.discord_connector_message.field.origin]
+label = "Ursprung"
+description = "Betrodd källtjänst."
+
+[labels.sv.model.discord_connector_message.field.origin.options]
+game = "Spel"
+other = "Övrigt"
+discord = "Discord"
+
+[labels.sv.model.discord_connector_message.field.sender_id]
+label = "Avsändare"
+description = "Observerad extern avsändaridentifierare, inte en verifierad kontakt."
+
+[labels.sv.model.discord_connector_message.field.sender_name]
+label = "Avsändarnamn"
+description = "Observerat visningsnamn."
+
+[labels.sv.model.discord_connector_message.field.content]
+label = "Innehåll"
+description = "Godkänt textmeddelande; kan innehålla personuppgifter."
+
+[labels.sv.model.discord_connector_message.field.occurred_at]
+label = "Händelsetid"
+description = "Källhändelsens tid om tillgänglig."
+
+[labels.sv.model.discord_connector_participant]
+name = "Deltagare"
+description = "Först observerad extern användare; skapar ingen OBOP-kontakt och hävdar inte fullständigt gruppmedlemskap."
+plural = "Deltagare"
+
+[labels.sv.model.discord_connector_participant.field.identity_key]
+label = "Identitetsnyckel"
+description = "Stabil identitetsnyckel utifrån källomfattning och avsändare."
+
+[labels.sv.model.discord_connector_participant.field.origin]
+label = "Ursprung"
+description = "Tjänst där användaren observerades."
+
+[labels.sv.model.discord_connector_participant.field.origin.options]
+game = "Spel"
+other = "Övrigt"
+discord = "Discord"
+
+[labels.sv.model.discord_connector_participant.field.source_scope]
+label = "Källomfattning"
+description = "Betrodd omfattning för extern anslutning."
+
+[labels.sv.model.discord_connector_participant.field.external_author_id]
+label = "Extern avsändare"
+description = "Observerad extern identifierare."
+
+[labels.sv.model.discord_connector_participant.field.display_name]
+label = "Visningsnamn"
+description = "Visningsnamn vid första mottagna händelse."
+
+[labels.sv.model.discord_connector_participant.field.first_seen_on]
+label = "Först observerad den"
+description = "Tid för första observerade meddelande."
+
+[labels.sv.model.discord_connector_outbound]
+name = "Utgående"
+description = "Operatörsskrivet meddelande. Endast ett godkänt meddelande får skickas genom konfigurerad anslutning."
+plural = "Utgående meddelanden"
+
+[labels.sv.model.discord_connector_outbound.guard]
+message = "Godkända och avbrutna sändningsbegäranden kan inte ändras eller tas bort."
+
+[labels.sv.model.discord_connector_outbound.field.number]
+label = "Nummer"
+description = "Stabilt nummer för sändningsbegäran."
+
+[labels.sv.model.discord_connector_outbound.field.route_key]
+label = "Ruttnyckel"
+description = "Exakt identifierare för aktiverad målrutt."
+
+[labels.sv.model.discord_connector_outbound.field.content]
+label = "Innehåll"
+description = "Granskad utgående text."
+
+[labels.sv.model.discord_connector_outbound.field.state]
+label = "Status"
+description = "Godkännandestatus"
+
+[labels.sv.model.discord_connector_outbound.field.state.options]
+draft = "Utkast"
+approved = "Godkänt"
+cancelled = "Avbrutet"
+
+[labels.sv.model.discord_connector_outbound.action.approve]
+label = "Godkänn"
+description = "Godkänn just detta meddelande för konfigurerad extern sändning."
+
+[labels.sv.model.discord_connector_outbound.action.cancel]
+label = "Avbryt"
+description = "Kasta oskickat utkast."
+
+[labels.sv.model.discord_connector_route]
+name = "Rutt"
+description = "Godkänd koppling till ett uttryckligen godkänt externt mål."
+plural = "Rutter"
+
+[labels.sv.model.discord_connector_route.guard]
+message = "Källa, läge och mål är fasta. Inaktivera och skapa en ny rutt för att ändra dem."
+
+[labels.sv.model.discord_connector_route.field.name]
+label = "Namn"
+description = "Ruttnamn."
+
+[labels.sv.model.discord_connector_route.field.route_key]
+label = "Ruttnyckel"
+description = "Stabil unik ruttnyckel."
+
+[labels.sv.model.discord_connector_route.field.mode]
+label = "Läge"
+description = "Automatisk spegling från källan eller godkänt manuellt meddelande."
+
+[labels.sv.model.discord_connector_route.field.mode.options]
+mirror = "Spegla"
+manual = "Manuellt"
+
+[labels.sv.model.discord_connector_route.field.source_channel]
+label = "Källkanal"
+description = "Registrerad källkanal krävs för offentlig spegling."
+
+[labels.sv.model.discord_connector_route.field.destination_provider]
+label = "Målleverantör"
+description = "Godkänd adapter; privata meddelandetjänster tillåter endast manuella svar."
+
+[labels.sv.model.discord_connector_route.field.destination_provider.options]
+discord = "Discord"
+
+[labels.sv.model.discord_connector_route.field.destination_channel]
+label = "Målkanal"
+description = "Exakt målidentifierare hos leverantören; inga autentiseringsuppgifter."
+
+[labels.sv.model.discord_connector_route.field.enabled]
+label = "Aktiverad"
+description = "Operatörsgodkänd rutt, inaktiverad som standard."
+
+[labels.sv.model.discord_connector_public_message]
+name = "Offentligt meddelande"
+description = "Separat oföränderlig minimipost för uttryckligen offentliga meddelanden från godkänd källa. Den vanliga inkorgen speglas aldrig automatiskt."
+plural = "Offentliga meddelanden"
+
+[labels.sv.model.discord_connector_public_message.field.event_key]
+label = "Händelsenyckel"
+description = "Stabil nyckel i samma namnrymd som inkorgshändelsen, unik mot upprepning."
+
+[labels.sv.model.discord_connector_public_message.field.source_channel]
+label = "Källkanal"
+description = "Registrerad OBOP-kanal; bryggan kontrollerar offentligt samtycke före sändning."
+
+[labels.sv.model.discord_connector_public_message.field.origin]
+label = "Ursprung"
+description = "Källtjänstens typ; leverantörens meddelanden får aldrig automatiskt skickas tillbaka."
+
+[labels.sv.model.discord_connector_public_message.field.origin.options]
+game = "Spel"
+other = "Övrigt"
+
+[labels.sv.model.discord_connector_public_message.field.sender_name]
+label = "Avsändarnamn"
+description = "Godkänt offentligt visningsnamn, aldrig privat identitetskoppling."
+
+[labels.sv.model.discord_connector_public_message.field.content]
+label = "Innehåll"
+description = "Endast godkänt meddelande från offentlig kanal."
+
+[labels.sv.model.discord_connector_handoff]
+name = "Överlämning"
+description = "Uttryckligen personalgodkänd överlämning av valt meddelande till befintlig inbyggd Helpdesk- eller CRM-modul."
+plural = "Överlämningar"
+
+[labels.sv.model.discord_connector_handoff.guard]
+message = "Godkända eller avbrutna överlämningar är oföränderliga."
+
+[labels.sv.model.discord_connector_handoff.field.number]
+label = "Nummer"
+description = "Stabilt överlämningsnummer."
+
+[labels.sv.model.discord_connector_handoff.field.source_message]
+label = "Källmeddelande"
+description = "Valt befintligt meddelande; en överlämning per målmodul."
+
+[labels.sv.model.discord_connector_handoff.field.target_module]
+label = "Målmodul"
+description = "Valfri inbyggd målmodul; ingen automatisk installation."
+
+[labels.sv.model.discord_connector_handoff.field.target_module.options]
+helpdesk = "Kundtjänst"
+crm = "CRM"
+
+[labels.sv.model.discord_connector_handoff.field.target_record]
+label = "Målpost"
+description = "ID för befintligt CRM-lead vid koppling; lämna tomt för nytt Helpdesk-ärende."
+
+[labels.sv.model.discord_connector_handoff.field.subject]
+label = "Ämne"
+description = "Manuellt granskat Helpdesk-ämne; ingen automatisk chattkopia."
+
+[labels.sv.model.discord_connector_handoff.field.summary]
+label = "Sammanfattning"
+description = "Minimalt manuellt godkänt supportunderlag; ingen rå meddelandetext."
+
+[labels.sv.model.discord_connector_handoff.field.priority]
+label = "Prioritet"
+description = "Prioritet för nytt Helpdesk-ärende."
+
+[labels.sv.model.discord_connector_handoff.field.priority.options]
+low = "Låg"
+normal = "Normal"
+high = "Hög"
+urgent = "Brådskande"
+
+[labels.sv.model.discord_connector_handoff.field.state]
+label = "Status"
+description = "Godkännandestatus"
+
+[labels.sv.model.discord_connector_handoff.field.state.options]
+draft = "Utkast"
+approved = "Godkänt"
+cancelled = "Avbrutet"
+
+[labels.sv.model.discord_connector_handoff.action.approve]
+label = "Godkänn"
+description = "Godkänn just denna överlämning till den inbyggda modulen."
+
+[labels.sv.model.discord_connector_handoff.action.cancel]
+label = "Avbryt"
+description = "Kasta ej godkänd överlämning."
+
+[labels.sv.model.discord_connector_handoff_receipt]
+name = "Överlämningskvitto"
+description = "Oföränderligt kvitto som länkar källmeddelandet till faktiskt godkänd inbyggd målpost. Ingen chatttext kopieras."
+plural = "Överlämningskvitton"
+
+[labels.sv.model.discord_connector_handoff_receipt.field.receipt_key]
+label = "Kvittonyckel"
+description = "Stabil unik nyckel för överlämningskvitto."
+
+[labels.sv.model.discord_connector_handoff_receipt.field.handoff_number]
+label = "Överlämningsnummer"
+description = "Stabilt överlämningsnummer."
+
+[labels.sv.model.discord_connector_handoff_receipt.field.source_message]
+label = "Källmeddelande"
+description = "Valt befintligt meddelande; en överlämning per målmodul."
+
+[labels.sv.model.discord_connector_handoff_receipt.field.target_module]
+label = "Målmodul"
+description = "Inbyggd modul som faktiskt äger målposten."
+
+[labels.sv.model.discord_connector_handoff_receipt.field.target_module.options]
+helpdesk = "Kundtjänst"
+crm = "CRM"
+
+[labels.sv.model.discord_connector_handoff_receipt.field.target_record]
+label = "Målpost"
+description = "Identifierare för faktiskt inbyggt Helpdesk-ärende eller CRM-lead."
+
+[labels.sv.model.discord_connector_handoff_receipt.field.target_reference]
+label = "Målreferens"
+description = "Inbyggt ärendenummer eller lead-ID, inte kunduppgifter."

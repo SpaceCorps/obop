@@ -8,7 +8,7 @@ use crate::resolve::{World, plan_install};
 use crate::semver::{Req, Version};
 use crate::{Bundled, Marketplace};
 use obop_registry::{Bound, DEFAULT_TEXT_MAX, check_module};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A package with one model and the given fields; `core` is the `requires_core` it declares.
 fn pkg_with_core(core: &str, version: &str, fields: &str) -> String {
@@ -313,6 +313,12 @@ fn a_bundled_package_that_uses_a_limit_must_declare_the_core_that_has_them() {
     // must declare at least the core that has the keys, so that this test fails if one forgets.
     let before = Version::new(0, 2, LIMITS_CORE_PATCH - 1);
     let mut checked = 0;
+    let mut connector_limits = BTreeSet::from([
+        "discord_connector",
+        "telegram_connector",
+        "whatsapp_connector",
+        "instagram_connector",
+    ]);
     for listed in Bundled.list().unwrap() {
         let m = Manifest::parse(&Bundled.fetch(&listed.id).unwrap()).unwrap();
         let module = m.to_module().unwrap();
@@ -335,9 +341,18 @@ fn a_bundled_package_that_uses_a_limit_must_declare_the_core_that_has_them() {
                 m.module.requires_core
             );
         }
+        if connector_limits.remove(listed.id.as_str()) {
+            assert!(uses, "{} must declare field limits", listed.id);
+            assert!(
+                !req.matches(&Version::new(0, 2, 7)),
+                "{} must refuse a core before 0.2.8",
+                listed.id
+            );
+        }
         checked += 1;
     }
-    assert_eq!(checked, 27);
+    assert!(connector_limits.is_empty(), "missing: {connector_limits:?}");
+    assert_eq!(checked, 31);
 }
 
 // ---- upgrades -----------------------------------------------------------------------------

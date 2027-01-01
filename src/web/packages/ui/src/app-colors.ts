@@ -32,6 +32,10 @@ const ALIASES: Record<string, AppIconName> = {
   wiki: "knowledge",
   trip: "mileage",
   mail: "mailbox",
+  discord_connector: "connectors",
+  telegram_connector: "connectors",
+  whatsapp_connector: "connectors",
+  instagram_connector: "connectors",
 };
 
 /**
