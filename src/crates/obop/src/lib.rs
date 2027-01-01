@@ -54,6 +54,7 @@ mod bulk_cmd;
 mod bulk_tests;
 #[cfg(test)]
 mod bulk_write_tests;
+mod business_export;
 #[cfg(test)]
 mod connectors_tests;
 #[cfg(test)]
@@ -648,6 +649,7 @@ pub fn run(build: Build) -> ExitCode {
         ["commands"] => commands(&opts),
         ["openapi"] => openapi_cmd::run(&opts.build, out_file),
         ["call", model, "search", kv @ ..] if has("--all") => call_all(&opts, model, kv),
+        ["business", args @ ..] => business_export::run(&opts, args),
         ["call", model, command, kv @ ..] => call(&opts, model, command, kv),
         ["upload", file] => {
             let url = up_url.map(String::from).or_else(|| {

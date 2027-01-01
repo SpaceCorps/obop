@@ -20,6 +20,7 @@ use std::collections::BTreeMap;
 pub const SHOWN_ONCE: &[(&str, &[&str])] = &[
     ("sign_link.create", &["link"]),
     ("sign_copy_link.create", &["link"]),
+    ("business.download", &["data"]),
     ("service_key.issue", &["key"]),
     ("observation.rotate", &["write_key"]),
 ];
