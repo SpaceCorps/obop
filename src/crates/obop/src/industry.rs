@@ -1,5 +1,6 @@
 //! One-time installation before the new instance accepts traffic.
 use super::App;
+use obop_pkg::{Bundled, Marketplace};
 use obop_platform::trial::industry_apps;
 
 /// PostgreSQL opens advisory-lock connections on a helper thread. With
@@ -29,15 +30,12 @@ pub(super) fn defaults(app: &App) -> Result<(), String> {
     if store.get(table, key)?.is_some() {
         return Ok(());
     }
-    for (id, manifest) in [
-        ("hr", include_str!("../../../packages/hr.toml")),
-        (
-            "equipment",
-            include_str!("../../../packages/equipment.toml"),
-        ),
-    ] {
+    // Use the packaged catalogue including its translated labels. A configured
+    // external marketplace must not choose the defaults of a new business.
+    for id in ["hr", "equipment"] {
         if !app.installer.installed_manifests().contains_key(id) {
-            app.installer.install(manifest, "bundled", "defaults")?;
+            app.installer
+                .install(&Bundled.fetch(id)?, "marketplace", "defaults")?;
         }
     }
     store.insert(
@@ -58,6 +56,9 @@ fn equipment_is_standard_and_stock_is_opt_in() {
             .collect::<Vec<_>>()
     };
     assert_eq!(ids(), ["equipment", "hr"]);
+    for manifest in app.installer.installed_manifests().values() {
+        assert!(!manifest.labels.is_empty());
+    }
     start(&app, "book-store").unwrap();
     defaults(&app).unwrap();
     assert_eq!(ids(), ["equipment", "hr", "inventory", "pos", "purchase"]);
