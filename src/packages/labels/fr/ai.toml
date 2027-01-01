@@ -280,3 +280,43 @@ description = "status : les identifiants des conversations de la personne dont u
 [labels.fr.model.ai.field.recommendation]
 label = "Modèle recommandé"
 description = "Modèle suggéré parmi ceux qui vous sont accessibles et usage conseillé, si une recommandation existe"
+
+[labels.fr.model.ai.field.base_url]
+label = "Adresse"
+description = "connect : l'adresse d'un service d'IA qui parle l'API Anthropic Messages, par exemple un proxy LiteLLM (qui sert aussi les modèles d'autres éditeurs)"
+
+[labels.fr.model.ai.field.api_key]
+label = "Clé API"
+description = "connect : la clé de ce service ; si elle est omise, la clé enregistrée reste quand l'adresse est la même. Elle est chiffrée et aucune commande ne la renvoie"
+
+[labels.fr.model.ai.field.in_eu]
+label = "Données dans l'UE"
+description = "connect : vous déclarez que ce service conserve les données dans l'UE"
+
+[labels.fr.model.ai.field.provider]
+label = "Fournisseur"
+description = "status, pour un administrateur : où le modèle est interrogé : source (screen, environment ou none), base_url, key_set, in_eu, les modèles de discussion nommés en dernier par le service (catalogue) et quand (fetched_at)"
+
+[labels.fr.model.ai.field.enabled_models]
+label = "Modèles activés"
+description = "configure : les modèles activés, une liste, ou null pour la liste du serveur ; status, pour un administrateur : les modèles activés"
+
+[labels.fr.model.ai.field.model_groups]
+label = "Groupes par modèle"
+description = "configure : qui peut utiliser un modèle : un objet d'identifiant de modèle vers une liste de groupes d'autorisations, ou null pour aucune limite (les administrateurs le peuvent toujours ; liste vide : administrateurs seulement ; modèle non nommé : toute personne pouvant utiliser l'IA)"
+
+[labels.fr.model.ai.field.module_models]
+label = "Modèles par application"
+description = "configure : quels modèles peuvent travailler avec une application : un objet d'identifiant de module vers une liste d'identifiants de modèles, ou null pour aucune limite (application non nommée : tous les modèles ; liste vide : aucun)"
+
+[labels.fr.model.ai.action.connect]
+label = "Connecter"
+description = "Connecter le service d'IA que cette instance interroge, à la place de celui de l'environnement du serveur : indiquer base_url et api_key (et in_eu). On demande d'abord ses modèles au service ; rien n'est enregistré s'il ne répond pas ou refuse la clé. Répond comme status. Exige platform.admin, réservé aux personnes"
+
+[labels.fr.model.ai.action.disconnect]
+label = "Déconnecter"
+description = "Oublier le service d'IA connecté et sa clé : l'instance interroge de nouveau celui de l'environnement du serveur, s'il y en a un. Répond comme status. Exige platform.admin, réservé aux personnes"
+
+[labels.fr.model.ai.action.refresh_models]
+label = "Actualiser les modèles"
+description = "Demander au service d'IA utilisé quels modèles il propose maintenant. Répond comme status. Exige platform.admin, réservé aux personnes"

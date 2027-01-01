@@ -219,6 +219,11 @@
   margin: 0;
   color: inherit;
 }
+/* The top layer lies over every dialog: the panel would cover the form of a new record opened from its
+   picker. It waits unseen until the dialog is closed. */
+html:has(> body > .overlay) .fp-layer {
+  visibility: hidden;
+}
 .suggest {
   inline-size: var(--at-width, 20rem);
   max-block-size: min(var(--at-room, 60vh), 26rem);

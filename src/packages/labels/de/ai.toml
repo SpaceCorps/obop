@@ -280,3 +280,43 @@ description = "status: die IDs der Chats der Person, in denen gerade ein Durchla
 [labels.de.model.ai.field.recommendation]
 label = "Empfohlenes Modell"
 description = "Das empfohlene Modell und sein Einsatzzweck unter den verfügbaren Modellen, sofern bekannt"
+
+[labels.de.model.ai.field.base_url]
+label = "Adresse"
+description = "connect: die Adresse eines KI-Dienstes, der die Anthropic Messages API spricht, etwa ein LiteLLM-Proxy (der auch Modelle anderer Anbieter bereitstellt)"
+
+[labels.de.model.ai.field.api_key]
+label = "API-Schlüssel"
+description = "connect: der Schlüssel dieses Dienstes; ohne Angabe bleibt der gespeicherte, wenn die Adresse gleich ist. Er wird verschlüsselt gespeichert und von keinem Befehl ausgegeben"
+
+[labels.de.model.ai.field.in_eu]
+label = "Daten bleiben in der EU"
+description = "connect: Sie erklären, dass dieser Dienst die Daten in der EU hält"
+
+[labels.de.model.ai.field.provider]
+label = "Anbieter"
+description = "status, für Administratoren: wo das Modell gefragt wird: source (screen, environment oder none), base_url, key_set, in_eu, die zuletzt genannten Chat-Modelle (catalogue) und wann (fetched_at)"
+
+[labels.de.model.ai.field.enabled_models]
+label = "Eingeschaltete Modelle"
+description = "configure: die eingeschalteten Modelle als Liste, oder null für die Liste des Servers; status, für Administratoren: die eingeschalteten Modelle"
+
+[labels.de.model.ai.field.model_groups]
+label = "Gruppen je Modell"
+description = "configure: wer ein Modell nutzen darf: ein Objekt von Modell-ID zu einer Liste von Berechtigungsgruppen, oder null für keine Einschränkung (Administratoren dürfen immer; leere Liste: nur Administratoren; ein nicht genanntes Modell: alle, die KI nutzen dürfen)"
+
+[labels.de.model.ai.field.module_models]
+label = "Modelle je App"
+description = "configure: welche Modelle mit einer App arbeiten dürfen: ein Objekt von Modul-ID zu einer Liste von Modell-IDs, oder null für keine Einschränkung (nicht genannte App: jedes Modell; leere Liste: keines)"
+
+[labels.de.model.ai.action.connect]
+label = "Verbinden"
+description = "Den KI-Dienst verbinden, den diese Instanz fragt, anstelle dessen aus der Serverumgebung: base_url und api_key (und in_eu) angeben. Zuerst werden die Modelle des Dienstes abgefragt; antwortet er nicht oder lehnt den Schlüssel ab, wird nichts gespeichert. Antwortet wie status. Erfordert platform.admin, nur für Personen"
+
+[labels.de.model.ai.action.disconnect]
+label = "Trennen"
+description = "Den verbundenen KI-Dienst und seinen Schlüssel vergessen: die Instanz fragt wieder den der Serverumgebung, falls es einen gibt. Antwortet wie status. Erfordert platform.admin, nur für Personen"
+
+[labels.de.model.ai.action.refresh_models]
+label = "Modelle abrufen"
+description = "Den verwendeten KI-Dienst fragen, welche Modelle er jetzt hat. Antwortet wie status. Erfordert platform.admin, nur für Personen"

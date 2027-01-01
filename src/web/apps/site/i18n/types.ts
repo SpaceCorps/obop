@@ -72,6 +72,7 @@ export interface Messages {
     prev: string;
     next: string;
     copy: string;
+    copyMarkdown: string;
     copied: string;
     markdownVersion: string;
     notTranslatedTitle: string;

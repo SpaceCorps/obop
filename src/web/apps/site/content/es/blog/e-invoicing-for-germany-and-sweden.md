@@ -1,6 +1,7 @@
 ---
 title: "Factura electrónica para Alemania y Suecia: qué estamos desarrollando"
 description: "Alemania hace obligatoria la factura electrónica estructurada entre empresas del país a partir de 2028, y los compradores públicos suecos ya la reciben. Así planea obop leer, comprobar y generar estas facturas, y esto es lo que ya existe."
+screenshot: "/pictures/apps/invoicing.png"
 date: "2026-12-11"
 author: "Abhinav Singh"
 ---

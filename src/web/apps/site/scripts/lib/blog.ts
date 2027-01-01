@@ -13,6 +13,16 @@ export interface Post {
   description: string;
   date: string;
   author?: string;
+  screenshot?: string;
+}
+
+/** Use a post's first product screenshot, skipping illustrations. Text-only posts can name one. */
+export function postScreenshot(body: string, cover?: string): string | undefined {
+  if (cover) return cover;
+  for (const [, src] of body.matchAll(/<img\b[^>]*?\bsrc="(\/blog\/[^"]+)"/g)) {
+    if (src && !src.includes("/diagram-")) return src;
+  }
+  return undefined;
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;

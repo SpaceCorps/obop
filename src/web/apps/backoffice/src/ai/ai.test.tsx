@@ -1734,11 +1734,10 @@ describe("Customize, AI", () => {
       reason: "AI is not set up on this instance.",
     };
     await screen();
-    // Administrators are told what to set (U040).
+    // Administrators are told what to do (U040).
     expect(document.body.textContent).toContain(
-      "Set OBOP_AI_BASE_URL and OBOP_AI_KEY (and OBOP_AI_MODEL) where this instance runs, then start it again.",
+      "Connect a model service below and switch a model on.",
     );
-    expect(document.body.textContent).toContain("The assistant answers as soon as it is set up.");
   });
 
   it("offers the models the server lists and saves the choice alone", async () => {
@@ -2385,6 +2384,9 @@ describe("Customize, AI agents", () => {
     expect(changes()).toEqual([
       {
         allowed_groups: [],
+        enabled_models: null,
+        model_groups: null,
+        module_models: null,
         module_levels: { crm: 1 },
         disabled_modules: ["crm", "hr", "invoicing"],
         external_level: "off",

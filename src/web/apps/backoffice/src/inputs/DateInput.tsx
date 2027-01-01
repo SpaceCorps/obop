@@ -4,6 +4,7 @@
 // a time box; the zone is named only when it is not the browser's own. What is typed with an offset
 // (`+02:00`, `Z`) still means that instant.
 import {
+  useContext,
   useEffect,
   useId,
   useRef,
@@ -17,7 +18,7 @@ import { getTime } from "../api.ts";
 import { companyDay } from "../format.ts";
 import { fromZonedInput } from "../instants.ts";
 import { Icon } from "../ui.tsx";
-import { useTypedText, type BaseInputProps } from "./common.ts";
+import { FollowsValue, useTypedText, type BaseInputProps } from "./common.ts";
 import { clockText, parseClock, parseRegionDate, regionDate, regionPattern } from "./display.ts";
 import { useAnchored } from "./popover.ts";
 
@@ -64,8 +65,25 @@ export function CalendarGrid({
   const weeks = days[35]!.getMonth() === month.getMonth() ? 6 : 5;
   const today = todayIso();
 
+  // A value that changes under the open calendar of a list cell takes the highlighted day with it, so
+  // that Enter does not put the old day back. Not once the person moved to another day: that is
+  // where they are going. The keyboard stays in the time box, if it is there.
+  const follows = useContext(FollowsValue);
+  const began = useRef(start);
+  const quiet = useRef(false);
   useEffect(() => {
-    grid.current?.querySelector<HTMLButtonElement>(`[data-day="${focus}"]`)?.focus();
+    const was = began.current;
+    began.current = start;
+    if (!follows || start === was || focus !== was) return;
+    quiet.current = !grid.current?.contains(document.activeElement);
+    setFocus(start);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [start]);
+
+  useEffect(() => {
+    if (!quiet.current)
+      grid.current?.querySelector<HTMLButtonElement>(`[data-day="${focus}"]`)?.focus();
+    quiet.current = false;
   }, [focus]);
 
   const move = (n: number) => {
@@ -294,8 +312,15 @@ function zonedText(form: string): string {
  */
 function ClockBox({ value, onPick }: { value: string; onPick: (hhmm: string) => void }) {
   const [text, setText] = useState(value);
-  useEffect(() => setText(value), [value]);
+  // In a list cell, what is being typed stays when the value changes otherwise.
+  const follows = useContext(FollowsValue);
+  const typing = useRef(false);
+  useEffect(() => {
+    if (!follows || !typing.current) setText(value);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
   const take = () => {
+    typing.current = false;
     const min = parseClock(text);
     if (min === null) setText(value);
     else if (clockText(min) !== value) onPick(clockText(min));
@@ -309,7 +334,10 @@ function ClockBox({ value, onPick }: { value: string; onPick: (hhmm: string) => 
       className="num timein"
       title={t("Type 14:30, 1430 or 14")}
       value={text}
-      onChange={(e) => setText(e.target.value)}
+      onChange={(e) => {
+        typing.current = true;
+        setText(e.target.value);
+      }}
       onBlur={take}
       onKeyDown={(e) => {
         if (e.key === "Enter") {

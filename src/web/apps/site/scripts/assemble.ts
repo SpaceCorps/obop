@@ -25,6 +25,7 @@ import {
   blogMarkdown,
   isPost,
   localPosts,
+  postScreenshot,
   postDate,
   postEyebrow,
   type Post,
@@ -229,6 +230,7 @@ export function assemble(): PageRecord[] {
       path,
       title: raw.fm["title"]!,
       description: raw.fm["description"]!,
+      screenshot: postScreenshot(raw.body, raw.fm["screenshot"]),
       date: postDate(raw.fm, raw.file),
       author: raw.fm["author"],
     }));

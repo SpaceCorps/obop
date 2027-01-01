@@ -1,5 +1,5 @@
 pub const USAGE: &str = "usage: obop <command>
-  --version                                     the name, the core version and the commit the build was made from: obop 0.2.6 (abcdef012345)
+  --version                                     the name, the core version and the commit the build was made from: obop 0.2.7 (abcdef012345)
   modules labels TARGET LANG                    a label template (every translatable text, English values) for a module, bundled package or FILE
   modules check [--complete] [--catalog] [FILE...]
                                                 the install gate over linked modules, or over package files (no database):
@@ -343,14 +343,16 @@ pub const USAGE: &str = "usage: obop <command>
                                                 Sign in to a running instance. Stores a scoped agent token
                                                 (--as-me keeps your own session). Then `whoami`, `logout`,
                                                 `remote commands [TEXT]` and `remote call MODEL COMMAND KEY=VALUE`
-  upload FILE --field MODEL.FIELD [--record ID] [--content-type TYPE] [--url URL] [--token TOKEN]
+  upload FILE [--field MODEL.FIELD [--record ID]] [--content-type TYPE] [--url URL] [--token TOKEN]
                                                 store FILE as an upload for the image or file field MODEL.FIELD, with the checks of
                                                 POST /api/blobs (type, size, the groups of the field), and print its id, type, size
                                                 and SHA-256 as JSON; --record ID then sets that field of the record (the `update`
                                                 command, as you). The type is taken from the file name unless --content-type says it.
                                                 With --url https://HOST (or OBOP_URL) the file goes to that running instance over
                                                 its REST API, not into the database of --db. An upload that no record takes is
-                                                removed after a day
+                                                removed after a day. Without --field the file is filed in Documents
+  remote upload FILE... [--field MODEL.FIELD [--record ID]] [--content-type TYPE]
+                                                upload to the instance of `login`; without --field each file becomes a document
 global options
   --db URL              sqlite://obop.db (default, local), postgres://user:pass@host/db, memory:
                         (or OBOP_DATABASE_URL)

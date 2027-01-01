@@ -34,6 +34,21 @@ const launcher = (page: Page) =>
   page.locator(".topbar").getByRole("button", { name: "Open the app launcher" });
 const avatar = (page: Page) => page.locator(".topbar").getByRole("button", { name: "Account" });
 
+test("the home panel keeps the same gap below the bar as at the sides", async ({
+  page,
+  signIn,
+}) => {
+  await signIn("root", "/");
+  for (const width of [1440, 768, WIDE.width, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    const bar = await box(page.locator(".topbar"));
+    const home = await box(page.locator(".main.home"));
+    const gutter = width === 375 ? 0 : 12;
+    expect(home.y - bar.y - bar.height).toBe(gutter);
+    expect(home.x - Math.max(0, (width - CAP) / 2)).toBe(gutter);
+  }
+});
+
 test.describe("on an ultrawide window the shell is one centred column", () => {
   test.use({ viewport: WIDE });
 

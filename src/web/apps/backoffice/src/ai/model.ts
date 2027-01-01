@@ -5,6 +5,17 @@ import { tx } from "@obop/ui";
 /** `claude-<family>-<major>-<minor>`, the ids of the hosted plans. */
 const CLAUDE = /^claude-([a-z]+)-(\d+)-(\d+)$/;
 
+/** `gpt-<version>` with or without its variant, the ids of OpenAI's chat models. */
+const GPT = /^gpt-(\d+(?:\.\d+)?[a-z]?)((?:-[a-z]+)*)$/;
+
+const capital = (word: string) => `${word.slice(0, 1).toUpperCase()}${word.slice(1)}`;
+
+/** The maker's family of a model, for a list that groups them. */
+export function modelMaker(id: string): "Claude" | "ChatGPT" | null {
+  if (id.startsWith("claude-")) return "Claude";
+  return /^(gpt-|chat-|o\d)/.test(id) ? "ChatGPT" : null;
+}
+
 const parts = (id: string) => {
   const m = CLAUDE.exec(id);
   if (!m) return null;
@@ -15,11 +26,14 @@ const parts = (id: string) => {
 /** "Claude Sonnet 5.6" for `claude-sonnet-5-6`; an id of another shape is shown as it is. */
 export function modelName(id: string): string {
   const p = parts(id);
-  return p ? `Claude ${p.name}` : id;
+  if (p) return `Claude ${p.name}`;
+  const g = GPT.exec(id);
+  if (!g) return id;
+  return [`GPT-${g[1]}`, ...g[2]!.split("-").filter(Boolean).map(capital)].join(" ");
 }
 
 /** The name without its maker ("Sonnet 5.6"), for where there is little room. */
-export const shortModelName = (id: string): string => parts(id)?.name ?? id;
+export const shortModelName = (id: string): string => parts(id)?.name ?? modelName(id);
 
 /** What tells the families apart, in a few words; nothing for a model of another kind. */
 export function modelHint(id: string): string | undefined {

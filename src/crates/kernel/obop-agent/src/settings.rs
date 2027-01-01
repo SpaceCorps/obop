@@ -115,6 +115,8 @@ pub(crate) fn env(name: &str) -> Option<String> {
 /// The most models an instance lists, and the longest name: the list is the operator's own, but it
 /// is text from the environment and it ends up in a reply.
 const MAX_MODELS: usize = 16;
+/// The most models an administrator switches on in Customize, AI agents.
+pub const MAX_ENABLED: usize = 64;
 const MAX_MODEL_CHARS: usize = 80;
 
 /// A model name as the settings keep it: trimmed, with only the characters a model id has.
@@ -205,20 +207,33 @@ impl Config {
     /// hold (an unknown name, or one the plan no longer has). A chat may have another one of the
     /// list, which the person picked with `ai.send`.
     pub fn model_in_use(&self, stored: Option<&str>) -> ModelChoice {
-        match stored.map(str::trim).filter(|s| !s.is_empty()) {
-            None => ModelChoice {
-                model: self.model.clone(),
-                note: None,
-            },
-            Some(s) if self.models.iter().any(|m| m == s) => ModelChoice {
-                model: s.to_string(),
-                note: None,
-            },
-            Some(_) => ModelChoice {
-                model: self.model.clone(),
-                note: Some(MODEL_NOT_ALLOWED.to_string()),
-            },
-        }
+        choose(&self.models, stored, &self.model)
+    }
+}
+
+/// The model to ask among `models`: the `stored` one when it is there, else `fallback` when it is
+/// there, else the first. The note says that a stored one does not hold any more. With an empty
+/// list the model is empty.
+pub fn choose(models: &[String], stored: Option<&str>, fallback: &str) -> ModelChoice {
+    let default = models
+        .iter()
+        .find(|m| *m == fallback)
+        .or_else(|| models.first())
+        .cloned()
+        .unwrap_or_default();
+    match stored.map(str::trim).filter(|s| !s.is_empty()) {
+        None => ModelChoice {
+            model: default,
+            note: None,
+        },
+        Some(s) if models.iter().any(|m| m == s) => ModelChoice {
+            model: s.to_string(),
+            note: None,
+        },
+        Some(_) => ModelChoice {
+            model: default,
+            note: Some(MODEL_NOT_ALLOWED.to_string()),
+        },
     }
 }
 
@@ -255,6 +270,15 @@ pub struct AiSettings {
     /// `ai.model` as stored, before it is held to the allowed list ([`Config::model_in_use`]): a
     /// plan can lose a model after it was chosen.
     pub model: Option<String>,
+    /// The models an administrator switched on: `None` is the list of the environment
+    /// (`OBOP_AI_MODELS`), or none while an endpoint was connected and nothing was chosen.
+    pub enabled_models: Option<Vec<String>>,
+    /// Who may use a model, by model: the people who hold one of these groups, and
+    /// administrators always. A model that is not named is for everyone who may use AI.
+    pub model_groups: BTreeMap<String, Vec<String>>,
+    /// Which models may work with an app, by module id: the apps that are named are reached by
+    /// these models only, the others by every model.
+    pub module_models: BTreeMap<String, Vec<String>>,
 }
 
 /// What agents outside the app may do.
@@ -297,6 +321,31 @@ impl AiSettings {
         )
     }
 
+    /// The models that are on, before who asks: the administrator's list, else `fallback`.
+    pub fn models_on(&self, fallback: &[String]) -> Vec<String> {
+        self.enabled_models
+            .clone()
+            .unwrap_or_else(|| fallback.to_vec())
+    }
+
+    /// Whether a person who holds `held` may use `model`.
+    pub fn may_use_model<'a>(&self, model: &str, held: impl IntoIterator<Item = &'a str>) -> bool {
+        obop_agent_policy::may_use(
+            held,
+            obop_commands::ADMIN_GROUP,
+            self.model_groups.get(model).map(Vec::as_slice),
+        )
+    }
+
+    /// The apps that `model` may not work with.
+    pub fn apps_closed_to(&self, model: &str) -> Vec<String> {
+        self.module_models
+            .iter()
+            .filter(|(_, models)| !models.iter().any(|m| m == model))
+            .map(|(app, _)| app.clone())
+            .collect()
+    }
+
     /// The rules of the assistant in the app.
     pub fn assistant_rules(&self) -> Rules {
         Rules {
@@ -321,11 +370,14 @@ impl AiSettings {
 }
 
 /// The keys that say who may use AI and what agents may do: read strictly.
-const RESTRICTIONS: [&str; 4] = [
+const RESTRICTIONS: [&str; 7] = [
     "allowed_groups",
     "module_levels",
     "external_level",
     "disabled_modules",
+    "enabled_models",
+    "model_groups",
+    "module_models",
 ];
 
 fn unreadable(key: &str) -> String {
@@ -343,6 +395,23 @@ fn names(ai: &Map<String, J>, key: &str) -> Result<Option<Vec<String>>, String> 
             .map(|v| v.as_str().map(String::from).ok_or_else(|| unreadable(key)))
             .collect::<Result<_, _>>()
             .map(Some),
+        Some(_) => Err(unreadable(key)),
+    }
+}
+
+/// An object of names to lists of names.
+fn named_lists(ai: &Map<String, J>, key: &str) -> Result<BTreeMap<String, Vec<String>>, String> {
+    match ai.get(key) {
+        None | Some(J::Null) => Ok(BTreeMap::new()),
+        Some(J::Object(o)) => o
+            .keys()
+            .map(|k| {
+                names(o, k)
+                    .map_err(|_| unreadable(key))?
+                    .map(|l| (k.clone(), l))
+                    .ok_or_else(|| unreadable(key))
+            })
+            .collect(),
         Some(_) => Err(unreadable(key)),
     }
 }
@@ -489,6 +558,7 @@ fn readable(ai: &Map<String, J>, key: &str) -> bool {
     match key {
         "module_levels" => app_levels(ai).is_ok(),
         "external_level" => external(ai).is_ok(),
+        "model_groups" | "module_models" => named_lists(ai, key).is_ok(),
         _ => names(ai, key).is_ok(),
     }
 }
@@ -524,6 +594,9 @@ pub(crate) fn parsed(ai: &Map<String, J>, cfg: &Config) -> Result<AiSettings, St
             .and_then(J::as_str)
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty()),
+        enabled_models: names(ai, "enabled_models")?,
+        model_groups: named_lists(ai, "model_groups")?,
+        module_models: named_lists(ai, "module_models")?,
     })
 }
 
@@ -648,6 +721,54 @@ impl Change {
                 "modules left alone from {} to {}",
                 was("disabled_modules", modules(before)),
                 modules(after)
+            ));
+        }
+        let lists = |l: &BTreeMap<String, Vec<String>>| {
+            if l.is_empty() {
+                return "none".to_string();
+            }
+            let mut parts: Vec<String> = l
+                .iter()
+                .take(20)
+                .map(|(k, v)| {
+                    let v: Vec<String> = v.iter().take(8).map(|x| named(x)).collect();
+                    format!("{}: {}", named(k), v.join(" "))
+                })
+                .collect();
+            if l.len() > parts.len() {
+                parts.push("more".into());
+            }
+            parts.join(", ")
+        };
+        let on = |s: &AiSettings| match &s.enabled_models {
+            None => "the default".to_string(),
+            Some(l) if l.is_empty() => "none".to_string(),
+            Some(l) => l
+                .iter()
+                .take(20)
+                .map(|x| named(x))
+                .collect::<Vec<_>>()
+                .join(", "),
+        };
+        if unreadable("enabled_models") || before.enabled_models != after.enabled_models {
+            out.push(format!(
+                "models on from {} to {}",
+                was("enabled_models", on(before)),
+                on(after)
+            ));
+        }
+        if unreadable("model_groups") || before.model_groups != after.model_groups {
+            out.push(format!(
+                "who may use a model from {} to {}",
+                was("model_groups", lists(&before.model_groups)),
+                lists(&after.model_groups)
+            ));
+        }
+        if unreadable("module_models") || before.module_models != after.module_models {
+            out.push(format!(
+                "models of apps from {} to {}",
+                was("module_models", lists(&before.module_models)),
+                lists(&after.module_models)
             ));
         }
         out.join("; ")

@@ -4,10 +4,9 @@
 // row of its own (D118) and read with `ai.status`; `ai.configure` changes it, `ai.autonomy_set` the
 // level. Reached from the set-up card's step "Choose how much the agent does".
 //
-// What the server says is shown as it is: an assistant that the instance's environment turns off
-// (`OBOP_AI=off`) is not switched on by this screen, so the switch says so and cannot be used; an
-// instance with no model connected says that too, because the model, its endpoint and its key come
-// from the environment and not from here. A status that cannot be read is an error with a retry,
+// The model service, its models and who may use which are in ModelAccess.tsx. What the server says
+// is shown as it is: an assistant that the instance's environment turns off (`OBOP_AI=off`) is not
+// switched on by this screen, so the switch says so and cannot be used. A status that cannot be read is an error with a retry,
 // never a switch drawn "on" from defaults (audit SET leftovers).
 import { useEffect, useState } from "react";
 import { Button, Notice, Select, Spinner, Switch, t } from "@obop/ui";
@@ -18,6 +17,8 @@ import { AgentApps, ExternalAgents, NeverList, WhoCanUse } from "./AgentAccess.t
 import { aiConfigure, aiReach, aiStatus, type AiChange, type AiStatus } from "./aiApi.ts";
 import { aiStatusChanged } from "./AiEntry.tsx";
 import { AutonomyStep } from "./AutonomyStep.tsx";
+import { AiService, ModelAccess } from "./ModelAccess.tsx";
+import { modelName } from "./model.ts";
 import { noticeText } from "./problems.tsx";
 
 export function AiSettings({
@@ -107,6 +108,9 @@ export function AiSettings({
     for (const app of reach.value.apps) if (app.id) every.add(app.id);
     await keep({
       allowed_groups: [],
+      enabled_models: null,
+      model_groups: null,
+      module_models: null,
       module_levels: now.module_levels ?? null,
       disabled_modules: [...every].sort(),
       external_level: "off",
@@ -150,9 +154,7 @@ export function AiSettings({
       )}
       {notSet && (
         <Notice tone="warning" title={t("AI is not set up")}>
-          {t(
-            "Set OBOP_AI_BASE_URL and OBOP_AI_KEY (and OBOP_AI_MODEL) where this instance runs, then start it again.",
-          )}
+          {t("Connect a model service below and switch a model on.")}
         </Notice>
       )}
       <Switch
@@ -161,7 +163,17 @@ export function AiSettings({
         disabled={busy || envOff}
         onChange={(e) => void save({ enabled: e.target.checked })}
       />
-      {notSet && <p className="hint">{t("The assistant answers as soon as it is set up.")}</p>}
+      <AiService
+        key={status.provider?.base_url ?? ""}
+        token={token}
+        provider={status.provider ?? undefined}
+        onStatus={(s) => {
+          setStatus(s);
+          aiStatusChanged();
+        }}
+        notify={notify}
+      />
+      <ModelAccess token={token} apps={apps} status={status} busy={busy} save={keep} />
       {models.length > 1 && (
         <Select
           label={t("AI model")}
@@ -174,7 +186,7 @@ export function AiSettings({
           )}
           {models.map((m) => (
             <option key={m} value={m}>
-              {m}
+              {modelName(m)}
             </option>
           ))}
         </Select>

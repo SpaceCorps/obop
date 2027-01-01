@@ -20,6 +20,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 mod access;
+mod providers;
 
 #[tokio::test]
 async fn a_quarter_of_my_time_is_reviewed_in_one_scoped_read() {
@@ -4518,6 +4519,9 @@ async fn the_chat_commands_are_on_every_surface_for_a_person_and_for_no_other_ca
             "autonomy_get",
             "autonomy_set",
             "configure",
+            "connect",
+            "disconnect",
+            "refresh_models",
             "reach",
             "send",
             "status",

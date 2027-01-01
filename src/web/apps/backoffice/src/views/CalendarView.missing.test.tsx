@@ -126,8 +126,17 @@ const Data = () => {
   data = useData();
   return null;
 };
+/**
+ * Moves the clock on. `setTimeout` is faked, so the view's wait ends only when a test moves the
+ * clock that far, and never because the machine is slow.
+ */
+const advance = (ms: number) =>
+  act(async () => {
+    await vi.advanceTimersByTimeAsync(ms);
+  });
+/** Lets the answers that are there be shown; the clock stands still. */
 const settle = async () => {
-  for (let i = 0; i < 5; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
+  for (let i = 0; i < 5; i++) await advance(0);
 };
 async function show(model: ModelMeta = leave, more: Partial<ViewProps> = {}) {
   const props = {
@@ -198,8 +207,10 @@ const DAYS = ".monthgrid, .weeklist, .tg";
 const busy = () => container.querySelector(DAYS)?.getAttribute("aria-busy") === "true";
 const signs = () => container.querySelectorAll(".cal-wait").length;
 const said = () => container.querySelector(".viewbar [role=status]")?.textContent;
+/** Shorter than a wait that is worth a sign. */
+const moment = () => advance(250);
 /** Longer than a wait that is not worth a sign. */
-const long = () => act(async () => new Promise((r) => setTimeout(r, 350)));
+const long = () => advance(350);
 /** Gives all that wait, the oldest first. */
 const answerAll = async () => {
   hold = false;
@@ -228,7 +239,7 @@ const phone = () =>
 beforeEach(async () => {
   provideCatalogue("en", {});
   await setLanguage("en");
-  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
   vi.setSystemTime(new Date("2027-03-10T09:30:00Z"));
   vi.stubGlobal("fetch", vi.fn(server));
   failing = [];
@@ -535,13 +546,14 @@ describe("a month or week that is still loading", () => {
     hold = true;
     await show(leave, { newWith: made });
     expect(busy()).toBe(true);
+    await moment();
     expect(signs()).toBe(0);
     expect(said()).toBe("");
     const day = () => container.querySelector<HTMLButtonElement>(".daycell.today .daynum")!;
     expect(day().disabled).toBe(true);
     await act(async () => day().click());
     expect(made).not.toHaveBeenCalled();
-    await long();
+    await advance(100); // 350 in all, as long() is
     expect(signs()).toBe(42);
     expect(said()).toBe("Loading");
     expect(day().disabled).toBe(true);
@@ -646,8 +658,9 @@ describe("a month or week that is still loading", () => {
     const filter = [{ field: "name", op: "eq", value: "Ben" }] as ServerFilter[];
     await show(leave, { server: { filter, order: [] } });
     expect(busy()).toBe(true);
+    await moment();
     expect(names()).toEqual(["Anna", "Ben", "Cara"]);
-    await long();
+    await advance(100); // 350 in all, as long() is
     expect(names()).toEqual([]);
     await answerAll();
     expect(names()).toEqual(["Ben"]);

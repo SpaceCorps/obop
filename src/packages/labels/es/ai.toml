@@ -280,3 +280,43 @@ description = "status: los identificadores de los chats de la persona que tienen
 [labels.es.model.ai.field.recommendation]
 label = "Modelo recomendado"
 description = "Modelo sugerido entre los que tienes disponibles y uso recomendado, si se conoce"
+
+[labels.es.model.ai.field.base_url]
+label = "Dirección"
+description = "connect: la dirección de un servicio de IA que habla la API Anthropic Messages, como un proxy LiteLLM (que también sirve modelos de otros fabricantes)"
+
+[labels.es.model.ai.field.api_key]
+label = "Clave API"
+description = "connect: la clave de ese servicio; si se omite, se conserva la guardada cuando la dirección es la misma. Se guarda cifrada y ningún comando la devuelve"
+
+[labels.es.model.ai.field.in_eu]
+label = "Datos en la UE"
+description = "connect: usted declara que este servicio conserva los datos en la UE"
+
+[labels.es.model.ai.field.provider]
+label = "Proveedor"
+description = "status, para un administrador: dónde se consulta el modelo: source (screen, environment o none), base_url, key_set, in_eu, los modelos de chat que el servicio nombró por última vez (catalogue) y cuándo (fetched_at)"
+
+[labels.es.model.ai.field.enabled_models]
+label = "Modelos activados"
+description = "configure: los modelos activados, una lista, o null para la lista del servidor; status, para un administrador: los modelos activados"
+
+[labels.es.model.ai.field.model_groups]
+label = "Grupos por modelo"
+description = "configure: quién puede usar un modelo: un objeto de identificador de modelo a una lista de grupos de permisos, o null sin límite (los administradores siempre pueden; lista vacía: solo administradores; un modelo no nombrado: todos los que pueden usar la IA)"
+
+[labels.es.model.ai.field.module_models]
+label = "Modelos por aplicación"
+description = "configure: qué modelos pueden trabajar con una aplicación: un objeto de identificador de módulo a una lista de identificadores de modelos, o null sin límite (aplicación no nombrada: todos los modelos; lista vacía: ninguno)"
+
+[labels.es.model.ai.action.connect]
+label = "Conectar"
+description = "Conectar el servicio de IA al que consulta esta instancia, en lugar del entorno del servidor: indique base_url y api_key (y in_eu). Primero se piden sus modelos al servicio; no se guarda nada si no responde o rechaza la clave. Responde como status. Requiere platform.admin, solo personas"
+
+[labels.es.model.ai.action.disconnect]
+label = "Desconectar"
+description = "Olvidar el servicio de IA conectado y su clave: la instancia vuelve a consultar el del entorno del servidor, si lo hay. Responde como status. Requiere platform.admin, solo personas"
+
+[labels.es.model.ai.action.refresh_models]
+label = "Actualizar modelos"
+description = "Preguntar al servicio de IA en uso qué modelos tiene ahora. Responde como status. Requiere platform.admin, solo personas"

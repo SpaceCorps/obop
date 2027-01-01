@@ -669,6 +669,7 @@
 .dialog .pos-sum + .field,
 .dialog .field + .notice,
 .dialog .notice + .field,
+.pos-close .notice + .notice,
 .dialog .field + .field,
 .dialog .field + .hint,
 .dialog .pos-cash > .switcher + .field {
