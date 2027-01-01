@@ -435,6 +435,57 @@ describe("Tab in a dialog", () => {
     expect(focused()).toBe("Product");
   });
 
+  it("goes back to what was drawn before a control that only lost the focus", async () => {
+    function Rows() {
+      const [more, set] = useState(false);
+      return (
+        <Dialog bare title="Rows" onClose={noop}>
+          <button>Row one</button>
+          {more && <button>Row two</button>}
+          <button onClick={() => set(true)}>Show more</button>
+          <button>Delete</button>
+        </Dialog>
+      );
+    }
+    await render(<Rows />);
+    await focus(el("Show more"));
+    await run(() => el("Show more").click());
+    await toBody();
+    await tab(true);
+    expect(focused()).toBe("Row two");
+  });
+
+  it("forgets the spot pressed once the focus has gone elsewhere", async () => {
+    function Value() {
+      const [editing, set] = useState(false);
+      return (
+        <Dialog bare title="Field" onClose={noop}>
+          <input aria-label="Name" />
+          {editing && (
+            <input
+              aria-label="Value"
+              autoFocus
+              onKeyDown={(e) => e.key === "Enter" && set(false)}
+            />
+          )}
+          <input aria-label="Note" />
+          <button onClick={() => set(true)}>Set value</button>
+          <button>Delete</button>
+        </Dialog>
+      );
+    }
+    await render(<Value />);
+    await pressOn(el("Set value"), el("Set value"));
+    await run(() => el("Set value").click());
+    expect(focused()).toBe("Value");
+    await run(() => {
+      el("Value").dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    // Enter closes the field: Tab goes on from its place, not from the button pressed to open it.
+    await tab();
+    expect(focused()).toBe("Note");
+  });
+
   it("wraps as usual from a control a script focused under another dialog", async () => {
     let set: (s: { row: boolean; upper: boolean }) => void = noop;
     function Lines() {

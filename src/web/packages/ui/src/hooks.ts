@@ -129,7 +129,15 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
       );
       last = { el, before: before.reverse() };
     };
-    const enter = (e: FocusEvent) => remember(e.target as Element);
+    // Where the mouse last went down. In the modal, what takes no focus (plain text, and in Safari
+    // also a button) leaves focus on what lies round it, and Tab goes on from the spot pressed.
+    let pressed: Element | null = null;
+    const enter = (e: FocusEvent) => {
+      const el = e.target as Element;
+      // Focus gone elsewhere since the press: the spot no longer says where the person is.
+      if (pressed && !el.contains(pressed)) pressed = null;
+      remember(el);
+    };
     root.addEventListener("focusin", enter);
     // A side sheet can switch on under an open dialog (the window made narrow): the dialog keeps
     // the focus.
@@ -145,9 +153,6 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
       if (!root.contains(document.activeElement))
         (tabStops(root, null).find(canFocus) ?? root).focus();
     }
-    // Where the mouse last went down. In the modal, what takes no focus (plain text, and in Safari
-    // also a button) leaves focus on what lies round it, and Tab goes on from the spot pressed.
-    let pressed: Element | null = null;
     const press = (e: MouseEvent) => {
       pressed = e.target as Element;
       remember(pressed.closest?.(FOCUSABLE));
@@ -174,12 +179,13 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
       pressed = null;
       const from = on ?? spot ?? (inside === root && gone ? null : inside);
       const order = back ? [...stops].reverse() : stops;
-      // Only a few browsers know where a control that has gone was, so it is not left to them. Tab
-      // goes on from the control before it, not to what followed it: what is now drawn in its place
-      // (the files of a folder just opened) is then not passed by. Shift+Tab goes to that control.
+      // Only a few browsers know where a control that has gone was, so it is not left to them. One
+      // still there says it. Of one that is not: Tab goes on from the control before it, not to what
+      // followed it, so that what is now drawn in its place (the files of a folder just opened) is
+      // not passed by, and Shift+Tab goes to that control.
       const alive = (el: HTMLElement) => stops.includes(el) && canFocus(el);
-      const start =
-        from ?? (back || !last ? null : root.contains(last.el) ? last.el : last.before.find(alive));
+      const here = last && root.contains(last.el) ? last.el : null;
+      const start = from ?? here ?? (back ? null : last?.before.find(alive));
       const next = start
         ? order.find((el) => start.compareDocumentPosition(el) & way && canFocus(el))
         : back
