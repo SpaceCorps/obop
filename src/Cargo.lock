@@ -2146,6 +2146,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-mail-html"
+version = "0.2.7"
+dependencies = [
+ "ammonia",
+ "pulldown-cmark",
+]
+
+[[package]]
+name = "obop-mail-html-tests"
+version = "0.2.7"
+dependencies = [
+ "obop-mail-html",
+]
+
+[[package]]
 name = "obop-mail-mime"
 version = "0.2.7"
 dependencies = [
