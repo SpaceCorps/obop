@@ -7,6 +7,7 @@ import { call, type Row } from "../../api.ts";
 import { useData } from "../../data.tsx";
 import { formatDate, money, rowCurrency } from "../../format.ts";
 import type { RecordExtProps } from "../../extensions.ts";
+import { useOrderLines } from "./orderLines.ts";
 import { PrintSheet } from "./PrintSheet.tsx";
 import "./sales.css";
 
@@ -45,7 +46,7 @@ export function PrintQuote({ busy }: RecordExtProps) {
 /** The quotation as it prints: hidden on screen, the only thing on paper (PrintSheet). */
 export function QuoteDocument({ row }: RecordExtProps) {
   const d = useData();
-  const lines = useChildren("sale_order_line", "order_id", row.id) ?? [];
+  const { lines, missing } = useOrderLines("sale_order_line", row.id);
   const cur = rowCurrency(row);
   const title =
     row.state === "confirmed"
@@ -90,6 +91,11 @@ export function QuoteDocument({ row }: RecordExtProps) {
             </tr>
           </thead>
           <tbody>
+            {missing && (
+              <tr>
+                <td colSpan={4}>{missing}</td>
+              </tr>
+            )}
             {lines.map((l) => (
               <tr key={l.id}>
                 <td>{str(l.description) || d.refText("product", str(l.product_id))}</td>
