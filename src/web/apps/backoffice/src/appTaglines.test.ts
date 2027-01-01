@@ -20,6 +20,7 @@ const BUILT_IN = [
   "crm",
   "sales",
   "invoicing",
+  "calendar",
   "connectors",
   "mileage",
   "jobs",

@@ -4,7 +4,13 @@ import { call } from "./api.ts";
 
 type Status = { connected: boolean; gmail: boolean; calendar: boolean; setup?: string };
 
-export function PersonalGoogle({ token }: { token: string }) {
+export function PersonalGoogle({
+  token,
+  calendarOnly = false,
+}: {
+  token: string;
+  calendarOnly?: boolean;
+}) {
   const [status, setStatus] = useState<Status>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useWorded();
@@ -22,7 +28,11 @@ export function PersonalGoogle({ token }: { token: string }) {
   async function change(connect: boolean) {
     setBusy(true);
     setError(null);
-    const r = await call(token, connect ? "personal_google.connect" : "personal_google.disconnect");
+    const r = await call(
+      token,
+      connect ? "personal_google.connect" : "personal_google.disconnect",
+      connect && calendarOnly ? { calendar_only: true } : {},
+    );
     setBusy(false);
     if (r.kind !== "ok") {
       setError(
@@ -51,7 +61,7 @@ export function PersonalGoogle({ token }: { token: string }) {
   return (
     <section className="stack" aria-labelledby="personal-google">
       <h3 id="personal-google" className="overline">
-        {t("Gmail and Google Calendar")}
+        {calendarOnly ? t("Google Calendar") : t("Gmail and Google Calendar")}
       </h3>
       <p>
         {status.connected
@@ -61,15 +71,24 @@ export function PersonalGoogle({ token }: { token: string }) {
             ]
               .filter(Boolean)
               .join(" · ")
-          : t(
-              "Connect your own Google account to search invoices and check your schedule in chat.",
-            )}
+          : calendarOnly
+            ? t("Show events from your primary Google Calendar.")
+            : t(
+                "Connect your own Google account to search invoices and check your schedule in chat.",
+              )}
       </p>
       <p className="muted">
         {t(
           "Read-only access. The assistant sends requested emails, attachment text and event details to the configured AI service. Answers can remain in chat history.",
         )}
       </p>
+      {calendarOnly && status.gmail && (
+        <Notice tone="warning">
+          {t(
+            "Reconnecting here replaces your Gmail connection. Disconnecting removes both permissions.",
+          )}
+        </Notice>
+      )}
       {status.setup && (
         <p lang="en" className="muted">
           {status.setup}

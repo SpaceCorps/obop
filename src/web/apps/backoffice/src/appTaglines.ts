@@ -9,6 +9,7 @@ const TAGLINES: Record<string, string> = {
   accounting_se: msgx("app tagline", "Swedish VAT and voucher series"),
   appointments: msgx("app tagline", "Bookable resources"),
   base: msgx("app tagline", "People and companies"),
+  calendar: msgx("app tagline", "Plan meetings together"),
   connectors: msgx("app tagline", "Connect your other tools"),
   crm: msgx("app tagline", "Follow your sales leads"),
   dashboards: msgx("app tagline", "Reports and charts"),
