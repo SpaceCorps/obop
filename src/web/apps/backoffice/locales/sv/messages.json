@@ -3757,6 +3757,7 @@
   "Change Microsoft sign-in": "Ändra Microsoft-inloggning",
   "Change settings": "Ändra inställningar",
   "Client secret": "Klienthemlighet",
+  "Copy key": "Kopiera nyckel",
   "Copy redirect address": "Kopiera omdirigeringsadressen",
   "Copy the API key into the field below. On your own DocuSeal server, find it under “Settings”, then “API”.": "Kopiera API-nyckeln till fältet nedan. På din egen DocuSeal-server hittar du den under ”Settings” och sedan ”API”.",
   "Could not bind the account.": "Kontot kunde inte kopplas.",
