@@ -1,232 +1,232 @@
 {
-  "used": {
-    "agents-propose-humans-approve": {
-      "date": "2026-12-14",
-      "slug": "how-obop-agents-propose-and-people-approve"
-    },
-    "one-command-three-doors-cli-rest-mcp": {
-      "date": "2026-12-14",
-      "slug": "one-command-three-doors-cli-rest-mcp"
-    },
-    "self-hosting-obop-docker-postgresql": {
-      "date": "2026-12-14",
-      "slug": "self-hosting-obop-docker-postgresql"
-    },
-    "agent-tokens-scopes-and-revocation": {
-      "date": "2026-12-15",
-      "slug": "obop-agent-tokens-scopes-and-revocation"
-    },
-    "data-model-one-shared-model": {
-      "date": "2026-12-15",
-      "slug": "obop-data-model-one-shared-model"
-    },
-    "masking-personal-data-from-agents": {
-      "date": "2026-12-15",
-      "slug": "masking-personal-data-from-ai-agents"
-    },
-    "writing-an-obop-module-manifest": {
-      "date": "2026-12-16",
-      "slug": "writing-an-obop-module-manifest"
-    },
-    "modules-and-marketplace": {
-      "date": "2026-12-16",
-      "slug": "modules-and-marketplace"
-    },
-    "invoicing-app-gapless-numbers": {
-      "date": "2026-12-16",
-      "slug": "invoicing-app-gapless-numbers"
-    },
-    "e-invoicing-reader-obop-edi": {
-      "date": "2026-12-17",
-      "slug": "e-invoice-reader-obop-edi"
-    },
-    "crm-pipeline-leads": {
-      "date": "2026-12-17",
-      "slug": "crm-pipeline-leads"
-    },
-    "sales-quotations-to-orders": {
-      "date": "2026-12-17",
-      "slug": "sales-quotations-to-orders"
-    },
-    "contacts-and-products-base": {
-      "date": "2026-12-18",
-      "slug": "contacts-and-products-base"
-    },
-    "rest-api-and-openapi": {
-      "date": "2026-12-18",
-      "slug": "obop-rest-api-and-openapi"
-    },
-    "design-system-and-ui-guidelines": {
-      "date": "2026-12-18",
-      "slug": "obop-design-system-and-ui-rules"
-    },
-    "backups-restore-and-migrations": {
-      "date": "2026-12-19",
-      "slug": "backups-restore-and-migrations"
-    },
-    "books-protected-by-the-database": {
-      "date": "2026-12-19",
-      "slug": "books-protected-by-the-database"
-    },
-    "what-obop-is-and-is-not-yet": {
-      "date": "2026-12-19",
-      "slug": "what-obop-is-and-is-not-yet"
-    },
-    "obop-vs-odoo-clean-room": {
-      "date": "2026-12-20",
-      "slug": "obop-and-odoo-clean-room-reimplementation"
-    },
-    "licence-apache-and-no-paid-tier": {
-      "date": "2026-12-20",
-      "slug": "obop-apache-2-licence-and-no-paid-tier"
-    },
-    "german-localization-pack": {
-      "date": "2026-12-20",
-      "slug": "german-localisation-pack-datev-gobd-xrechnung"
-    },
-    "swedish-accounting-sie": {
-      "date": "2026-12-21",
-      "slug": "swedish-accounting-sie-and-the-accounting-se-package"
-    },
-    "connectors-webhooks-and-integrations": {
-      "date": "2026-12-21",
-      "slug": "connectors-webhooks-and-gdpr-data-flows"
-    },
-    "two-factor-and-passkeys": {
-      "date": "2026-12-21",
-      "slug": "two-factor-sign-in-and-passkeys"
-    },
-    "web-shop-and-ecommerce": {
-      "date": "2026-12-22",
-      "slug": "web-shop-and-ecommerce-package"
-    },
-    "helpdesk-package-with-agents": {
-      "date": "2026-12-22",
-      "slug": "helpdesk-package-tickets-and-ai-triage"
-    },
-    "sign-and-documents": {
-      "date": "2026-12-22",
-      "slug": "sign-and-documents-pdf-signing"
-    },
-    "mobile-and-mileage-app": {
-      "date": "2026-12-23",
-      "slug": "obop-mileage-app-gps-trip-tracking"
-    },
-    "pricing-and-hosting-plan": {
-      "date": "2026-12-23",
-      "slug": "obop-pricing-and-hosting"
-    },
-    "equipment-register": {
-      "date": "2026-12-23",
-      "slug": "obop-equipment-register"
-    },
-    "google-sign-in": {
-      "date": "2026-12-24",
-      "slug": "google-sign-in-for-obop-hosted-accounts"
-    },
-    "e-invoice-validation": {
-      "date": "2026-12-24",
-      "slug": "e-invoice-validation-en-16931-obop"
-    },
-    "import-from-open-accounting-sweden": {
-      "date": "2026-12-24",
-      "slug": "import-open-accounting-sweden-into-obop"
-    },
-    "inventory-and-stock": {
-      "date": "2026-12-25",
-      "slug": "inventory-and-stock-moves-in-obop"
-    },
-    "purchase-orders": {
-      "date": "2026-12-25",
-      "slug": "purchase-orders-in-obop"
-    },
-    "projects-and-timesheets": {
-      "date": "2026-12-25",
-      "slug": "projects-and-timesheets-in-obop"
-    },
-    "field-service-jobs": {
-      "date": "2026-12-26",
-      "slug": "field-service-jobs-in-obop"
-    },
-    "file-storage-options": {
-      "date": "2026-12-26",
-      "slug": "obop-file-storage-options"
-    },
-    "knowledge-base-package": {
-      "date": "2026-12-26",
-      "slug": "obop-knowledge-base-package"
-    },
-    "expense-claims": {
-      "date": "2026-12-27",
-      "slug": "expense-claims-in-obop"
-    },
-    "point-of-sale": {
-      "date": "2026-12-27",
-      "slug": "point-of-sale-in-obop"
-    },
-    "manufacturing-orders": {
-      "date": "2026-12-27",
-      "slug": "manufacturing-orders-in-obop"
-    },
-    "hr-employees-and-leave": {
-      "date": "2026-12-28",
-      "slug": "hr-employees-and-leave-in-obop"
-    },
-    "appointments-booking": {
-      "date": "2026-12-28",
-      "slug": "appointments-booking-in-obop"
-    },
-    "events-and-registrations": {
-      "date": "2026-12-28",
-      "slug": "events-and-registrations-in-obop"
-    },
-    "fleet-vehicles": {
-      "date": "2026-12-29",
-      "slug": "fleet-vehicles-in-obop"
-    },
-    "shift-planning": {
-      "date": "2026-12-29",
-      "slug": "shift-planning-in-obop"
-    },
-    "subscriptions-recurring": {
-      "date": "2026-12-29",
-      "slug": "subscriptions-in-obop"
-    },
-    "venue-bookings": {
-      "date": "2026-12-30",
-      "slug": "venue-bookings-in-obop"
-    },
-    "website-builder-package": {
-      "date": "2026-12-30",
-      "slug": "obop-website-package"
-    },
-    "email-marketing": {
-      "date": "2026-12-30",
-      "slug": "email-marketing-in-obop"
-    },
-    "dashboards-package": {
-      "date": "2026-12-31",
-      "slug": "dashboards-in-obop"
-    },
-    "outbound-mail-module": {
-      "date": "2026-12-31",
-      "slug": "obop-outbound-mail"
-    },
-    "observability-health-and-metrics": {
-      "date": "2026-12-31",
-      "slug": "monitoring-an-obop-instance"
-    },
-    "jobs-and-schedules": {
-      "date": "2027-01-01",
-      "slug": "obop-background-jobs-and-schedules"
-    },
-    "instance-branding": {
-      "date": "2027-01-01",
-      "slug": "obop-instance-branding"
-    },
-    "oauth-sign-in-for-mcp-clients": {
-      "date": "2027-01-01",
-      "slug": "obop-mcp-oauth-sign-in"
-    }
+ "used": {
+  "agents-propose-humans-approve": {
+   "date": "2026-12-14",
+   "slug": "how-obop-agents-propose-and-people-approve"
+  },
+  "one-command-three-doors-cli-rest-mcp": {
+   "date": "2026-12-14",
+   "slug": "one-command-three-doors-cli-rest-mcp"
+  },
+  "self-hosting-obop-docker-postgresql": {
+   "date": "2026-12-14",
+   "slug": "self-hosting-obop-docker-postgresql"
+  },
+  "agent-tokens-scopes-and-revocation": {
+   "date": "2026-12-15",
+   "slug": "obop-agent-tokens-scopes-and-revocation"
+  },
+  "data-model-one-shared-model": {
+   "date": "2026-12-15",
+   "slug": "obop-data-model-one-shared-model"
+  },
+  "masking-personal-data-from-agents": {
+   "date": "2026-12-15",
+   "slug": "masking-personal-data-from-ai-agents"
+  },
+  "writing-an-obop-module-manifest": {
+   "date": "2026-12-16",
+   "slug": "writing-an-obop-module-manifest"
+  },
+  "modules-and-marketplace": {
+   "date": "2026-12-16",
+   "slug": "modules-and-marketplace"
+  },
+  "invoicing-app-gapless-numbers": {
+   "date": "2026-12-16",
+   "slug": "invoicing-app-gapless-numbers"
+  },
+  "e-invoicing-reader-obop-edi": {
+   "date": "2026-12-17",
+   "slug": "e-invoice-reader-obop-edi"
+  },
+  "crm-pipeline-leads": {
+   "date": "2026-12-17",
+   "slug": "crm-pipeline-leads"
+  },
+  "sales-quotations-to-orders": {
+   "date": "2026-12-17",
+   "slug": "sales-quotations-to-orders"
+  },
+  "contacts-and-products-base": {
+   "date": "2026-12-18",
+   "slug": "contacts-and-products-base"
+  },
+  "rest-api-and-openapi": {
+   "date": "2026-12-18",
+   "slug": "obop-rest-api-and-openapi"
+  },
+  "design-system-and-ui-guidelines": {
+   "date": "2026-12-18",
+   "slug": "obop-design-system-and-ui-rules"
+  },
+  "backups-restore-and-migrations": {
+   "date": "2026-12-19",
+   "slug": "backups-restore-and-migrations"
+  },
+  "books-protected-by-the-database": {
+   "date": "2026-12-19",
+   "slug": "books-protected-by-the-database"
+  },
+  "what-obop-is-and-is-not-yet": {
+   "date": "2026-12-19",
+   "slug": "what-obop-is-and-is-not-yet"
+  },
+  "obop-vs-odoo-clean-room": {
+   "date": "2026-12-20",
+   "slug": "obop-and-odoo-clean-room-reimplementation"
+  },
+  "licence-apache-and-no-paid-tier": {
+   "date": "2026-12-20",
+   "slug": "obop-apache-2-licence-and-no-paid-tier"
+  },
+  "german-localization-pack": {
+   "date": "2026-12-20",
+   "slug": "german-localisation-pack-datev-gobd-xrechnung"
+  },
+  "swedish-accounting-sie": {
+   "date": "2026-12-21",
+   "slug": "swedish-accounting-sie-and-the-accounting-se-package"
+  },
+  "connectors-webhooks-and-integrations": {
+   "date": "2026-12-21",
+   "slug": "connectors-webhooks-and-gdpr-data-flows"
+  },
+  "two-factor-and-passkeys": {
+   "date": "2026-12-21",
+   "slug": "two-factor-sign-in-and-passkeys"
+  },
+  "web-shop-and-ecommerce": {
+   "date": "2026-12-22",
+   "slug": "web-shop-and-ecommerce-package"
+  },
+  "helpdesk-package-with-agents": {
+   "date": "2026-12-22",
+   "slug": "helpdesk-package-tickets-and-ai-triage"
+  },
+  "sign-and-documents": {
+   "date": "2026-12-22",
+   "slug": "sign-and-documents-pdf-signing"
+  },
+  "mobile-and-mileage-app": {
+   "date": "2026-12-23",
+   "slug": "obop-mileage-app-gps-trip-tracking"
+  },
+  "pricing-and-hosting-plan": {
+   "date": "2026-12-23",
+   "slug": "obop-pricing-and-hosting"
+  },
+  "equipment-register": {
+   "date": "2026-12-23",
+   "slug": "obop-equipment-register"
+  },
+  "google-sign-in": {
+   "date": "2026-12-24",
+   "slug": "google-sign-in-for-obop-hosted-accounts"
+  },
+  "e-invoice-validation": {
+   "date": "2026-12-24",
+   "slug": "e-invoice-validation-en-16931-obop"
+  },
+  "import-from-open-accounting-sweden": {
+   "date": "2026-12-24",
+   "slug": "import-open-accounting-sweden-into-obop"
+  },
+  "inventory-and-stock": {
+   "date": "2026-12-25",
+   "slug": "inventory-and-stock-moves-in-obop"
+  },
+  "purchase-orders": {
+   "date": "2026-12-25",
+   "slug": "purchase-orders-in-obop"
+  },
+  "projects-and-timesheets": {
+   "date": "2026-12-25",
+   "slug": "projects-and-timesheets-in-obop"
+  },
+  "field-service-jobs": {
+   "date": "2026-12-26",
+   "slug": "field-service-jobs-in-obop"
+  },
+  "file-storage-options": {
+   "date": "2026-12-26",
+   "slug": "obop-file-storage-options"
+  },
+  "knowledge-base-package": {
+   "date": "2026-12-26",
+   "slug": "obop-knowledge-base-package"
+  },
+  "expense-claims": {
+   "date": "2026-12-27",
+   "slug": "expense-claims-in-obop"
+  },
+  "point-of-sale": {
+   "date": "2026-12-27",
+   "slug": "point-of-sale-in-obop"
+  },
+  "manufacturing-orders": {
+   "date": "2026-12-27",
+   "slug": "manufacturing-orders-in-obop"
+  },
+  "hr-employees-and-leave": {
+   "date": "2026-12-28",
+   "slug": "hr-employees-and-leave-in-obop"
+  },
+  "appointments-booking": {
+   "date": "2026-12-28",
+   "slug": "appointments-booking-in-obop"
+  },
+  "events-and-registrations": {
+   "date": "2026-12-28",
+   "slug": "events-and-registrations-in-obop"
+  },
+  "fleet-vehicles": {
+   "date": "2026-12-29",
+   "slug": "fleet-vehicles-in-obop"
+  },
+  "shift-planning": {
+   "date": "2026-12-29",
+   "slug": "shift-planning-in-obop"
+  },
+  "subscriptions-recurring": {
+   "date": "2026-12-29",
+   "slug": "subscriptions-in-obop"
+  },
+  "venue-bookings": {
+   "date": "2026-12-30",
+   "slug": "venue-bookings-in-obop"
+  },
+  "website-builder-package": {
+   "date": "2026-12-30",
+   "slug": "obop-website-package"
+  },
+  "email-marketing": {
+   "date": "2026-12-30",
+   "slug": "email-marketing-in-obop"
+  },
+  "dashboards-package": {
+   "date": "2026-12-31",
+   "slug": "dashboards-in-obop"
+  },
+  "outbound-mail-module": {
+   "date": "2026-12-31",
+   "slug": "obop-outbound-mail"
+  },
+  "observability-health-and-metrics": {
+   "date": "2026-12-31",
+   "slug": "monitoring-an-obop-instance"
+  },
+  "jobs-and-schedules": {
+   "date": "2027-01-01",
+   "slug": "obop-background-jobs-and-schedules"
+  },
+  "instance-branding": {
+   "date": "2027-01-01",
+   "slug": "obop-instance-branding"
+  },
+  "oauth-sign-in-for-mcp-clients": {
+   "date": "2027-01-01",
+   "slug": "obop-mcp-oauth-sign-in"
   }
+ }
 }
