@@ -88,8 +88,12 @@ mod tests {
             .find(|line| line.starts_with("component = "))
             .unwrap();
         let bytes = STANDARD.decode(line.split('"').nth(1).unwrap()).unwrap();
+        assert!(validate(&bytes, 12).unwrap());
         assert!(validate(&bytes, 10).unwrap());
         assert!(!validate(&bytes, 9).unwrap());
+        // A truncated component still passes the package header check.
+        // Only a valid, executable component can return a verdict.
+        assert!(validate(&bytes[..bytes.len() - 1], 12).is_err());
     }
 
     #[test]
