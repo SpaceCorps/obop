@@ -73,3 +73,7 @@ microsoft_oauth = "Microsoft (calendar and contacts, read)"
 zapier = "Zapier (automation)"
 make = "Make (automation)"
 n8n = "n8n (automation)"
+
+[labels.en.model.personal_google]
+name = "Personal Google account"
+plural = "Personal Google accounts"

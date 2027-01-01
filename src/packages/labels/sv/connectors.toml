@@ -780,3 +780,104 @@ microsoft_oauth = "Microsoft (kalender och kontakter, läsa)"
 zapier = "Zapier (automatisering)"
 make = "Make (automatisering)"
 n8n = "n8n (automatisering)"
+
+[labels.sv.model.personal_google]
+name = "Personligt Google-konto"
+plural = "Personliga Google-konton"
+description = "Läsåtkomst till din Gmail och din primära Google-kalender"
+
+[labels.sv.model.personal_google.field.query]
+label = "Sökning"
+description = "Sökuttryck för Gmail"
+
+[labels.sv.model.personal_google.field.after]
+label = "Fortsättning"
+description = "Sidtoken från föregående resultat"
+
+[labels.sv.model.personal_google.field.limit]
+label = "Sidstorlek"
+description = "Ett till tio resultat per sida"
+
+[labels.sv.model.personal_google.field.start]
+label = "Starttid"
+description = "Starttid med tidsförskjutning"
+
+[labels.sv.model.personal_google.field.end]
+label = "Sluttid"
+description = "Sluttid med tidsförskjutning"
+
+[labels.sv.model.personal_google.field.connected]
+label = "Ansluten"
+description = "Google-kontot är anslutet"
+
+[labels.sv.model.personal_google.field.gmail]
+label = "E-post"
+description = "Läsåtkomst till e-post har beviljats"
+
+[labels.sv.model.personal_google.field.calendar]
+label = "Kalender"
+description = "Läsåtkomst till händelser har beviljats"
+
+[labels.sv.model.personal_google.field.setup]
+label = "Konfiguration"
+description = "Administratören behöver konfigurera anslutningen"
+
+[labels.sv.model.personal_google.field.url]
+label = "Samtyckeslänk"
+description = "Engångslänk för samtycke hos Google"
+
+[labels.sv.model.personal_google.field.rows]
+label = "Meddelanden"
+description = "Meddelandenas identifierare och rubriker"
+
+[labels.sv.model.personal_google.field.next]
+label = "Nästa sida"
+description = "Token för nästa sida"
+
+[labels.sv.model.personal_google.field.subject]
+label = "Ämne"
+description = "Meddelandets ämne"
+
+[labels.sv.model.personal_google.field.date]
+label = "Datum"
+description = "Meddelandets datum"
+
+[labels.sv.model.personal_google.field.from]
+label = "Avsändare"
+description = "Meddelandets avsändare"
+
+[labels.sv.model.personal_google.field.parts]
+label = "Delar"
+description = "Obekräftat innehåll från meddelande och bilagor"
+
+[labels.sv.model.personal_google.field.parts_omitted]
+label = "Utelämnade delar"
+description = "MIME-delar utöver läsgränsen"
+
+[labels.sv.model.personal_google.field.events]
+label = "Händelser"
+description = "Rubriker och tider i primär kalender"
+
+[labels.sv.model.personal_google.action.status]
+label = "Anslutningsstatus"
+description = "Kontrollera din Google-anslutning"
+
+[labels.sv.model.personal_google.action.connect]
+label = "Anslut"
+description = "Starta Googles samtyckesflöde för kontot"
+
+[labels.sv.model.personal_google.action.disconnect]
+label = "Koppla från"
+description = "Ta bort Google-behörighet och väntande anslutningar"
+
+[labels.sv.model.personal_google.action.gmail_search]
+label = "Sök i Gmail"
+description = "Sök efter leverantörsfakturor, kvitton och PDF-filer. Använd Gmail-syntax i query och skicka next som after."
+
+[labels.sv.model.personal_google.action.gmail_read]
+label = "Läs meddelande"
+description = "Läs ett Gmail-meddelande med id och fakturatext från PDF. Markera oläsligt eller avkortat innehåll."
+
+[labels.sv.model.personal_google.action.calendar_events]
+label = "Visa händelser"
+description = "Visa händelser i primär kalender mellan start och end (RFC 3339). Skicka next som after."
