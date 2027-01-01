@@ -281,6 +281,10 @@ description = "status: id för personens chattar där en omgång pågår just nu
 label = "Rekommenderad modell"
 description = "Föreslagen modell och användningsområde bland de modeller du har tillgång till, om det finns en rekommendation"
 
+[labels.sv.model.ai.field.proxy]
+label = "Proxynamn"
+description = "Valfritt proxynamn för connect, refresh_models och disconnect. Utelämna det för den primära tjänsten. Använd proxy#modell för namngivna tjänster."
+
 [labels.sv.model.ai.field.base_url]
 label = "Adress"
 description = "connect: adressen till en AI-tjänst som talar Anthropic Messages API, till exempel en LiteLLM-proxy (som även erbjuder andra tillverkares modeller)"

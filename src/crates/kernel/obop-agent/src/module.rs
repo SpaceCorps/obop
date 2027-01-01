@@ -148,25 +148,45 @@ impl Agent {
     /// The model in use: the client of the endpoint connected on the screen, else the one of the
     /// environment. `None` also when the connected endpoint's key cannot be opened: the
     /// environment's is never used in its place.
-    fn llm(&self, b: &dyn Backend, ring: Option<&obop_keys::KeyRing>) -> Option<Arc<dyn Llm>> {
+    fn llm(
+        &self,
+        b: &dyn Backend,
+        ring: Option<&obop_keys::KeyRing>,
+        model: &str,
+    ) -> Option<(Arc<dyn Llm>, Service)> {
         if self.cfg.off {
             return None;
         }
-        let c = match provider::read(b) {
+        let (name, id) = provider::route(model);
+        let c = match provider::get(b, name) {
             Ok(s) => match s.connected {
-                Some(c) => c,
-                None => return self.env_llm(),
+                Some(c) if name.is_empty() || s.catalogue.iter().any(|m| m == id) => c,
+                None if name.is_empty() => {
+                    let llm = self.env_llm()?;
+                    let service = Service {
+                        host: llm.endpoint_host(),
+                        in_eu: self.cfg.in_eu,
+                        on: true,
+                    };
+                    return Some((llm, service));
+                }
+                _ => return None,
             },
             Err(e) => {
                 eprintln!("ai: the connected AI provider cannot be read: {e}");
                 return None;
             }
         };
+        let service = Service {
+            host: Some(provider::host_of(&c.base_url)),
+            in_eu: c.in_eu,
+            on: true,
+        };
         let mut kept = self.connected.lock().unwrap_or_else(|e| e.into_inner());
         if let Some((of, llm)) = &*kept
             && *of == c
         {
-            return Some(llm.clone());
+            return Some((llm.clone(), service));
         }
         let key = provider::open(ring?, &c.sealed_key)
             .map_err(|e| eprintln!("ai: {e}"))
@@ -178,7 +198,7 @@ impl Agent {
                 .with_prompt_cache(self.cfg.prompt_cache),
         );
         *kept = Some((c, llm.clone()));
-        Some(llm)
+        Some((llm, service))
     }
 
     /// The models that are on when nobody switched any on: the environment's list, or none for a
@@ -195,6 +215,10 @@ impl Agent {
         let stored = provider::read(b).unwrap_or_default();
         let env = self.env_config(b, s.enabled);
         let mut on = s.models_on(self.default_models(&stored, env));
+        // A named-only installation has no implicit primary endpoint.
+        if stored.connected.is_none() && self.env_llm().is_none() {
+            on.retain(|m| m.contains('#'));
+        }
         if let Some(held) = who {
             on.retain(|m| s.may_use_model(m, held.iter().copied()));
         }
@@ -204,14 +228,22 @@ impl Agent {
     /// The model service of this server as a data flow of the instance, for the connectors'
     /// catalogue, records of processing and checklist (D117); `None` while the server is set to none.
     pub fn service(&self, b: &dyn Backend) -> Option<Service> {
-        let on = !self.cfg.off && settings::read(b, &self.cfg).is_ok_and(|s| s.enabled);
+        let settings = settings::read(b, &self.cfg).ok();
+        let on = !self.cfg.off && settings.as_ref().is_some_and(|s| s.enabled);
+        let name = settings
+            .as_ref()
+            .and_then(|s| s.model.as_deref())
+            .map_or("", |m| provider::route(m).0);
         // No key is needed to say where the data goes.
-        if let Some(c) = provider::read(b).ok()?.connected {
+        if let Some(c) = provider::get(b, name).ok()?.connected {
             return Some(Service {
                 host: Some(provider::host_of(&c.base_url)),
                 in_eu: c.in_eu,
                 on,
             });
+        }
+        if !name.is_empty() {
+            return None;
         }
         let llm = self.llm.read().unwrap_or_else(|e| e.into_inner()).clone();
         llm.map(|llm| Service {
@@ -219,15 +251,6 @@ impl Agent {
             in_eu: self.cfg.in_eu,
             on,
         })
-    }
-
-    fn service_of(&self, b: &dyn Backend, llm: &dyn Llm, on: bool) -> Service {
-        let connected = provider::read(b).ok().and_then(|s| s.connected);
-        Service {
-            host: llm.endpoint_host(),
-            in_eu: connected.map_or(self.cfg.in_eu, |c| c.in_eu),
-            on,
-        }
     }
 }
 
@@ -344,6 +367,7 @@ fn ai_model() -> ModelDef {
             t("reason", "status: why the agent is not usable, when it is not"),
             t("model", "send: the model this chat uses from now on, one of models; left out, the chat keeps its own, or the instance's model is used. The answer says which one was used. configure: the model to ask, one of models, or an empty text for the default; status: the model it asks: the one the instance chose among the models it may use, else the default"),
             t("models", "status: the models this instance may use (the first is the default)").kind(FieldKind::Json).readonly(),
+            t("proxy", "Optional proxy name for connect, refresh_models and disconnect. Omit for the primary service. Named models use proxy#model."),
             t("base_url", "connect: the address of an AI service that speaks the Anthropic Messages API, such as a LiteLLM proxy (which also serves other makers' models)"),
             F::new("api_key", "connect: the key of that service; left out, the stored key stays when the address is the same. It is sealed and no command answers with it", Secret, false, ADMIN_GROUP),
             t("in_eu", "connect: you state that this service keeps the data in the EU").kind(FieldKind::Bool),
@@ -1051,11 +1075,19 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             Box::new(move |input| {
                 let d = w.upgrade().ok_or("the dispatcher is gone")?;
                 let who = Actor::from_input(input);
-                let said = match cmd {
-                    "connect" => connect(&d, &*b, &a, map(input)?)?,
-                    "disconnect" => disconnect(&*b, &a)?,
-                    _ => refresh_models(&d, &*b, &a)?,
+                let input = map(input)?;
+                let name = match input.get("proxy") {
+                    None => "",
+                    Some(Value::Text(name)) if provider::valid(name) => name.as_str(),
+                    _ => return Err("Use a lowercase proxy name starting with a letter, up to 32 letters, digits or hyphens. The name primary is reserved.".into()),
                 };
+                let guard = b.lock("settings.ai.providers")?;
+                let said = match cmd {
+                    "connect" => connect(&d, &*b, &a, input, name)?,
+                    "disconnect" => disconnect(&*b, &a, name)?,
+                    _ => refresh_models(&d, &*b, &a, name)?,
+                };
+                drop(guard);
                 if let Some((event, detail)) = said {
                     audit::record_event(&*b, now_secs(), "(instance)", event, &who.caller, &detail);
                 }
@@ -1127,6 +1159,14 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store, agent: &Arc<Agent>) {
             let now = settings::read_for_admin(&*b, &a.cfg).ok().map(|(s, _)| s);
             let may_name = may_name(&*b, &a, now.as_ref())?;
             let patch = asked_for(&d, &may_name, now.as_ref(), map(input)?)?;
+            if let Some(choices) = patch.get("transcription").and_then(J::as_object) {
+                let allowed = speech_models(&*b)?;
+                for id in choices.values().filter_map(J::as_str) {
+                    if id.contains('#') && !allowed.iter().any(|m| m == id) {
+                        return Err(settings::MODEL_UNAVAILABLE.into());
+                    }
+                }
+            }
             let done = settings::update(&*b, &a.cfg, &patch)?;
             let said = done.said();
             if !said.is_empty() {
@@ -1280,6 +1320,9 @@ fn asked_for(
 fn may_name(b: &dyn Backend, a: &Agent, now: Option<&AiSettings>) -> Result<Vec<String>, String> {
     let stored = provider::read(b)?;
     let mut all: BTreeSet<String> = stored.catalogue.iter().cloned().collect();
+    for (name, p) in provider::others(b)? {
+        all.extend(p.catalogue.iter().map(|m| provider::qualified(&name, m)));
+    }
     let env = a.env_config(b, now.is_some_and(|s| s.enabled));
     all.extend(a.default_models(&stored, env).iter().cloned());
     if let Some(s) = now {
@@ -1408,17 +1451,29 @@ fn keep_models(
     catalogue: &[String],
     on_before: &[String],
 ) -> Result<(), String> {
-    let on: Vec<&String> = on_before.iter().filter(|m| catalogue.contains(m)).collect();
+    let on: Vec<&String> = on_before
+        .iter()
+        .filter(|m| m.contains('#') || catalogue.contains(m))
+        .collect();
     let patch = serde_json::Map::from_iter([("enabled_models".to_string(), json!(on))]);
     settings::update(b, &a.cfg, &patch)?;
     Ok(())
 }
 
-fn connect(d: &Dispatcher, b: &dyn Backend, a: &Agent, x: &M) -> Result<Said, String> {
+fn connect(d: &Dispatcher, b: &dyn Backend, a: &Agent, x: &M, name: &str) -> Result<Said, String> {
     let ring = ring_of(d).ok_or("the instance has no key ring, so no key can be kept")?;
     let base = provider::base_url(txt(x, "base_url"))?;
     let in_eu = matches!(x.get("in_eu"), Some(Value::Bool(true)));
-    let mut stored = provider::read(b)?;
+    let mut stored = provider::get(b, name)?;
+    if !name.is_empty() {
+        if let Some(c) = &stored.connected {
+            if c.base_url != base {
+                return Err("Disconnect this proxy before changing its address.".into());
+            }
+        } else if provider::others(b)?.len() >= 16 {
+            return Err("At most 16 additional proxies.".into());
+        }
+    }
     let given = txt(x, "api_key").trim();
     // The stored key goes to the address it was given for and to no other.
     let key = match &stored.connected {
@@ -1427,7 +1482,8 @@ fn connect(d: &Dispatcher, b: &dyn Backend, a: &Agent, x: &M) -> Result<Said, St
         _ => provider::key_text(given)?.to_string(),
     };
     flows_allow(b, &base, in_eu)?;
-    let catalogue = provider::fetch(&base, &key, a.loopback.load(Ordering::Relaxed))?;
+    let (catalogue, available) =
+        provider::discover(&base, &key, a.loopback.load(Ordering::Relaxed))?;
     let on_before = settings::read(b, &a.cfg).ok().map_or_else(Vec::new, |s| {
         s.models_on(a.default_models(&stored, a.env_config(b, s.enabled)))
     });
@@ -1438,32 +1494,62 @@ fn connect(d: &Dispatcher, b: &dyn Backend, a: &Agent, x: &M) -> Result<Said, St
         in_eu,
     });
     stored.catalogue = catalogue;
+    stored.available = available;
     stored.fetched_at = Some(stamp());
     // The list first: a server that stops in between has models switched off, never a model the
     // old service had asked of the new one.
-    keep_models(b, a, &stored.catalogue, &on_before)?;
-    provider::write(b, &stored)?;
+    if name.is_empty() {
+        keep_models(b, a, &stored.catalogue, &on_before)?;
+    }
+    provider::save(b, name, &stored)?;
     Ok(Some(("ai_provider_connected", format!("host {host}"))))
 }
 
-fn disconnect(b: &dyn Backend, a: &Agent) -> Result<Said, String> {
-    let mut stored = provider::read(b)?;
+fn disconnect(b: &dyn Backend, a: &Agent, name: &str) -> Result<Said, String> {
+    let mut stored = provider::get(b, name)?;
     let Some(c) = stored.connected.take() else {
         return Ok(None);
     };
-    stored.catalogue.clear();
-    stored.fetched_at = None;
-    provider::write(b, &stored)?;
-    let patch = serde_json::Map::from_iter([("enabled_models".to_string(), J::Null)]);
+    let mut patch = serde_json::Map::new();
+    let mut cfg = settings::read(b, &a.cfg)?;
+    let speech_name = if name.is_empty() { "primary" } else { name };
+    for id in cfg.transcription.values_mut() {
+        if provider::route(id).0 == speech_name {
+            *id = "off".into();
+        }
+    }
+    patch.insert("transcription".into(), json!(cfg.transcription));
+    if let Some(mut models) = cfg.enabled_models {
+        models.retain(|m| provider::route(m).0 != name);
+        if name.is_empty() && a.env_llm().is_some() {
+            for m in &a.cfg.models {
+                if !models.contains(m) {
+                    models.push(m.clone())
+                }
+            }
+        }
+        patch.insert("enabled_models".into(), json!(models));
+    }
+    if cfg
+        .model
+        .as_deref()
+        .is_some_and(|m| provider::route(m).0 == name)
+    {
+        patch.insert("model".into(), J::Null);
+    }
     settings::update(b, &a.cfg, &patch)?;
+    provider::save(b, name, &provider::Stored::default())?;
     Ok(Some((
         "ai_provider_disconnected",
         format!("host {}", provider::host_of(&c.base_url)),
     )))
 }
 
-fn refresh_models(d: &Dispatcher, b: &dyn Backend, a: &Agent) -> Result<Said, String> {
-    let mut stored = provider::read(b)?;
+fn refresh_models(d: &Dispatcher, b: &dyn Backend, a: &Agent, name: &str) -> Result<Said, String> {
+    let mut stored = provider::get(b, name)?;
+    if !name.is_empty() && stored.connected.is_none() {
+        return Err("Connect this proxy first.".into());
+    }
     let (base, key, in_eu) = match &stored.connected {
         Some(c) => {
             let ring = ring_of(d).ok_or("the instance has no key ring")?;
@@ -1476,9 +1562,10 @@ fn refresh_models(d: &Dispatcher, b: &dyn Backend, a: &Agent) -> Result<Said, St
         },
     };
     flows_allow(b, &base, in_eu)?;
-    stored.catalogue = provider::fetch(&base, &key, a.loopback.load(Ordering::Relaxed))?;
+    (stored.catalogue, stored.available) =
+        provider::discover(&base, &key, a.loopback.load(Ordering::Relaxed))?;
     stored.fetched_at = Some(stamp());
-    provider::write(b, &stored)?;
+    provider::save(b, name, &stored)?;
     Ok(None)
 }
 
@@ -1645,9 +1732,29 @@ fn usable(a: &Agent, s: &settings::AiSettings, set_up: bool) -> (bool, &'static 
 const NO_MODEL: &str =
     "No AI model is available to your account. An administrator sets this in Customize, AI agents.";
 
+fn speech_models(b: &dyn Backend) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    if settings::env("OBOP_TRANSCRIPTION_KEY").is_some() {
+        out.extend(settings::LIVE_MODELS.map(String::from));
+    }
+    let mut services = provider::others(b)?;
+    let primary = provider::read(b)?;
+    if primary.connected.is_some() {
+        services.insert(0, ("primary".into(), primary))
+    }
+    for (name, p) in services {
+        for id in p.available {
+            if settings::LIVE_MODELS.contains(&id.as_str()) {
+                out.push(provider::qualified(&name, &id));
+            }
+        }
+    }
+    Ok(out)
+}
+
 fn status(d: &Dispatcher, b: &dyn Backend, a: &Agent, who: &Actor) -> Result<Value, String> {
     let ring = ring_of(d);
-    let llm = a.llm(b, ring.as_ref());
+
     let (s, unread) = if who.admin {
         settings::read_for_admin(b, &a.cfg)?
     } else {
@@ -1658,18 +1765,22 @@ fn status(d: &Dispatcher, b: &dyn Backend, a: &Agent, who: &Actor) -> Result<Val
         let mut v = level_json(s.level);
         v["stored"] = J::from(s.level_stored);
         v["enabled"] = J::from(false);
-        v["configured"] = J::from(llm.is_some());
+        v["configured"] = J::from(
+            a.llm(b, ring.as_ref(), s.model.as_deref().unwrap_or(""))
+                .is_some(),
+        );
         v["reason"] = J::from(NO_ACCESS);
         return Ok(Value::from_json(&v));
     }
     let held: Vec<&str> = who.groups.iter().map(String::as_str).collect();
     let models = a.models_for(b, &s, (!who.admin).then_some(held.as_slice()));
+    let fallback = &a.env_config(b, s.enabled).model;
+    let choice = settings::choose(&models, s.model.as_deref(), fallback);
+    let llm = a.llm(b, ring.as_ref(), &choice.model);
     let (mut ok, mut reason) = usable(a, &s, llm.is_some());
     if ok && models.is_empty() {
         (ok, reason) = (false, NO_MODEL);
     }
-    let fallback = &a.env_config(b, s.enabled).model;
-    let choice = settings::choose(&models, s.model.as_deref(), fallback);
     let mut v = level_json(s.level);
     v["stored"] = J::from(s.level_stored);
     v["enabled"] = J::from(!a.cfg.off && s.enabled);
@@ -1696,11 +1807,12 @@ fn status(d: &Dispatcher, b: &dyn Backend, a: &Agent, who: &Actor) -> Result<Val
         speech[usage] = json!(model);
     }
     v["transcription"] = speech;
-    v["transcription_models"] = if live {
-        json!(settings::LIVE_MODELS)
-    } else {
-        json!([])
-    };
+    v["transcription_models"] = json!(
+        speech_models(b)?
+            .into_iter()
+            .filter(|id| who.admin || s.may_use_model(id, held.iter().copied()))
+            .collect::<Vec<_>>()
+    );
     if let Some((id, kind)) = crate::recommendations::best(&models) {
         v["recommendation"] = json!({"model":id,"kind":kind});
     }
@@ -1713,11 +1825,18 @@ fn status(d: &Dispatcher, b: &dyn Backend, a: &Agent, who: &Actor) -> Result<Val
         v["module_levels"] = json!(s.module_levels);
         v["external_level"] = s.external.stored().unwrap_or(J::Null);
         let stored = provider::read(b)?;
-        v["enabled_models"] =
-            json!(s.models_on(a.default_models(&stored, a.env_config(b, s.enabled))));
+        v["enabled_models"] = json!(models);
         v["model_groups"] = json!(s.model_groups);
         v["module_models"] = json!(s.module_models);
-        v["provider"] = provider_json(a, &stored);
+        let mut info = provider_json(a, &stored);
+        let mut proxies = Vec::new();
+        for (name, p) in provider::others(b)? {
+            let mut item = provider_json(a, &p);
+            item["name"] = json!(name);
+            proxies.push(item);
+        }
+        info["proxies"] = json!(proxies);
+        v["provider"] = info;
         // A restriction that cannot be read: no agent does anything until it is set again.
         if let Some(why) = unread {
             v["settings_error"] = J::from(why);
@@ -1728,8 +1847,8 @@ fn status(d: &Dispatcher, b: &dyn Backend, a: &Agent, who: &Actor) -> Result<Val
     // a proxy that does not answer gives null, never an error (ABU5).
     v["allowance"] = llm
         .filter(|_| ok)
-        .filter(|l| authorise(b, &a.service_of(b, &**l, true)).is_ok())
-        .and_then(|l| l.allowance())
+        .filter(|(_, svc)| authorise(b, svc).is_ok())
+        .and_then(|(l, _)| l.allowance())
         .map_or(J::Null, |al| al.to_json());
     Ok(Value::from_json(&v))
 }
@@ -1754,6 +1873,7 @@ fn provider_json(a: &Agent, stored: &provider::Stored) -> J {
         "key_set": key_set,
         "in_eu": in_eu,
         "catalogue": stored.catalogue,
+        "available":stored.available,
         "fetched_at": stored.fetched_at,
     })
 }
@@ -1866,7 +1986,7 @@ fn note_row(outcome: &turn::Outcome) -> NewMessage {
 }
 
 /// What a turn runs with: the settings and the model to ask.
-type Ready = (AiSettings, Arc<dyn Llm>);
+type Ready = (AiSettings, Arc<dyn Llm>, Service, String);
 
 /// Whether a turn may run now, or the answer that says why not.
 fn ready(
@@ -1875,14 +1995,27 @@ fn ready(
     ring: Option<&obop_keys::KeyRing>,
     who: &str,
     owner_groups: &[&str],
+    requested: Option<&str>,
 ) -> Result<Result<Ready, Value>, String> {
     let s = settings::read(b, &a.cfg)?;
     if !s.may_use(owner_groups.iter().copied()) {
         return Ok(Err(notice_answer("disabled", NO_ACCESS)));
     }
-    let llm = a.llm(b, ring);
+    let offered = a.models_for(b, &s, Some(owner_groups));
+    if requested.is_some_and(|id| id.contains('#') && !offered.iter().any(|m| m == id)) {
+        return Ok(Err(notice_answer(
+            "model_not_allowed",
+            settings::MODEL_UNAVAILABLE,
+        )));
+    }
+    let fallback = &a.env_config(b, s.enabled).model;
+    let model = requested
+        .filter(|m| offered.iter().any(|id| id == m))
+        .map(str::to_owned)
+        .unwrap_or_else(|| settings::choose(&offered, s.model.as_deref(), fallback).model);
+    let llm = a.llm(b, ring, &model);
     let (ok, reason) = usable(a, &s, llm.is_some());
-    let Some(llm) = llm.filter(|_| ok) else {
+    let Some((llm, service)) = llm.filter(|_| ok) else {
         let status = if a.cfg.off || !s.enabled {
             "disabled"
         } else {
@@ -1893,12 +2026,12 @@ fn ready(
     // The instance's data-flow policies are read before anything is created or sent, and again
     // before each call of the turn (PRV1, D117): one that is unreadable or does not let the call go
     // answers like a switched-off agent, with the reason.
-    if a.models_for(b, &s, Some(owner_groups)).is_empty() {
+    if offered.is_empty() {
         return Ok(Err(notice_answer("not_configured", NO_MODEL)));
     }
-    let gate = egress::Flow::new(b, &*llm, a.service_of(b, &*llm, true), who).gate();
+    let gate = egress::Flow::new(b, &*llm, service.clone(), who).gate();
     Ok(match gate {
-        Ok(()) => Ok((s, llm)),
+        Ok(()) => Ok((s, llm, service, model)),
         Err(why) => Err(notice_answer("disabled", &why)),
     })
 }
@@ -1937,9 +2070,6 @@ fn send(
         Some(_) => return Err(settings::MODEL_UNAVAILABLE.into()),
     };
     let ring_now = ring_of(d);
-    if let Err(answer) = ready(b, a, ring_now.as_ref(), &who.id, &groups)? {
-        return Ok(answer);
-    }
     // The chat's mask vault is sealed under the instance's key ring: without one there is no chat.
     let ring =
         ring_of(d).ok_or("the instance has no key ring, so a chat cannot keep its mask tokens")?;
@@ -1954,6 +2084,10 @@ fn send(
         let model = row.get("model").and_then(J::as_str).map(String::from);
         (sid.to_string(), model)
     };
+    let requested = picked.as_deref().or(chats_model.as_deref());
+    if let Err(answer) = ready(b, a, ring_now.as_ref(), &who.id, &groups, requested)? {
+        return Ok(answer);
+    }
     // One turn at a time in a chat, a few chats at once for a person and at most so many sends a
     // minute (audit AGT7, API5, ABU3). Refused sends run nothing and write nothing, and one that is
     // refused because another answer is still being written is not counted (Z50).
@@ -1976,27 +2110,17 @@ fn send(
         return Ok(notice_answer("busy", words::BUSY_INSTANCE.now()));
     };
     // Read after the wait: what an administrator switched off or lowered meanwhile holds.
-    let (s, llm) = match ready(b, a, ring_now.as_ref(), &who.id, &groups)? {
-        Ok(x) => x,
-        Err(answer) => return Ok(answer),
-    };
-    // The model of the turn: the one picked with this message, else the one the chat has and the
-    // instance may still use, else the instance's choice. Never one the text of a message names.
-    let offered = a.models_for(b, &s, Some(&groups));
-    let model = picked
-        .clone()
-        .filter(|m| offered.contains(m))
-        .or_else(|| chats_model.filter(|m| offered.contains(m)))
-        .unwrap_or_else(|| {
-            let fallback = &a.env_config(b, s.enabled).model;
-            settings::choose(&offered, s.model.as_deref(), fallback).model
-        });
+    let (s, llm, service, model) =
+        match ready(b, a, ring_now.as_ref(), &who.id, &groups, requested)? {
+            Ok(x) => x,
+            Err(answer) => return Ok(answer),
+        };
     // The apps this model may not work with are left alone, as the ones no agent reaches.
     let closed = s.apps_closed_to(&model);
     let mut disabled = s.disabled_modules.clone();
     disabled.extend(closed.iter().cloned());
     // Every call of the turn passes the policies and keeps the turn's one row in the data flow log.
-    let mut flow = egress::Flow::new(b, &*llm, a.service_of(b, &*llm, true), &who.id);
+    let mut flow = egress::Flow::new(b, &*llm, service, &who.id);
     let (history, earlier_plans, mut vault, said) = if is_new {
         let mut f = Fields::new();
         f.insert("title".into(), J::from(title_of(text)));
@@ -2119,7 +2243,7 @@ fn send(
                 model: &flow,
                 stopped: &stopped,
             },
-            model: &model,
+            model: provider::route(&model).1,
             caps: a.caps,
             business: "this business",
             gate: &gate,

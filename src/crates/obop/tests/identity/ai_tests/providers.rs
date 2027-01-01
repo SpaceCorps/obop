@@ -26,7 +26,7 @@ async fn stand_in() -> (String, Asked) {
                 if !ok(&h) {
                     return (StatusCode::UNAUTHORIZED, Json(json!({})));
                 }
-                let ids = ["gpt-6-luna", "claude-sonnet-5-6", "text-embedding-3-small"];
+                let ids = ["gpt-6-luna", "claude-sonnet-5-6", "text-embedding-3-small", "gpt-live-transcribe"];
                 let data: Vec<J> = ids.iter().map(|id| json!({ "id": id })).collect();
                 (StatusCode::OK, Json(json!({ "data": data })))
             }),
@@ -219,4 +219,116 @@ async fn transcription_choices_are_scoped_and_admin_only() {
     }
     assert_eq!(w.status("root").await["transcription"], choices);
     assert_eq!(w.configure(json!({"transcription":null})).await.0, 200);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn named_proxies_keep_separate_routes_for_the_same_model() {
+    let (a, first) = stand_in().await;
+    let (b, other) = stand_in().await;
+    let w = bare();
+    let primary = json!({"base_url":a,"api_key":KEY});
+    let studio = json!({"proxy":"studio","base_url":b,"api_key":KEY});
+    assert_eq!(w.ask("root", "/api/ai/connect", primary).await.0, 200);
+    assert!(w.ask("ada", "/api/ai/connect", studio.clone()).await.0 >= 400);
+    let (code, connected) = w.ask("root", "/api/ai/connect", studio).await;
+    assert_eq!(code, 200, "{connected}");
+    let provider = &connected["value"]["provider"];
+    assert_eq!(provider["base_url"], a);
+    assert_eq!(provider["proxies"][0]["base_url"], b);
+    assert_eq!(
+        provider["proxies"][0]["available"]
+            .as_array()
+            .unwrap()
+            .len(),
+        4
+    );
+    assert_eq!(
+        provider["proxies"][0]["catalogue"]
+            .as_array()
+            .unwrap()
+            .len(),
+        2
+    );
+    assert!(!connected.to_string().contains(KEY));
+    assert!(w.status("ada").await.get("provider").is_none());
+    assert!(
+        w.configure(json!({"transcription":{"meeting":"missing#gpt-live-transcribe"}}))
+            .await
+            .0
+            >= 400
+    );
+    assert!(
+        w.configure(json!({"model":"studio#text-embedding-3-small"}))
+            .await
+            .0
+            >= 400
+    );
+    let route = "studio#claude-sonnet-5-6";
+    let config = json!({"model":route,"enabled_models":["claude-sonnet-5-6",route],"transcription":{"meeting":"studio#gpt-live-transcribe","voice_chat":"primary#gpt-live-transcribe"}});
+    let (code, r) = w.configure(config).await;
+    assert_eq!(code, 200, "{r}");
+    assert_eq!(
+        r["value"]["transcription"]["meeting"],
+        "studio#gpt-live-transcribe"
+    );
+    assert_eq!(
+        w.ask("root", "/api/ai/refresh_models", json!({"proxy":"studio"}))
+            .await
+            .0,
+        200
+    );
+    let (_, reply) = w.send_with("ada", json!({"text":"hello"})).await;
+    assert_eq!(reply["value"]["status"], "ok", "{reply}");
+    assert!(first.lock().unwrap().is_empty());
+    assert_eq!(other.lock().unwrap()[0].0, "claude-sonnet-5-6");
+    let (_, reply) = w
+        .send_with("ada", json!({"text":"hello","model":"claude-sonnet-5-6"}))
+        .await;
+    assert_eq!(reply["value"]["status"], "ok", "{reply}");
+    assert_eq!(first.lock().unwrap().len(), 1);
+    let (code, r) = w
+        .ask("root", "/api/ai/disconnect", json!({"proxy":"studio"}))
+        .await;
+    assert_eq!(code, 200, "{r}");
+    assert_eq!(r["value"]["transcription"]["meeting"], "off");
+    assert_eq!(
+        r["value"]["transcription"]["voice_chat"],
+        "primary#gpt-live-transcribe"
+    );
+    assert_eq!(r["value"]["provider"]["base_url"], a);
+    assert_eq!(r["value"]["models"], json!(["claude-sonnet-5-6"]));
+    assert!(
+        w.send_with("ada", json!({"text":"hello","model":route}))
+            .await
+            .0
+            >= 400
+    );
+    assert_eq!(first.lock().unwrap().len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_named_proxy_can_be_the_only_service() {
+    let (base, asked) = stand_in().await;
+    let w = bare();
+    let id = "work#gpt-6-luna";
+    let named = json!({"proxy":"work","base_url":base,"api_key":KEY});
+    let (code, r) = w.ask("root", "/api/ai/connect", named).await;
+    assert_eq!(code, 200, "{r}");
+    assert_eq!(r["value"]["enabled_models"], json!([]));
+    let (code, r) = w.configure(json!({"enabled_models":[id]})).await;
+    assert_eq!(code, 200, "{r}");
+    assert_eq!(r["value"]["model"], id);
+    assert_eq!(r["value"]["configured"], true);
+    let (_, reply) = w.send_with("ada", json!({"text":"hello"})).await;
+    assert_eq!(reply["value"]["status"], "ok", "{reply}");
+    assert_eq!(asked.lock().unwrap()[0].0, "gpt-6-luna");
+    for bad in ["", "primary", "two words", "work#x"] {
+        assert!(
+            w.ask("root", "/api/ai/disconnect", json!({"proxy":bad}))
+                .await
+                .0
+                >= 400
+        );
+    }
+    assert_eq!(w.status("ada").await["model"], id);
 }

@@ -281,6 +281,10 @@ description = "status: die IDs der Chats der Person, in denen gerade ein Durchla
 label = "Empfohlenes Modell"
 description = "Das empfohlene Modell und sein Einsatzzweck unter den verfügbaren Modellen, sofern bekannt"
 
+[labels.de.model.ai.field.proxy]
+label = "Proxyname"
+description = "Optionaler Proxyname für connect, refresh_models und disconnect. Für den primären Dienst weglassen. Modelle benannter Dienste verwenden proxy#modell."
+
 [labels.de.model.ai.field.base_url]
 label = "Adresse"
 description = "connect: die Adresse eines KI-Dienstes, der die Anthropic Messages API spricht, etwa ein LiteLLM-Proxy (der auch Modelle anderer Anbieter bereitstellt)"

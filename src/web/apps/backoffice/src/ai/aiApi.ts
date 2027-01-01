@@ -70,6 +70,8 @@ export type AiStatus = {
 
 /** The AI service in use: connected on this screen, or the one of the server's environment. */
 export type AiProvider = {
+  available?: string[];
+  proxies?: (AiProvider & { name: string })[];
   source: "screen" | "environment" | "none";
   base_url?: string | null;
   key_set?: boolean;
@@ -226,13 +228,13 @@ export const aiConfigure = (token: string, change: AiChange) =>
 /** `ai.connect` (administrators): the service is asked for its models before anything is kept. */
 export const aiConnect = (
   token: string,
-  to: { base_url: string; api_key?: string; in_eu: boolean },
+  to: { proxy?: string; base_url: string; api_key?: string; in_eu: boolean },
 ) => mapped(post<RawStatus>(token, "ai.connect", to), toStatus);
-export const aiDisconnect = (token: string) =>
-  mapped(post<RawStatus>(token, "ai.disconnect"), toStatus);
+export const aiDisconnect = (token: string, proxy?: string) =>
+  mapped(post<RawStatus>(token, "ai.disconnect", proxy ? { proxy } : {}), toStatus);
 /** `ai.refresh_models` (administrators): ask the service which models it has now. */
-export const aiRefreshModels = (token: string) =>
-  mapped(post<RawStatus>(token, "ai.refresh_models"), toStatus);
+export const aiRefreshModels = (token: string, proxy?: string) =>
+  mapped(post<RawStatus>(token, "ai.refresh_models", proxy ? { proxy } : {}), toStatus);
 /** `ai.reach` (administrators): what agents could do in each app. */
 export const aiReach = (token: string) => post<AiReach>(token, "ai.reach");
 

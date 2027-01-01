@@ -11,81 +11,16 @@
 use crate::settings::model_name;
 use obop_connectors::net::{CallLimits, Client, ClientConfig, NetError, Request};
 use obop_keys::KeyRing;
-use obop_storage::{Backend, Fields};
-use serde_json::{Value as J, json};
+use serde_json::Value as J;
 use std::collections::HashMap;
 use std::time::Duration;
 
-const MODEL: &str = "obop_setting";
-const ID: &str = "ai_provider";
-/// What the key is sealed for (`obop secrets rotate` has the same words).
-pub const KEY_PURPOSE: &str = "ai-provider-key";
+pub use obop_connectors::assistant::proxy::*;
 
 /// The most models that are kept of an endpoint's list.
-const MAX_CATALOGUE: usize = 500;
+const MAX_CATALOGUE: usize = 1000;
 const MAX_URL_CHARS: usize = 300;
 const MAX_KEY_CHARS: usize = 500;
-
-/// An endpoint that was connected on the screen.
-#[derive(Clone, PartialEq, Eq)]
-pub struct Connected {
-    pub base_url: String,
-    /// The key as stored: sealed.
-    pub sealed_key: String,
-    /// The administrator says that the service keeps the data in the EU.
-    pub in_eu: bool,
-}
-
-/// The row: the connected endpoint, when there is one, and the last list of models.
-#[derive(Clone, Default)]
-pub struct Stored {
-    pub connected: Option<Connected>,
-    /// Ids of the models the endpoint in use named, chat models only.
-    pub catalogue: Vec<String>,
-    pub fetched_at: Option<String>,
-}
-
-pub fn read(b: &dyn Backend) -> Result<Stored, String> {
-    let Some(row) = b.get(MODEL, ID)? else {
-        return Ok(Stored::default());
-    };
-    let text = |k: &str| {
-        row.get(k)
-            .and_then(J::as_str)
-            .filter(|s| !s.is_empty())
-            .map(String::from)
-    };
-    let connected = match (text("base_url"), text("api_key")) {
-        (Some(base_url), Some(sealed_key)) => Some(Connected {
-            base_url,
-            sealed_key,
-            in_eu: row.get("in_eu").and_then(J::as_bool).unwrap_or(false),
-        }),
-        _ => None,
-    };
-    Ok(Stored {
-        connected,
-        catalogue: text("catalogue")
-            .and_then(|t| serde_json::from_str(&t).ok())
-            .unwrap_or_default(),
-        fetched_at: text("fetched_at"),
-    })
-}
-
-pub(crate) fn write(b: &dyn Backend, s: &Stored) -> Result<(), String> {
-    let c = s.connected.as_ref();
-    let or_null = |v: Option<&str>| v.map_or(J::Null, J::from);
-    let mut f = Fields::new();
-    f.insert("base_url".into(), or_null(c.map(|c| c.base_url.as_str())));
-    f.insert("api_key".into(), or_null(c.map(|c| c.sealed_key.as_str())));
-    f.insert("in_eu".into(), J::from(c.is_some_and(|c| c.in_eu)));
-    f.insert("catalogue".into(), J::from(json!(s.catalogue).to_string()));
-    f.insert("fetched_at".into(), or_null(s.fetched_at.as_deref()));
-    if !b.update(MODEL, ID, &f)? {
-        b.insert(MODEL, ID, &f)?;
-    }
-    Ok(())
-}
 
 pub(crate) fn seal(ring: &KeyRing, key: &str) -> Result<String, String> {
     ring.seal(KEY_PURPOSE, key.as_bytes())
@@ -172,6 +107,13 @@ pub fn chat_models(ids: &[String], kinds: &HashMap<String, String>) -> Vec<Strin
 /// kind of each where there is such a route (LiteLLM). The error is a sentence for the
 /// administrator; it never holds the key or the endpoint's words.
 pub fn fetch(base: &str, key: &str, allow_loopback: bool) -> Result<Vec<String>, String> {
+    discover(base, key, allow_loopback).map(|(chat, _)| chat)
+}
+pub(crate) fn discover(
+    base: &str,
+    key: &str,
+    allow_loopback: bool,
+) -> Result<(Vec<String>, Vec<String>), String> {
     let client = Client::new(ClientConfig {
         allow_loopback,
         timeout: Duration::from_secs(20),
@@ -213,13 +155,33 @@ pub fn fetch(base: &str, key: &str, allow_loopback: bool) -> Result<Vec<String>,
                 .map_err(|_| "the address did not answer with a list of models".into()),
         }
     };
-    let list = get("/v1/models?limit=1000")?;
-    let ids: Vec<String> = list["data"]
-        .as_array()
-        .ok_or("the address did not answer with a list of models")?
-        .iter()
-        .filter_map(|m| m["id"].as_str().map(String::from))
-        .collect();
+    let mut ids = Vec::new();
+    let mut path = "/v1/models?limit=1000".to_owned();
+    let mut cursors = std::collections::BTreeSet::new();
+    loop {
+        let list = get(&path)?;
+        let data = list["data"]
+            .as_array()
+            .ok_or("the address did not answer with a list of models")?;
+        ids.extend(
+            data.iter()
+                .filter_map(|m| m["id"].as_str().map(String::from)),
+        );
+        if ids.len() > MAX_CATALOGUE {
+            return Err("Use a key scoped to at most 1,000 models.".into());
+        }
+        if list["has_more"] != true {
+            break;
+        }
+        let cursor = list["last_id"]
+            .as_str()
+            .and_then(model_name)
+            .ok_or("The proxy returned a partial catalogue without a cursor.")?;
+        if cursors.len() >= 9 || !cursors.insert(cursor.clone()) {
+            return Err("The proxy returned an incomplete catalogue.".into());
+        }
+        path = format!("/v1/models?limit=1000&after_id={cursor}");
+    }
     // Only LiteLLM has this route; without it the names decide.
     let kinds: HashMap<String, String> = get("/model/info")
         .ok()
@@ -233,5 +195,10 @@ pub fn fetch(base: &str, key: &str, allow_loopback: bool) -> Result<Vec<String>,
             ))
         })
         .collect();
-    Ok(chat_models(&ids, &kinds))
+    let mut available: Vec<_> = ids.iter().filter_map(|m| model_name(m)).collect();
+    available.sort();
+    available.dedup();
+    let mut chat = chat_models(&available, &kinds);
+    chat.retain(|id| !crate::settings::LIVE_MODELS.contains(&id.as_str()));
+    Ok((chat, available))
 }
