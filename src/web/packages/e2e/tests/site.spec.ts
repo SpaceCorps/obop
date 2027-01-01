@@ -271,6 +271,10 @@ test.describe("website without JavaScript", () => {
       const trial = example.getByRole("link", { name: m.discovery.trial, exact: true });
       await expect(trial).toHaveAttribute("href", "/app/");
       await expect(trial).toHaveAttribute("target", "_self");
+      await expect(example.getByRole("link", { name: m.discovery.cost })).toHaveAttribute(
+        "href",
+        `${prefix}/pricing/`,
+      );
       await expect(example.locator(".crm-links a").last()).toHaveAttribute("href", guide);
       await page.goto(`${base()}${guide}`);
       await expect(page.locator("main")).toContainText("invoice__post");
@@ -1725,7 +1729,7 @@ test.describe("website without JavaScript", () => {
       ["/about/community/", "Community"],
       ["/about/status/", "Status"],
       ["/platform/", "Platform"],
-      ["/pricing/", "Pricing"],
+      ["/pricing/", "Self-hosted CRM and invoicing without per-user fees"],
     ] as const) {
       await page.goto(`${base()}${path}`);
       await expect(page.getByRole("heading", { level: 1 }), path).toHaveText(h1);
@@ -1752,6 +1756,10 @@ test.describe("website without JavaScript", () => {
     for (const [lang, m] of Object.entries(messages)) {
       await page.goto(base() + (lang === "en" ? "" : "/" + lang) + "/pricing/");
       await expect(page.locator(".pricing .pricing-status")).toContainText(m.pricing.plannedBadge);
+      const prefix = lang === "en" ? "" : "/" + lang;
+      await expect(
+        page.locator(".own").getByRole("link", { name: m.discovery.question }),
+      ).toHaveAttribute("href", `${prefix}/apps/crm/#lead-to-invoice`);
       await expect(page.locator(".servers tbody tr")).toHaveCount(6);
       await expect(page.locator(".servers .selected input")).toBeChecked();
       await expect(page.locator(".packs .pack")).toHaveCount(4);

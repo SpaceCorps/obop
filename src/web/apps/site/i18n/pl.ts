@@ -28,6 +28,7 @@ export const pl: Messages = {
     setup: "Montaż",
     total: "Razem",
     trial: "Wypróbuj na przykładowych danych",
+    cost: "Ile kosztuje utrzymanie na własnym serwerze?",
     mcp: "Połącz CRM przez MCP",
   },
   tagline: "Jedna firma. Jedna platforma.",
@@ -289,7 +290,7 @@ export const pl: Messages = {
     allPosts: "Wszystkie wpisy",
   },
   pricing: {
-    title: "Cennik",
+    title: "CRM i fakturowanie na własnym serwerze bez opłat za użytkowników",
     description:
       "Uruchom obop bezpłatnie na własnym serwerze lub porównaj nasze planowane opcje hostingu.",
     lead: "Uruchom obop bezpłatnie na własnym serwerze lub porównaj nasze planowane opcje hostingu.",

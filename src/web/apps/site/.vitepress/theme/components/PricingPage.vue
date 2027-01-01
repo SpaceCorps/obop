@@ -20,6 +20,14 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
       <div>
         <h2 id="own-title">{{ p.selfHostTitle }} · {{ p.plans[0]!.price }}</h2>
         <p>{{ p.selfHostBody }}</p>
+        <p>
+          <a :href="href('/apps/crm/#lead-to-invoice')">{{ m.discovery.question }}</a>
+        </p>
+        <p v-if="m.htmlLang === 'en'">
+          <a href="/blog/self-hosting-obop-docker-postgresql/"
+            >Try the CRM with Docker Compose and PostgreSQL</a
+          >
+        </p>
         <a class="btn primary large" :href="href('/docs/getting-started/')">{{ p.cta }}</a>
       </div>
       <div>

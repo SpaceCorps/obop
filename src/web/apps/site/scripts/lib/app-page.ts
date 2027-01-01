@@ -255,6 +255,7 @@ export function appMirror(
       );
     }
     if (signUp) out.push(`[${d.trial}](/app/)`, "");
+    out.push(`[${d.cost}](${prefix}/pricing/)`, "");
     out.push(`[${d.mcp}](${prefix}/docs/agents/mcp/)`, "");
   }
 

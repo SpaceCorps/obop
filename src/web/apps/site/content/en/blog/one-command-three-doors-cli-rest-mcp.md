@@ -1,6 +1,6 @@
 ---
-title: "One command, three doors: obop's CLI, REST API and MCP"
-description: "Every obop capability is one typed command, reached by the CLI, the REST API or MCP. How the three line up, a real example of each, and where they differ."
+title: "Query a self-hosted CRM with the REST API, MCP and CLI"
+description: "Read a sales lead three ways in obop. Compare the JSON, masked contact fields and permissions returned to the same agent."
 date: "2026-12-14"
 author: "obop"
 ---
@@ -20,6 +20,20 @@ A command id has two halves, a model and a command. `invoice.post` posts an invo
 | CLI  | `obop call lead search`      |
 
 The registry lives in [crates/kernel/obop-registry](https://github.com/SpaceCorps/obop/tree/main/src/crates/kernel/obop-registry), the HTTP binding in [crates/kernel/obop-http](https://github.com/SpaceCorps/obop/tree/main/src/crates/kernel/obop-http) and the MCP binding in [crates/kernel/obop-mcp](https://github.com/SpaceCorps/obop/tree/main/src/crates/kernel/obop-mcp).
+
+## Check one sales lead three ways
+
+Start with [a local CRM and sample data](/blog/self-hosting-obop-docker-postgresql/). Connect all three clients to that instance with the same agent permissions. Use a single test lead or keep the pipeline unchanged while you run the checks.
+
+| Client | Request                                       |
+| ------ | --------------------------------------------- |
+| CLI    | `obop call lead search limit=1`               |
+| REST   | Send `{"limit":1}` to `POST /api/lead/search` |
+| MCP    | Call `lead__search` with `{"limit":1}`        |
+
+Compare the first row’s ID, stage and expected revenue. In the example below, the stage is `qualified` and the revenue is `500000` in minor units. Your sample may differ. If the IDs differ, check the instance, permissions and sort order before comparing fields. Mask labels can differ across sessions. Check that the contact stays masked rather than comparing the label numbers.
+
+Ready to try a write? [Follow the invoice approval example](/docs/agents/mcp/) to see what the reviewer can reject.
 
 ## Door one: the REST API
 
