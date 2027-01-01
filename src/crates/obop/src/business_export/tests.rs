@@ -1,6 +1,7 @@
 use super::*;
 use crate::app::App;
-use obop_commands::{Surface, Vault};
+use obop_commands::{Authenticator, Surface, Vault};
+use obop_storage::blob;
 use std::io::Read;
 
 const PASSWORD: &str = "a very long temporary password";
@@ -14,16 +15,19 @@ fn session(app: &App, user: &str) -> (String, Principal) {
 }
 
 fn call(app: &App, p: &Principal, surface: Surface, id: &str, input: J) -> Result<J, String> {
-    app.dispatcher
-        .call(
+    let mut body = input;
+    let token = body["session"].take();
+    obop_commands::session::with_token(token.as_str().unwrap_or_default(), || {
+        app.dispatcher.call(
             surface,
             p,
             &mut Vault::default(),
             id,
-            &Value::from_json(&input),
+            &Value::from_json(&body),
         )
-        .map(|r| r.value.to_json())
-        .map_err(|e| format!("{e:?}"))
+    })
+    .map(|r| r.value.to_json())
+    .map_err(|e| format!("{e:?}"))
 }
 
 #[test]

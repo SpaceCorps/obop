@@ -8,10 +8,10 @@ mod snapshot;
 mod tests;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
-use obop_commands::{Authenticator, Dispatcher, Principal, Store, Value, Verdict, audit};
+use obop_commands::{Dispatcher, Principal, Store, Value, Verdict, audit};
 use obop_keys::KeyRing;
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, Module};
-use obop_storage::{Backend, blob};
+use obop_storage::Backend;
 use obop_types::DataClass;
 use serde_json::{Value as J, json};
 use std::sync::Arc;
@@ -46,13 +46,6 @@ pub(super) fn model() -> ModelDef {
             ..Default::default()
         },
         fields: vec![
-            FieldDef::new(
-                "session",
-                "Current personal sign-in, never an agent token",
-                DataClass::Secret,
-                false,
-                OWNER,
-            ),
             field("state", "running, ready or failed"),
             field("expires_at", "Time the download expires in UTC"),
             field("chunks", "Number of parts of the TAR file").kind(FieldKind::Number),
@@ -76,7 +69,7 @@ pub(super) fn model() -> ModelDef {
             ),
             CommandDef::new(
                 "download",
-                "Read part of a ready TAR by id, session and zero-based part",
+                "Read part of a ready TAR by id and zero-based part",
                 OWNER,
             ),
         ],
@@ -101,20 +94,25 @@ fn authorize(
             ..Default::default()
         });
     }
-    let Some(Value::Text(session)) = args.remove("session") else {
-        return Err(STEP_UP.into());
-    };
-    // Re-resolve at each part: long-lived MCP and CLI sessions cannot outlive offboarding.
+    // Re-resolve at each part. Long-lived MCP and CLI sessions cannot outlive offboarding.
+    let hash = obop_commands::session::fingerprint().ok_or(STEP_UP)?;
     let auth = obop_auth::Auth::new(db.clone());
     if !auth
-        .resolve(&session)
-        .is_some_and(|p| p.id == principal.id && p.is_person() && p.holds_directly(OWNER))
+        .try_principal(&principal.id)?
+        .is_some_and(|p| p.holds_directly(OWNER))
     {
         return Err(STEP_UP.into());
     }
-    let hash = blob::id_of(session.as_bytes());
     let token = db.get("auth_token", &hash)?.ok_or(STEP_UP)?;
-    if token.get("label").and_then(J::as_str) != Some("session")
+    if token.get("owner").and_then(J::as_str) != Some(principal.id.as_str())
+        || token.get("kind").and_then(J::as_str) != Some("user")
+        || token.get("revoked").and_then(J::as_bool) != Some(false)
+        || token.get("limited").and_then(J::as_bool) != Some(false)
+        || token
+            .get("expires_at")
+            .and_then(J::as_u64)
+            .is_none_or(|at| at <= now())
+        || token.get("label").and_then(J::as_str) != Some("session")
         || (command == "export"
             && token
                 .get("created_at")
@@ -131,7 +129,7 @@ fn authorize(
             clean.insert(key.into(), v);
         }
     }
-    clean.insert("session".into(), Value::Text(hash));
+
     Ok(Verdict {
         input: Some(Value::Map(clean)),
         ..Default::default()
@@ -158,7 +156,8 @@ pub(super) fn register(d: &Arc<Dispatcher>, store: &Store, platform: &Module) {
                 return Ok(Value::map([("id", Value::text("export_owner"))]));
             }
             let owner = body["_caller"].as_str().ok_or(STEP_UP)?;
-            let session = body["session"].as_str().ok_or(STEP_UP)?;
+            let hash = obop_commands::session::fingerprint().ok_or(STEP_UP)?;
+            let session = hash.as_str();
             let value = if start {
                 launch(
                     &d,

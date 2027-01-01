@@ -1,0 +1,38 @@
+[module]
+id = "parcel"
+version = "1.0.0"
+name = "Parcels"
+description = "Dispatch a parcel"
+requires_core = "^0.2"
+network_destinations = ["app.example.org"]
+[[model]]
+name = "parcel"
+description = "A parcel"
+read_group = "parcel.user"
+write_group = "parcel.user"
+[model.access]
+own = "owner"
+[[model.field]]
+name = "owner"
+description = "Owner"
+class = "internal"
+personal_data = true
+[[model.field]]
+name = "weight"
+description = "Weight in kg"
+kind = "number"
+min = 0
+class = "none"
+group = "parcel.scale"
+[[model.extension]]
+name = "weigh"
+description = "Check shipping weight"
+group = "parcel.dispatch"
+fields = ["weight"]
+component = "AGFzbQ0AAQABJgBhc20BAAAAAQYBYAF+AX8DAgEABwUBAWYAAAoJAQcAIABCClkLAgQBAAAABgcBAAABAAFmBwwBQAEFdmFsdWV4AH8IBgEAAAAAAAsOAQAIdmFsaWRhdGUBAAA="
+[[model.extension]]
+name = "send_weight"
+description = "Notify the fulfilment partner"
+group = "parcel.dispatch"
+fields = ["weight"]
+endpoint = "https://app.example.org/parcel"

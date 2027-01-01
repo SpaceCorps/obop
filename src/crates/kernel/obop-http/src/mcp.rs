@@ -701,7 +701,9 @@ fn post_blocking(
         Err(r) => return *r,
     };
     entry.state.public_site = Some(s.public_site.get().is_some());
-    let reply = obop_mcp::handle_payload(&s.dispatcher, p, &mut entry.state, &payload);
+    let reply = obop_commands::session::with_token(token, || {
+        obop_mcp::handle_payload(&s.dispatcher, p, &mut entry.state, &payload)
+    });
     // A tool call that met a refusal of the store is a tool error with HTTP 200 in the protocol.
     // The 503 layer turns that into the answer REST gives, but only when it knows a step failed
     // after a change committed: say so, so an agent is told "part of it was applied", never just

@@ -28,16 +28,18 @@ pub(crate) fn run(opts: &Opts, args: &[&str]) -> Exit {
     let owner = principal(&app, opts)?;
     let session = opts.token.as_deref().ok_or_else(|| fail(super::STEP_UP))?;
     let call = |command: &str, body| {
-        dispatch_call(&app, &owner, command, &Value::from_json(&body))
-            .map(|r| r.0)
-            .map_err(|(e, code)| {
-                eprintln!("{e}");
-                std::process::ExitCode::from(if e.contains("step_up_required") {
-                    12
-                } else {
-                    code
-                })
+        obop_commands::session::with_token(session, || {
+            dispatch_call(&app, &owner, command, &Value::from_json(&body))
+        })
+        .map(|r| r.0)
+        .map_err(|(e, code)| {
+            eprintln!("{e}");
+            std::process::ExitCode::from(if e.contains("step_up_required") {
+                12
+            } else {
+                code
             })
+        })
     };
     let mut options = File::options();
     options.create_new(true).read(true).write(true);
@@ -46,7 +48,7 @@ pub(crate) fn run(opts: &Opts, args: &[&str]) -> Exit {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let job = call("business.export", json!({"session":session,"wait":true}))?;
+    let job = call("business.export", json!({"wait":true}))?;
     if job["state"] != "ready" {
         return Err(fail("business export failed"));
     }
@@ -56,10 +58,7 @@ pub(crate) fn run(opts: &Opts, args: &[&str]) -> Exit {
         .as_u64()
         .ok_or_else(|| fail("missing export parts"))?
     {
-        let part = call(
-            "business.download",
-            json!({"session":session,"id":job["id"],"part":index}),
-        )?;
+        let part = call("business.download", json!({"id":job["id"],"part":index}))?;
         let data = STANDARD
             .decode(
                 part["data"]

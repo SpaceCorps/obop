@@ -954,7 +954,9 @@ fn call_blocking(
     // The refusal of an assertion is worded in the language of the request; MCP and the command
     // line open no scope and keep the manifest's text.
     let _lang = obop_commands::locale::scope(lang);
-    match session.with(|vault| s.dispatcher.call(Surface::Rest, &p, vault, &id, &input)) {
+    match obop_commands::session::with_token(bearer(&h), || {
+        session.with(|vault| s.dispatcher.call(Surface::Rest, &p, vault, &id, &input))
+    }) {
         Ok(result) => respond(result),
         Err(e) => unavailable(&e),
     }

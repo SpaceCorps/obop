@@ -978,7 +978,9 @@ fn call_json(
 ) -> Result<(serde_json::Value, Vec<String>), ExitCode> {
     let app = open_app_for_calls(o)?;
     let p = principal(&app, o)?;
-    obop_cli::call_in(&app.dispatcher, &p, model, command, kv)
+    obop_commands::session::with_token(o.token.as_deref().unwrap_or_default(), || {
+        obop_cli::call_in(&app.dispatcher, &p, model, command, kv)
+    })
 }
 
 /// `obop call MODEL search [k=v...] --all` (D78 Decision 12): every row that matches, one JSON
@@ -1039,7 +1041,9 @@ fn connectors_purge(o: &Opts) -> Exit {
 fn mcp(o: &Opts) -> Exit {
     let app = open_app_for_calls(o)?;
     let p = principal(&app, o)?;
-    obop_mcp::serve_stdio(&app.dispatcher, &p).map_err(|e| fail(&format!("error: {e}")))
+    obop_commands::session::with_token(o.token.as_deref().unwrap_or_default(), || {
+        obop_mcp::serve_stdio(&app.dispatcher, &p).map_err(|e| fail(&format!("error: {e}")))
+    })
 }
 
 #[cfg(test)]

@@ -42,17 +42,30 @@ pub(crate) fn review(manifest: &Manifest, backend: &dyn Backend) -> Result<Vec<S
     let mut notes = Vec::new();
     for model in &manifest.model {
         for ext in &model.extension {
-            let target = ext.endpoint.as_deref().unwrap_or("an isolated Wasm validator");
+            let target = ext
+                .endpoint
+                .as_deref()
+                .unwrap_or("an isolated Wasm validator");
             notes.push(format!(
                 "{}.{} lets {} send {} to {target} with a separate operator grant.",
-                model.name, ext.name, ext.group, ext.fields.join(", ")
+                model.name,
+                ext.name,
+                ext.group,
+                ext.fields.join(", ")
             ));
         }
     }
     if !notes.is_empty() {
         let db = backend.get(obop_migrate::META_MODEL, obop_migrate::INSTANCE_ID)?;
-        let instance = db.as_ref().and_then(|f| f.get("id")).and_then(Json::as_str).unwrap_or("unassigned");
-        notes.push(format!("Database {instance}, manifest SHA-256 {}. A new digest requires a new grant.", sha256_hex(manifest.text.as_bytes())));
+        let instance = db
+            .as_ref()
+            .and_then(|f| f.get("id"))
+            .and_then(Json::as_str)
+            .unwrap_or("unassigned");
+        notes.push(format!(
+            "Database {instance}, manifest SHA-256 {}. A new digest requires a new grant.",
+            sha256_hex(manifest.text.as_bytes())
+        ));
     }
     Ok(notes)
 }

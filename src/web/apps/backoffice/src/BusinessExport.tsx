@@ -40,7 +40,7 @@ export function BusinessExport({ token }: { token: string }) {
     setStatus("Preparing the archive…");
     const request = async (command: string, input: object): Promise<Job> => {
       if (run !== current.current) throw new Error();
-      const reply = await call(token, command, { ...input, session: token });
+      const reply = await call(token, command, input);
       if (run !== current.current) throw new Error();
       if (reply.kind === "error") throw new Error(reply.message);
       if (reply.kind !== "ok") throw new Error("Could not start the export.");

@@ -3,6 +3,7 @@
 //! with token scopes for agents), restores masked input tokens (D40), runs the handler and
 //! shapes the output through the masking policy.
 
+pub mod session;
 mod shared;
 pub use shared::Shared;
 mod agent_gate;

@@ -1063,7 +1063,8 @@ impl Installer {
             if s.action == StepAction::Skip {
                 continue;
             }
-            plan.warnings.extend(crate::extensions::review(&s.manifest, &*self.backend)?);
+            plan.warnings
+                .extend(crate::extensions::review(&s.manifest, &*self.backend)?);
             match self.id_conflict(dispatcher.as_deref(), &s.id) {
                 Some(IdConflict::Program) => plan.blockers.push(resolve::Blocker {
                     module: s.id.clone(),
