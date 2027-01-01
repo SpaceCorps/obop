@@ -112,7 +112,7 @@ read_only = true
 
   [model.ui]
   title = "{sender_name}"
-  subtitle = "{origin} Â· {external_event_id}"
+  subtitle = "{origin} · {external_event_id}"
   list = ["source_channel","origin","sender_name","content"]
   order = "external_event_id desc"
   menu = "main"
