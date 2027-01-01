@@ -164,10 +164,22 @@ fn page(title: &str, text: &str, back: Option<&str>, name: &str) -> Response {
         .into_response()
 }
 
-/// `GET /oauth/callback?state=..&code=..`.
+fn same_browser(headers: &HeaderMap, state: &str) -> bool {
+    headers.get_all(header::COOKIE).iter().any(|value| {
+        value.to_str().is_ok_and(|cookies| {
+            cookies
+                .split(';')
+                .any(|kv| kv.trim().strip_prefix("personal_google_state=") == Some(state))
+        })
+    })
+}
+
+/// Shared return page for connector and personal Google OAuth.
 pub async fn oauth_callback(
     State(s): State<Arc<HttpState>>,
     Query(q): Query<HashMap<String, String>>,
+    uri: axum::http::Uri,
+    headers: HeaderMap,
 ) -> Response {
     blocking(move || {
         // The brand this page shows, asked once and first: the callback writes (the state is
@@ -179,6 +191,24 @@ pub async fn oauth_callback(
             return json_response(StatusCode::NOT_FOUND, json!({"error": "not found"}));
         };
         let base = s.back_office.get().map_or("/", String::as_str).trim_end_matches('/');
+        if uri.path() == "/oauth/personal-google" {
+            // A forwarded consent link must not connect another person's mailbox.
+            // Check the initiating browser before consuming the single-use PKCE state.
+            let back = format!("{base}/#/customize/security");
+            if let (Some(state), Some(code)) = (q.get("state"), q.get("code"))
+                && !q.contains_key("error")
+                && same_browser(&headers, state)
+                && rt.personal_callback(state, code).is_ok()
+            {
+                return page("Connected", &taking_you_back(name), Some(&back), name);
+            }
+            return page(
+                "Not connected",
+                "Start again from Security in the same browser and grant access to Gmail or Calendar.",
+                Some(&back),
+                name,
+            );
+        }
         let back_page = |app: &str| format!("{base}/#/connectors/{app}");
         if q.contains_key("error") {
             // The person said no, or the provider failed. Say so without echoing its text.

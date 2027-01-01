@@ -780,3 +780,104 @@ microsoft_oauth = "Microsoft (kalendarz i kontakty, odczyt)"
 zapier = "Zapier (automatyzacja)"
 make = "Make (automatyzacja)"
 n8n = "n8n (automatyzacja)"
+
+[labels.pl.model.personal_google]
+name = "Osobiste konto Google"
+plural = "Osobiste konta Google"
+description = "Odczyt własnej poczty Gmail i głównego kalendarza Google"
+
+[labels.pl.model.personal_google.field.query]
+label = "Zapytanie"
+description = "Wyrażenie wyszukiwania Gmail"
+
+[labels.pl.model.personal_google.field.after]
+label = "Kontynuacja"
+description = "Token strony z poprzedniego wyniku"
+
+[labels.pl.model.personal_google.field.limit]
+label = "Rozmiar strony"
+description = "Od jednego do dziesięciu wyników na stronie"
+
+[labels.pl.model.personal_google.field.start]
+label = "Początek"
+description = "Czas rozpoczęcia z przesunięciem strefowym"
+
+[labels.pl.model.personal_google.field.end]
+label = "Koniec"
+description = "Czas zakończenia z przesunięciem strefowym"
+
+[labels.pl.model.personal_google.field.connected]
+label = "Połączono"
+description = "Połączenie z Google jest aktywne"
+
+[labels.pl.model.personal_google.field.gmail]
+label = "Poczta"
+description = "Przyznano dostęp do odczytu poczty"
+
+[labels.pl.model.personal_google.field.calendar]
+label = "Kalendarz"
+description = "Przyznano dostęp do odczytu wydarzeń"
+
+[labels.pl.model.personal_google.field.setup]
+label = "Konfiguracja"
+description = "Wymagana konfiguracja przez administratora"
+
+[labels.pl.model.personal_google.field.url]
+label = "Link do wyrażenia zgody"
+description = "Jednorazowy link do wyrażenia zgody w Google"
+
+[labels.pl.model.personal_google.field.rows]
+label = "Wiadomości"
+description = "Identyfikatory i nagłówki wiadomości"
+
+[labels.pl.model.personal_google.field.next]
+label = "Następna strona"
+description = "Token następnej strony"
+
+[labels.pl.model.personal_google.field.subject]
+label = "Temat"
+description = "Temat wiadomości"
+
+[labels.pl.model.personal_google.field.date]
+label = "Data"
+description = "Data wiadomości"
+
+[labels.pl.model.personal_google.field.from]
+label = "Nadawca"
+description = "Nadawca wiadomości"
+
+[labels.pl.model.personal_google.field.parts]
+label = "Części"
+description = "Niezweryfikowana treść wiadomości i załączników"
+
+[labels.pl.model.personal_google.field.parts_omitted]
+label = "Pominięte części"
+description = "Części MIME przekraczające limit odczytu"
+
+[labels.pl.model.personal_google.field.events]
+label = "Wydarzenia"
+description = "Tytuły i godziny w głównym kalendarzu"
+
+[labels.pl.model.personal_google.action.status]
+label = "Stan połączenia"
+description = "Sprawdź własne połączenie z Google"
+
+[labels.pl.model.personal_google.action.connect]
+label = "Połącz"
+description = "Rozpocznij autoryzację Google dla tego konta"
+
+[labels.pl.model.personal_google.action.disconnect]
+label = "Rozłącz"
+description = "Usuń autoryzację Google i oczekujące połączenia"
+
+[labels.pl.model.personal_google.action.gmail_search]
+label = "Przeszukaj Gmail"
+description = "Wyszukaj faktury zakupu, paragony i pliki PDF. Użyj składni Gmail w query i przekaż next jako after."
+
+[labels.pl.model.personal_google.action.gmail_read]
+label = "Odczytaj wiadomość"
+description = "Odczytaj wiadomość Gmail według ID wraz z tekstem faktur PDF. Zaznacz nieczytelne lub ucięte treści."
+
+[labels.pl.model.personal_google.action.calendar_events]
+label = "Wyświetl wydarzenia"
+description = "Pokaż wydarzenia głównego kalendarza między start a end (RFC 3339). Przekaż next jako after."

@@ -38,6 +38,7 @@ pub fn blocked_model(name: &str) -> bool {
                 | "data_flow_log"
                 | "processing_register"
                 | "egress_policy"
+                | "personal_google"
                 | "privacy_preview"
                 | "module"
                 | "setting"

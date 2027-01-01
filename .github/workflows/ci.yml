@@ -189,6 +189,8 @@ jobs:
         run: cd web/packages/e2e && vp check && vp run typecheck
       - name: Install Chromium
         run: cd web/packages/e2e && vp exec playwright install --with-deps chromium
+      - name: Personal Google consent and invoice evidence with loopback providers
+        run: cd web/packages/e2e && OBOP_BIN="$GITHUB_WORKSPACE/src/target/debug/obop" vp env exec node personal-google.mjs
       - name: End-to-end tests
         run: cd web/packages/e2e && vp run e2e
       - name: Upload the Playwright report

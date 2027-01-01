@@ -780,3 +780,104 @@ microsoft_oauth = "Microsoft (kalenteri ja yhteystiedot, luku)"
 zapier = "Zapier (automaatio)"
 make = "Make (automaatio)"
 n8n = "n8n (automaatio)"
+
+[labels.fi.model.personal_google]
+name = "Henkilökohtainen Google-tili"
+plural = "Henkilökohtaiset Google-tilit"
+description = "Oman Gmail-postin ja ensisijaisen Google-kalenterin lukuoikeus"
+
+[labels.fi.model.personal_google.field.query]
+label = "Hakuehto"
+description = "Gmailin hakulauseke"
+
+[labels.fi.model.personal_google.field.after]
+label = "Jatko"
+description = "Edellisen tuloksen sivutunniste"
+
+[labels.fi.model.personal_google.field.limit]
+label = "Sivukoko"
+description = "Sivulla on yhdestä kymmeneen tulosta"
+
+[labels.fi.model.personal_google.field.start]
+label = "Alku"
+description = "Alkuaika ja aikavyöhykkeen poikkeama"
+
+[labels.fi.model.personal_google.field.end]
+label = "Loppu"
+description = "Loppuaika ja aikavyöhykkeen poikkeama"
+
+[labels.fi.model.personal_google.field.connected]
+label = "Yhdistetty"
+description = "Google-yhteys on käytössä"
+
+[labels.fi.model.personal_google.field.gmail]
+label = "Sähköposti"
+description = "Viestien lukuoikeus myönnettiin"
+
+[labels.fi.model.personal_google.field.calendar]
+label = "Kalenteri"
+description = "Tapahtumien lukuoikeus myönnettiin"
+
+[labels.fi.model.personal_google.field.setup]
+label = "Määritys"
+description = "Ylläpitäjän on määritettävä yhteys"
+
+[labels.fi.model.personal_google.field.url]
+label = "Suostumuslinkki"
+description = "Kertakäyttöinen linkki Google-suostumukseen"
+
+[labels.fi.model.personal_google.field.rows]
+label = "Viestit"
+description = "Viestien tunnisteet ja otsaketiedot"
+
+[labels.fi.model.personal_google.field.next]
+label = "Seuraava sivu"
+description = "Seuraavan sivun tunniste"
+
+[labels.fi.model.personal_google.field.subject]
+label = "Aihe"
+description = "Viestin aihe"
+
+[labels.fi.model.personal_google.field.date]
+label = "Päiväys"
+description = "Viestin päiväys"
+
+[labels.fi.model.personal_google.field.from]
+label = "Lähettäjä"
+description = "Viestin lähettäjä"
+
+[labels.fi.model.personal_google.field.parts]
+label = "Osat"
+description = "Viestin ja liitteiden tarkistamaton sisältö"
+
+[labels.fi.model.personal_google.field.parts_omitted]
+label = "Ohitetut osat"
+description = "Lukurajan ylittävät MIME-osat"
+
+[labels.fi.model.personal_google.field.events]
+label = "Tapahtumat"
+description = "Ensisijaisen kalenterin otsikot ja ajat"
+
+[labels.fi.model.personal_google.action.status]
+label = "Yhteyden tila"
+description = "Tarkista oma Google-yhteytesi"
+
+[labels.fi.model.personal_google.action.connect]
+label = "Yhdistä"
+description = "Aloita Google-valtuutus tälle tilille"
+
+[labels.fi.model.personal_google.action.disconnect]
+label = "Katkaise yhteys"
+description = "Poista Google-valtuutus ja odottavat yhteydet"
+
+[labels.fi.model.personal_google.action.gmail_search]
+label = "Hae Gmailista"
+description = "Hae ostolaskuja, kuitteja ja PDF-tiedostoja. Käytä Gmailin hakuehtoja kentässä query ja anna next arvona kenttään after."
+
+[labels.fi.model.personal_google.action.gmail_read]
+label = "Lue viesti"
+description = "Lue Gmail-viesti tunnisteella ja poimi PDF-laskun teksti. Merkitse lukukelvottomat tai katkaistut osat."
+
+[labels.fi.model.personal_google.action.calendar_events]
+label = "Näytä tapahtumat"
+description = "Näytä ensisijaisen kalenterin tapahtumat aikavälillä start–end (RFC 3339). Anna next kentässä after."

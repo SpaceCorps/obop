@@ -77,7 +77,7 @@ pub fn never() -> J {
         "model_prefixes": ["billing", "hr_", "payroll"],
         "model_parts": ["credit_scor"],
         "apps": ["hr", "payroll"],
-        "groups": "administrative and approving groups",
+        "groups": "administrative and approving groups, except reviewed proposals to add equipment, create stock locations or products, and validate moves",
     })
 }
 
@@ -108,11 +108,32 @@ pub fn proposes(level: u8, e: Effect) -> bool {
     obop_agent_policy::verdict(level, e) == Verdict::Propose
 }
 
+/// Only these commands may borrow a manager scope for a single proposal.
+/// Check all three identifiers so a package cannot substitute another group.
+pub(crate) fn asset_proposal(id: &str, module: &str, group: &str) -> bool {
+    matches!(
+        (module, group, id),
+        (
+            "inventory",
+            "inventory.manager",
+            "inventory_warehouse.create" | "inventory_location.create" | "inventory_move.validate"
+        ) | ("product", "product.manager", "product.create")
+            | (
+                "equipment",
+                "equipment.manager",
+                "equipment_category.create"
+                    | "equipment_item.create"
+                    | "equipment_item.bulk_create"
+            )
+    )
+}
+
 /// One tool as the model sees it, and what the agent knows about it.
 #[derive(Debug, Clone)]
 pub struct Offered {
     pub id: String,
     pub effect: Effect,
+    pub(crate) proposal_group: Option<&'static str>,
     /// The app (module) of the command, which may be held tighter than the instance (D124).
     pub module: String,
     /// For the `update` of a model that has governed state fields (D48: a field that is the target
@@ -198,18 +219,26 @@ pub fn build_with(d: &Dispatcher, person: &Principal, rules: Rules) -> Catalogue
             continue;
         };
         let module = d.model_owner(model).unwrap_or_default();
-        if excluded(model, &module, c.permission_group, &disabled) {
+        let proposal_group =
+            asset_proposal(&c.id, &module, c.permission_group).then_some(c.permission_group);
+        if d.is_person_only(&c.id)
+            || (proposal_group.is_none() && excluded(model, &module, c.permission_group, &disabled))
+        {
             continue;
         }
         // The plan commands are not the agent's to use except `plan.get` (its own proposals).
         if model == obop_commands::plans::MODEL && c.id != "plan.get" {
             continue;
         }
-        let effect = effect_of(&c.id, c.needs_approval);
+        let effect = if proposal_group.is_some() {
+            Effect::Commit
+        } else {
+            effect_of(&c.id, c.needs_approval)
+        };
         if rules.verdict(&module, effect) == Verdict::Refuse {
             continue;
         }
-        if c.permission_group != obop_commands::ANY_GROUP {
+        if proposal_group.is_none() && c.permission_group != obop_commands::ANY_GROUP {
             scopes.insert(c.permission_group.to_string());
         }
         // The generated `update` also moves a status when the call names it (AGT1).
@@ -222,13 +251,18 @@ pub fn build_with(d: &Dispatcher, person: &Principal, rules: Rules) -> Catalogue
         };
         said.insert(
             obop_commands::names::to_mcp(&c.id),
-            (c.description, c.needs_approval, c.whole_model),
+            (
+                c.description,
+                c.needs_approval || proposal_group.is_some(),
+                c.whole_model,
+            ),
         );
         by_name.insert(
             obop_commands::names::to_mcp(&c.id),
             Offered {
                 id: c.id.clone(),
                 effect,
+                proposal_group,
                 module,
                 governed,
             },
@@ -252,7 +286,17 @@ pub fn build_with(d: &Dispatcher, person: &Principal, rules: Rules) -> Catalogue
         .collect();
     let mut tools = Vec::new();
     let mut offered = BTreeMap::new();
-    let full: Vec<J> = obop_mcp::schema::tools(d, &agent)
+    // Generate the additional schemas only for commands already visible to the person.
+    // The ordinary principal and its reads never inherit these scopes.
+    let mut schemas = agent.clone();
+    if let Some(scopes) = &mut schemas.scopes {
+        scopes.extend(
+            by_name
+                .values()
+                .filter_map(|o| o.proposal_group.map(str::to_owned)),
+        );
+    }
+    let full: Vec<J> = obop_mcp::schema::tools(d, &schemas)
         .into_iter()
         .filter(|t| t["name"].as_str().is_some_and(|n| by_name.contains_key(n)))
         .collect();
@@ -284,6 +328,9 @@ pub fn build_with(d: &Dispatcher, person: &Principal, rules: Rules) -> Catalogue
             models.get(model).copied(),
             &with,
         );
+        if o.proposal_group.is_some() && command == "create" {
+            tool["input_schema"] = t["inputSchema"].clone();
+        }
         // A level that offers no actions does not show a status as a field to set: the call
         // would be refused (see `Offered::effect_of_call`).
         if rules.verdict(&o.module, Effect::Commit) == Verdict::Refuse

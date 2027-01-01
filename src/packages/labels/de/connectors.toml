@@ -780,3 +780,104 @@ microsoft_oauth = "Microsoft (Kalender und Kontakte, lesen)"
 zapier = "Zapier (Automatisierung)"
 make = "Make (Automatisierung)"
 n8n = "n8n (Automatisierung)"
+
+[labels.de.model.personal_google]
+name = "Persönliches Google-Konto"
+plural = "Persönliche Google-Konten"
+description = "Lesezugriff auf Ihr Gmail-Postfach und Ihren primären Google-Kalender"
+
+[labels.de.model.personal_google.field.query]
+label = "Suchanfrage"
+description = "Suchausdruck für Gmail"
+
+[labels.de.model.personal_google.field.after]
+label = "Fortsetzung"
+description = "Seitentoken aus dem letzten Ergebnis"
+
+[labels.de.model.personal_google.field.limit]
+label = "Seitengröße"
+description = "Ein bis zehn Einträge pro Seite"
+
+[labels.de.model.personal_google.field.start]
+label = "Beginn"
+description = "Startzeit mit Zeitversatz"
+
+[labels.de.model.personal_google.field.end]
+label = "Endzeit"
+description = "Endzeit mit Zeitversatz"
+
+[labels.de.model.personal_google.field.connected]
+label = "Verbunden"
+description = "Google-Zugang ist eingerichtet"
+
+[labels.de.model.personal_google.field.gmail]
+label = "E-Mail"
+description = "Lesezugriff auf E-Mails erteilt"
+
+[labels.de.model.personal_google.field.calendar]
+label = "Kalender"
+description = "Lesezugriff auf Termine erteilt"
+
+[labels.de.model.personal_google.field.setup]
+label = "Einrichtung"
+description = "Einrichtung durch den Betreiber nötig"
+
+[labels.de.model.personal_google.field.url]
+label = "Einwilligungslink"
+description = "Einmaliger Link zur Google-Einwilligung"
+
+[labels.de.model.personal_google.field.rows]
+label = "Nachrichten"
+description = "Nachrichtenkennungen und Kopfzeilen"
+
+[labels.de.model.personal_google.field.next]
+label = "Nächste Seite"
+description = "Token für die nächste Seite"
+
+[labels.de.model.personal_google.field.subject]
+label = "Betreff"
+description = "Betreff dieser E-Mail"
+
+[labels.de.model.personal_google.field.date]
+label = "Datum"
+description = "Datum dieser E-Mail"
+
+[labels.de.model.personal_google.field.from]
+label = "Absender"
+description = "Absender dieser E-Mail"
+
+[labels.de.model.personal_google.field.parts]
+label = "Bestandteile"
+description = "Ungeprüfte Inhalte aus Nachricht und Anhängen"
+
+[labels.de.model.personal_google.field.parts_omitted]
+label = "Übersprungene Teile"
+description = "MIME-Teile über der Lesegrenze"
+
+[labels.de.model.personal_google.field.events]
+label = "Termine"
+description = "Titel und Zeiten im primären Kalender"
+
+[labels.de.model.personal_google.action.status]
+label = "Verbindungsstatus"
+description = "Eigene Google-Verbindung prüfen"
+
+[labels.de.model.personal_google.action.connect]
+label = "Verbinden"
+description = "Google-Einwilligung für dieses Konto starten"
+
+[labels.de.model.personal_google.action.disconnect]
+label = "Trennen"
+description = "Google-Freigabe und ausstehende Verbindungen entfernen"
+
+[labels.de.model.personal_google.action.gmail_search]
+label = "Gmail durchsuchen"
+description = "Postfach nach Lieferantenrechnungen, Belegen und PDFs durchsuchen. Gmail-Syntax für query verwenden und next als after übergeben."
+
+[labels.de.model.personal_google.action.gmail_read]
+label = "E-Mail lesen"
+description = "Gmail-Nachricht per ID mit PDF-Text lesen. Unlesbare oder gekürzte Inhalte kennzeichnen."
+
+[labels.de.model.personal_google.action.calendar_events]
+label = "Kalendertermine anzeigen"
+description = "Termine im primären Kalender zwischen start und end (RFC 3339) anzeigen. next als after übergeben."
