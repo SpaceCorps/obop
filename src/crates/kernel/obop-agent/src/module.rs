@@ -1744,12 +1744,13 @@ fn reach(d: &Dispatcher, who: &Actor) -> Value {
             continue;
         }
         let module = d.model_owner(model).unwrap_or_default();
-        let kind = match effect_of(&c.id, c.needs_approval) {
+        let proposal = catalogue::asset_proposal(&c.id, &module, c.permission_group);
+        let kind = match effect_of(&c.id, c.needs_approval || proposal) {
             Effect::Read => 0,
             Effect::Draft => 1,
             Effect::Commit => 2,
         };
-        let assistant = !catalogue::excluded(model, &module, c.permission_group, &[]);
+        let assistant = proposal || !catalogue::excluded(model, &module, c.permission_group, &[]);
         let row = apps.entry(module).or_default();
         row[0][kind] |= assistant;
         row[1][kind] = true;

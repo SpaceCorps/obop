@@ -1,4 +1,4 @@
-import { Button, Icon, t } from "@obop/ui";
+import { Badge, Button, Icon, t } from "@obop/ui";
 import { AppIcon, appHref } from "../Chrome.tsx";
 import { useDataIfAny } from "../data.tsx";
 import { onLauncher } from "../nav.ts";
@@ -151,8 +151,20 @@ export function ModuleCard({
         <MaturityBadge maturity={row.maturity} />
         <CoreBadge row={row} core={core} />
         <SourceBadge source={row.source} />
+        {row.launcher === false && row.source !== "builtin" && (
+          <Badge tone="neutral" dot={false} className="mod-badge">
+            {t("Extension")}
+          </Badge>
+        )}
       </div>
       <p className="hint mod-deps">{line || t("Needs no other module.")}</p>
+      {(row.supported_modules?.length ?? 0) > 0 && (
+        <p className="hint mod-deps">
+          {t("Works with {modules}", {
+            modules: (row.supported_modules ?? []).map((m) => nameOf(m.id) || m.name).join(", "),
+          })}
+        </p>
+      )}
       {kind === "installed" && row.update_available && (
         <p
           className={`mod-update ${row.update_compatible === false ? "blocked" : "ready"}`}

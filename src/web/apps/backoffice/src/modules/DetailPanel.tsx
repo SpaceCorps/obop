@@ -380,6 +380,53 @@ function Dependencies({
           )}
         </p>
       </section>
+      {(row.supported_modules?.length ?? 0) > 0 && (
+        <section className="stack" aria-labelledby="optional-integrations-h">
+          <h3 id="optional-integrations-h" className="overline">
+            {t("Optional integrations")}
+          </h3>
+          <div className="table-wrap">
+            <table className="table dep-ranges stack-sm">
+              <thead>
+                <tr>
+                  <th scope="col">{t("Optional integrations")}</th>
+                  <th scope="col">{t("Supported versions")}</th>
+                  <th scope="col">{t("Here")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(row.supported_modules ?? []).map((d) => (
+                  <tr key={d.id}>
+                    <td className="cell-main">{nameOf(d.id) || d.name}</td>
+                    <td data-label={t("Supported versions")}>
+                      <code>{prettyReq(d.requirement)}</code>
+                    </td>
+                    <td data-label={t("Here")}>
+                      {d.installed_version ? (
+                        <>
+                          <span className="tabular">{d.installed_version}</span>{" "}
+                          <Badge
+                            tone={d.satisfied ? "success" : "neutral"}
+                            dot={false}
+                            className="mod-badge"
+                          >
+                            {d.satisfied ? t("Supported") : t("Not supported")}
+                          </Badge>
+                        </>
+                      ) : (
+                        <span className="hint">{t("not installed")}</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="hint">
+            {t("Optional integrations do not install or require another module.")}
+          </p>
+        </section>
+      )}
       <section className="stack" aria-labelledby="dep-core-h">
         <h3 id="dep-core-h" className="overline">
           {t("Core")}

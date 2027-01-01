@@ -8,6 +8,8 @@
 //! - correct content types with charset, ETag and `304`, long-lived caching for fingerprinted
 //!   assets, revalidation for pages, `nosniff`, gzip for text;
 //! - `/app/` is the sign-up single-page app and falls back to its own `index.html`.
+//! - on an explicitly configured public marketing site, unmounted forum/status landing URLs
+//!   redirect to `/about/` and retired forum subpages answer 410, as in `site.nginx.conf`.
 
 use axum::{
     Router,
@@ -23,9 +25,15 @@ use tower_http::compression::CompressionLayer;
 
 /// A router whose fallback serves `root`; mount it as the control plane's fallback service.
 pub fn service(root: PathBuf) -> Router {
+    service_with_retired_routes(root, false)
+}
+
+/// The retirement policy comes from trusted operator configuration, never request headers.
+/// Private control planes retain their ordinary static-site 404 behavior.
+pub fn service_with_retired_routes(root: PathBuf, retired_routes: bool) -> Router {
     Router::new()
         .fallback(any(handle))
-        .with_state(Arc::new(root))
+        .with_state((Arc::new(root), retired_routes))
         .layer(CompressionLayer::new())
 }
 
@@ -183,7 +191,7 @@ async fn respond(
 }
 
 async fn handle(
-    State(root): State<Arc<PathBuf>>,
+    State((root, retired_routes)): State<(Arc<PathBuf>, bool)>,
     method: Method,
     uri: Uri,
     headers: HeaderMap,
@@ -209,6 +217,52 @@ async fn handle(
             })),
         )
             .into_response();
+    }
+    // Real forum/status routes take precedence over this static fallback when enabled.
+    // Only on a configured public marketing site, match nginx retirement rules. Old forum language
+    // queries no longer select content; the about pages have one English canonical.
+    let retired_destination = match uri.path() {
+        "/community" | "/community/" => Some("/about/community/"),
+        "/status" | "/status/" => Some("/about/status/"),
+        _ => None,
+    };
+    if retired_routes && let Some(destination) = retired_destination {
+        let mut r = StatusCode::MOVED_PERMANENTLY.into_response();
+        r.headers_mut()
+            .insert(header::LOCATION, HeaderValue::from_static(destination));
+        return r;
+    }
+    if retired_routes && uri.path().starts_with("/community/") {
+        // Unlike the forum landing page, removed categories and threads do not have a
+        // one-to-one replacement. A redirect to a generic page would be a soft 404.
+        let error_page = if wants_markdown(&headers) {
+            "404.md"
+        } else {
+            "404.html"
+        };
+        if let Some(r) = respond(
+            &root.join(error_page),
+            StatusCode::GONE,
+            &headers,
+            head,
+            true,
+        )
+        .await
+        {
+            return r;
+        }
+        let mut r = (
+            StatusCode::GONE,
+            if head {
+                ""
+            } else {
+                "This community page no longer exists."
+            },
+        )
+            .into_response();
+        r.headers_mut()
+            .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        return r;
     }
     let trailing = uri.path().ends_with('/') || segs.is_empty();
     let mut base = root.as_ref().clone();
@@ -383,6 +437,84 @@ mod tests {
             (s, h[header::LOCATION].to_str().unwrap()),
             (StatusCode::MOVED_PERMANENTLY, "/docs/start/?x=1")
         );
+    }
+
+    #[tokio::test]
+    async fn private_site_does_not_redirect_retired_addresses_even_with_public_host_header() {
+        let (_d, r) = site();
+        for path in [
+            "/community",
+            "/community/",
+            "/community/c/help",
+            "/status",
+            "/status/",
+        ] {
+            for accept in [None, Some("text/markdown")] {
+                let (status, headers, _) = get(&r, path, accept).await;
+                assert_eq!(status, StatusCode::NOT_FOUND, "{path}");
+                assert!(!headers.contains_key(header::LOCATION));
+            }
+            let response = r
+                .clone()
+                .oneshot(
+                    Request::get(path)
+                        .header("host", "obop.dev")
+                        .header("x-forwarded-host", "obop.dev")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+            assert!(!response.headers().contains_key(header::LOCATION));
+        }
+    }
+
+    #[tokio::test]
+    async fn retired_forum_and_status_addresses_match_the_static_site() {
+        let (d, _) = site();
+        let r = service_with_retired_routes(d.path().to_path_buf(), true);
+        for (old, canonical) in [
+            ("/community?lang=sv", "/about/community/"),
+            ("/community/", "/about/community/"),
+            ("/status?lang=sv", "/about/status/"),
+            ("/status/", "/about/status/"),
+        ] {
+            let (s, h, _) = get(&r, old, None).await;
+            assert_eq!(s, StatusCode::MOVED_PERMANENTLY);
+            assert_eq!(h[header::LOCATION], canonical);
+        }
+        for accept in [None, Some("text/markdown")] {
+            let (s, h, _) = get(&r, "/community/c/help?lang=pl", accept).await;
+            assert_eq!(s, StatusCode::GONE);
+            assert_eq!(h[header::CACHE_CONTROL], "no-store");
+            assert!(!h.contains_key(header::LOCATION));
+        }
+        assert_eq!(
+            get(&r, "/status/unknown", None).await.0,
+            StatusCode::NOT_FOUND
+        );
+    }
+
+    #[tokio::test]
+    async fn mounted_forum_and_status_routes_override_retirement_fallback() {
+        let (d, _) = site();
+        let r = service_with_retired_routes(d.path().to_path_buf(), true);
+        let r = r
+            .route("/community", axum::routing::get(|| async { "forum" }))
+            .route(
+                "/community/{*rest}",
+                axum::routing::get(|| async { "category" }),
+            )
+            .route("/status", axum::routing::get(|| async { "status" }));
+        for (path, body) in [
+            ("/community?lang=sv", "forum"),
+            ("/community/c/help?lang=pl", "category"),
+            ("/status?lang=sv", "status"),
+        ] {
+            let (s, _, actual) = get(&r, path, None).await;
+            assert_eq!((s, actual.as_str()), (StatusCode::OK, body));
+        }
     }
 
     #[tokio::test]

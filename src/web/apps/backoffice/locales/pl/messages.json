@@ -1,4 +1,14 @@
 {
+  "Gmail and Google Calendar": "Gmail i Kalendarz Google",
+  "Connect Google": "Połącz Google",
+  "Reconnect Google": "Połącz Google ponownie",
+  "Disconnect Google": "Odłącz Google",
+  "Connect your own Google account to search invoices and check your schedule in chat.": "Połącz swoje konto Google, aby wyszukiwać faktury i sprawdzać kalendarz na czacie.",
+  "Read-only access. The assistant sends requested emails, attachment text and event details to the configured AI service. Answers can remain in chat history.": "Tylko do odczytu. Asystent wysyła żądane wiadomości, tekst załączników i szczegóły wydarzeń do skonfigurowanej usługi AI. Odpowiedzi mogą pozostać w historii czatu.",
+  "Gmail connected": "Gmail połączony",
+  "Primary calendar connected": "Główny kalendarz połączony",
+  "Remove access at Google": "Cofnij dostęp w Google",
+  "Could not start Google consent. Try again.": "Nie udało się rozpocząć autoryzacji Google. Spróbuj ponownie.",
   " Show records.": " Pokaż rekordy.",
   "Payment details": "Dane do płatności",
   "Total excluding VAT": "Suma bez VAT",
@@ -4171,5 +4181,9 @@
   "Connect a model service below and switch a model on.": "Podłącz poniżej usługę modeli i włącz model.",
   "Attach files": "Dołącz pliki",
   "Attached files, saved in Documents:": "Załączone pliki, zapisane w Dokumentach:",
-  "Remove {name}": "Usuń {name}"
+  "Remove {name}": "Usuń {name}",
+  "Extension": "Rozszerzenie",
+  "Optional integrations": "Integracje opcjonalne",
+  "Optional integrations do not install or require another module.": "Integracje opcjonalne nie instalują ani nie wymagają innego modułu.",
+  "Works with {modules}": "Współpracuje z {modules}"
 }

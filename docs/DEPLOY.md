@@ -627,6 +627,8 @@ To add a story, update the catalog, `src/web/apps/site/data/industry-stories.jso
 | `OBOP_TRIAL_PER_ACCOUNT_PER_DAY` | 1 to 100, default 5. How many trials one account may start in 24 hours. A start that is refused for another reason (the name is taken, the server is full, the account has one already) does not use up a try. |
 | `OBOP_COMMUNITY` | `0`, `off`, `false` or `no` leaves the forum and the status page out of `platform serve`: `/community` and `/status` answer 404 and the start says so. Unset or anything else keeps them, as before. The website built into the image names neither (`OBOP_SITE_FORUM=0`, a build argument of the `Dockerfile`; build with `--build-arg OBOP_SITE_FORUM=1` for a control plane that runs the forum). |
 
+A public marketing control plane serving the retired community and status URLs may explicitly set `OBOP_SITE_RETIRED_REDIRECTS=1` after the release is validated. With the forum not mounted, the old landing URLs then return 301 to their public about pages and deleted community subpages return 410. Ordinary private/trial deployments leave this unset and retain 404. Request Host and forwarded host headers never enable the policy. A real mounted forum or status route takes precedence.
+
 The two limits without `OBOP_TRIAL_DAYS` stop the start (there would be no trial to limit). `OBOP_PLATFORM_SIGNUPS_PER_HOUR` and `OBOP_TRUST_PROXY` ("Signing up" above) apply to the sign-ups that lead to trials: behind a proxy set `OBOP_TRUST_PROXY=1`, or every visitor shares one address and the limit of five an hour is shared by everyone.
 
 ### What a trial is
@@ -1675,16 +1677,56 @@ If nothing of the package is worth keeping, uninstalling it is enough, in the ne
 
 `.github/workflows/image.yml` builds the root `Dockerfile` for `linux/amd64` on every push to `main` or `deploy`, with the BuildKit layer cache (the Rust dependencies are a separate, cached `cargo-chef` layer, so a source-only change rebuilds only the workspace) and publishes it to GitHub Container Registry as
 
-- `ghcr.io/spacecorps/obop:<git commit sha>` (immutable: what the control plane deploys),
+- `ghcr.io/spacecorps/obop:<git commit sha>` (commit-named: what the control plane deploys; the registry tag itself can be replaced),
 - `ghcr.io/spacecorps/obop:main` or `:deploy` (moving).
 
 Every pushed commit gets its own build: the runs are grouped per commit and never cancelled, so a push that follows a few minutes later no longer cancels the image of the commit before it. The moving tag is moved by the last step of a run, and only while that commit is still the head of its branch (`git ls-remote`); a slower build of an older commit leaves it alone, so `:main` never points behind a newer build that finished. If the build of the newest commit fails, `:main` stays where it was. A pushed tag (`v0.2.1-r1`) builds nothing of its own: deploy the `:<commit sha>` image of the commit the tag names.
 
-The build attaches SLSA provenance (`mode=max`) and an SBOM as attestations, and the workflow runs `obop --version` from the pushed image and fails unless it reports the commit that was built. It authenticates with the repository's `GITHUB_TOKEN` (`packages: write`); no other credential exists. Actions are pinned by commit SHA. arm64 is not built: under emulation the Rust build takes hours; add a matrix job on a native arm64 runner and merge the manifests when it is needed. The workflow has never been run from this repository's history (it needs GitHub); the first run is the test, so watch it.
+The build attaches BuildKit provenance (`mode=max`) and an SBOM, and the workflow runs `obop --version` from the exact pushed digest and fails unless it reports the commit that was built. New `main` image builds also attempt to publish a GitHub-signed artifact attestation binding the immutable digest to the image workflow and source commit. If attestation fails, the existing moving-branch/site deployment is not blocked by this separate policy; the strict release-only operator guard refuses the image, and the workflow emits a warning. The build authenticates with the repository's `GITHUB_TOKEN` (`packages: write`); the attestation uses workflow OIDC and `attestations: write`, not an additional long-lived signing credential. Actions are pinned by commit SHA. arm64 is not built: under emulation the Rust build takes hours; add a matrix job on a native arm64 runner and merge the manifests when it is needed. The new signed-image attestation must be verified on a real future image build; it does not retroactively sign earlier images.
 
 **Which build is running.** `obop --version` prints `obop 0.2.1 (abcdef012345)`: the core version, then the first 12 digits of the commit the binary was built from, so a check that pins a build can tell two builds of one version apart. The commit is read by `crates/obop/build.rs`: the environment variable `OBOP_BUILD_COMMIT` (12 to 64 hexadecimal digits; any other value is ignored, with a warning in the build output) if it is set, else `git rev-parse HEAD` when git is installed and the sources are the top of their own checkout (a plain clone or a linked worktree, on a loose or a packed branch), else `unknown`, printed as `obop 0.2.1 (unknown)`. In a checkout the build runs again when a commit, a checkout, a reset, a pull or `git pack-refs` changes what `HEAD` names; a tree whose git was missing at the first build keeps `unknown` until `crates/obop/build.rs` is touched. The image has no `.git`, so the Dockerfile takes the build argument of the same name and `image.yml` passes `${{ github.sha }}`; build it yourself with `docker build --build-arg OBOP_BUILD_COMMIT=$(git rev-parse HEAD) -t obop:local .`. The argument is declared after the Rust dependencies are cooked, so a new commit does not rebuild them. There is no `-dirty` mark: Cargo runs a build script again only when a file it names changes, so a mark for uncommitted edits would go stale at the first one. A commit hash is not secret; the line is printed by the program and the log of the pushed image check only.
 
 Build the image locally with `docker build -t obop:local .`. `docker build --target web .` builds only the website and back office (it needs `Cargo.toml` in the build context for the core version, which the Dockerfile copies).
+
+### Release-only promotion of an independently operated production instance
+
+For an instance whose operator requires the **latest official stable published GitHub release**, do not use `:main`, `:deploy`, an untagged commit, or any moving registry tag for a new promotion. This procedure is for that explicitly selected instance, not the public obop.dev site/control-plane main deployment, and it does not change the generic platform provisioning policy. It never deploys by itself. GitHub release publication and manual operator approval are separate; do not rely on an event from a `GITHUB_TOKEN` release action to start a production deployment.
+
+Use Python 3.11+, authenticated `gh` and the existing registry read access, `cosign`, Docker Buildx (`imagetools inspect` reads metadata without pulling the runtime image), and an authenticated Sliplane CLI for the selected account/service. `src/deploy/verify-release-promotion.py check` validates all of these facts before it reports a candidate:
+
+- GitHub's `/releases/latest` is the exact explicitly expected `vMAJOR.MINOR.PATCH`, published, not a draft or prerelease; the Git tag resolves to a commit (annotated tags are dereferenced and loops refused).
+- The release's signed `SHA256SUMS` and Sigstore bundle match the published GitHub asset digests; `cosign` verifies the exact `release.yml@refs/tags/<tag>` identity and GitHub OIDC issuer. All eight archive checksums match the published asset metadata. A downloaded Linux x64 archive's checksum and GitHub signed native attestation also bind that release identity to the exact tag commit; the archive is not executed.
+- The proposed full `ghcr.io/spacecorps/obop@sha256:<digest>` equals the registry's image for that exact commit, and OCI source/revision labels match. Its cryptographically signed GitHub image attestation must identify `image.yml@refs/heads/main`, the exact digest and the same source commit. The two independent signed chains (release and image) meet at the released source commit; the native `SHA256SUMS` does not itself contain a container digest. Old images with only unsigned BuildKit provenance are not eligible for a **new** strict promotion. This does not restart or invalidate an existing known-good legacy deployment; do not rewrite an old tag or pretend it has a new attestation.
+
+Find the latest stable release and the candidate digest from the corresponding official image build summary, then independently verify:
+
+```bash
+# Values reviewed by the operator; no tenant or credential is built into the utility.
+python3 src/deploy/verify-release-promotion.py check --tag "$TAG" --image "$IMAGE_DIGEST_REF"
+```
+
+The check is read-only. For a real maintenance window, designate **one** operator host and private state directory (mode 0700 on Unix; owner-only ACL on Windows), coordinate exclusive update access to the selected service, and quiesce writes. Create and independently review a fresh database backup, including the applicable restore drill; do not put database contents or credentials in the journal. Record the backup's local file, independent SHA-256, timezone-aware creation timestamp within the last 24 hours, and the currently healthy image's independently resolved SHA-256 digest. The utility checks the backup file's integrity and records the operator's confirmed restore review; it cannot prove the backup can be restored merely from a boolean. If the current service uses a full official commit-named tag, the guard records that ref and resolves/records its known-good digest; a new promotion must use the immutable `@sha256` reference.
+
+```bash
+python3 src/deploy/verify-release-promotion.py prepare \
+  --state-dir "$OPERATOR_STATE" --account "$ACCOUNT" --service "$SERVICE" --url "$INSTANCE_ORIGIN" \
+  --tag "$TAG" --image "$IMAGE_DIGEST_REF" --previous-digest "$PREVIOUS_SHA256_DIGEST" \
+  --backup "$BACKUP_FILE" --backup-sha256 "$BACKUP_SHA256" \
+  --backup-created-at "$BACKUP_CREATED_AT" --backup-verified
+# Save the printed operation identifier. prepare creates a persistent service-specific lease and a
+# private plan containing the prior image, version, backup checksum and the verified release evidence.
+python3 src/deploy/verify-release-promotion.py recheck \
+  --state-dir "$OPERATOR_STATE" --account "$ACCOUNT" --service "$SERVICE" --operation "$OPERATION"
+```
+
+Only after a successful `recheck` and explicit approval for that exact instance and digest, have the operator update **only** the image to the verified digest reference using the existing Sliplane image update UI/CLI, retaining all other settings and secrets. Wait for the provider's actual successful deployment and settle interval; avoid an unnecessary second deployment if the provider already deployed the update. The guard deliberately does not invoke `services update`, `services deploy`, a hook, or an automatic restarter. A persistent local lease prevents concurrent guarded plans on the same operator host; it is not a distributed lock over unrelated console access. A different operator must not bypass the lease or the independently approved target.
+
+```bash
+python3 src/deploy/verify-release-promotion.py verify-after \
+  --state-dir "$OPERATOR_STATE" --account "$ACCOUNT" --service "$SERVICE" --operation "$OPERATION"
+```
+
+The last step requires the service to report the exact configured `@sha256` image and `live`, `/healthz` and `/readyz` to answer with healthy/ready, and OpenAPI `info.version` to match the released version. These are configuration and externally observable health/version checks, not a separate attestation from the remote running process. It also checks the release evidence again. Failure retains the lease and previous-image/backup evidence for review; do not automatically roll back an already-applied forward-only database migration (D59). If the operator abandons the change with the prior configuration and version still healthy, `abort` with the same state/account/service/operation closes the lease. A successfully verified or aborted operation keeps a private journal. No script here removes backups, changes the service, or exposes secret environment fields. The no-network fixture suite is `python3 src/deploy/test-release-promotion.py`.
 
 ### Switching the control plane from repository builds to the image
 
