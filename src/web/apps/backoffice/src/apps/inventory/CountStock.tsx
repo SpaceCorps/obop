@@ -3,7 +3,7 @@
 // books it as a validated stock count move, so a move made meanwhile cannot leave the stock off
 // the count. Applying a count needs the group that validates moves; the quantity itself is never
 // typed in.
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { fmt, t, useWorded } from "@obop/ui";
 import type { RecordExtProps } from "../../extensions.ts";
 import { useData } from "../../data.tsx";
@@ -31,7 +31,15 @@ export function CountStockAction({ row, busy }: RecordExtProps) {
 function CountDialog({ row, onClose }: { row: RecordExtProps["row"]; onClose: () => void }) {
   const d = useData();
   const onHand = Number(row.quantity ?? 0);
-  const [counted, setCounted] = useState(String(onHand));
+  // What was typed, also an empty box. Until then the box follows the stock on hand, and the number
+  // in it stays selected, to be typed over.
+  const [typed, setTyped] = useState<string | null>(null);
+  const counted = typed ?? String(onHand);
+  const box = useRef<HTMLInputElement>(null);
+  useLayoutEffect(() => {
+    if (typed === null && document.activeElement === box.current) box.current?.select();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [onHand]);
   // The server's answer stays until the next try; a count that is no number, until it changes.
   const [failed, setFailed] = useWorded();
   const [invalid, setInvalid] = useState(false);
@@ -127,14 +135,16 @@ function CountDialog({ row, onClose }: { row: RecordExtProps["row"]; onClose: ()
           </div>
         </dl>
         <Input
+          ref={box}
           id="count-qty"
           label={t("Counted")}
           inputMode="numeric"
           autoFocus
           value={counted}
           aria-invalid={!!error || undefined}
-          onChange={(e) => {
-            setCounted(e.currentTarget.value);
+          // React leaves onChange out when the same number is typed over the old one.
+          onInput={(e) => {
+            setTyped(e.currentTarget.value);
             setInvalid(false);
           }}
           onFocus={(e) => e.currentTarget.select()}

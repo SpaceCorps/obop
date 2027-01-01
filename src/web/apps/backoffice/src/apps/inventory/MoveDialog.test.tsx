@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
+import { search } from "../../api.ts";
 import { MoveDialog } from "./MoveDialog.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -196,5 +197,184 @@ describe("the messages of a refused move", () => {
     expect(run).not.toHaveBeenCalled();
     await press("Move anyway");
     expect(created()).toMatchObject({ quantity: 3, to_location_id: "shelf" });
+  });
+});
+
+describe("stock that is read again while the dialog is open", () => {
+  const at = (location_id: string, lot: string, quantity: number) => ({
+    id: `${location_id} ${lot}`,
+    location_id,
+    lot,
+    quantity,
+  });
+  const usual = vi.mocked(search).getMockImplementation()!;
+  /** What the server holds, or why it refuses to say. */
+  let stock: ReturnType<typeof at>[] | string;
+  /** Set while its answers are held back; each call lets one go, the oldest first. */
+  let held: (() => void)[] | null;
+
+  beforeEach(() => {
+    stock = [at("floor", "A", 8), at("floor", "", 2)];
+    held = null;
+    vi.mocked(search).mockImplementation(async () => {
+      const now = stock;
+      if (held) await new Promise<void>((go) => held!.push(go));
+      if (typeof now === "string") return { error: now, status: 500 };
+      return { rows: now, total: now.length, denied: [] };
+    });
+  });
+  afterEach(() => {
+    vi.mocked(search).mockImplementation(usual);
+  });
+
+  const draw = (kind: "scrap" | "internal" | "receipt" = "scrap") =>
+    act(async () => root.render(<MoveDialog kind={kind} onClose={() => {}} />));
+  /** The records are read again, as on coming back to the window. */
+  const again = async (now = stock) => {
+    stock = now;
+    data.mutations++;
+    await draw();
+  };
+  const release = () => act(async () => held!.shift()!());
+  const chooseLot = (lot: string) =>
+    act(async () => {
+      lotSelect()!.value = lot;
+      lotSelect()!.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+  const text = () => document.body.textContent ?? "";
+  const value = (name: string) => inputs().find((i) => i.id.endsWith(name))!.value;
+  const button = () => document.querySelector<HTMLButtonElement>("[role=dialog] button.primary")!;
+  const waits = () => button().getAttribute("aria-disabled") === "true";
+  const enter = () =>
+    act(async () => document.querySelector<HTMLFormElement>(".sup-form")!.requestSubmit());
+
+  it("asks before more goes than is there now", async () => {
+    await draw();
+    await type("product_id", "drill");
+    await chooseLot("A");
+    await type("quantity", "5");
+    await again([at("floor", "A", 2)]);
+    expect(text()).toContain("On hand here: 2");
+    await book();
+    expect(run).not.toHaveBeenCalled();
+    expect(button().textContent).toBe("Scrap anyway");
+    // What the person agreed to was 2, not 1.
+    await again([at("floor", "A", 1)]);
+    expect(button().textContent).toBe("Scrap");
+    await book();
+    expect(run).not.toHaveBeenCalled();
+    await book();
+    expect(created()).toMatchObject({ lot: "A", quantity: 5 });
+  });
+
+  it("shows no number and waits until it is read, and keeps what was chosen", async () => {
+    await draw();
+    await type("product_id", "drill");
+    await chooseLot("A");
+    await type("quantity", "5");
+    held = [];
+    await again([at("floor", "A", 2)]);
+    expect(text()).toContain("Loading…");
+    expect(text()).not.toMatch(/On hand here|\(\d/);
+    expect([value("product_id"), value("from_location_id"), value("quantity")]).toEqual([
+      "drill",
+      "floor",
+      "5",
+    ]);
+    expect(lotSelect()!.value).toBe("A");
+    expect(waits()).toBe(true);
+    button().focus();
+    await book();
+    await enter();
+    expect(run).not.toHaveBeenCalled();
+    await release();
+    expect(text()).toContain("On hand here: 2");
+    expect(waits()).toBe(false);
+    expect(document.activeElement).toBe(button());
+  });
+
+  it("waits for the first answer too, also when the location was chosen by hand", async () => {
+    held = [];
+    await draw();
+    await type("product_id", "drill");
+    await type("from_location_id", "floor");
+    await type("quantity", "5");
+    expect(waits()).toBe(true);
+    await release();
+    await book();
+    expect(text()).toContain("Only 2 on hand");
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("leaves the location on screen when most of them lie elsewhere now", async () => {
+    await draw();
+    await type("product_id", "drill");
+    expect(value("from_location_id")).toBe("floor");
+    await again([at("shelf", "", 50)]);
+    expect(value("from_location_id")).toBe("floor");
+    expect(text()).toContain("On hand here: 0");
+    // Another product starts where most of that one are.
+    await type("product_id", "saw");
+    expect(value("from_location_id")).toBe("shelf");
+  });
+
+  it("leaves the chosen lot when the last of it was taken", async () => {
+    await draw();
+    await type("product_id", "drill");
+    await chooseLot("A");
+    await type("quantity", "1");
+    await again([at("floor", "", 2), at("floor", "B", 4)]);
+    expect(lotSelect()!.selectedOptions[0]!.textContent).toBe("A (0)");
+    await book();
+    expect(text()).toContain("Only 0 on hand");
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("says when it can't be read again, shows no old number, and can still be booked", async () => {
+    stock = [at("floor", "A", 8), at("floor", "B", 1)];
+    await draw();
+    await type("product_id", "drill");
+    await chooseLot("A");
+    await type("quantity", "5");
+    await again("The disk is full");
+    expect(text()).toContain("Could not load records");
+    expect(text()).not.toContain("On hand here");
+    const lots = [...lotSelect()!.options].map((o) => o.textContent);
+    expect(lots).toEqual(["Without a lot", "A", "B"]);
+    expect(lotSelect()!.value).toBe("A");
+    await book();
+    expect(created()).toMatchObject({ lot: "A", from_location_id: "floor", quantity: 5 });
+  });
+
+  it("says when it can't be read the first time, until it can", async () => {
+    stock = "The disk is full";
+    await draw();
+    await type("product_id", "drill");
+    expect(text()).toContain("Could not load records");
+    expect(waits()).toBe(false);
+    await again([at("floor", "", 2)]);
+    expect(text()).not.toContain("Could not load records");
+    expect(value("from_location_id")).toBe("floor");
+    expect(text()).toContain("On hand here: 2");
+  });
+
+  it("does not bring the old number back with a product that is chosen again", async () => {
+    await draw();
+    await type("product_id", "drill");
+    await type("quantity", "2");
+    held = [];
+    stock = [];
+    await type("product_id", "saw");
+    await type("product_id", "drill");
+    expect(text()).not.toContain("On hand here");
+    expect(waits()).toBe(true);
+  });
+
+  it("does not hold up goods that arrive", async () => {
+    held = [];
+    await draw("receipt");
+    await type("product_id", "drill");
+    expect(waits()).toBe(false);
+    expect(text()).not.toContain("Loading…");
   });
 });
