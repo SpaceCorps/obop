@@ -3757,6 +3757,7 @@
   "Change Microsoft sign-in": "Muuta Microsoft-kirjautumista",
   "Change settings": "Muuta asetuksia",
   "Client secret": "Asiakassalaisuus",
+  "Copy key": "Kopioi avain",
   "Copy redirect address": "Kopioi uudelleenohjausosoite",
   "Copy the API key into the field below. On your own DocuSeal server, find it under “Settings”, then “API”.": "Kopioi API-avain alla olevaan kenttään. Omalla DocuSeal-palvelimellasi se löytyy kohdasta ”Settings” ja sitten ”API”.",
   "Could not bind the account.": "Tiliä ei voitu sitoa.",
