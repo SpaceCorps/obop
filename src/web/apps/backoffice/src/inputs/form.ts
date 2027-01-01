@@ -48,6 +48,12 @@ export function focusQuietly(el: HTMLElement) {
   delete el.dataset.quiet;
 }
 
+/** Whether a dialog is open over `el`: what goes on in `el` takes no focus from it. */
+export function isCovered(el: Element | null): boolean {
+  const top = [...document.querySelectorAll(".overlay")].at(-1);
+  return !!top && !top.contains(el);
+}
+
 /** Why a save waits: the text of a picker names no record yet. */
 export const notChosen = (name: string) =>
   t("“{name}” is not chosen yet: pick it from the list or create it", { name });
