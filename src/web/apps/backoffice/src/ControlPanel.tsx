@@ -18,7 +18,7 @@ import { optionLabel } from "./format.ts";
 import { fieldTitleByName, fieldTitle } from "./labels.ts";
 import { PHONE_QUERY, useMedia, useScrollLock } from "./media.ts";
 import { describeCond, type Cond, type Lookup, type ViewState } from "./query.ts";
-import { Button, Icon, Menu, Segmented, useDismiss } from "./ui.tsx";
+import { Button, Icon, Menu, Segmented } from "./ui.tsx";
 
 export type ViewDef = { id: string; label: string; icon: IconName };
 /** A button an app adds to the top row, beside Import and New (on a phone: in the menu). */
@@ -150,7 +150,28 @@ export function ControlPanel(p: Props) {
   const list = useRef<HTMLUListElement>(null);
   const listId = useId();
   const panelId = useId();
-  useDismiss(root, open, () => setOpen(false));
+  // A press outside the panel, or Escape, closes it (as useDismiss does). Not while a dialog is open,
+  // such as the form of a new record from the panel's picker: the press and Escape are the dialog's
+  // then, or those of a list open in it.
+  useEffect(() => {
+    if (!open) return;
+    const underDialog = () => !!document.querySelector(".overlay");
+    const down = (e: MouseEvent) => {
+      if (!underDialog() && root.current && !e.composedPath().includes(root.current))
+        setOpen(false);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || underDialog()) return;
+      e.stopPropagation();
+      setOpen(false);
+    };
+    addEventListener("mousedown", down, true);
+    addEventListener("keydown", key, true);
+    return () => {
+      removeEventListener("mousedown", down, true);
+      removeEventListener("keydown", key, true);
+    };
+  }, [open]);
   // On a phone the filter panel is a bottom sheet: the list behind it stays still.
   const phone = useMedia(PHONE_QUERY);
   useScrollLock(open && phone);
