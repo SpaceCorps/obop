@@ -36,6 +36,7 @@ let counts: unknown[];
 let hold: { count?: Promise<void>; list?: Promise<void> };
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   provideCatalogue("en", {});
   await setLanguage("en", false);
   refuse = "";
@@ -62,10 +63,11 @@ afterEach(async () => {
   await act(async () => root.unmount());
   container.remove();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 const settle = async () => {
-  for (let i = 0; i < 4; i++) await act(async () => new Promise((r) => setTimeout(r, 0)));
+  for (let i = 0; i < 4; i++) await act(async () => vi.advanceTimersByTimeAsync(0));
 };
 async function press(name: string) {
   const button = [...document.querySelectorAll("button")].find(
@@ -200,5 +202,80 @@ describe("Enter while a count is being saved", () => {
     await enter();
     expect(counts).toEqual(saved);
     expect(document.querySelector("#count-qty")).toBeNull();
+  });
+});
+
+describe("stock that changes while the dialog is open", () => {
+  const draw = (quantity: number) =>
+    act(async () =>
+      root.render(
+        <DataProvider
+          token="t"
+          modules={[inventory]}
+          apps={[]}
+          notify={() => {}}
+          confirm={async () => true}
+          linkFor={() => null}
+        >
+          <CountStockAction
+            model={inventory.models[0]!}
+            fields={[]}
+            row={{ ...item, quantity }}
+            busy={false}
+          />
+        </DataProvider>,
+      ),
+    );
+  const box = () => document.querySelector<HTMLInputElement>("#count-qty")!;
+  const figures = () => [...document.querySelectorAll(".sup-figures dd")].map((e) => e.textContent);
+  const open10 = async () => {
+    await draw(10);
+    await press("Count stock");
+  };
+
+  it("is followed by a box nobody typed in, so no old number is saved as counted", async () => {
+    await open10();
+    await draw(7);
+    expect(box().value).toBe("7");
+    expect(figures()).toEqual(["7", "0"]);
+    // Still selected: the count is typed over it, not behind it.
+    expect(document.activeElement).toBe(box());
+    expect([box().selectionStart, box().selectionEnd]).toEqual([0, 1]);
+    await press("Save count");
+    expect(counts).toEqual([]);
+  });
+
+  it.each(["12", "10"])(
+    "leaves the %s that was typed, and says the difference to it",
+    async (n) => {
+      await open10();
+      await count(n);
+      await draw(7);
+      expect(box().value).toBe(n);
+      expect(figures()).toEqual(["7", `+${Number(n) - 7}`]);
+      await press("Save count");
+      expect(counts).toEqual([{ item: "i1", counted: Number(n) }]);
+    },
+  );
+
+  it("leaves a box that was emptied", async () => {
+    await open10();
+    await count("");
+    await draw(7);
+    expect(box().value).toBe("");
+    expect(figures()).toEqual(["7", "–"]);
+  });
+
+  it("does not change a count that is being sent", async () => {
+    let answer = () => {};
+    hold.count = new Promise((done) => (answer = done));
+    await open10();
+    await count("9");
+    await enter();
+    await draw(7);
+    expect(box().value).toBe("9");
+    answer();
+    await settle();
+    expect(counts).toEqual([{ item: "i1", counted: 9 }]);
   });
 });

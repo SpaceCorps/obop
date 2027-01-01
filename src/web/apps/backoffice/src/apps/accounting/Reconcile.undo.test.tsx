@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 // Match transactions after "Undo match": the transaction still names the entry, but nothing uses
 // it, so it is offered again. An entry that another transaction is matched to is not, nor one that
-// another names and is booked as.
+// another names and is booked as. And what the Enter key books in a narrow window, where the list
+// and the transaction are two screens.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -14,9 +15,10 @@ import type { Route } from "../../route.ts";
 import { ReconcileView } from "./Reconcile.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+const screen = vi.hoisted(() => ({ narrow: false }));
 vi.mock("../../media.ts", async (original) => ({
   ...(await original<object>()),
-  useMedia: () => false,
+  useMedia: () => screen.narrow,
 }));
 
 const LINE = "accounting_bank_statement_line";
@@ -110,7 +112,7 @@ async function server(path: string, body: Body): Promise<Response> {
   return answer({ rows: rows.slice(from, from + (body.limit ?? 50)), total: rows.length });
 }
 
-const wait = (ms: number) => act(async () => new Promise<void>((done) => setTimeout(done, ms)));
+const wait = (ms: number) => act(async () => vi.advanceTimersByTimeAsync(ms));
 const settle = async () => {
   for (let i = 0; i < 8; i++) await wait(0);
 };
@@ -138,9 +140,8 @@ const next = async (key: string, name: string) => {
   await until(() => title() === name && !waiting());
 };
 
-async function open(ready = () => !waiting()) {
-  root = createRoot(container);
-  await act(async () =>
+const draw = () =>
+  act(async () =>
     root.render(
       <DataProvider
         token="t"
@@ -154,11 +155,16 @@ async function open(ready = () => !waiting()) {
       </DataProvider>,
     ),
   );
+async function open(ready = () => !waiting()) {
+  root = createRoot(container);
+  await draw();
   await until(ready);
 }
 const leave = () => act(async () => root.unmount());
 
 beforeEach(async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  screen.narrow = false;
   provideCatalogue("en", {});
   await setLanguage("en", false);
   localStorage.clear();
@@ -195,6 +201,7 @@ afterEach(async () => {
   await leave();
   document.body.replaceChildren();
   vi.unstubAllGlobals();
+  vi.useRealTimers();
 });
 
 describe("after Undo match", () => {
@@ -561,5 +568,74 @@ describe("the number of requests", () => {
     row("second").move_line_id = "made";
     await open();
     expect(asked.toSorted()).toEqual(["first", "second"]);
+  });
+});
+
+describe("the Enter key in a narrow window", () => {
+  const matched = (id: string) => [
+    `${LINE}.update {"id":"${id}","move_line_id":"entry"}`,
+    `${LINE}.match {"id":"${id}"}`,
+  ];
+  const inList = () => !!document.querySelector(".acc-rec-list") && !title();
+  const click = async (label: string) => {
+    const button = [...document.querySelectorAll("button")].find((b) =>
+      b.textContent?.includes(label),
+    )!;
+    await act(async () => button.click());
+    await settle();
+  };
+  const openFirst = async () => {
+    await open(inList);
+    await click("first");
+    await until(() => title() === "first" && !waiting());
+  };
+
+  beforeEach(() => {
+    screen.narrow = true;
+    add("entry");
+  });
+
+  it("books nothing once the transaction is closed, nor after moving on in the list", async () => {
+    await openFirst();
+    await click("Back to the list");
+    expect(inList()).toBe(true);
+    await press("Enter");
+    expect(sent).toEqual([]);
+    await press("j");
+    await press("Enter");
+    expect(sent).toEqual([]);
+  });
+
+  it("books nothing when the window got narrow and shows the list", async () => {
+    screen.narrow = false;
+    await open();
+    screen.narrow = true;
+    await draw();
+    expect(inList()).toBe(true);
+    await press("Enter");
+    expect(sent).toEqual([]);
+  });
+
+  it("waits for the proposals of the transaction moved to, then takes the first", async () => {
+    await openFirst();
+    let answerNow = () => {};
+    const held = new Promise<null>((done) => (answerNow = () => done(null)));
+    instead = (command) => (command === "accounting_move_line.search" ? held : null);
+    await press("j");
+    await press("Enter");
+    expect(title()).toBe("second");
+    expect(sent).toEqual([]);
+    answerNow();
+    await until(() => !waiting());
+    await press("Enter");
+    expect(sent).toEqual(matched("second"));
+  });
+
+  it("books the transaction on screen once, and nothing more from the list after it", async () => {
+    await openFirst();
+    await press("Enter");
+    await until(inList);
+    await press("Enter");
+    expect(sent).toEqual(matched("first"));
   });
 });

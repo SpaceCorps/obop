@@ -12,11 +12,15 @@ export type ServerRows = {
   /** The first answer has arrived (later pages keep showing the previous rows meanwhile). */
   loaded: boolean;
   loading: boolean;
+  /** `rows` and `total` answer an earlier filter: the answer to the one that is set is not there yet. */
+  stale: boolean;
   error?: string;
   status?: number;
 };
 
-const idle: ServerRows = { rows: [], total: 0, denied: [], loaded: false, loading: false };
+/** What is kept of an answer: `of` is the filter it was given to. */
+type Answer = Omit<ServerRows, "stale"> & { of?: string };
+const idle: Answer = { rows: [], total: 0, denied: [], loaded: false, loading: false };
 
 /**
  * One page of a model from `<model>.search`. It asks again when the query changes, after any
@@ -40,7 +44,7 @@ export function useServerRows(opts: {
 }): ServerRows {
   const d = useData();
   const { locale } = useI18n();
-  const [st, setSt] = useState<ServerRows>(idle);
+  const [st, setSt] = useState<Answer>(idle);
   const seq = useRef(0);
   const { enabled, model, filter, order, offset, limit } = opts;
   // Every command carries `?lang=` and `Accept-Language` (api.ts `send`). In the body, `search()`
@@ -49,6 +53,7 @@ export function useServerRows(opts: {
   // (`aggregate()` always adds it; that is not asked again either, see the docs on the language.)
   const collated = opts.collated ?? order.length > 0;
   const key = JSON.stringify([model, filter, order, offset, limit, collated ? locale : null]);
+  const asked = JSON.stringify([model, filter]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -68,6 +73,7 @@ export function useServerRows(opts: {
           denied: r.denied,
           loaded: true,
           loading: false,
+          of: asked,
         });
     });
     // The key stands for model, filter, order, offset, limit and, for a sort, the locale.
@@ -79,7 +85,7 @@ export function useServerRows(opts: {
     setSt(idle);
   }, [model]);
 
-  return st;
+  return { ...st, stale: st.of !== asked };
 }
 
 /** After a record panel closes, the list it was opened from asks again (others may have written). */
