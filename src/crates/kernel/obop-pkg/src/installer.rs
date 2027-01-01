@@ -4729,7 +4729,9 @@ write_group = "gadget.manager"
         db.insert(
             "gadget_item",
             "one",
-            &[("created_at".to_owned(), J::from("legacy"))].into(),
+            &[("created_at".to_owned(), J::from("legacy"))]
+                .into_iter()
+                .collect(),
         )
         .unwrap();
         let upgrade = package("0.1.1", "recorded_at");

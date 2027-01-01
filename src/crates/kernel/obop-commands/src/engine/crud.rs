@@ -434,7 +434,7 @@ pub(crate) fn history(eng: &Engine, def: &ModelDef, input: &Value) -> R<Value> {
             let last = eng
                 .backend()
                 .history(&obop_storage::HistoryQuery::of(def.name, &id, 1))?;
-            if !last.first().is_some_and(|x| x.op == "delete") {
+            if last.first().is_none_or(|x| x.op != "delete") {
                 return Err(missing());
             }
         }

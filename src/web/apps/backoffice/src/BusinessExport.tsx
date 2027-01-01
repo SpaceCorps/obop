@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Button, Notice, t } from "@obop/ui";
+import { Button, Notice, t, useWorded } from "@obop/ui";
 import { call } from "./api.ts";
 
 type Job = {
@@ -12,11 +12,17 @@ type Job = {
   data?: string;
 };
 
+class ExportFailure extends Error {
+  constructor(readonly wording: () => string) {
+    super();
+  }
+}
+
 export function BusinessExport({ token }: { token: string }) {
   const title = useId();
   const [available, setAvailable] = useState(false);
-  const [status, setStatus] = useState("");
-  const [error, setError] = useState("");
+  const [status, setStatus] = useWorded();
+  const [error, setError] = useWorded();
   const [busy, setBusy] = useState(false);
   const [jobId, setJobId] = useState("");
   const current = useRef(0);
@@ -37,14 +43,14 @@ export function BusinessExport({ token }: { token: string }) {
     const run = ++current.current;
     setBusy(true);
     setError("");
-    setStatus(t("Preparing the archive…"));
+    setStatus(() => t("Preparing the archive…"));
     const request = async (command: string, input: object): Promise<Job> => {
       if (run !== current.current) throw new Error();
       const reply = await call(token, command, input);
       if (run !== current.current) throw new Error();
       if (reply.kind === "error" && reply.message.includes("step_up_required"))
-        throw new Error(t("Sign in again and start the export within five minutes."));
-      if (reply.kind !== "ok") throw new Error(t("Could not download the archive. Try again."));
+        throw new ExportFailure(() => t("Sign in again and start the export within five minutes."));
+      if (reply.kind !== "ok") throw new Error();
       return reply.value as Job;
     };
     try {
@@ -58,7 +64,7 @@ export function BusinessExport({ token }: { token: string }) {
       }
       if (job.state !== "ready") {
         setJobId("");
-        throw new Error(
+        throw new ExportFailure(() =>
           t(
             "The archive could not be prepared. Check the installed apps and file storage, then try again.",
           ),
@@ -66,24 +72,30 @@ export function BusinessExport({ token }: { token: string }) {
       }
       const parts: BlobPart[] = [];
       for (let part = 0; part < job.chunks; part++) {
-        setStatus(t("Downloading part {part} of {total}…", { part: part + 1, total: job.chunks }));
+        const progress = { part: part + 1, total: job.chunks };
+        setStatus(() => t("Downloading part {part} of {total}…", progress));
         const result = await request("business.download", { id: job.id, part });
-        if (!result.data) throw new Error(t("Could not download the archive. Try again."));
+        if (!result.data) throw new Error();
         parts.push(Uint8Array.from(atob(result.data), (c) => c.charCodeAt(0)));
       }
       const file = new Blob(parts, { type: "application/x-tar" });
-      if (file.size !== job.bytes) throw new Error(t("Could not download the archive. Try again."));
+      if (file.size !== job.bytes) throw new Error();
       const link = document.createElement("a");
       link.href = URL.createObjectURL(file);
-      link.download = `obop-business-${job.id}.tar`;
+      link.download = `business-${job.id}.tar`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-      setStatus(t("Download started. Archive SHA-256 {digest}", { digest: job.sha256 }));
+      const digest = job.sha256;
+      setStatus(() => t("Download started. Archive SHA-256 {digest}", { digest }));
       setJobId("");
     } catch (e) {
       if (run === current.current) {
         setStatus("");
-        setError(e instanceof Error ? e.message : t("Could not download the archive. Try again."));
+        setError(
+          e instanceof ExportFailure
+            ? e.wording
+            : () => t("Could not download the archive. Try again."),
+        );
       }
     } finally {
       if (run === current.current) setBusy(false);
@@ -122,7 +134,7 @@ export function BusinessExport({ token }: { token: string }) {
           </Button>
         )}
       </div>
-      <p className="hint" role="status">
+      <p className="hint" role="status" style={{ overflowWrap: "anywhere" }}>
         {status}
       </p>
       {error && (

@@ -465,58 +465,46 @@ impl Dispatcher {
     pub fn register_crud(&self, module: &Module, store: &Store) {
         let eng = self.engine(store);
         // A command namespace owns no records, indexes or generated guards.
-        let mut records;
-        let module = if module.models.iter().any(|d| d.ext.commands_only) {
-            records = module.clone();
-            records.models.retain(|d| !d.ext.commands_only);
-            &records
-        } else {
-            module
-        };
-        for def in &module.models {
-            let name = def.name;
-            self.register_reads(module, def, &eng);
-            if def.ext.typed.is_none()
+        let mut records = module.clone();
+        records.models.retain(|d| !d.ext.commands_only);
+        for def in &mut records.models {
+            let compatible = def.ext.typed.is_none()
                 && !def
                     .fields
                     .iter()
                     .any(|f| obop_registry::RESERVED_FIELDS.contains(&f.name))
-                && def.is_generated_command("history")
-            {
+                && def.is_generated_command("history");
+            def.ext.history.enabled = compatible && def.ext.history.off_reason.is_none();
+            if compatible {
                 // Keep system fields internal. Keep only the fact of a field change so
                 // erasing a record leaves no second copy of its contents.
-                let enabled = def.ext.history.off_reason.is_none();
                 store.backend.track(
-                    name,
+                    def.name,
                     obop_storage::Track {
-                        history: enabled,
+                        history: def.history_on(),
                         retention_days: def.ext.history.retention_days,
                         ..Default::default()
                     },
                 );
-                if enabled {
-                    let mut tracked = module.clone();
-                    tracked
-                        .models
-                        .iter_mut()
-                        .find(|m| m.name == name)
-                        .unwrap()
-                        .ext
-                        .history
-                        .enabled = true;
-                    let e = eng.clone();
-                    self.register_generic(
-                        &tracked,
-                        name,
-                        "history",
-                        Box::new(move |input| {
-                            let def = e.def(name).ok_or_else(|| format!("no model {name}"))?;
-                            crud::history(&e, &def, input)
-                        }),
-                    );
-                }
             } else {
-                store.backend.untrack(name);
+                store.backend.untrack(def.name);
+            }
+        }
+        let module = &records;
+        for def in &module.models {
+            let name = def.name;
+            self.register_reads(module, def, &eng);
+            if def.history_on() {
+                let e = eng.clone();
+                self.register_generic(
+                    module,
+                    name,
+                    "history",
+                    Box::new(move |input| {
+                        let def = e.def(name).ok_or_else(|| format!("no model {name}"))?;
+                        crud::history(&e, &def, input)
+                    }),
+                );
             }
             let e = eng.clone();
             self.register_generic(

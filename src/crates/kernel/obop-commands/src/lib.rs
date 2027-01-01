@@ -2467,7 +2467,7 @@ impl Dispatcher {
             .iter()
             .map(|(_, o)| o.clone())
             .collect();
-        if !observers.is_empty() && !(c.generated && c.id.ends_with(".history")) {
+        if !(observers.is_empty() || c.generated && c.id.ends_with(".history")) {
             // Never a secret or a value shown once: an observer may forward what it sees (U46).
             let fields = self
                 .models
