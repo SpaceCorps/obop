@@ -177,6 +177,9 @@ jobs:
       - run: vp install --frozen-lockfile
       - name: Build the binary under test
         run: cargo build --locked
+      - name: Native first-party messaging extensions against the exact built core (synthetic loopback only)
+        timeout-minutes: 8
+        run: python3 crates/kernel/obop-messaging-bridge/tests/native/run.py --binary target/debug/obop
       - name: Build the customer binary in miniature (an instance with an optional module, modules-not-loaded.spec.ts)
         run: cargo build --locked -p obop --example customer_probe
       - name: Build the scripted model of the AI assistant's panel (a stand-in for the model behind OBOP_AI_BASE_URL, ai-panel.spec.ts)
