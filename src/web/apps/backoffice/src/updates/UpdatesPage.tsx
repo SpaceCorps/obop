@@ -473,7 +473,9 @@ export function UpdatesPage({
                   ? t("Not checked yet")
                   : u.feed_error
                     ? t("Version {version}", { version: u.current_version })
-                    : t("You are up to date")}
+                    : u.releases.length === 0
+                      ? t("No releases are published in this feed.")
+                      : t("You are up to date")}
             </h3>
             <p className="hint tabular">
               {t("You run {version}.", { version: u.current_version })}{" "}

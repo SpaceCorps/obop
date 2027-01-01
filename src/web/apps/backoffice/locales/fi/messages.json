@@ -1,6 +1,8 @@
 {
+  "Enter the password you use to sign in to this instance. If you only use Google or Microsoft, set an instance password first. When your device asks you to unlock it, use its PIN, fingerprint or face.": "Anna tämän instanssin salasana. Jos käytät vain Googlea tai Microsoftia, aseta ensin instanssin salasana. Avaa laitteen lukitus pyydettäessä PIN-koodilla, sormenjäljellä tai kasvojentunnistuksella.",
   "Gmail and Google Calendar": "Gmail ja Google Kalenteri",
   "Connect Google": "Yhdistä Google",
+  "No releases are published in this feed.": "Syötteessä ei ole julkaistuja versioita.",
   "Reconnect Google": "Yhdistä Google uudelleen",
   "Disconnect Google": "Katkaise Google-yhteys",
   "Connect your own Google account to search invoices and check your schedule in chat.": "Yhdistä oma Google-tilisi, niin voit hakea laskuja ja tarkistaa aikataulusi keskustelussa.",
@@ -1041,7 +1043,6 @@
   "Configure the OAuth consent screen and publish it. A project left in testing makes Google end the sign-in after 7 days.": "Määritä OAuth-suostumusnäyttö ja julkaise se. Testitilaan jätetty projekti saa Googlen päättämään kirjautumisen 7 päivän kuluttua.",
   "Configure the sender to POST here and to sign each request with the secret you chose.": "Määritä lähettäjä lähettämään POST-pyynnöt tähän ja allekirjoittamaan jokainen pyyntö valitsemallasi salaisuudella.",
   "Confirm": "Vahvista",
-  "Confirm it is you. Then your browser asks you to create the passkey on this device or a security key.": "Vahvista, että se olet sinä. Sen jälkeen selaimesi pyytää luomaan pääsyavaimen tälle laitteelle tai suojausavaimelle.",
   "Confirm with a passkey": "Vahvista pääsyavaimella",
   "Conflict": "Ristiriita",
   "Connect": "Yhdistä",

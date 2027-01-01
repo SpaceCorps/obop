@@ -306,7 +306,7 @@ impl Updater {
     // ---- the check ---------------------------------------------------------------------
 
     /// Read the feed and judge every release against this instance. The feed is only read
-    /// here, when an administrator asks; what it said is kept for [`Updater::last`].
+    /// here, on request or by the opt-in timer. The result is kept for [`Updater::last`].
     pub fn check(&self) -> Check {
         let mut out = self.unchecked(now());
         let feed = match &self.cfg.feed {
@@ -589,7 +589,51 @@ impl Updater {
             ));
         }
         self.rate_limit("start", 6)?;
+        self.start_locked(version, by, skip_backup, &url, &token, self.check())
+    }
+
+    /// The operator may opt into patch releases from this instance's own control
+    /// plane. Never undo a rollback, retry a failed migration, or skip a backup.
+    pub fn auto_update(&self) -> Result<Option<Status>, String> {
+        if self.mode() != Mode::Managed || self.cfg.backup_dir.is_none() {
+            return Ok(None);
+        }
+        let _lock = self.backend.lock(LOCK)?;
+        let (url, token) = self.control()?;
+        if self.cfg.feed != Some(format!("{url}/api/releases")) {
+            return Ok(None);
+        }
+        let st = self.status_inner();
+        if !(st.state == "idle" || st.can_rollback) {
+            return Ok(None);
+        }
         let check = self.check();
+        if let Some(e) = &check.feed_error {
+            return Err(e.clone());
+        }
+        let Some(view) = check.releases.iter().find(|r| {
+            r.installable
+                && r.release
+                    .semver()
+                    .is_some_and(|v| (v.major, v.minor) == (self.core.major, self.core.minor))
+        }) else {
+            return Ok(None);
+        };
+        let version = view.release.version.clone();
+        self.rate_limit("start", 6)?;
+        self.start_locked(&version, "automatic", false, &url, &token, check)
+            .map(Some)
+    }
+
+    fn start_locked(
+        &self,
+        version: &str,
+        by: &str,
+        skip_backup: bool,
+        url: &str,
+        token: &str,
+        check: Check,
+    ) -> Result<Status, String> {
         let Some(view) = check.releases.iter().find(|r| r.release.version == version) else {
             return Err(match &check.feed_error {
                 Some(e) => format!("cannot confirm that {version} is published: {e}"),
@@ -640,7 +684,7 @@ impl Updater {
             ),
         );
         let body = json!({"version": version, "from_version": self.core.to_string()});
-        match http_post(&format!("{url}/api/platform/update/start"), &token, &body) {
+        match http_post(&format!("{url}/api/platform/update/start"), token, &body) {
             Ok(_) => {
                 f.insert("state".into(), J::from("running"));
                 f.insert(

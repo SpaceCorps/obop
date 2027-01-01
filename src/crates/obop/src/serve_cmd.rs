@@ -104,6 +104,7 @@ pub(super) fn serve(
         obop_ops::indexes::build_enabled_from(std::env::var("OBOP_INDEX_BUILD").ok().as_deref())
             .map_err(|e| fail(&format!("error: {e}")))?;
     let app = open_app(o)?;
+    super::industry::defaults(&app).map_err(|e| fail(&format!("default packages: {e}")))?;
     if let Ok(slug) = std::env::var(obop_platform::trial::INDUSTRY_ENV) {
         super::industry::start(&app, &slug).map_err(|e| fail(&format!("industry setup: {e}")))?;
     }
@@ -237,6 +238,19 @@ pub(super) fn serve(
     }
     app.connectors.start();
     app.mail.start();
+    if std::env::var("OBOP_AUTO_UPDATE").as_deref() == Ok("1") {
+        let updater = app.updater.clone();
+        std::thread::spawn(move || {
+            // Let the server come up and pass its health checks first.
+            std::thread::sleep(std::time::Duration::from_secs(300));
+            loop {
+                if let Err(e) = updater.auto_update() {
+                    eprintln!("automatic update: {e}");
+                }
+                std::thread::sleep(std::time::Duration::from_secs(86400));
+            }
+        });
+    }
     // A private trip keeps no route (docs/spec/mobile.md 5.6): those stored before that rule lose
     // it, once per database (recorded in the migration ledger as `mileage/0001`, U81).
     match mileage::drop_private_routes_once(&app.store) {

@@ -1,6 +1,8 @@
 {
+  "Enter the password you use to sign in to this instance. If you only use Google or Microsoft, set an instance password first. When your device asks you to unlock it, use its PIN, fingerprint or face.": "Wpisz hasło do tej instancji. Jeśli korzystasz tylko z Google lub Microsoft, najpierw ustaw hasło instancji. Gdy urządzenie o to poprosi, odblokuj je kodem PIN, odciskiem palca lub twarzą.",
   "Gmail and Google Calendar": "Gmail i Kalendarz Google",
   "Connect Google": "Połącz Google",
+  "No releases are published in this feed.": "W tym kanale nie opublikowano żadnej wersji.",
   "Reconnect Google": "Połącz Google ponownie",
   "Disconnect Google": "Odłącz Google",
   "Connect your own Google account to search invoices and check your schedule in chat.": "Połącz swoje konto Google, aby wyszukiwać faktury i sprawdzać kalendarz na czacie.",
@@ -1041,7 +1043,6 @@
   "Configure the OAuth consent screen and publish it. A project left in testing makes Google end the sign-in after 7 days.": "Skonfiguruj ekran zgody OAuth i opublikuj go. Jeśli projekt pozostanie w trybie testowym, Google zakończy logowanie po 7 dniach.",
   "Configure the sender to POST here and to sign each request with the secret you chose.": "Skonfiguruj nadawcę, aby wysyłał żądania POST tutaj i podpisywał każde wybranym sekretem.",
   "Confirm": "Potwierdź",
-  "Confirm it is you. Then your browser asks you to create the passkey on this device or a security key.": "Potwierdź, że to Ty. Następnie przeglądarka poprosi o utworzenie klucza dostępu na tym urządzeniu lub na kluczu bezpieczeństwa.",
   "Confirm with a passkey": "Potwierdź kluczem dostępu",
   "Conflict": "Konflikt",
   "Connect": "Połącz",

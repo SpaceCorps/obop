@@ -1,6 +1,8 @@
 {
+  "Enter the password you use to sign in to this instance. If you only use Google or Microsoft, set an instance password first. When your device asks you to unlock it, use its PIN, fingerprint or face.": "Ange lösenordet till den här instansen. Om du bara använder Google eller Microsoft ska du först ange ett lösenord för instansen. Lås upp enheten med PIN-kod, fingeravtryck eller ansikte när den ber om det.",
   "Gmail and Google Calendar": "Gmail och Google Kalender",
   "Connect Google": "Anslut Google",
+  "No releases are published in this feed.": "Inga versioner har publicerats i det här flödet.",
   "Reconnect Google": "Anslut Google igen",
   "Disconnect Google": "Koppla från Google",
   "Connect your own Google account to search invoices and check your schedule in chat.": "Anslut ditt Google-konto för att söka efter fakturor och kolla kalendern i chatten.",
@@ -1041,7 +1043,6 @@
   "Configure the OAuth consent screen and publish it. A project left in testing makes Google end the sign-in after 7 days.": "Konfigurera OAuth-samtyckesskärmen och publicera den. Ett projekt som lämnas i testläge gör att Google avslutar inloggningen efter 7 dagar.",
   "Configure the sender to POST here and to sign each request with the secret you chose.": "Konfigurera avsändaren att skicka POST hit och signera varje anrop med den hemlighet du valde.",
   "Confirm": "Bekräfta",
-  "Confirm it is you. Then your browser asks you to create the passkey on this device or a security key.": "Bekräfta att det är du. Sedan ber webbläsaren dig skapa passkeyn på den här enheten eller en säkerhetsnyckel.",
   "Confirm with a passkey": "Bekräfta med en passkey",
   "Conflict": "Konflikt",
   "Connect": "Anslut",

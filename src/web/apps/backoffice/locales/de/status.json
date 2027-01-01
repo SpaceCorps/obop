@@ -1,6 +1,8 @@
 {
+  "Enter the password you use to sign in to this instance. If you only use Google or Microsoft, set an instance password first. When your device asks you to unlock it, use its PIN, fingerprint or face.": "machine-drafted",
   "Gmail and Google Calendar": "machine-drafted",
   "Connect Google": "machine-drafted",
+  "No releases are published in this feed.": "machine-drafted",
   "Reconnect Google": "machine-drafted",
   "Disconnect Google": "machine-drafted",
   "Connect your own Google account to search invoices and check your schedule in chat.": "machine-drafted",
@@ -1041,7 +1043,6 @@
   "Configure the OAuth consent screen and publish it. A project left in testing makes Google end the sign-in after 7 days.": "machine-drafted",
   "Configure the sender to POST here and to sign each request with the secret you chose.": "machine-drafted",
   "Confirm": "machine-drafted",
-  "Confirm it is you. Then your browser asks you to create the passkey on this device or a security key.": "machine-drafted",
   "Confirm with a passkey": "machine-drafted",
   "Conflict": "machine-drafted",
   "Connect": "machine-drafted",

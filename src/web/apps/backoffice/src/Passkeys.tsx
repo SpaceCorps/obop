@@ -400,7 +400,7 @@ export function PasskeysSection({
           {...common}
           heading={t("Add a passkey")}
           hint={t(
-            "Confirm it is you. Then your browser asks you to create the passkey on this device or a security key.",
+            "Enter the password you use to sign in to this instance. If you only use Google or Microsoft, set an instance password first. When your device asks you to unlock it, use its PIN, fingerprint or face.",
           )}
           submitLabel={t("Create passkey")}
           onSubmit={async (reauth) => {

@@ -38,7 +38,9 @@ export function Industry({ slug }: { slug: Choice }) {
     <p className="hint" lang="en">
       <strong>{name} trial</strong>
       <br />
-      {apps.map((id) => labels[id] ?? id.charAt(0).toUpperCase() + id.slice(1)).join(" · ")}
+      {[...new Set([...apps, "hr", "equipment"])]
+        .map((id) => labels[id] ?? id.charAt(0).toUpperCase() + id.slice(1))
+        .join(" · ")}
       {" · "}
       <a href="/industries/">Change industry</a>
     </p>

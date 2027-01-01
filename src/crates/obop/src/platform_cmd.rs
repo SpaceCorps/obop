@@ -34,7 +34,14 @@ pub(crate) fn make_provisioner(
             )))
         }
         "sliplane" => {
-            let source = match (std::env::var("OBOP_IMAGE"), std::env::var("OBOP_REPO")) {
+            let image = if std::env::var("OBOP_USE_CONTROL_IMAGE").as_deref() == Ok("1") {
+                let tag = option_env!("OBOP_IMAGE_COMMIT")
+                    .ok_or("OBOP_USE_CONTROL_IMAGE requires a build with a full commit tag")?;
+                Ok(format!("ghcr.io/spacecorps/obop:{tag}"))
+            } else {
+                std::env::var("OBOP_IMAGE")
+            };
+            let source = match (image, std::env::var("OBOP_REPO")) {
                 (Ok(i), _) => sliplane::Source::Image(i),
                 (_, Ok(url)) => sliplane::Source::Repo {
                     url,
