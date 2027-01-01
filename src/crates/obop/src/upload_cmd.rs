@@ -1,4 +1,4 @@
-//! `obop upload FILE --field MODEL.FIELD [--record ID] [--content-type TYPE] [--url URL]` (D60):
+//! `obop upload FILE [--field MODEL.FIELD [--record ID]] [--content-type TYPE] [--url URL]` (D60):
 //! a local file becomes an uploaded file or image of an instance, and with `--record` the value
 //! of that field of one record. Until this command the bytes of a file could reach an instance
 //! only over REST or through the back office (OR-4: every capability is reachable from the CLI).
@@ -11,6 +11,10 @@
 //! That is the first HTTP client mode of the CLI (docs/spec/cli.md 1.3 proposes it for every
 //! command); nothing else uses it yet.
 //!
+//! Without `--field` the file is filed in Documents: it is uploaded for
+//! `documents_document.attachment` and a document is created with it, so it stays. `obop remote
+//! upload` is this with the address and the token that `obop login` stored.
+//!
 //! The token never travels over plain HTTP, except to a loopback address.
 
 use super::{Exit, Opts, dispatch_call, open_app, principal};
@@ -20,6 +24,7 @@ use sha2::{Digest, Sha256};
 use std::fmt::Write as _;
 use std::process::ExitCode;
 
+#[derive(Clone, Copy)]
 pub struct Args<'a> {
     pub file: &'a str,
     /// `model.field`: the image or file field the upload is for.
@@ -51,7 +56,35 @@ impl Refused {
     }
 }
 
-pub const USAGE: &str = "usage: obop upload FILE --field MODEL.FIELD [--record ID] [--content-type TYPE] [--url URL] [--token TOKEN]";
+pub const USAGE: &str = "usage: obop upload FILE [--field MODEL.FIELD [--record ID]] [--content-type TYPE] [--url URL] [--token TOKEN]";
+pub const REMOTE_USAGE: &str =
+    "usage: obop remote upload FILE... [--field MODEL.FIELD [--record ID]] [--content-type TYPE]";
+
+/// The model a file without a `--field` is filed in.
+const DOCUMENT: &str = "documents_document";
+const ATTACHMENT: &str = "documents_document.attachment";
+/// The kind a filed document gets: Documents asks for one, and a file alone does not say it.
+const UNSORTED: &str = "other";
+
+/// `obop remote upload`: each file goes to the instance of the stored sign-in. Stops at the first
+/// refusal, after printing what went before it.
+pub fn remote_run(o: &Opts, url: &str, files: &[&str], a: &Args) -> Exit {
+    if files.is_empty() || (a.record.is_some() && files.len() > 1) {
+        eprintln!("{REMOTE_USAGE}");
+        return Err(ExitCode::from(2));
+    }
+    for file in files {
+        run(
+            o,
+            &Args {
+                file,
+                url: Some(url),
+                ..*a
+            },
+        )?;
+    }
+    Ok(())
+}
 
 fn refused(line: impl Into<String>) -> Refused {
     Refused::Line(line.into(), 1)
@@ -128,7 +161,10 @@ struct Upload<'a> {
 /// The upload as JSON (`id`, `content_type`, `size`, `sha256` of the local file, `filename`, and
 /// `record` when it was attached), or the line and the exit status of the refusal.
 pub fn upload(o: &Opts, a: &Args) -> Result<J, Refused> {
-    let target = a.field.ok_or_else(|| Refused::Line(USAGE.to_string(), 2))?;
+    if a.field.is_none() && a.record.is_some() {
+        return Err(Refused::Line(USAGE.to_string(), 2));
+    }
+    let target = a.field.unwrap_or(ATTACHMENT);
     let (model, field) = target
         .split_once('.')
         .filter(|(m, f)| is_name(m) && is_name(f))
@@ -160,9 +196,10 @@ pub fn upload(o: &Opts, a: &Args) -> Result<J, Refused> {
         bytes,
     };
     let sha256 = sha256_hex(&up.bytes);
+    let title = a.field.is_none().then(|| title_of(&up.filename));
     let stored = match a.url {
-        Some(url) => remote(o, url, &up)?,
-        None => local(o, &up)?,
+        Some(url) => remote(o, url, &up, title.as_deref())?,
+        None => local(o, &up, title.as_deref())?,
     };
     let mut answer = json!({
         "id": stored.id,
@@ -174,7 +211,18 @@ pub fn upload(o: &Opts, a: &Args) -> Result<J, Refused> {
     if let Some(record) = up.record {
         answer["record"] = json!({"model": up.model, "id": record, "field": up.field});
     }
+    if let Some(id) = stored.document {
+        answer["record"] = json!({"model": DOCUMENT, "id": id, "field": up.field});
+    }
     Ok(answer)
+}
+
+/// The title of a filed document: the file's name without its extension.
+fn title_of(filename: &str) -> String {
+    match filename.rsplit_once('.') {
+        Some((name, _)) if !name.trim().is_empty() => name.to_string(),
+        _ => filename.to_string(),
+    }
 }
 
 /// What the instance stored.
@@ -182,6 +230,8 @@ struct Stored {
     id: String,
     content_type: String,
     size: u64,
+    /// The document made for it, when there was no `--field`.
+    document: Option<String>,
 }
 
 /// The words of a refused upload; the same as the REST answers of `obop-http`, plus the reason of
@@ -206,7 +256,7 @@ fn not_attached(id: &str, why: &str) -> String {
 }
 
 /// In process, on the database of `--db`, as the caller of the token.
-fn local(o: &Opts, up: &Upload) -> Result<Stored, Refused> {
+fn local(o: &Opts, up: &Upload, title: Option<&str>) -> Result<Stored, Refused> {
     let app = open_app(o).map_err(Refused::Said)?;
     let p = principal(&app, o).map_err(Refused::Said)?;
     let svc = app
@@ -246,10 +296,28 @@ fn local(o: &Opts, up: &Upload) -> Result<Stored, Refused> {
             },
         )?;
     }
+    let mut document = None;
+    if let Some(title) = title {
+        let input = Value::map([
+            ("title", Value::text(title)),
+            ("kind", Value::text(UNSORTED)),
+            (up.field, Value::text(&info.id)),
+        ]);
+        let made = dispatch_call(&app, &p, &format!("{}.create", up.model), &input).map_err(
+            |(line, status)| {
+                Refused::Line(
+                    not_attached(&info.id, line.trim_start_matches("error: ")),
+                    status,
+                )
+            },
+        )?;
+        document = made.0["id"].as_str().map(String::from);
+    }
     Ok(Stored {
         id: info.id,
         content_type: info.content_type,
         size: info.size,
+        document,
     })
 }
 
@@ -330,7 +398,7 @@ fn said(status: u16, body: &J) -> String {
 }
 
 /// As a client of a running instance, with the token as the bearer.
-fn remote(o: &Opts, url: &str, up: &Upload) -> Result<Stored, Refused> {
+fn remote(o: &Opts, url: &str, up: &Upload, title: Option<&str>) -> Result<Stored, Refused> {
     let base = instance_url(url).map_err(|e| refused(format!("error: {e}")))?;
     let token = o.token.as_deref().filter(|t| !t.is_empty()).ok_or_else(|| {
         refused("no token: pass --token (or OBOP_TOKEN); the instance issues one with `obop agent-token` or POST /api/auth/agent-token")
@@ -355,7 +423,8 @@ fn remote(o: &Opts, url: &str, up: &Upload) -> Result<Stored, Refused> {
     if status != 201 {
         return Err(refused(format!("error: {}", said(status, &body))));
     }
-    let stored = Stored {
+    let mut stored = Stored {
+        document: None,
         id: body["id"].as_str().unwrap_or_default().to_string(),
         content_type: body["content_type"]
             .as_str()
@@ -385,6 +454,25 @@ fn remote(o: &Opts, url: &str, up: &Upload) -> Result<Stored, Refused> {
         if status != 200 {
             return Err(refused(not_attached(&stored.id, &said(status, &body))));
         }
+    }
+    if let Some(title) = title {
+        let resp = agent()
+            .post(format!("{base}/api/{}/create", up.model))
+            .header("User-Agent", "obop-cli")
+            .header("Authorization", &bearer)
+            .header("Content-Type", "application/json")
+            .send(json!({"title": title, "kind": UNSORTED, up.field: stored.id}).to_string())
+            .map_err(|e| {
+                refused(not_attached(
+                    &stored.id,
+                    &format!("cannot reach {base}: {e}"),
+                ))
+            })?;
+        let (status, body) = answer_of(resp);
+        if status != 200 {
+            return Err(refused(not_attached(&stored.id, &said(status, &body))));
+        }
+        stored.document = body["value"]["id"].as_str().map(String::from);
     }
     Ok(stored)
 }

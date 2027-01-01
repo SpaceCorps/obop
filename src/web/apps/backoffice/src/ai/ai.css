@@ -820,50 +820,33 @@ button.ai-option:hover:not([aria-checked="true"]) {
   background: var(--danger-ink);
 }
 .ai-composer {
-  display: grid;
-  gap: var(--space-2);
-  padding: var(--space-3) var(--space-4) var(--space-4);
-  border-block-start: 1px solid var(--border);
+  padding: 0 var(--space-4) var(--space-4);
 }
-.ai-composer textarea {
-  inline-size: 100%;
-  min-block-size: 3.5rem;
-  max-block-size: 10rem;
-  field-sizing: content;
-  resize: vertical;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid var(--border);
-  border-radius: var(--radius-md);
-  background: var(--bg);
-  color: var(--text);
-  font: inherit;
+/* The chip sits near the right end, so its panel hangs from the whole row: from the chip it would
+   run off the left edge of a phone. */
+.ai-composer .composer-bar {
+  position: relative;
 }
-.ai-composer textarea:focus-visible {
-  outline: 2px solid var(--focus);
+.ai-composer .composer-bar .dropdown {
+  position: static;
 }
-.ai-composer textarea:disabled {
-  cursor: not-allowed;
+.ai-composer .composer-bar .dd-panel {
+  inset-block-start: auto;
+  inset-block-end: calc(100% + var(--space-1));
+  inset-inline: auto 0;
 }
-/* It grows with its text; the handle is for a mouse. */
-@media (pointer: coarse) {
-  .ai-composer textarea {
-    resize: none;
-  }
+/* It ends where the row ends, inside the card's padding, so it has that much less room. */
+.ai-composer .ai-chip-panel {
+  inline-size: min(26rem, calc(100vw - 3.5rem));
 }
-.ai-composer-bar {
-  display: flex;
+/* Stop carries its name, so it is as wide as that. */
+.btn.ai-send.composer-round:not(.composer-send) {
+  display: inline-flex;
   align-items: center;
-  gap: var(--space-3);
-}
-.ai-composer-hint {
-  flex: 1;
-  min-inline-size: 0;
-}
-.ai-composer-acts {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  margin-inline-start: auto;
+  gap: var(--space-1);
+  inline-size: auto;
+  padding-inline: var(--space-3);
+  border-color: var(--border);
 }
 /* While it listens the microphone is plainly on, under the pointer too. */
 .icon-btn.ai-mic[aria-pressed="true"] {
@@ -883,16 +866,14 @@ button.ai-option:hover:not([aria-checked="true"]) {
   color: var(--danger-ink);
   font-size: var(--text-sm);
 }
-@media (max-width: 40rem) {
-  .ai-composer-hint {
-    display: none;
-  }
-}
 .btn.ai-chip {
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
-  border-radius: 999px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
   font-size: var(--text-sm);
 }
 .ai-chip-panel {
@@ -907,14 +888,6 @@ button.ai-option:hover:not([aria-checked="true"]) {
 .dropdown .dd-panel .ai-chip-panel {
   inset-block-end: auto;
 }
-.ai-composer-bar .dropdown {
-  position: relative;
-}
-.ai-composer-bar .dd-panel {
-  inset-block-start: auto;
-  inset-block-end: calc(100% + var(--space-1));
-}
-
 /* ---------- Autonomy slider ---------- */
 .ai-slider {
   display: grid;

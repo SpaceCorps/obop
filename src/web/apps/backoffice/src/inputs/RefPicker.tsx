@@ -49,6 +49,7 @@ import {
 } from "../presentation.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { Icon } from "../ui.tsx";
+import { FollowsValue } from "./common.ts";
 import {
   fillsFor,
   fillValues,
@@ -162,6 +163,8 @@ export function RefPicker(p: RefPickerProps) {
   const [query, setQuery] = useState<string | null>(startHere ? start.text : null);
   const [open, setOpen] = useState(startHere);
   const [active, setActive] = useState(0);
+  // Where the highlight was put when the list opened, before the person moved it.
+  const began = useRef(0);
   const [showAll, setShowAll] = useState(false);
   const [remote, setRemote] = useState<{ q: string; rows: Row[] } | null>(null);
   const [stacked, setStacked] = useState<Record<string, unknown> | null>(null);
@@ -364,9 +367,26 @@ export function RefPicker(p: RefPickerProps) {
     // Typing that matches nothing highlights nothing: Enter never creates a record by surprise;
     // "Create “x”" takes a click or the arrow keys, and ArrowDown waits once at the last record.
     held.current = false;
-    setActive(q ? first : at >= 0 ? at : Math.max(0, first));
+    began.current = q ? first : at >= 0 ? at : Math.max(0, first);
+    setActive(began.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, q, items.length]);
+
+  // The value changed under the open list of a list cell (an earlier save landed, someone else's
+  // change): the highlight goes with it unless the person moved it, so that Enter does not pick the
+  // old one.
+  const follows = useContext(FollowsValue);
+  useEffect(() => {
+    if (!follows || !open || q) return;
+    const at = items.findIndex((it) =>
+      it.kind === "rec" ? it.id === current : it.kind === "none" && !current,
+    );
+    if (at < 0) return;
+    const was = began.current;
+    began.current = at;
+    setActive((a) => (a === was ? at : a));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current]);
 
   useEffect(() => {
     if (!open) return;
@@ -872,25 +892,27 @@ export function RefPicker(p: RefPickerProps) {
         >
           <Suspense fallback={<p className="hint">{t("Loading…")}</p>}>
             <StartQuery.Provider value={stackedQuery}>
-              <RecordPanel
-                key={savedRow ? saved : "new"}
-                model={target}
-                fields={visibleFields(target.fields)}
-                row={savedRow ?? null}
-                defaults={stacked}
-                withheld={[]}
-                title={targetTitle}
-                startError={saved ? undefined : refusedWith}
-                onKept={(id) => {
-                  pick(id);
-                  setSaved(id);
-                }}
-                onClose={dropStacked}
-                onSaved={(id) => {
-                  setStacked(null);
-                  pick(id);
-                }}
-              />
+              <FollowsValue.Provider value={false}>
+                <RecordPanel
+                  key={savedRow ? saved : "new"}
+                  model={target}
+                  fields={visibleFields(target.fields)}
+                  row={savedRow ?? null}
+                  defaults={stacked}
+                  withheld={[]}
+                  title={targetTitle}
+                  startError={saved ? undefined : refusedWith}
+                  onKept={(id) => {
+                    pick(id);
+                    setSaved(id);
+                  }}
+                  onClose={dropStacked}
+                  onSaved={(id) => {
+                    setStacked(null);
+                    pick(id);
+                  }}
+                />
+              </FollowsValue.Provider>
             </StartQuery.Provider>
           </Suspense>
         </Dialog>
