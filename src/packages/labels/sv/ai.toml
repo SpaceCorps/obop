@@ -305,6 +305,14 @@ description = "configure: de påslagna modellerna som en lista, eller null för 
 label = "Grupper per modell"
 description = "configure: vem som får använda en modell: ett objekt från modell-id till en lista av behörighetsgrupper, eller null för ingen begränsning (administratörer får alltid; tom lista: bara administratörer; en modell som inte nämns: alla som får använda AI)"
 
+[labels.sv.model.ai.field.transcription]
+label = "Direkttranskribering"
+description = "Modell för assistant, meeting och voice_chat. Välj gpt-live-transcribe, gpt-realtime-whisper eller off. För assistant fungerar även browser. Med null återställs serverns standardval."
+
+[labels.sv.model.ai.field.transcription_models]
+label = "Transkriberingsmodeller"
+description = "Tillgängliga modeller för direkttranskribering"
+
 [labels.sv.model.ai.field.module_models]
 label = "Modeller per app"
 description = "configure: vilka modeller som får arbeta med en app: ett objekt från modul-id till en lista av modell-id, eller null för ingen begränsning (app som inte nämns: alla modeller; tom lista: ingen)"

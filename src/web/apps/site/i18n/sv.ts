@@ -28,6 +28,7 @@ export const sv: Messages = {
     setup: "Montering",
     total: "Totalt",
     trial: "Prova med exempeldata",
+    cost: "Vad kostar det att köra obop på egen server?",
     mcp: "Anslut ditt CRM via MCP",
   },
   tagline: "Ett företag. En plattform.",
@@ -285,7 +286,7 @@ export const sv: Messages = {
     allPosts: "Alla inlägg",
   },
   pricing: {
-    title: "Priser",
+    title: "CRM och fakturering på egen server utan avgift per användare",
     description:
       "Kör obop gratis på din egen server eller jämför våra planerade alternativ för drift.",
     lead: "Kör obop gratis på din egen server eller jämför våra planerade alternativ för drift.",
@@ -550,7 +551,7 @@ export const sv: Messages = {
       timesheets: "Tid och godkännande",
       planning: "Arbetspass och resurser",
       field_service: "Uppdrag på plats",
-      pos: "Butikskassor",
+      pos: "Butikskassor för försäljning och betalning",
       ecommerce: "Webbutik",
       website: "Sidor och kontaktformulär",
       email_marketing: "Kampanjer",

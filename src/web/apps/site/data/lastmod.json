@@ -36,8 +36,8 @@
     "date": "2026-12-29"
   },
   "/apps/crm/": {
-    "hash": "78927fe21cf09895",
-    "date": "2026-12-29"
+    "hash": "6f1c575cae8d4201",
+    "date": "2027-01-01"
   },
   "/apps/dashboards/": {
     "hash": "c0aa0bab8310b442",
@@ -312,8 +312,8 @@
     "date": "2026-12-30"
   },
   "/blog/one-command-three-doors-cli-rest-mcp/": {
-    "hash": "8867e33056bf7048",
-    "date": "2026-12-15"
+    "hash": "9248c6250952318e",
+    "date": "2027-01-01"
   },
   "/blog/page/2/": {
     "hash": "5b9a04acd0a34cdc",
@@ -364,8 +364,8 @@
     "date": "2026-12-17"
   },
   "/blog/self-hosting-obop-docker-postgresql/": {
-    "hash": "c5aa3c99e2034607",
-    "date": "2026-12-21"
+    "hash": "f27294f0c9e8a173",
+    "date": "2027-01-01"
   },
   "/blog/shift-planning-in-obop/": {
     "hash": "fc92f6c21fab2cbf",
@@ -448,8 +448,8 @@
     "date": "2026-12-29"
   },
   "/de/apps/crm/": {
-    "hash": "73b284b14c23826b",
-    "date": "2026-12-29"
+    "hash": "8f4978d62848a252",
+    "date": "2027-01-01"
   },
   "/de/apps/dashboards/": {
     "hash": "12db5b38c9bbdfc0",
@@ -616,8 +616,8 @@
     "date": "2026-12-25"
   },
   "/de/pricing/": {
-    "hash": "ee52734279df9144",
-    "date": "2026-12-30"
+    "hash": "303c842d6e187b23",
+    "date": "2027-01-01"
   },
   "/de/search/": {
     "hash": "88f38b5a4c5629f3",
@@ -772,8 +772,8 @@
     "date": "2026-12-29"
   },
   "/es/apps/crm/": {
-    "hash": "1bf50d40c519e4e7",
-    "date": "2026-12-29"
+    "hash": "ab36c2332806b103",
+    "date": "2027-01-01"
   },
   "/es/apps/dashboards/": {
     "hash": "4ae11404496e0f89",
@@ -940,8 +940,8 @@
     "date": "2026-12-25"
   },
   "/es/pricing/": {
-    "hash": "c35bda57d8e4d12c",
-    "date": "2026-12-30"
+    "hash": "9b197d28bb19e0ae",
+    "date": "2027-01-01"
   },
   "/es/search/": {
     "hash": "c7ecfd1936e8cdd1",
@@ -956,8 +956,8 @@
     "date": "2026-12-25"
   },
   "/fi/apps/": {
-    "hash": "b5d5be7717c7cbe4",
-    "date": "2026-12-29"
+    "hash": "3bab9c465030ed85",
+    "date": "2027-01-01"
   },
   "/fi/apps/accounting/": {
     "hash": "cfdcf58799bfe43d",
@@ -976,8 +976,8 @@
     "date": "2026-12-29"
   },
   "/fi/apps/crm/": {
-    "hash": "548dbebe0331983b",
-    "date": "2026-12-29"
+    "hash": "f4440488b7307c95",
+    "date": "2027-01-01"
   },
   "/fi/apps/dashboards/": {
     "hash": "cef8017df64a0092",
@@ -1016,8 +1016,8 @@
     "date": "2026-12-29"
   },
   "/fi/apps/inventory/": {
-    "hash": "370be4bbb4f9fd26",
-    "date": "2026-12-29"
+    "hash": "a40c30aa7f8f647f",
+    "date": "2027-01-01"
   },
   "/fi/apps/invoicing/": {
     "hash": "61b4f8e7700c4040",
@@ -1144,8 +1144,8 @@
     "date": "2026-12-25"
   },
   "/fi/pricing/": {
-    "hash": "80272642ed6cf0c1",
-    "date": "2026-12-30"
+    "hash": "6a3aeba0556353b9",
+    "date": "2027-01-01"
   },
   "/fi/search/": {
     "hash": "114a37a321e7cbdd",
@@ -1180,8 +1180,8 @@
     "date": "2026-12-29"
   },
   "/fr/apps/crm/": {
-    "hash": "b21a41de80e5ae4f",
-    "date": "2026-12-29"
+    "hash": "9ab52d7ac71c9c8c",
+    "date": "2027-01-01"
   },
   "/fr/apps/dashboards/": {
     "hash": "6482abd3fe625ece",
@@ -1348,8 +1348,8 @@
     "date": "2026-12-25"
   },
   "/fr/pricing/": {
-    "hash": "562d65f00642e4ff",
-    "date": "2026-12-30"
+    "hash": "9353817330f7c5b2",
+    "date": "2027-01-01"
   },
   "/fr/search/": {
     "hash": "14c8d65d1d91dd86",
@@ -1808,8 +1808,8 @@
     "date": "2026-12-29"
   },
   "/pl/apps/crm/": {
-    "hash": "8669d4c3fbafdb40",
-    "date": "2026-12-29"
+    "hash": "339fdb2247135e59",
+    "date": "2027-01-01"
   },
   "/pl/apps/dashboards/": {
     "hash": "121fcf9073521818",
@@ -1976,8 +1976,8 @@
     "date": "2026-12-25"
   },
   "/pl/pricing/": {
-    "hash": "c93a40d966c71c92",
-    "date": "2026-12-30"
+    "hash": "50f3c44bb5018747",
+    "date": "2027-01-01"
   },
   "/pl/search/": {
     "hash": "abf8dd68c6aead1b",
@@ -1988,8 +1988,8 @@
     "date": "2026-12-22"
   },
   "/pricing/": {
-    "hash": "0d48ddf515da087d",
-    "date": "2026-12-30"
+    "hash": "38e98a0d740a03a3",
+    "date": "2027-01-01"
   },
   "/privacy/": {
     "hash": "b11dbbb97121f79b",
@@ -2016,8 +2016,8 @@
     "date": "2026-12-24"
   },
   "/sv/apps/": {
-    "hash": "ec6575f940d045f3",
-    "date": "2026-12-29"
+    "hash": "802391de31146489",
+    "date": "2027-01-01"
   },
   "/sv/apps/accounting/": {
     "hash": "1032a50cbef137a6",
@@ -2036,8 +2036,8 @@
     "date": "2026-12-29"
   },
   "/sv/apps/crm/": {
-    "hash": "d251819a2fa7e1ea",
-    "date": "2026-12-29"
+    "hash": "918c7d3844a207d1",
+    "date": "2027-01-01"
   },
   "/sv/apps/dashboards/": {
     "hash": "ae5b977c22eb3359",
@@ -2100,8 +2100,8 @@
     "date": "2026-12-29"
   },
   "/sv/apps/pos/": {
-    "hash": "1c6c24008aa54a48",
-    "date": "2026-12-29"
+    "hash": "b5abfb1d29cf1963",
+    "date": "2027-01-01"
   },
   "/sv/apps/products/": {
     "hash": "645b9b1d4d83866d",
@@ -2204,8 +2204,8 @@
     "date": "2026-12-24"
   },
   "/sv/pricing/": {
-    "hash": "ece1e986e1461af6",
-    "date": "2026-12-30"
+    "hash": "6f020ef7d4d85809",
+    "date": "2027-01-01"
   },
   "/sv/search/": {
     "hash": "1c306f165ecaedf0",

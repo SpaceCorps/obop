@@ -119,6 +119,7 @@ const pathParts = (path: string) => path.split(new RegExp("(?<=/)|(?=\\.toml$)")
       </details>
       <p class="crm-links">
         <a v-if="signUp" href="/app/" target="_self">{{ m.discovery.trial }}</a>
+        <a :href="href('/pricing/')">{{ m.discovery.cost }}</a>
         <a :href="href('/docs/agents/mcp/')">{{ m.discovery.mcp }}</a>
       </p>
     </section>

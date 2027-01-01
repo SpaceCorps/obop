@@ -1,7 +1,5 @@
-// Voice input for the composer (D110): the browser's speech recognition (the Web Speech API) turns
-// what the person says into text in the message field. obop never receives the audio. Where the
-// browser can do it on the device for the language, it is asked to; else the browser's maker may get
-// the sound, which the panel says while it listens. Nothing is ever sent by voice.
+// Browser recognition and opt-in live dictation both write only into the current draft.
+import { listenLive, type LiveOptions, type LiveError } from "./live.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 /** The parts of the Web Speech API that are used; TypeScript's library does not type it. */
@@ -78,7 +76,7 @@ export function cameBack(now: string, wrote: string): string | null {
 }
 
 /** Why listening failed, as far as the person can do something about it. */
-export type DictationError = "not-allowed" | "audio-capture" | "network" | "other";
+export type DictationError = LiveError | "not-allowed" | "audio-capture" | "network" | "other";
 
 const errorOf = (code: string): DictationError | null => {
   if (code === "no-speech" || code === "aborted") return null;
@@ -86,10 +84,12 @@ const errorOf = (code: string): DictationError | null => {
   return code === "audio-capture" || code === "network" ? code : "other";
 };
 
-type Listening = { r: Recognition | null; live: boolean };
+type Listening = { r: Pick<Recognition, "stop" | "abort"> | null; live: boolean };
 
 export function useDictation() {
   const [listening, setListening] = useState(false);
+  const [connecting, setConnecting] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const [local, setLocal] = useState(false);
   const [error, setError] = useState<DictationError | null>(null);
   const current = useRef<Listening | null>(null);
@@ -101,6 +101,8 @@ export function useDictation() {
     current.current = null;
     now.live = false;
     now.r?.abort();
+    setConnecting(false);
+    setFinishing(false);
     setListening(false);
   }, []);
 
@@ -109,12 +111,14 @@ export function useDictation() {
     const now = current.current;
     if (!now) return;
     if (!now.r) return abort();
+    setFinishing(true);
     now.r.stop();
     setListening(false);
   }, [abort]);
 
   const start = useCallback(
     async (o: {
+      live?: LiveOptions;
       lang: string;
       /** What is in the box already: the words go after it. */
       base: string;
@@ -124,12 +128,48 @@ export function useDictation() {
       apply: (text: string) => void;
     }) => {
       const Recognizer = recognizer();
-      if (!Recognizer) return;
+      if (!Recognizer && !o.live) return;
       abort();
       const mine: Listening = { r: null, live: true };
       current.current = mine;
       setError(null);
       setListening(true);
+      // What the words go after, and what was written into the box last.
+      let base = o.base;
+      let wrote = o.base;
+      const put = (spoken: string) => {
+        if (!mine.live) return;
+        const now = o.current();
+        if (now !== wrote) {
+          const front = cameBack(now, wrote);
+          // The box was changed by something else: it is left as it is, and listening ends.
+          if (front === null) return abort();
+          base = front + base;
+        }
+        const { text, full } = withSpoken(base, spoken, o.max);
+        wrote = text;
+        o.apply(text);
+        if (full) stop();
+      };
+      if (o.live) {
+        setLocal(false);
+        setConnecting(true);
+        mine.r = listenLive(
+          o.live,
+          put,
+          (why) => {
+            if (current.current !== mine) return;
+            current.current = null;
+            setConnecting(false);
+            setFinishing(false);
+            setListening(false);
+            if (why) setError(why);
+          },
+          () => setConnecting(false),
+        );
+        return;
+      }
+      if (!Recognizer) return abort();
       let onDevice = false;
       try {
         onDevice =
@@ -149,26 +189,12 @@ export function useDictation() {
         r.continuous = true;
         r.interimResults = true;
         if (onDevice) r.processLocally = true;
-        // What the words go after, and what was written into the box last.
-        let base = o.base;
-        let wrote = o.base;
         r.onresult = (e) => {
-          if (!mine.live) return;
-          const now = o.current();
-          if (now !== wrote) {
-            const front = cameBack(now, wrote);
-            // The box was changed by something else: it is left as it is, and listening ends.
-            if (front === null) return abort();
-            base = front + base;
-          }
           // All results so far, final and interim: an interim one is replaced by the next event.
           const spoken = Array.from(e.results, (x) => x[0]?.transcript.trim() ?? "")
             .filter(Boolean)
             .join(" ");
-          const { text, full } = withSpoken(base, spoken, o.max);
-          wrote = text;
-          o.apply(text);
-          if (full) stop();
+          put(spoken);
         };
         r.onerror = (e) => {
           const why = errorOf(e.error);
@@ -177,6 +203,7 @@ export function useDictation() {
         r.onend = () => {
           if (current.current !== mine) return;
           current.current = null;
+          setFinishing(false);
           setListening(false);
         };
         mine.r = r;
@@ -192,5 +219,5 @@ export function useDictation() {
   const clearError = useCallback(() => setError(null), []);
   useEffect(() => abort, [abort]);
 
-  return { listening, local, error, start, stop, abort, clearError };
+  return { listening, connecting, finishing, local, error, start, stop, abort, clearError };
 }

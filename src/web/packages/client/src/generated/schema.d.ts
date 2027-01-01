@@ -47,7 +47,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Set up AI for the instance: enabled, model, disabled_modules, allowed_groups, module_levels, external_level, enabled_models, model_groups and module_models. What is left out stays as it is; the level has its own command, autonomy_set. Answers what status answers. Needs platform.admin, a person only; the agent cannot change its own settings */
+        /** Set up AI for the instance: enabled, model, disabled_modules, allowed_groups, module_levels, external_level, enabled_models, model_groups, transcription and module_models. What is left out stays as it is; the level has its own command, autonomy_set. Answers what status answers. Needs platform.admin, a person only; the agent cannot change its own settings */
         post: operations["ai.configure"];
         delete?: never;
         options?: never;

@@ -32,6 +32,7 @@ export const en: Messages = {
     setup: "Assembly",
     total: "Total",
     trial: "Try with sample data",
+    cost: "What does self-hosting cost?",
     mcp: "Connect your CRM over MCP",
   },
   tagline: "One business. One platform.",
@@ -284,9 +285,10 @@ export const en: Messages = {
     allPosts: "All posts",
   },
   pricing: {
-    title: "Pricing",
-    description: "Run obop for free on your own server or compare our planned hosting options.",
-    lead: "Run obop for free on your own server or compare our planned hosting options.",
+    title: "Self-hosted CRM and invoicing without per-user fees",
+    description:
+      "Run obop on your own server with no software fees per user. See what you pay for hosting and optional AI, and compare planned managed hosting.",
+    lead: "Five people sharing a sales pipeline pay €0 in software fees. You cover the server, backups and any AI provider you choose.",
     ownAI: "Bring your own AI",
     ownBody:
       "Use your own API key with an endpoint or proxy that supports Anthropic Messages. For an OpenAI-compatible endpoint, use a proxy that translates those requests. You don’t need an obop token subscription.",

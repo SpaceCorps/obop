@@ -83,6 +83,14 @@ export function pricingMirror(m: Messages): string {
     "",
     p.selfHostBody,
     "",
+    `[${m.discovery.question}](/apps/crm/#lead-to-invoice)`,
+    ...(m.htmlLang === "en"
+      ? [
+          "",
+          "[Try the CRM with Docker Compose and PostgreSQL](/blog/self-hosting-obop-docker-postgresql/)",
+        ]
+      : []),
+    "",
     `[${p.cta}](/docs/getting-started/)`,
     "",
 

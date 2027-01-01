@@ -28,6 +28,7 @@ export const fr: Messages = {
     setup: "Montage",
     total: "Total",
     trial: "Essayer avec des données de démonstration",
+    cost: "Combien coûte l’auto-hébergement ?",
     mcp: "Connectez votre CRM via MCP",
   },
   tagline: "Une entreprise. Une plateforme.",
@@ -289,7 +290,7 @@ export const fr: Messages = {
     allPosts: "Tous les articles",
   },
   pricing: {
-    title: "Tarifs",
+    title: "CRM et facturation sur votre serveur sans frais par utilisateur",
     description:
       "Hébergez obop gratuitement sur votre serveur ou comparez nos futures offres d’hébergement.",
     lead: "Hébergez obop gratuitement sur votre serveur ou comparez nos futures offres d’hébergement.",

@@ -20,6 +20,8 @@ A customer wants a quote for a batch of office furniture. Here’s how the order
 
 [Walk through an €800 sale](https://obop.dev/apps/crm/#lead-to-invoice) or [see what happens when you reject an agent’s request to post the invoice](https://obop.dev/docs/agents/mcp/).
 
+For example, an AI agent can ask the MCP server to post that €800 invoice. The `invoice__post` tool returns `approval_required` and a plan ID. If the reviewer rejects the request, the invoice stays in draft without an invoice number. [Connect an MCP client](https://obop.dev/docs/agents/mcp/) to try the approval flow.
+
 ## Apps for the rest of the business
 
 Contacts, Products, CRM, Sales and Invoicing come built in. Install more apps from **Customize → Modules → Marketplace** as you need them.

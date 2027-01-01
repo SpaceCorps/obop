@@ -305,6 +305,14 @@ description = "configure: käytössä olevat mallit luettelona tai null palvelim
 label = "Mallien ryhmät"
 description = "configure: kuka saa käyttää mallia: objekti mallin tunnuksesta käyttöoikeusryhmien luetteloon tai null ilman rajoitusta (ylläpitäjät saavat aina; tyhjä luettelo: vain ylläpitäjät; nimeämätön malli: kaikki, jotka saavat käyttää tekoälyä)"
 
+[labels.fi.model.ai.field.transcription]
+label = "Reaaliaikainen litterointi"
+description = "Malli käyttökohteille assistant, meeting ja voice_chat. Valitse gpt-live-transcribe, gpt-realtime-whisper tai off. Vain assistant sallii myös arvon browser. Arvo null palauttaa palvelimen oletukset."
+
+[labels.fi.model.ai.field.transcription_models]
+label = "Litterointimallit"
+description = "Reaaliaikaiseen litterointiin käytettävissä olevat mallit"
+
 [labels.fi.model.ai.field.module_models]
 label = "Sovellusten mallit"
 description = "configure: mitkä mallit saavat työskennellä sovelluksen kanssa: objekti moduulin tunnuksesta mallien tunnusten luetteloon tai null ilman rajoitusta (nimeämätön sovellus: kaikki mallit; tyhjä luettelo: ei yhtään)"

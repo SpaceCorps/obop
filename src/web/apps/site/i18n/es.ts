@@ -28,6 +28,7 @@ export const es: Messages = {
     setup: "Montaje",
     total: "Total",
     trial: "Probar con datos de ejemplo",
+    cost: "¿Cuánto cuesta alojar obop en mi servidor?",
     mcp: "Conecta tu CRM por MCP",
   },
   tagline: "Una empresa. Una plataforma.",
@@ -292,7 +293,7 @@ export const es: Messages = {
     allPosts: "Todos los artículos",
   },
   pricing: {
-    title: "Precios",
+    title: "CRM y facturación en tu servidor sin coste por usuario",
     description:
       "Ejecuta obop gratis en tu servidor o compara nuestras opciones de alojamiento previstas.",
     lead: "Ejecuta obop gratis en tu servidor o compara nuestras opciones de alojamiento previstas.",
