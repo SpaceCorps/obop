@@ -26,7 +26,7 @@
 //! session's drawer. A sale refunded while its own session is open needs nothing: it simply stops
 //! counting as paid there.
 
-use obop_commands::{Dispatcher, Store, Value};
+use obop_commands::{Actor, Dispatcher, Store, Value};
 use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, Module};
 use obop_storage::{Backend, Fields};
 use obop_types::DataClass;
@@ -180,10 +180,9 @@ fn open_sessions(b: &dyn Backend, till: &str) -> Result<Vec<(String, Fields)>, S
 /// cash in it (M167). The call that asks holds the write lock, so two registers cannot both pass.
 fn refuse_second_session(b: &dyn Backend, till: &str) -> Result<(), String> {
     match open_sessions(b, till)?.first() {
-        Some((_, s)) => Err(format!(
-            "This till already has an open session, opened on {}. Close it before opening another one.",
-            text(s, "opened_on")
-        )),
+        Some(_) => Err(
+            "This till already has an open session. Close it before opening another one.".into(),
+        ),
         None => Ok(()),
     }
 }
@@ -206,7 +205,8 @@ fn refuse_closed_session(b: &dyn Backend, order: &str) -> Result<(), String> {
 pub fn register(d: &Arc<Dispatcher>, store: &Store) {
     let m = module();
     let b = store.backend();
-    d.register(
+    let (weak, st) = (Arc::downgrade(d), store.clone());
+    d.register_with_actor(
         &m,
         MODEL,
         "propose",
@@ -221,7 +221,16 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
             {
                 return Err(format!("no till {config:?}"));
             }
-            let (amount, source, session) = propose(&*b, &config)?;
+            let (amount, source, mut session) = propose(&*b, &config)?;
+            // Cashiers need the drawer balance at handoff, even if they cannot see
+            // the previous shift. Only link to a session the caller can read.
+            if !session.is_empty()
+                && !weak.upgrade().is_some_and(|d| {
+                    d.record_visible(&st, &Actor::from_input(input), "pos_session", &session)
+                })
+            {
+                session.clear();
+            }
             Ok(Value::map([
                 ("config", Value::text(&config)),
                 ("opening_cash", amount.map_or(Value::Null, Value::Int)),

@@ -212,6 +212,22 @@ fn a_new_session_opens_with_the_cash_counted_when_the_till_last_closed() {
     assert_eq!(p["opening_cash"], json!(12_345));
     assert_eq!(p["source"], json!("last_close"));
     assert_eq!(p["session_id"], json!(second));
+    // The next cashier can count the float without learning the previous session id.
+    let other = Principal::user("next", &["pos.user"]);
+    let handoff =
+        f.a.dispatcher
+            .call(
+                Surface::Rest,
+                &other,
+                &mut Vault::new(),
+                "pos_opening.propose",
+                &Value::from_json(&json!({"config":f.till})),
+            )
+            .unwrap()
+            .value
+            .to_json();
+    assert_eq!(handoff["opening_cash"], json!(12_345));
+    assert_eq!(handoff["session_id"], "");
     let third = f.session();
     assert_eq!(third["opening_cash"], json!(12_345), "{third}");
     // What a person counts is kept.

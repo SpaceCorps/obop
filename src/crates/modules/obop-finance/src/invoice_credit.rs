@@ -938,7 +938,7 @@ fn tie(d: &Arc<Dispatcher>, store: &Store) {
                     // Let the ordinary reference check answer for missing and hidden
                     // parents alike. The credit-note guard would reveal their kind.
                     let parent = given(x, "invoice_id");
-                    if command.starts_with("invoice_line.")
+                    if matches!(command, "invoice_line.create" | "invoice_line.update")
                         && !parent.is_empty()
                         && !d.record_visible(&st, &Actor::of(p), "invoice", &parent)
                     {

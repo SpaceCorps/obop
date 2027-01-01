@@ -776,7 +776,7 @@ fn a_confirmed_purchase_order_is_fixed_and_an_order_can_be_cancelled_before_it_i
             &app,
             &root,
             "purchase_order.create",
-            json!({ "vendor_id": vendor }),
+            json!({ "vendor_id": vendor, "owner":"bea" }),
         ));
         let line = id(&ok(
             &app,

@@ -14,9 +14,10 @@ A module (also called a package) is one text file, `obop.toml`. It declares **mo
 |---|---|---|
 | X1 declarative | Models, typed fields, data classes, permission groups, state-transition actions with assertions and effects, computed fields, unique fields, sequences, row-level access. No code. | Built (this document; D45, D47, D56 to D58) |
 | X2 CEL | Richer expressions stored in data: modifiers, policies, date arithmetic, validation across records. The small expression language of section 3.8 is its first part. | Partly built (D56, D57, and the first slice of D88: model rules over the record's own fields and `[model.no_overlap]`); Proposed (D88, not built): model rules that read one parent record |
-| X3 Wasm | Sandboxed components for logic that expressions cannot express (connectors, side effects). | Not built (D11) |
+| X3 Wasm | A named record command checks one stored integer with a WebAssembly component. | Requires an operator grant and a separate validator process. |
+| X4 remote | A named command sends selected non-personal scalar fields to a fixed HTTPS endpoint. | Requires an operator grant and a webhook signing key. |
 
-X1 packages cannot run anything, so an administrator can install one from an upload at runtime. When X2 and X3 arrive a package will gain sections for expressions and components; the X1 sections described here stay valid. Behaviour that needs code (calling out, notifying, payments, anything outside the database) waits for those tiers.
+An administrator can install a package at runtime. Installation never executes a component or contacts a remote app. A package can request up to 16 explicit commands through `[[model.extension]]`. The plan shows their roles, inputs and targets. Each command needs a separate operator grant bound to the database and manifest digest. See [Package extensions](PACKAGE-EXTENSIONS.md) for a runnable example.
 
 ### What ships
 
@@ -250,7 +251,7 @@ The file is TOML, at most **256 KiB**, with at most **50 models** and **200 fiel
 | `requires_core` | string | **yes (D63)** | The core versions the module runs on, a semver range such as `"^0.2"` or `">=0.2, <0.4"`. Required for every package, upload or not: missing, empty and unsatisfiable ranges are refused. A range with no upper bound (`"*"`, `">=0.2"`) is a warning for an upload and an error for the bundled catalogue and the marketplace. An install on a core that does not satisfy it is refused. |
 | `changelog` | string | no (D63) | The release notes of this version, plain text, at most 8000 characters. Shown before an update, in the plan dialog and the Versions tab. The first version cited in the text must equal `version` (a mismatch is a bug). |
 | `depends` | array | no | **Retired (D63).** The any-version shorthand is refused with a message that says what to write instead: every dependency names the versions it supports in `[module.dependencies]`. |
-| `network_destinations` | array | no | Must be empty or absent: declarative packages may not reach the network. The key exists so later tiers share the contract. |
+| `network_destinations` | array | no | List each DNS host of a remote command once. Keep empty or omit when the package has no remote command. |
 
 Since D63 `requires_core` and a range for every dependency are required; the other keys of D55 stay optional. Unknown keys are still errors.
 
@@ -1201,7 +1202,7 @@ The `dashboards` package stores dashboards as records so a UI can render them la
 
 ## 10. Limitations
 
-Declarative X1 deliberately cannot do the following. Plan around them or wait for X2 and X3.
+These limits apply to declarative X1 packages. A separate [extension command](PACKAGE-EXTENSIONS.md) can validate a number or send a webhook on request.
 
 - **Computed fields are small on purpose.** Integers, exact decimals, text, booleans and instants; sums, counts, minimums and maximums over child records; no floats, no date or instant arithmetic (an SLA "elapsed" cannot be computed: there is no difference of two instants yet), no function that turns an instant into a date in a zone (use a filter or aggregate `bucket` with a `zone`), no aggregate over grandchildren, no joins. They are computed when read, so they cost a look at the children, cannot be indexed, and sorting by one reads every row unless the field is exactly one count, sum, minimum or maximum of the children (below). While `OBOP_CHILD_TOTALS_IN_DATABASE` is on, a total counts the children the caller may see (3.9, D105 Decision 8); an assertion, a guard, an effect and a delete rule read every child.
 - **Sequences are numbered under the write lock.** The counter is transactional, so numbers are gapless against failures and parallel calls (the dispatcher holds one lock for writes of models with rules, and with several server processes on one database that lock is the database's own, D59). A gapless series can still have a hole if somebody edits the database by hand. Existing records are numbered only by `obop sequences backfill`.

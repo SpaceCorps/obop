@@ -2114,6 +2114,7 @@ impl Manifest {
                     .into_iter()
                     .chain(m.field.iter().filter_map(|f| f.group.clone()))
                     .chain(m.action.iter().filter_map(|a| a.group.clone()))
+                    .chain(m.extension.iter().map(|e| e.group.clone()))
                     .chain(
                         m.access
                             .iter()

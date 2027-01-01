@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Button, Notice } from "@obop/ui";
+import { Button, Notice, t } from "@obop/ui";
 import { call } from "./api.ts";
 
 type Job = {
@@ -37,13 +37,14 @@ export function BusinessExport({ token }: { token: string }) {
     const run = ++current.current;
     setBusy(true);
     setError("");
-    setStatus("Preparing the archive…");
+    setStatus(t("Preparing the archive…"));
     const request = async (command: string, input: object): Promise<Job> => {
       if (run !== current.current) throw new Error();
       const reply = await call(token, command, input);
       if (run !== current.current) throw new Error();
-      if (reply.kind === "error") throw new Error(reply.message);
-      if (reply.kind !== "ok") throw new Error("Could not start the export.");
+      if (reply.kind === "error" && reply.message.includes("step_up_required"))
+        throw new Error(t("Sign in again and start the export within five minutes."));
+      if (reply.kind !== "ok") throw new Error(t("Could not download the archive. Try again."));
       return reply.value as Job;
     };
     try {
@@ -58,30 +59,31 @@ export function BusinessExport({ token }: { token: string }) {
       if (job.state !== "ready") {
         setJobId("");
         throw new Error(
-          "The archive could not be prepared. Check the installed apps and file storage, then try again.",
+          t(
+            "The archive could not be prepared. Check the installed apps and file storage, then try again.",
+          ),
         );
       }
       const parts: BlobPart[] = [];
       for (let part = 0; part < job.chunks; part++) {
-        setStatus(`Downloading part ${part + 1} of ${job.chunks}…`);
+        setStatus(t("Downloading part {part} of {total}…", { part: part + 1, total: job.chunks }));
         const result = await request("business.download", { id: job.id, part });
-        if (!result.data)
-          throw new Error("A part of the archive is missing. Try downloading it again.");
+        if (!result.data) throw new Error(t("Could not download the archive. Try again."));
         parts.push(Uint8Array.from(atob(result.data), (c) => c.charCodeAt(0)));
       }
       const file = new Blob(parts, { type: "application/x-tar" });
-      if (file.size !== job.bytes) throw new Error("Incomplete download. Please retry.");
+      if (file.size !== job.bytes) throw new Error(t("Could not download the archive. Try again."));
       const link = document.createElement("a");
       link.href = URL.createObjectURL(file);
       link.download = `obop-business-${job.id}.tar`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(link.href), 60000);
-      setStatus(`Download started. Archive SHA-256 ${job.sha256}`);
+      setStatus(t("Download started. Archive SHA-256 {digest}", { digest: job.sha256 }));
       setJobId("");
     } catch (e) {
       if (run === current.current) {
         setStatus("");
-        setError(e instanceof Error ? e.message : "Could not download the archive.");
+        setError(e instanceof Error ? e.message : t("Could not download the archive. Try again."));
       }
     } finally {
       if (run === current.current) setBusy(false);
@@ -90,21 +92,23 @@ export function BusinessExport({ token }: { token: string }) {
 
   if (!available) return null;
   return (
-    <section className="stack" lang="en" aria-labelledby={title}>
+    <section className="stack" aria-labelledby={title}>
       <h3 id={title} className="overline">
-        Business export
+        {t("Business export")}
       </h3>
       <p className="hint">
-        Download records, attached files, activity logs and app definitions. The TAR archive
-        includes private information and is unencrypted. Store it somewhere safe.
+        {t(
+          "Download records, attached files, activity logs and app definitions. The TAR archive includes private information and is unencrypted. Store it somewhere safe.",
+        )}
       </p>
       <p className="hint">
-        Start within five minutes of signing in. The download stays available in this session for
-        two hours.
+        {t(
+          "Start within five minutes of signing in. The download stays available in this session for two hours.",
+        )}
       </p>
       <div className="row">
         <Button disabled={busy} onClick={() => void download()}>
-          {jobId ? "Retry download" : "Export business"}
+          {jobId ? t("Retry download") : t("Export business")}
         </Button>
         {jobId && !busy && (
           <Button
@@ -114,7 +118,7 @@ export function BusinessExport({ token }: { token: string }) {
               setError("");
             }}
           >
-            Start over
+            {t("Start over")}
           </Button>
         )}
       </div>
@@ -122,7 +126,7 @@ export function BusinessExport({ token }: { token: string }) {
         {status}
       </p>
       {error && (
-        <Notice tone="warning" title="Export interrupted">
+        <Notice tone="warning" title={t("Export interrupted")}>
           {error}
         </Notice>
       )}

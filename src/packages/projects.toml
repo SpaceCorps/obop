@@ -286,6 +286,8 @@ write_group = "projects.user"
 
   [model.access]
   via = "project_id"
+  own = "assignee"
+  see_all_group = "projects.manager"
 
   [model.ui]
   title = "{title}"
@@ -332,7 +334,8 @@ write_group = "projects.user"
 
   [[model.field]]
   name = "assignee"
-  description = "Name of the person responsible"
+  description = "Login of the person responsible, who can see this task even without a project"
+  default = "$user"
   class = "internal"
   personal_data = true
 

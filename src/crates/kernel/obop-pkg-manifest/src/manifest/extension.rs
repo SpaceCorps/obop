@@ -52,7 +52,18 @@ impl Extension {
             (None, Some(raw)) => {
                 let url = url::Url::parse(raw).map_err(|_| "invalid remote app endpoint")?;
                 if url.scheme() != "https"
-                    || url.domain().is_none()
+                    || url.domain().is_none_or(|host| {
+                        host.len() > 253
+                            || host.split('.').any(|label| {
+                                label.is_empty()
+                                    || label.len() > 63
+                                    || label.starts_with('-')
+                                    || label.ends_with('-')
+                                    || !label
+                                        .bytes()
+                                        .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+                            })
+                    })
                     || url.query().is_some()
                     || url.fragment().is_some()
                     || !url.username().is_empty()

@@ -24,7 +24,7 @@ obop upsert sale_order orders.csv --by id
 | --- | --- | --- |
 | CRM | Leads assigned to the login in `salesperson` | `crm.manager` |
 | Sales, Invoicing | Own orders or invoices, including their lines | `sales.manager` or `invoicing.manager` respectively. The caller confirming a sale owns its draft invoice. Cancelling an order cannot cancel someone else's draft without access. |
-| Projects, Events, Email Marketing | Owners and the logins listed in `members`, including child rows | The corresponding app manager. Members need the app role too. |
+| Projects, Events, Email Marketing | Owners and the logins listed in `members`, including child rows. Task assignees also see their own tasks, including standalone private ones | The corresponding app manager. Members need the app role too. |
 | Helpdesk | Tickets assigned to the agent, plus the unassigned queue | `helpdesk.manager` |
 | Knowledge, Website | Own records and workspace or public articles or published pages and posts | Managers assign incoming website submissions. Publishing rules for anonymous website visitors remain separate. |
 | Planning, Field Service | Assigned owner login and open shifts | The corresponding manager. Assign the login explicitly alongside the employee reference. |

@@ -251,6 +251,14 @@ pub(crate) fn register(d: &Arc<Dispatcher>, module: &Module, manifest: &Manifest
             let dispatcher = Arc::downgrade(d);
             let get = format!("{}.get", model.name);
             let fields = ext.fields.clone();
+            let mut required = vec![obop_registry::intern(&model.read_group)];
+            for field in &model.field {
+                if fields.contains(&field.name)
+                    && let Some(group) = &field.group
+                {
+                    required.push(obop_registry::intern(group));
+                }
+            }
             let digest = sha256_hex(manifest.text.as_bytes());
             let snapshot = Value::text(&digest);
             // Always read through the generated get as this exact principal. Take
@@ -279,10 +287,15 @@ pub(crate) fn register(d: &Arc<Dispatcher>, module: &Module, manifest: &Manifest
                     selected.insert("id".to_string(), record.clone());
                     selected.insert(SNAPSHOT.into(), snapshot.clone());
                     for f in &fields {
-                        selected.insert(f.clone(), row.get(f).ok_or("field unavailable")?.clone());
+                        let value = row.get(f).ok_or("field unavailable")?;
+                        if raw.contains_key(SNAPSHOT) && raw.get(f) != Some(value) {
+                            return Err("extension input changed since this proposal".into());
+                        }
+                        selected.insert(f.clone(), value.clone());
                     }
                     Ok(Verdict {
                         input: Some(Value::Map(selected)),
+                        requires: required.clone(),
                         ..Verdict::default()
                     })
                 }),

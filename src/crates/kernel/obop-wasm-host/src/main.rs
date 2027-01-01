@@ -80,6 +80,19 @@ mod tests {
     }
 
     #[test]
+    fn published_parcel_example_validates_a_ten_kilo_minimum() {
+        use base64::{Engine as _, engine::general_purpose::STANDARD};
+        let pack = include_str!("../../../../examples/extensions/parcel.toml");
+        let line = pack
+            .lines()
+            .find(|line| line.starts_with("component = "))
+            .unwrap();
+        let bytes = STANDARD.decode(line.split('"').nth(1).unwrap()).unwrap();
+        assert!(validate(&bytes, 10).unwrap());
+        assert!(!validate(&bytes, 9).unwrap());
+    }
+
+    #[test]
     fn checked_component_sees_only_one_integer() {
         let c = component("local.get 0 i64.const 10 i64.ge_s");
         assert!(validate(&c, 11).unwrap());

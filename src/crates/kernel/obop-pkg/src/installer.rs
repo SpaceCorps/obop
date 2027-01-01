@@ -2508,11 +2508,14 @@ impl Installer {
             "uninstall_blockers",
             views::blockers_value(&blocker.into_iter().collect::<Vec<_>>()),
         );
-        let warnings: Vec<String> = ctx
-            .installed
-            .get(&p.id)
-            .map(Manifest::warnings)
-            .unwrap_or_default();
+        let mut warnings = Vec::new();
+        if let Some(installed) = ctx.installed.get(&p.id) {
+            warnings.extend(installed.warnings());
+            match crate::extensions::review(installed, &*self.backend) {
+                Ok(notes) => warnings.extend(notes),
+                Err(_) => warnings.push("Extension grants could not be checked.".into()),
+            }
+        }
         put(
             "warnings",
             Value::List(warnings.iter().map(|x| views::text(x)).collect()),

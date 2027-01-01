@@ -258,10 +258,23 @@ fn as_it_was(s: &Server, facts: &J) {
     // Records of the built-in apps, of bundled packages and of the customer's own package.
     let anna = s.token("anna", facts);
     let ids = &facts["ids"];
+    // The old release stored no owner on these rows. The migration must not guess
+    // who the salesperson was. An administrator can restore access by assigning
+    // the lead, while the confirmed order remains protected against edits.
+    for (path, key) in [("lead/get", "lead"), ("sale_order/get", "order")] {
+        let (status, answer) = s.call(&anna, path, json!({"id": ids[key]}));
+        assert_eq!(status, 400, "{path}: {answer}");
+        assert_eq!(answer["code"], "record_not_found", "{path}: {answer}");
+    }
+    s.ok(
+        &root,
+        "lead/update",
+        json!({"id": ids["lead"], "salesperson": "anna"}),
+    );
     for (who, model, id, field, was) in [
         (&anna, "party", "party", "name", "Ada Lovelace"),
         (&anna, "lead", "lead", "stage", "qualified"),
-        (&anna, "sale_order", "order", "state", "confirmed"),
+        (&root, "sale_order", "order", "state", "confirmed"),
         (&anna, "invoice", "invoice", "number", "INV-2026-00001"),
         (
             &anna,

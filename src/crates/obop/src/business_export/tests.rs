@@ -135,6 +135,8 @@ fn private_export_is_complete_checked_and_resumable() {
     }
     assert_eq!(blob::id_of(&tar), status["sha256"]);
     archive::verify(&tar[..]).unwrap();
+    assert!(archive::verify(&tar[..tar.len() - 1]).is_err());
+    assert!(archive::verify(tar.as_slice().chain(b"extra".as_slice())).is_err());
     let text = String::from_utf8_lossy(&tar);
     for secret in [sentinel, &token, "$argon2id$"] {
         assert!(!text.contains(secret));
@@ -201,4 +203,43 @@ fn export_needs_a_recent_sign_in_and_an_explicit_grant() {
     )
     .unwrap();
     assert_eq!(ask(&p, &token).unwrap()["state"], "ready");
+}
+
+#[tokio::test]
+async fn http_export_uses_only_the_authentication_header_and_rechecks_the_current_session() {
+    use axum::{body::Body, http::Request};
+    use http_body_util::BodyExt;
+    use tower::ServiceExt;
+    let app = App::new();
+    let (token, _) = session(&app, "ada");
+    let auth = Arc::new(obop_auth::Auth::with_test_params(app.store.backend()));
+    let second = auth.login("ada", PASSWORD).unwrap();
+    let router = obop_http::router(
+        obop_http::HttpState::new(app.dispatcher.clone(), auth.clone()),
+        None,
+    );
+    let post = async |bearer: &str, command: &str, body: J| {
+        let request = Request::post(format!("/api/business/{command}"))
+            .header("content-type", "application/json")
+            .header("authorization", format!("Bearer {bearer}"))
+            .body(Body::from(body.to_string()))
+            .unwrap();
+        let response = router.clone().oneshot(request).await.unwrap();
+        let status = response.status().as_u16();
+        let data = response.into_body().collect().await.unwrap().to_bytes();
+        (
+            status,
+            serde_json::from_slice::<J>(&data).unwrap_or_default(),
+        )
+    };
+    let (status, response) = post(&token, "export", json!({"wait":true})).await;
+    assert_eq!(status, 200, "{response}");
+    assert_eq!(response["value"]["state"], "ready");
+    let part = json!({"id":response["value"]["id"],"part":0});
+    assert_eq!(post(&token, "download", part.clone()).await.0, 200);
+    let mut forged = part.clone();
+    forged["session"] = json!(token);
+    assert_ne!(post(&second, "download", forged).await.0, 200);
+    assert!(auth.revoke(&token));
+    assert_ne!(post(&token, "download", part).await.0, 200);
 }

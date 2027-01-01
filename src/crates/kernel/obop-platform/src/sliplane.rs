@@ -825,7 +825,7 @@ impl Sliplane {
 }
 
 /// 32 random bytes as 64 hex digits, for `OBOP_SECRET_KEY`.
-fn new_secret_key() -> Result<String, String> {
+pub(crate) fn new_secret_key() -> Result<String, String> {
     let mut b = [0u8; 32];
     getrandom::fill(&mut b).map_err(|e| format!("no operating system randomness: {e}"))?;
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())

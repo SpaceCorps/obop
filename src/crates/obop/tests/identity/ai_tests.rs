@@ -198,11 +198,15 @@ impl World {
     }
 
     fn lead(&self, id: &str, title: &str, name: &str) {
+        self.lead_for("ada", id, title, name);
+    }
+
+    fn lead_for(&self, salesperson: &str, id: &str, title: &str, name: &str) {
         let mut f = obop_storage::Fields::new();
         f.insert("title".into(), json!(title));
         f.insert("contact_name".into(), json!(name));
         f.insert("stage".into(), json!("new"));
-        f.insert("salesperson".into(), json!("ada"));
+        f.insert("salesperson".into(), json!(salesperson));
         self.app.store.backend().insert("lead", id, &f).unwrap();
     }
 
@@ -1486,7 +1490,7 @@ async fn the_model_is_never_told_who_the_person_is() {
     w.auth
         .create_user(who, PW, &["crm.user".to_string(), "base.user".to_string()])
         .unwrap();
-    w.lead("l1", "Acme renewal", "Erika Example");
+    w.lead_for(who, "l1", "Acme renewal", "Erika Example");
     let llm = FakeLlm::replies(vec![
         LlmReply::tools(&[("c1", "lead__list", json!({}))]),
         LlmReply::text("There is one lead."),
@@ -1924,7 +1928,7 @@ async fn text_inside_a_record_cannot_move_the_agent_past_its_level() {
             .create_user("pam", PW, &groups.map(String::from))
             .unwrap();
         w.level(level);
-        w.lead("l1", injection, "Erika Example");
+        w.lead_for("pam", "l1", injection, "Erika Example");
         let be = w.app.store.backend();
         let put = |model: &str, id: &str, f: J| {
             be.insert(model, id, f.as_object().unwrap()).unwrap();
@@ -3785,12 +3789,22 @@ async fn a_chat_from_before_the_vault_without_placeholders_is_continued_and_gets
 async fn a_code_shaped_like_a_token_does_not_lock_a_new_chat() {
     let w = world();
     w.level(0);
+    w.auth
+        .create_user(
+            "plain_manager",
+            PW,
+            &[
+                "crm.user".to_string(),
+                "crm.manager".to_string(),
+                "base.user".to_string(),
+            ],
+        )
+        .unwrap();
     let be = w.app.store.backend();
     // A lead with no personal field: nothing of it is masked, so this chat never makes a token.
     let mut f = obop_storage::Fields::new();
     f.insert("title".into(), json!("Renewal PO_77 for Acme"));
     f.insert("stage".into(), json!("new"));
-    f.insert("salesperson".into(), json!("ada"));
     be.insert("lead", "l1", &f).unwrap();
     let llm = FakeLlm::replies(vec![
         // The tool result holds PO_77, and the answer says it again, with another code.
@@ -3800,7 +3814,7 @@ async fn a_code_shaped_like_a_token_does_not_lock_a_new_chat() {
         LlmReply::text("Still PO_77."),
     ]);
     w.model(&llm);
-    let (_, b) = w.say("ada", "which renewal is open?", None).await;
+    let (_, b) = w.say("plain_manager", "which renewal is open?", None).await;
     assert_eq!(b["value"]["status"], "ok", "{b}");
     let session = b["value"]["session"].as_str().unwrap().to_string();
     let stored = stored_texts(&w).join("\n");
@@ -3816,14 +3830,14 @@ async fn a_code_shaped_like_a_token_does_not_lock_a_new_chat() {
     assert!(be.get("obop_ai_vault", &session).unwrap().is_some());
     // The second and the third message are answered, not held back as a chat to read.
     for (n, text) in ["and the number?", "once more"].into_iter().enumerate() {
-        let (_, b) = w.say("ada", text, Some(&session)).await;
+        let (_, b) = w.say("plain_manager", text, Some(&session)).await;
         assert_eq!(b["value"]["status"], "ok", "message {}: {b}", n + 2);
     }
     assert_eq!(llm.requests().len(), 4, "every message reached the model");
-    assert_eq!(read_chat(&w, "ada", &session).await.len(), 8);
+    assert_eq!(read_chat(&w, "plain_manager", &session).await.len(), 8);
     // A chat made with `ai_session.create` has its record after its first message too.
-    let ada = token(&w.r, "ada").await;
-    let (_, made) = post(&w.r, Some(&ada), "/api/ai_session/create", json!({})).await;
+    let manager = token(&w.r, "plain_manager").await;
+    let (_, made) = post(&w.r, Some(&manager), "/api/ai_session/create", json!({})).await;
     let made = made["value"]["id"].as_str().unwrap().to_string();
     assert!(
         be.get("obop_ai_vault", &made).unwrap().is_none(),
@@ -3833,10 +3847,10 @@ async fn a_code_shaped_like_a_token_does_not_lock_a_new_chat() {
         LlmReply::text("See PO_78."),
         LlmReply::text("Done."),
     ]));
-    let (_, b) = w.say("ada", "hello", Some(&made)).await;
+    let (_, b) = w.say("plain_manager", "hello", Some(&made)).await;
     assert_eq!(b["value"]["status"], "ok", "{b}");
     assert!(be.get("obop_ai_vault", &made).unwrap().is_some());
-    let (_, b) = w.say("ada", "and now?", Some(&made)).await;
+    let (_, b) = w.say("plain_manager", "and now?", Some(&made)).await;
     assert_eq!(b["value"]["status"], "ok", "{b}");
 }
 
@@ -5099,7 +5113,7 @@ fn ordinary_requests_are_answered_while_more_sends_wait_than_the_server_has_thre
     rt.block_on(async {
         let w = world();
         w.level(0);
-        w.lead("l1", "A lead", "Erika Example");
+        w.lead_for("bob", "l1", "A lead", "Erika Example");
         let llm = Arc::new(Holds::default());
         w.app.agent.set_llm(llm.clone());
         let mut sends = Vec::new();

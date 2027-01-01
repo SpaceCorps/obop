@@ -2842,6 +2842,7 @@ dependencies = [
 name = "obop-wasm-host"
 version = "0.2.7"
 dependencies = [
+ "base64 0.22.1",
  "wasmtime",
  "wat",
 ]

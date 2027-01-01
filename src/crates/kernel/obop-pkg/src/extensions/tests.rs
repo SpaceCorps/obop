@@ -10,13 +10,23 @@ fn setup() -> (Arc<Dispatcher>, Store, Arc<Installer>) {
     let d = Arc::new(Dispatcher::new());
     let inst = Installer::new(store.clone(), &d, vec![admin_module()], Arc::new(Bundled));
     register_admin(&d, &inst);
+    let (review, allowed) = inst
+        .plan_text(crate::installer::Request::Manifest(PACK))
+        .unwrap();
+    assert!(allowed, "{review}");
+    assert!(
+        review.contains("parcel.send_weight") && review.contains("https://app.example.org/parcel")
+    );
+    assert!(review.contains(&sha256_hex(PACK.as_bytes())));
     inst.install(PACK, "upload", "alex").unwrap();
     (d, store, inst)
 }
 
 #[test]
 fn the_manifest_is_a_bounded_capability_request() {
-    let module = Manifest::parse(PACK).unwrap().to_module().unwrap();
+    let package = Manifest::parse(PACK).unwrap();
+    assert!(package.groups().iter().any(|g| g == "parcel.dispatch"));
+    let module = package.to_module().unwrap();
     assert_eq!(module.network_destinations, ["app.example.org"]);
     assert_eq!(module.models[0].commands.len(), 2);
     assert!(module.models[0].commands.iter().all(|c| c.needs_approval));
@@ -30,6 +40,7 @@ fn the_manifest_is_a_bounded_capability_request() {
         ("class = \"none\"", "class = \"secret\""),
         ("class = \"none\"", "class = \"financial\""),
         ("[\"app.example.org\"]", "[\"*\"]"),
+        ("app.example.org", "*.example.org"),
         ("https://", "http://"),
         ("https://", "https://person@"),
         (".org/parcel", ".org/parcel?key=secret"),
@@ -116,6 +127,12 @@ fn grants_are_bound_to_this_database_command_and_exact_installed_manifest() {
     let c = remote();
     let granted = |g| c.grant(&*backend, Grants { allow: vec![g] }).is_ok();
     assert!(granted(grant()));
+    let details = inst.module_row(&inst.list().into_iter().find(|p| p.id == "parcel").unwrap());
+    assert!(
+        details.to_json()["warnings"]
+            .to_string()
+            .contains(&c.digest)
+    );
     assert!(!granted(Grant {
         instance: "b".into(),
         ..grant()
@@ -128,6 +145,15 @@ fn grants_are_bound_to_this_database_command_and_exact_installed_manifest() {
         manifest_sha256: sha256_hex(b"another release"),
         ..grant()
     }));
+    let upgrade = PACK
+        .replace("1.0.0", "1.0.1")
+        .replace("app.example.org", "other.example.org");
+    let (review, allowed) = inst
+        .plan_text(crate::installer::Request::Manifest(&upgrade))
+        .unwrap();
+    assert!(allowed && review.contains("other.example.org"));
+    inst.install(&upgrade, "upload", "alex").unwrap();
+    assert!(!granted(grant()));
     inst.uninstall("parcel").unwrap();
     assert!(!granted(grant()));
 }

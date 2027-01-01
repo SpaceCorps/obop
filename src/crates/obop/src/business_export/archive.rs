@@ -3,7 +3,7 @@
 //! file on the server or nested database calls inside the snapshot transaction.
 use super::{CHUNK, KeyRing, Store, now, snapshot::Schema};
 use obop_keys::stream::{self, OpenReader, SealWriter};
-use obop_storage::{Backend, blob};
+use obop_storage::Backend;
 use serde_json::{Value as J, json};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
@@ -292,6 +292,14 @@ pub(super) fn verify(source: impl Read) -> io::Result<()> {
             }
             actual.insert(path, digest);
         }
+    }
+    // The writer terminates the TAR with two zero blocks. The entry iterator
+    // consumed the first one. Reject a truncated archive or an appended payload.
+    let mut source = tar.into_inner();
+    let mut end = [0u8; 512];
+    source.read_exact(&mut end)?;
+    if end != [0u8; 512] || source.read(&mut [0u8])? != 0 {
+        return Err(invalid());
     }
     if !actual.contains_key("schema.json")
         || !actual.contains_key("openapi.json")

@@ -27,11 +27,13 @@ pub(crate) fn make_provisioner(
         "local" => {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
             let dir = std::env::var("OBOP_DATA_DIR").unwrap_or_else(|_| "obop-instances".into());
-            Ok(Arc::new(provision::Local::new(
-                exe,
-                dir.into(),
-                instance_static.map(String::from),
-            )))
+            let mut local =
+                provision::Local::new(exe, dir.into(), instance_static.map(String::from));
+            let (root, schedule) = backup_policy()?;
+            if let Some(root) = root {
+                local = local.with_backups(root.into(), schedule);
+            }
+            Ok(Arc::new(local))
         }
         "sliplane" => {
             let image = if std::env::var("OBOP_USE_CONTROL_IMAGE").as_deref() == Ok("1") {
@@ -49,15 +51,7 @@ pub(crate) fn make_provisioner(
                 },
                 _ => return Err("set OBOP_IMAGE or OBOP_REPO".into()),
             };
-            let backup_dir = std::env::var("OBOP_INSTANCE_BACKUP_DIR")
-                .ok()
-                .filter(|d| !d.trim().is_empty());
-            let backup_schedule = instance_schedule(
-                backup_dir.as_deref(),
-                std::env::var("OBOP_INSTANCE_BACKUP_SCHEDULE")
-                    .ok()
-                    .as_deref(),
-            )?;
+            let (backup_dir, backup_schedule) = backup_policy()?;
             let cfg = sliplane::Config {
                 account: env("SLIPLANE_ACCOUNT")?,
                 project_id: env("OBOP_SLIPLANE_PROJECT")?,
@@ -101,6 +95,19 @@ pub(crate) fn make_provisioner(
         }
         other => Err(format!("unknown provisioner {other}")),
     }
+}
+
+fn backup_policy() -> Result<(Option<String>, String), String> {
+    let backup_dir = std::env::var("OBOP_INSTANCE_BACKUP_DIR")
+        .ok()
+        .filter(|d| !d.trim().is_empty());
+    let backup_schedule = instance_schedule(
+        backup_dir.as_deref(),
+        std::env::var("OBOP_INSTANCE_BACKUP_SCHEDULE")
+            .ok()
+            .as_deref(),
+    )?;
+    Ok((backup_dir, backup_schedule))
 }
 
 fn instance_schedule(dir: Option<&str>, setting: Option<&str>) -> Result<String, String> {
