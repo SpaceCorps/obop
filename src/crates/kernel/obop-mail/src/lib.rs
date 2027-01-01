@@ -13,7 +13,7 @@ pub mod api;
 mod guards;
 mod handlers;
 pub mod meta;
-pub mod mime;
+pub use obop_mail_mime as mime;
 pub mod smtp;
 
 #[cfg(test)]
