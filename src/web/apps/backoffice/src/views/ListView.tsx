@@ -237,9 +237,16 @@ export function ListView(p: ViewProps) {
     | { kind: "delete" }
     | { kind: "set"; field: FieldMeta; value: string | boolean }
     // An action (U109, U239): first its one question, then the run. `rows`: the ticked records
-    // it fits; without them it runs on every matching record it fits.
-    | { kind: "ask"; action: Command; danger: boolean; rows?: Row[] }
-    | { kind: "action"; action: Command; rows?: Row[]; values: Record<string, unknown> }
+    // it fits; without them it runs on every matching record it fits. `of`: the search it was asked
+    // about, which can have changed when the answer comes.
+    | { kind: "ask"; action: Command; danger: boolean; rows?: Row[]; of: ViewProps }
+    | {
+        kind: "action";
+        action: Command;
+        rows?: Row[];
+        of: ViewProps;
+        values: Record<string, unknown>;
+      }
     | null
   >(null);
   const [exporting, setExporting] = useState<{
@@ -288,7 +295,8 @@ export function ListView(p: ViewProps) {
   const allOn = rows.length > 0 && (allMatching || pageOn);
   const selCount = allMatching ? p.total : live.size;
   const hasSelection = live.size > 0 || allMatching;
-  const offerAll = pageOn && !allMatching && p.total > rows.length;
+  // Not while `total` counts another search than the one a bulk action would collect.
+  const offerAll = pageOn && !allMatching && !p.stale && p.total > rows.length;
   // Phone: the checkboxes show while selecting; elsewhere always.
   const showSelect = !phone || selecting || hasSelection;
   const sums = cols.map((f) => listSummable(f, model));
@@ -622,6 +630,7 @@ export function ListView(p: ViewProps) {
       kind: "ask",
       action: a.action,
       danger: a.danger,
+      of: p,
       ...(!allMatching && { rows: a.rows }),
     });
 
@@ -663,20 +672,20 @@ export function ListView(p: ViewProps) {
       currency={getCurrency()}
       onCancel={closeBulk}
       onConfirm={(values) =>
-        setBulk({ kind: "action", action: bulk.action, rows: bulk.rows, values })
+        setBulk({ kind: "action", action: bulk.action, rows: bulk.rows, of: bulk.of, values })
       }
     />
   ) : bulk.kind === "action" ? (
     <BulkDialog
       confirmed
       title={actionTitle(bulk.action)}
-      total={bulk.rows?.length ?? p.total}
+      total={bulk.rows?.length ?? bulk.of.total}
       question={() => actionQuestion(bulk.action, bulk.rows)}
       confirmLabel={() => actionTitle(bulk.action)}
       collect={async (o) => {
         if (bulk.rows)
           return { rows: bulk.rows, total: bulk.rows.length, truncated: false, cancelled: false };
-        const got = await p.fetchAll(o);
+        const got = await bulk.of.fetchAll(o);
         if ("error" in got) return got;
         const fits = (r: Row) => runnableOn(model, r).some((a) => a.id === bulk.action.id);
         return { ...got, rows: got.rows.filter(fits) };

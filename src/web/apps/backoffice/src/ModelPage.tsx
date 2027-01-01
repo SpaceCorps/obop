@@ -659,6 +659,7 @@ export function ModelPage({
     newWith: openNew,
     drill,
     total,
+    stale: serverMode && srv.stale,
     fetchAll,
     pager: paging
       ? {
