@@ -127,7 +127,7 @@ impl Agent {
         let Some(llm) = self.env_llm() else {
             return &self.cfg;
         };
-        if authorise(b, &self.service_of(b, &*llm, true)).is_err() {
+        if authorise(b, &self.env_service(&*llm)).is_err() {
             return &self.cfg;
         }
         cache.get_or_init(|| {
@@ -139,6 +139,14 @@ impl Agent {
             }
             cfg
         })
+    }
+
+    fn env_service(&self, llm: &dyn Llm) -> Service {
+        Service {
+            host: llm.endpoint_host(),
+            in_eu: self.cfg.in_eu,
+            on: true,
+        }
     }
 
     fn env_llm(&self) -> Option<Arc<dyn Llm>> {
@@ -163,11 +171,7 @@ impl Agent {
                 Some(c) if name.is_empty() || s.catalogue.iter().any(|m| m == id) => c,
                 None if name.is_empty() => {
                     let llm = self.env_llm()?;
-                    let service = Service {
-                        host: llm.endpoint_host(),
-                        in_eu: self.cfg.in_eu,
-                        on: true,
-                    };
+                    let service = self.env_service(&*llm);
                     return Some((llm, service));
                 }
                 _ => return None,
@@ -1506,8 +1510,8 @@ fn connect(d: &Dispatcher, b: &dyn Backend, a: &Agent, x: &M, name: &str) -> Res
 }
 
 fn disconnect(b: &dyn Backend, a: &Agent, name: &str) -> Result<Said, String> {
-    let mut stored = provider::get(b, name)?;
-    let Some(c) = stored.connected.take() else {
+    let stored = provider::get(b, name)?;
+    let Some(c) = stored.connected else {
         return Ok(None);
     };
     let mut patch = serde_json::Map::new();
