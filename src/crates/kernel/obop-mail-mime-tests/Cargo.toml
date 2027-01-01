@@ -10,6 +10,7 @@ repository.workspace = true
 
 [dev-dependencies]
 obop-mail-mime = { path = "../obop-mail-mime" }
+obop-media.workspace = true
 base64 = "0.22"
 
 [lints]

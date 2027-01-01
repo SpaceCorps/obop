@@ -12,6 +12,9 @@ fn fixtures() -> Vec<Message> {
         reply_to: Some("buchhaltung@example.com".into()),
         subject: "Rechnung für Sie".into(),
         text: "Guten Tag,\nanbei.\n.\nGruß".into(),
+        html: None,
+        logo: None,
+        files: vec![],
         message_id: "0190-abc@example.com".into(),
         date: 1_795_000_000,
     };

@@ -51,6 +51,9 @@ fn a_message_with_a_header_that_cannot_be_built_never_reaches_the_relay() {
         reply_to: None,
         subject: "Hallo\r\nBcc: x@example.com".into(),
         text: "x".into(),
+        html: None,
+        logo: None,
+        files: Vec::new(),
         message_id: "1@example.com".into(),
         date: T0,
     };

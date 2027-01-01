@@ -2150,6 +2150,7 @@ name = "obop-mail-mime"
 version = "0.2.7"
 dependencies = [
  "base64 0.22.1",
+ "getrandom 0.4.3",
 ]
 
 [[package]]
@@ -2158,6 +2159,7 @@ version = "0.2.7"
 dependencies = [
  "base64 0.22.1",
  "obop-mail-mime",
+ "obop-media",
 ]
 
 [[package]]
