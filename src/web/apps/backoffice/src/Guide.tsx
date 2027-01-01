@@ -240,6 +240,8 @@ export function Guide({ anchor, goAnchor, notify }: Props) {
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
+      // A dialog that is open keeps the keys: the search box lies behind it.
+      if (document.querySelector(".overlay")) return;
       if (e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !el.isContentEditable) {
         e.preventDefault();
         search.current?.focus();

@@ -115,8 +115,10 @@ export function AiEntry({ token }: { token: string }) {
       e.preventDefault();
       // A held key must not open and close the sheet again and again.
       if (e.repeat) return;
-      if (onAiPage()) document.querySelector<HTMLTextAreaElement>(".ai-composer textarea")?.focus();
-      else setOpen((o) => !o);
+      if (!onAiPage()) setOpen((o) => !o);
+      // Under a dialog the message box stays out of reach.
+      else if (!document.querySelector(".overlay"))
+        document.querySelector<HTMLTextAreaElement>(".ai-composer textarea")?.focus();
     };
     const openQuestion = () => setOpen(true);
     bus?.addEventListener("open-question", openQuestion);

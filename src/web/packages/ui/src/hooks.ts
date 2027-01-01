@@ -26,11 +26,75 @@ export function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, cl
 }
 
 const FOCUSABLE =
-  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), details > summary:first-of-type, [contenteditable]:not([contenteditable="false"]), [tabindex]:not([tabindex="-1"])';
+
+/** The elements of the active focus traps. */
+const traps = new Set<HTMLElement>();
 
 /**
- * Keep keyboard focus inside `ref` while `active`, focus the first control (or the element marked
- * `data-autofocus`) on open and hand focus back to whatever had it before on close.
+ * The modal on top, which alone holds the keyboard: the one drawn last on the page. A dialog is
+ * drawn (in `body`) after the side sheet or the dialog it lies over, and the form a picker opens in
+ * a dialog lies inside that dialog.
+ */
+function topModal(): HTMLElement | undefined {
+  let top: HTMLElement | undefined;
+  for (const el of traps)
+    if (
+      el.isConnected &&
+      (!top || top.compareDocumentPosition(el) & el.DOCUMENT_POSITION_FOLLOWING)
+    )
+      top = el;
+  return top;
+}
+
+/**
+ * Whether `el` can take focus: enabled, not inert and drawn. Read from styles and attributes, not
+ * from the layout, so that it holds in jsdom too.
+ */
+function canFocus(el: Element) {
+  const view = el.ownerDocument.defaultView!;
+  if (el.matches(":disabled") || el.closest("[inert]")) return false;
+  if (view.getComputedStyle(el).visibility === "hidden") return false;
+  for (let e: Element | null = el; e; e = e.parentElement) {
+    if (view.getComputedStyle(e).display === "none") return false;
+    // Of a closed <details> only the summary is drawn.
+    if (e.tagName !== "SUMMARY" && e.parentElement?.matches("details:not([open])")) return false;
+  }
+  return true;
+}
+
+const isRadio = (el: Element | null): el is HTMLInputElement =>
+  !!el?.matches('input[type="radio"]');
+const sameGroup = (radio: HTMLInputElement, other: Element | null) =>
+  isRadio(other) && !!radio.name && other.name === radio.name && other.form === radio.form;
+
+/**
+ * What Tab may stop on inside `root` when focus is on `from`, in document order. Whether one is
+ * drawn is left to `canFocus`, which reads styles: it is asked only as far as the first that passes.
+ */
+function tabStops(root: HTMLElement, from: Element | null) {
+  // Tab closes a menu (`Menu`), so from one of its entries the others are not ahead.
+  const menu = from?.closest('[role="menu"]');
+  const all = [...root.querySelectorAll<HTMLElement>(FOCUSABLE)].filter(
+    (el) => !(Number(el.getAttribute("tabindex")) < 0) && !menu?.contains(el),
+  );
+  // The radios of a group are one stop, the chosen one, and Tab from inside the group leaves it.
+  return all.filter((el) => {
+    if (!isRadio(el)) return true;
+    if (el !== from && sameGroup(el, from)) return false;
+    return (
+      el.checked ||
+      !all.some(
+        (o) => sameGroup(el, o) && (o as HTMLInputElement).checked && !o.matches(":disabled"),
+      )
+    );
+  });
+}
+
+/**
+ * Keep keyboard focus inside `ref` while `active` and no other trap lies over it, focus the element
+ * marked `data-autofocus` (else the first control) on open and hand focus back to whatever had it
+ * before on close.
  */
 export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean) {
   const returnTo = useRef<Element | null>(null);
@@ -45,30 +109,62 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
     if (!active) return;
     const root = ref.current;
     if (!root) return;
+    traps.add(root);
+    // A side sheet can switch on under an open dialog (the window made narrow): the dialog keeps
+    // the focus.
+    const covered = !root.contains(topModal()!);
     const now = document.activeElement;
     const inside = !!now && root.contains(now);
-    returnTo.current = inside ? opener.current : now;
-    const items = () => [...root.querySelectorAll<HTMLElement>(FOCUSABLE)];
+    returnTo.current = covered ? null : inside ? opener.current : now;
     // A field that took focus itself keeps it.
-    if (!inside)
-      (root.querySelector<HTMLElement>("[data-autofocus]") ?? items()[0] ?? root).focus();
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== "Tab") return;
-      const list = items();
-      if (list.length === 0) return e.preventDefault();
-      const first = list[0]!;
-      const last = list[list.length - 1]!;
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
+    if (!inside && !covered) {
+      root.querySelector<HTMLElement>("[data-autofocus]")?.focus();
+      // That one may be missing or disabled: then the first control, else the modal itself.
+      if (!root.contains(document.activeElement))
+        (tabStops(root, null).find(canFocus) ?? root).focus();
+    }
+    // Where the mouse last went down in the modal. What takes no focus (plain text, and in Safari
+    // also a button) leaves focus on what lies round it, and Tab goes on from the spot pressed.
+    let pressed: Node | null = null;
+    const press = (e: MouseEvent) => {
+      pressed = e.target as Node;
     };
-    root.addEventListener("keydown", key);
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== "Tab" || topModal() !== root) return;
+      const at = document.activeElement as HTMLElement | null;
+      const stops = tabStops(root, at);
+      if (e.shiftKey) stops.reverse();
+      const way = e.shiftKey ? root.DOCUMENT_POSITION_PRECEDING : root.DOCUMENT_POSITION_FOLLOWING;
+      const inside = at && root.contains(at) ? at : null;
+      const from = inside && !stops.includes(inside) && inside.contains(pressed) ? pressed : inside;
+      pressed = null;
+      const next =
+        from && stops.find((el) => from.compareDocumentPosition(el) & way && canFocus(el));
+      // From one stop to the next the browser moves by itself (the radios of a group, the parts of a
+      // date). In every other case focus is moved here: from the last stop, and from what is no stop
+      // (the modal itself, the body, a toast, the page behind), from where a browser could lead out
+      // of the modal. A move made here asks for the focus ring: after a click Safari draws none.
+      if (next && stops.includes(at!)) {
+        // Safari passes links by (and, as it comes, buttons): should that take focus out of the
+        // modal, it goes to the stop the browser passed.
+        const doc = root.ownerDocument;
+        doc.defaultView!.setTimeout(() => {
+          if (!e.defaultPrevented && topModal() === root && !root.contains(doc.activeElement))
+            next.focus({ focusVisible: true });
+        });
+        return;
+      }
+      e.preventDefault();
+      (next ?? stops.find(canFocus) ?? root).focus({ focusVisible: true });
+    };
+    // On the window, not on the modal: focus can be outside it (a button that turns disabled leaves
+    // it on the body), where the modal hears no key.
+    addEventListener("keydown", key, true);
+    addEventListener("mousedown", press, true);
     return () => {
-      root.removeEventListener("keydown", key);
+      removeEventListener("keydown", key, true);
+      removeEventListener("mousedown", press, true);
+      traps.delete(root);
       giveFocusBack(returnTo.current as HTMLElement | null);
     };
   }, [ref, active]);
@@ -92,11 +188,15 @@ export function giveFocusBack(opener: HTMLElement | null) {
   const tag = opener.tagName;
   const label = name(opener);
   const back = () => {
-    const el = opener.isConnected
-      ? opener
-      : [...doc.querySelectorAll<HTMLElement>(tag)].find(
-          (e) => name(e) === label && !e.closest("[hidden], [inert]"),
-        );
+    // Never to something behind a modal that is open.
+    const top = topModal();
+    const el = (
+      opener.isConnected
+        ? [opener]
+        : [...doc.querySelectorAll<HTMLElement>(tag)].filter(
+            (e) => name(e) === label && !e.closest("[hidden], [inert]"),
+          )
+    ).find((e) => !top || top.contains(e));
     el?.focus?.({ preventScroll: true });
     return !!el && doc.activeElement === el;
   };

@@ -291,6 +291,31 @@ describe("the top-bar button", () => {
     await press(document.body, "j", { metaKey: true });
     expect(q("[role=dialog]")).toBeNull();
   });
+
+  it("on the assistant's page, leaves the message box behind an open dialog alone", async () => {
+    location.hash = "#/ai";
+    const page = (dialog: boolean) => (
+      <>
+        <AiEntry token="tok" />
+        <div className="ai-composer">
+          <textarea aria-label="Message" />
+        </div>
+        {dialog && (
+          <div className="overlay">
+            <button type="button">In the dialog</button>
+          </div>
+        )}
+      </>
+    );
+    await mount(page(true));
+    const held = q<HTMLButtonElement>(".overlay button")!;
+    held.focus();
+    await press(held, "j", { ctrlKey: true });
+    expect(document.activeElement).toBe(held);
+    await mount(page(false));
+    await press(document.body, "j", { ctrlKey: true });
+    expect(document.activeElement).toBe(q("textarea"));
+  });
 });
 
 describe("the history", () => {
