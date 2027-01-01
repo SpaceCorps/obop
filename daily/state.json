@@ -215,6 +215,18 @@
   "observability-health-and-metrics": {
    "date": "2026-12-31",
    "slug": "monitoring-an-obop-instance"
+  },
+  "jobs-and-schedules": {
+   "date": "2027-01-01",
+   "slug": "obop-background-jobs-and-schedules"
+  },
+  "instance-branding": {
+   "date": "2027-01-01",
+   "slug": "obop-instance-branding"
+  },
+  "oauth-sign-in-for-mcp-clients": {
+   "date": "2027-01-01",
+   "slug": "obop-mcp-oauth-sign-in"
   }
  }
 }
