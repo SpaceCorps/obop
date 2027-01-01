@@ -17,7 +17,8 @@
 //   An item that a transaction settles is not offered again.
 // When it could not be read which entries are used, nothing is proposed: the screen says so and
 // offers to try again. Booking to an account by hand goes on.
-// Keyboard: j and k (or the arrow keys) move between transactions, Enter runs the first proposal.
+// Keyboard: j and k (or the arrow keys) move between transactions, Enter runs the first proposal
+// when it was pressed on this screen and not on a link or a button.
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Icon, Notice, Select, fmt, getCurrency, t } from "@obop/ui";
 import { notifySent } from "../../approvals/sent.ts";
@@ -61,6 +62,19 @@ const money = (minor: unknown, currency: string) =>
 
 const typing = (el: EventTarget | null) =>
   el instanceof HTMLElement && !!el.closest("input, select, textarea, [contenteditable]");
+
+/** What Enter works by itself: a link is followed, a button is pressed. */
+const PRESSED = "a[href], button, summary, [role=button], [role=link]";
+
+/**
+ * Whether Enter was pressed for the screen itself: on nothing in particular (the page, or a wrapper
+ * around the screen) or on a part of the screen that does nothing of its own. Anywhere else it
+ * belongs to what it was pressed on, such as a link of the sidebar or an entry of a menu.
+ */
+const forScreen = (el: EventTarget | null, screen: Element | null) =>
+  el instanceof Element &&
+  !!screen &&
+  (el.contains(screen) || (screen.contains(el) && !el.closest(PRESSED)));
 
 /** The account types whose entry lines are open items to pay or to be paid. */
 const OPEN = ["asset_receivable", "liability_payable"];
@@ -274,11 +288,17 @@ export function ReconcileView(p: ModelPageProps) {
   const showList = !phone || !detail;
   const showDetail = !phone || detail;
   const runRef = useRef<() => void>(() => {});
+  const screen = useRef<HTMLElement>(null);
   // j / k / arrows move, Enter runs the first proposal of the transaction on screen, which a closed
-  // detail leaves behind in `runRef`; never while typing in a field.
+  // detail leaves behind in `runRef`. None of them while typing in a field, when something else has
+  // taken the key, or under a dialog, menu or popover. Enter writes to the books, so it must also
+  // have been pressed for the screen, and holding it down does not go on to the next transaction.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey || busy) return;
+      if (e.defaultPrevented || typing(e.target) || e.ctrlKey || e.metaKey || e.altKey || busy)
+        return;
+      // What lies over the screen keeps the keys, also when the focus has left it for the page.
+      if (document.querySelector(".overlay, .dd-panel")) return;
       const step =
         e.key === "j" || e.key === "ArrowDown" ? 1 : e.key === "k" || e.key === "ArrowUp" ? -1 : 0;
       if (step && rows.length) {
@@ -287,9 +307,10 @@ export function ReconcileView(p: ModelPageProps) {
         if (next) setSelected(next.id);
       } else if (
         e.key === "Enter" &&
+        !e.repeat &&
         line &&
         showDetail &&
-        !(e.target instanceof HTMLButtonElement)
+        forScreen(e.target, screen.current)
       ) {
         e.preventDefault();
         runRef.current();
@@ -386,7 +407,7 @@ export function ReconcileView(p: ModelPageProps) {
   const pickJournal = (id: string) => p.go({ ...p.route, view: RECONCILE, section: id });
 
   return (
-    <section className="main panel acc-rec" aria-label={t("Match bank transactions")}>
+    <section ref={screen} className="main panel acc-rec" aria-label={t("Match bank transactions")}>
       <div className="content">
         <header className="acc-rec-head">
           <div className="crumbs">
