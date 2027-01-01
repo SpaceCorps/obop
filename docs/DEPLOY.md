@@ -2340,3 +2340,17 @@ Before the change all turns ran at once, so the last of the fifty had its answer
 - **Migrations** of the core exist for the two steps above, each with a ledger row and a checksum (D73); a newer version of a package migrates its records only through the `[[migration]]` steps it declares (D63), each with a ledger row. The DDL component, the live-catalogue comparison of `migrate verify`, the check that binary N-1 serves schema N, and the history/freeze/chain/guard checks of the drill wait for D75 to D77.
 - **Updating from inside** has run against the fake provisioner and a loopback control plane, not against live Sliplane; the release feed is not checked against a signature yet: the signing and the check are built, no release key is pinned (H7).
 - **The published image** has not been built by GitHub from this history yet, and `upgrade-instances` against live Sliplane has not been run; both are covered by tests against stand-ins (the Docker build, the runner fakes), not against the real services.
+
+## Live transcription
+
+To enable live speech on an instance with AI, set `OBOP_TRANSCRIPTION_KEY` to a separate, budgeted key. Give it only the live transcription models. The default upstream is OpenAI. Set `OBOP_TRANSCRIPTION_BASE_URL` to the HTTPS origin of a compatible proxy if needed. The proxy must support WebSocket upgrades at `/v1/realtime?intent=transcription&model=...`. For an EU-only instance, set `OBOP_TRANSCRIPTION_EU=1` only if the entire audio service keeps data in the EU.
+
+Set `OBOP_TRANSCRIPTION_MODEL=gpt-live-transcribe` to opt in all three uses. The other live choice is `gpt-realtime-whisper`. Without a default, the assistant keeps browser recognition and meetings and voice chats start off. Administrators can override these choices in Customize → AI agents → Live transcription or through `ai.configure`. The `transcription` field replaces the overrides as a set. Missing entries inherit the server default and `null` resets the set. Read the effective choices with `ai.status`.
+
+```json
+{"transcription":{"meeting":"gpt-live-transcribe","voice_chat":"off","assistant":"browser"}}
+```
+
+Open the assistant and press the microphone to dictate a draft. Stop and review it before sending. For a meeting or voice chat, open Live transcript, choose the conversation type and get permission from everyone first. To hear remote participants too, include tab audio and share the call tab with audio enabled in a supported browser. Only the mixed audio is sent. Copy the text before leaving the chat. The transcript is temporary, with no speaker labels or automatic posting.
+
+Use HTTPS or localhost and allow microphone access. Forward WebSocket upgrades for `/api/ai/transcription/live`. The first text frame carries the signed-in person's token, usage and selected model. Wait for ready, then send 24 kHz mono PCM16 little-endian binary frames and a text `commit` at each pause. The client sends `idle` during silence. Server events are ready, delta, turn, final and error. Match text by turn ID. Streams expire after 59 minutes and 10 seconds or 45 seconds without input. The server checks access every minute, records the data flow without audio or transcript and keeps the provider key on the server. Usage is charged to the separate transcription key.

@@ -28,6 +28,7 @@ pub mod literal;
 pub mod mcp;
 pub mod mfa;
 pub mod oauth;
+mod transcription;
 /// OpenAPI generation shared by the instance and control plane.
 pub mod openapi {
     pub use obop_http_openapi::{
@@ -503,6 +504,7 @@ pub(crate) fn api_routes(state: Arc<HttpState>, not_found: brand::NotFound) -> R
             post(revoke_agent_token),
         )
         .route("/api/commands", get(commands))
+        .route("/api/ai/transcription/live", get(transcription::open))
         .route("/api/meta", get(meta))
         .route("/api/openapi.json", get(instance_openapi))
         // The contract documents of the route trees, `openapi-<contract>.json` (D102 R5): any other

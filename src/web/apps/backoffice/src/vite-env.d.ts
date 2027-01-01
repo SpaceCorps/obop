@@ -12,3 +12,8 @@ interface ImportMeta {
   glob(pattern: string, options: { eager: true; import?: string }): Record<string, unknown>;
   glob(pattern: string, options?: { import?: string }): Record<string, () => Promise<unknown>>;
 }
+
+declare module "*?worker&url" {
+  const url: string;
+  export default url;
+}

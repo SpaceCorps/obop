@@ -305,6 +305,14 @@ description = "configure: die eingeschalteten Modelle als Liste, oder null für 
 label = "Gruppen je Modell"
 description = "configure: wer ein Modell nutzen darf: ein Objekt von Modell-ID zu einer Liste von Berechtigungsgruppen, oder null für keine Einschränkung (Administratoren dürfen immer; leere Liste: nur Administratoren; ein nicht genanntes Modell: alle, die KI nutzen dürfen)"
 
+[labels.de.model.ai.field.transcription]
+label = "Live-Transkription"
+description = "Modell für assistant, meeting und voice_chat. Wählen Sie gpt-live-transcribe, gpt-realtime-whisper oder off. Für assistant ist auch browser möglich. Mit null gelten wieder die Servervorgaben."
+
+[labels.de.model.ai.field.transcription_models]
+label = "Transkriptionsmodelle"
+description = "Verfügbare Modelle für Live-Transkription"
+
 [labels.de.model.ai.field.module_models]
 label = "Modelle je App"
 description = "configure: welche Modelle mit einer App arbeiten dürfen: ein Objekt von Modul-ID zu einer Liste von Modell-IDs, oder null für keine Einschränkung (nicht genannte App: jedes Modell; leere Liste: keines)"

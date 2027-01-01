@@ -2362,6 +2362,7 @@ describe("Customize, AI agents", () => {
         enabled_models: null,
         model_groups: null,
         module_models: null,
+        transcription: null,
         module_levels: { crm: 1 },
         disabled_modules: ["crm", "hr", "invoicing"],
         external_level: "off",

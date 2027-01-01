@@ -111,6 +111,7 @@ export function AiSettings({
       enabled_models: null,
       model_groups: null,
       module_models: null,
+      transcription: null,
       module_levels: now.module_levels ?? null,
       disabled_modules: [...every].sort(),
       external_level: "off",
@@ -173,6 +174,52 @@ export function AiSettings({
         }}
         notify={notify}
       />
+      {status.transcription && (
+        <>
+          <h3>{t("Live transcription")}</h3>
+          <p className="hint">
+            {status.transcription_models?.length
+              ? t(
+                  "Choose a model for each use. Audio streams to the transcription service only when someone starts listening.",
+                )
+              : t("An operator can connect a transcription service to enable live models.")}
+          </p>
+          {(["assistant", "meeting", "voice_chat"] as const).map((use) => (
+            <Select
+              key={use}
+              label={
+                use === "assistant"
+                  ? t("Assistant dictation")
+                  : use === "meeting"
+                    ? t("Meetings")
+                    : t("Voice chats")
+              }
+              value={status.transcription?.[use] ?? "off"}
+              disabled={busy || envOff}
+              onChange={(e) =>
+                void keep({ transcription: { ...status.transcription, [use]: e.target.value } })
+              }
+            >
+              <option value="off">{t("Off")}</option>
+              {use === "assistant" && (
+                <option value="browser">{t("Browser speech recognition")}</option>
+              )}
+              {status.transcription_models?.map((id) => (
+                <option key={id} value={id}>
+                  {id}
+                </option>
+              ))}
+            </Select>
+          ))}
+          <Button
+            variant="ghost"
+            disabled={busy}
+            onClick={() => void keep({ transcription: null })}
+          >
+            {t("Use server defaults")}
+          </Button>
+        </>
+      )}
       <ModelAccess token={token} apps={apps} status={status} busy={busy} save={keep} />
       {models.length > 1 && (
         <Select

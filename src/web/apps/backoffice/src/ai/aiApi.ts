@@ -22,6 +22,8 @@ export type Allowance = {
 
 /** `ai.status`: what the button and the panel need to know. */
 export type AiStatus = {
+  transcription_models?: string[];
+  transcription?: Partial<Record<import("./live.ts").SpeechUse, string>>;
   enabled: boolean;
   /**
    * The instance's own switch, which `ai.configure` turns. `enabled` is also false when the server's
@@ -79,6 +81,7 @@ export type AiProvider = {
 
 /** What `ai.configure` changes; what is left out stays as it is. */
 export type AiChange = {
+  transcription?: AiStatus["transcription"] | null;
   enabled?: boolean;
   model?: string;
   disabled_modules?: string[];
