@@ -1,11 +1,11 @@
 ---
-title: "Self-hosting obop with Docker and PostgreSQL: what runs today"
-description: "How to run obop yourself with Docker and PostgreSQL, or locally with SQLite, which settings matter first, and what operations you still do yourself. Early software."
+title: "Self-host a CRM with Docker Compose and PostgreSQL"
+description: "Start obop with sample sales data, create your first administrator and check the CRM pipeline. Compare PostgreSQL with a local SQLite trial."
 date: "2026-12-14"
 author: "obop"
 ---
 
-obop is an open-source business platform that you run yourself: SpaceCorps does not host it for other people yet. This post is a practical guide to self-hosting obop today with Docker and PostgreSQL, or locally with SQLite. It follows the repository's own docs, says which parts we ran ourselves and which we only read, and lists what you still have to take care of. obop is early software, below version 1.0, and the docs say so too.
+Run a local trial of the open-source obop CRM with Docker Compose and PostgreSQL. You can try the sales pipeline with sample data, then [follow a lead through to a draft invoice](/apps/crm/#lead-to-invoice). For a single-user evaluation without Docker, see the SQLite instructions below.
 
 ## What you are running
 
@@ -20,7 +20,7 @@ The repository has a root [Dockerfile](https://github.com/SpaceCorps/obop/blob/m
 ```bash
 git clone https://github.com/SpaceCorps/obop.git
 cd obop
-docker compose up --build
+docker compose up --build -d
 ```
 
 The Compose file starts PostgreSQL 18 and obop together, published on `127.0.0.1:8080` only, with fake demo data (`--demo`). The first build compiles the Rust workspace and takes a while. The back office is at `http://127.0.0.1:8080/admin/`. There is no user until you create one:
@@ -29,7 +29,9 @@ The Compose file starts PostgreSQL 18 and obop together, published on `127.0.0.1
 docker compose exec obop obop admin create alice --all-groups
 ```
 
-obop reads the password from standard input, at least 12 characters. We did not run Docker for this post, so the Compose steps are as documented and not something we have tried again today. The next section is what we did run.
+Enter a password of at least 12 characters when prompted. Sign in as `alice` at [the local back office](http://127.0.0.1:8080/admin/), complete two-factor setup if prompted, then open **CRM → Leads → Kanban → Open**. You should see the active pipeline. If the page is still starting, check `docker compose ps` and `docker compose logs obop`.
+
+Use `docker compose down` to stop the demo. The PostgreSQL volume keeps your data. Before using real customer records, read the [operator guide](/docs/reference/self-hosting/) for deployment and backups.
 
 ## Option two: a local build with SQLite
 

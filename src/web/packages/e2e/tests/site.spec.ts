@@ -1725,7 +1725,7 @@ test.describe("website without JavaScript", () => {
       ["/about/community/", "Community"],
       ["/about/status/", "Status"],
       ["/platform/", "Platform"],
-      ["/pricing/", "Pricing"],
+      ["/pricing/", "Self-hosted CRM and invoicing without per-user fees"],
     ] as const) {
       await page.goto(`${base()}${path}`);
       await expect(page.getByRole("heading", { level: 1 }), path).toHaveText(h1);
