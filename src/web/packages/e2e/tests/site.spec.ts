@@ -1766,7 +1766,13 @@ test.describe("website without JavaScript", () => {
       await expect(page.locator(".servers .selected input")).toBeChecked();
       await expect(page.locator(".packs .pack")).toHaveCount(6);
       await expect(page.locator(".estimate")).toContainText(m.pricing.plans[2]!.price);
-      await expect(page.locator(".pricing")).not.toContainText(/sliplane|haiku|sonnet|US\$/i);
+      // textContent joins adjacent table cells ("Par personne" + "Team" contains "sonnet").
+      await expect(page.locator(".pricing")).not.toContainText(/sliplane|haiku|sonnet|US\$/i, {
+        useInnerText: true,
+      });
+      await expect(page.locator(".pack").last()).toContainText("500 " + m.pricing.tokens);
+      await expect(page.locator(".pack").last()).toContainText("$400");
+      await expect(page.locator(".pack").last()).toContainText("−20%");
       await expect(page.locator(".custom")).toContainText(m.pricing.custom);
       await expect(page.locator(".own")).toContainText(m.pricing.plans[0]!.price);
       await expect(page.locator(".pricing section").first()).toContainText(m.pricing.ownAI);
