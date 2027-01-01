@@ -1,7 +1,5 @@
 {
   " Show records.": " Show records.",
-  "No results found": "No results found",
-  "Search Marketplace": "Search Marketplace",
   "“{label}” is still used by other records. Remove or change them first.": "“{label}” is still used by other records. Remove or change them first.",
   "“{name}” is an archived {model}. Restore it instead of making a second one?": "“{name}” is an archived {model}. Restore it instead of making a second one?",
   "“{name}” is not chosen yet: pick it from the list or create it": "“{name}” is not chosen yet: pick it from the list or create it",
@@ -2384,6 +2382,7 @@
   "No records yet.": "No records yet.",
   "No release notes.": "No release notes.",
   "No releases are published in this feed.": "No releases are published in this feed.",
+  "No results found": "No results found",
   "no room": "no room",
   "No room for: {names}": "No room for: {names}",
   "No route": "No route",
@@ -3154,6 +3153,7 @@
   "Search engines": "Search engines",
   "Search everywhere for: {text}": "Search everywhere for: {text}",
   "Search logs": "Search logs",
+  "Search Marketplace": "Search Marketplace",
   "Search models": "Search models",
   "Search modules": "Search modules",
   "Search options": "Search options",
