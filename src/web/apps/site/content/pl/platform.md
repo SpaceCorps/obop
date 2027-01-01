@@ -50,7 +50,7 @@ Sprawdź uprawnienia, miejsce przechowywania danych i konfigurację.
 
 - Pakiet może sprawdzić liczbę całkowitą za pomocą WebAssembly lub wysłać wybrane pola do zewnętrznej aplikacji przez podpisany webhook HTTPS. Operator musi zatwierdzić każde polecenie dla danej wersji pakietu. Komponent wymaga odizolowanego środowiska.
 - W CRM, sprzedaży i fakturowaniu dostęp zależy od właściciela rekordu i roli kierownika. Pozycje dziedziczą dostęp zamówienia lub faktury. Katalogi i księgi są wspólne w ramach ról. Podczas aktualizacji przypisz starsze rekordy.
-- Historia zmian pokazuje, kto i kiedy zmienił poszczególne pola. Pomija wartości i zwykłe odczyty. Dziennik bezpieczeństwa rejestruje osobno zdarzenia dotyczące kont.
+- Historia zmian pokazuje, kto i kiedy zmienił poszczególne pola. Potrzebujesz aktualnych uprawnień do odczytu rekordu i danego pola. Historia zapisuje i pokazuje poprzednie i nowe wartości tylko dla przechowywanych pól wyboru, pól tak/nie i liczb całkowitych klasy `none` bez danych osobowych. W przypadku pozostałych pól widać tylko nazwę. Agenci nie widzą wartości w historii. Zwykłe odczyty są pomijane. Dziennik bezpieczeństwa rejestruje osobno zdarzenia dotyczące kont.
 - Po ponownym zalogowaniu właściciel z uprawnieniem `api.export_owner` może wyeksportować rekordy i pliki. Chroń archiwum. Eksport CSV obejmuje do 20 000 wierszy. Do przywracania używaj zaszyfrowanych kopii. Bez `OBOP_SECRET_KEY` polecenie `obop backup --plain` może dołączyć wygenerowany klucz.
 - Po ustawieniu `OBOP_INSTANCE_BACKUP_DIR` panel sterowania planuje codzienne kopie zapasowe. Użyj trwałej pamięci, przechowuj klucze osobno i sprawdź przywracanie.
 

@@ -56,7 +56,7 @@
     "date": "2027-01-01"
   },
   "/apps/equipment/": {
-    "hash": "28889f8a0604b012",
+    "hash": "bd55700f6237cb84",
     "date": "2027-01-01"
   },
   "/apps/expenses/": {
@@ -484,7 +484,7 @@
     "date": "2027-01-01"
   },
   "/de/apps/equipment/": {
-    "hash": "bb0aff27ae01fc30",
+    "hash": "b74adc7099bb4bb8",
     "date": "2027-01-01"
   },
   "/de/apps/expenses/": {
@@ -752,7 +752,7 @@
     "date": "2026-12-04"
   },
   "/docs/reference/security/": {
-    "hash": "6aa39ce3b66475a6",
+    "hash": "7dee961f0f2386e9",
     "date": "2027-01-01"
   },
   "/docs/reference/self-hosting/": {
@@ -812,7 +812,7 @@
     "date": "2027-01-01"
   },
   "/es/apps/equipment/": {
-    "hash": "f3c89ddb0e10c629",
+    "hash": "f15df85b4d1cc6c3",
     "date": "2027-01-01"
   },
   "/es/apps/expenses/": {
@@ -1020,7 +1020,7 @@
     "date": "2027-01-01"
   },
   "/fi/apps/equipment/": {
-    "hash": "a1f01be86034ac9b",
+    "hash": "a125824ba9534f83",
     "date": "2027-01-01"
   },
   "/fi/apps/expenses/": {
@@ -1228,7 +1228,7 @@
     "date": "2027-01-01"
   },
   "/fr/apps/equipment/": {
-    "hash": "ff9eccb9a2c064c9",
+    "hash": "23dbe96398cb5444",
     "date": "2027-01-01"
   },
   "/fr/apps/expenses/": {
@@ -1860,7 +1860,7 @@
     "date": "2027-01-01"
   },
   "/pl/apps/equipment/": {
-    "hash": "371093526a9e0e61",
+    "hash": "c073044dd182d7ee",
     "date": "2027-01-01"
   },
   "/pl/apps/expenses/": {
@@ -2020,7 +2020,7 @@
     "date": "2026-12-04"
   },
   "/platform/": {
-    "hash": "346ca0afd4a6503f",
+    "hash": "bc6b9962e5385dfe",
     "date": "2027-01-01"
   },
   "/pricing/": {
@@ -2032,7 +2032,7 @@
     "date": "2026-12-23"
   },
   "/roadmap/": {
-    "hash": "d62645aaac055309",
+    "hash": "84265b901f1df3e5",
     "date": "2027-01-01"
   },
   "/search/": {
@@ -2040,7 +2040,7 @@
     "date": "2026-12-04"
   },
   "/security/": {
-    "hash": "6c96566797c9daf2",
+    "hash": "4651b4e3a6e0bc77",
     "date": "2027-01-01"
   },
   "/sv/": {
@@ -2092,7 +2092,7 @@
     "date": "2027-01-01"
   },
   "/sv/apps/equipment/": {
-    "hash": "c213876604f7b4ff",
+    "hash": "4e28684ccfc80dfb",
     "date": "2027-01-01"
   },
   "/sv/apps/expenses/": {
@@ -2240,7 +2240,7 @@
     "date": "2026-12-25"
   },
   "/sv/platform/": {
-    "hash": "7906355b482e129b",
+    "hash": "098cac573cb5574e",
     "date": "2027-01-01"
   },
   "/sv/pricing/": {

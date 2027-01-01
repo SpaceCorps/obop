@@ -50,7 +50,7 @@ Check the permissions, storage and operator settings for your installation.
 
 - Packages can request a WebAssembly check of an integer or send selected fields to a remote app by signed HTTPS webhook. Each command needs explicit operator approval for that package version. A component needs an isolated host.
 - CRM, Sales and Invoicing limit records by owner and manager role. Order and invoice lines follow their parent. Shared directories and accounting books remain visible to their respective roles. Assign existing records when upgrading.
-- On a tracked record, open Change history to see who changed which fields and when. It omits field values and does not record ordinary reads. The security log covers account and security events separately.
+- On a tracked record, open Change history to see who changed what and when. You need current read access to the record and each field. History saves and shows old and new values only for stored, non-personal choice, yes/no and integer fields with class `none`. Other changes show only the field name. Agents never see values in history. Ordinary reads are excluded. The security log covers account and security events separately.
 - A business owner with `api.export_owner` can export records and files after signing in again. Protect the downloaded archive. A list still exports up to 20,000 rows as CSV. Use sealed backups for recovery. `obop backup --plain` can include the generated secret key when `OBOP_SECRET_KEY` is unset.
 - The control plane schedules daily backups when the operator sets `OBOP_INSTANCE_BACKUP_DIR`. Provide persistent storage, keep the keys separately and test a restore.
 

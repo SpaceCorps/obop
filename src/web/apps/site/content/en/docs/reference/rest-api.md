@@ -64,7 +64,9 @@ Every model gets these. For model `lead`:
 
 ## Read a record’s change history
 
-For a tracked model use `POST /api/lead/history` with `{"id":"…","limit":20}`. Entries come newest first. For the next page, send the last `seq` as `after`. The maximum page size is 200. You need read access to that record. Each entry describes who changed it and when, with the names of visible fields that changed. It omits their values.
+For a tracked model use `POST /api/lead/history` with `{"id":"…","limit":20}`. Entries come newest first. For the next page, send the last `seq` as `after`. The maximum page size is 200. You need current read access to the record and each field. Only administrators can read the history of deleted records.
+
+Each entry identifies the actor and time. `changed` lists the names of visible fields that changed. The `values` object can include `before` and `after` for stored, non-personal `select`, `bool` and integer `number` fields with class `none`. For example, a quantity change can return `"values": {"qty": {"before": 2, "after": 3}}`. Either side can be absent. Other fields appear by name only. Agents always receive `"values": {}`.
 
 ## Export a business
 
@@ -133,7 +135,7 @@ The answer has `created`, `updated`, `unchanged` and `failed` counts, `outcomes`
 
 `POST /api/{model}/bulk_delete` deletes up to 1,000 records in one transaction: `ids` (with `key` `id`), or `rows` of objects that hold the key fields and nothing else. A record that is not there, or that the caller may not see, is counted as `missing`. A record that another record refers to is refused. The check reads what is stored, not what the call deletes, so a tree goes leaves first: a parent and its child in one call is refused for the parent, and the child goes in a call of its own before. An agent only proposes the call, as it does `delete`.
 
-Every row gets the checks of the single command, and the guards of the model's `create`, `update` and `delete` run for every row, so a bulk call is refused exactly where the single write is. A model whose single command is wrapped or handled by its own module refuses the bulk command, and the refusal says to use the single one. History and the security log get one entry for every record that changed, with field names and never values. The rate limit is the one of `bulk_create`.
+Every row gets the checks of the single command, and the guards of the model's `create`, `update` and `delete` run for every row, so a bulk call is refused exactly where the single write is. A model whose single command is wrapped or handled by its own module refuses the bulk command, and the refusal says to use the single one. Each changed record gets a security log entry with field names only. Tracked records also get a [history entry](#read-a-record-s-change-history) under the same field and value rules as a single write. The rate limit is the one of `bulk_create`.
 
 A model that its package marks `read_only = true` refuses all six writing commands (`create`, `bulk_create`, `update`, `delete`, `bulk_upsert`, `bulk_delete`) and its actions to everyone except an account that holds the model's write group by name, the publisher that keeps it up to date. An administrator is refused with `403` and `{"error":"...","code":"denied","hint":"..."}`; `/api/meta` says `read_only: true` for the model and leaves out the writes the caller may not make, and the OpenAPI document does not list them for that caller.
 

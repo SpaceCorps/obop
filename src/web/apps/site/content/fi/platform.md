@@ -50,7 +50,7 @@ Tarkista käyttöoikeudet, tallennustila ja asetukset.
 
 - Paketti voi tarkistaa kokonaisluvun WebAssembly-komponentilla tai lähettää valitut kentät ulkoiseen sovellukseen allekirjoitetulla HTTPS-webhookilla. Ylläpitäjä hyväksyy komennot erikseen kullekin pakettiversiolle. Komponentti vaatii eristetyn ympäristön.
 - CRM:ssä, myynnissä ja laskutuksessa näkyvyys riippuu omistajasta ja esihenkilöroolista. Rivit noudattavat tilauksen tai laskun oikeuksia. Hakemistot ja kirjanpito jaetaan roolin mukaan. Määritä vanhoille tietueille omistajat päivityksen yhteydessä.
-- Muutoshistoria kertoo, kuka muutti mitäkin kenttää ja milloin. Kenttien arvoja ja tavallisia lukutapahtumia ei tallenneta siihen. Tilitapahtumat kirjataan erilliseen turvallisuuslokiin.
+- Muutoshistoria kertoo, kuka muutti mitäkin kenttää ja milloin. Tarvitset voimassa olevan lukuoikeuden sekä tietueeseen että kyseiseen kenttään. Historia tallentaa ja näyttää vanhat ja uudet arvot vain tallennetuille luokan `none` valinta-, kyllä/ei- ja kokonaislukukentille, jotka eivät sisällä henkilötietoja. Muista kentistä näkyy vain nimi. Agentit eivät näe arvoja historiassa. Tavallisia lukutapahtumia ei kirjata. Tilitapahtumat kirjataan erilliseen turvallisuuslokiin.
 - Omistaja, jolla on `api.export_owner`, voi viedä tietueet ja tiedostot kirjauduttuaan uudelleen. Suojaa arkisto. CSV-viennin raja on 20 000 riviä. Käytä palautukseen salattuja varmuuskopioita. Jos `OBOP_SECRET_KEY` puuttuu, `obop backup --plain` voi sisältää luodun avaimen.
 - Hallintapalvelu ajoittaa päivittäiset varmuuskopiot, kun ylläpitäjä määrittää asetuksen `OBOP_INSTANCE_BACKUP_DIR`. Käytä pysyvää tallennustilaa, säilytä avaimet erillään ja testaa palautus.
 

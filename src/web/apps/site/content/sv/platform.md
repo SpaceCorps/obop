@@ -50,7 +50,7 @@ Kontrollera behörigheter, lagring och inställningar för din installation.
 
 - Paket kan begära att en WebAssembly-komponent kontrollerar ett heltal eller skicka valda fält till en extern app via en signerad HTTPS-webhook. Driftansvarig måste godkänna varje kommando för den aktuella paketversionen. Komponenten kräver en isolerad körmiljö.
 - I CRM, Försäljning och Fakturering styr ägare och chefsroller vem som ser posterna. Rader följer sin order eller faktura. Register och bokföring delas inom respektive roll. Tilldela äldre poster en ägare vid uppgraderingen.
-- Ändringshistoriken visar vem som ändrade vilka fält och när. Fältvärden och vanliga läsningar sparas inte där. Säkerhetsloggen visar bland annat kontohändelser.
+- Ändringshistoriken visar vem som ändrade vilka fält och när. Du behöver aktuell läsbehörighet för både posten och fältet. Historiken sparar och visar gamla och nya värden endast för lagrade valfält, ja/nej-fält och heltalsfält i klassen `none` utan personuppgifter. För övriga fält visas bara namnet. Agenter ser inga värden i historiken. Vanliga läsningar registreras inte. Kontohändelser visas separat i säkerhetsloggen.
 - En ägare med `api.export_owner` kan exportera poster och filer efter ny inloggning. Skydda arkivet. En lista kan exporteras som CSV med upp till 20 000 rader. Använd krypterade säkerhetskopior för återställning. `obop backup --plain` kan innehålla den genererade nyckeln om `OBOP_SECRET_KEY` saknas.
 - Kontrollplanet schemalägger dagliga säkerhetskopior när driftansvarig anger `OBOP_INSTANCE_BACKUP_DIR`. Använd beständig lagring, spara nycklarna separat och testa återställningen.
 

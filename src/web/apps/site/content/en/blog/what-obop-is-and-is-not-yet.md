@@ -49,7 +49,7 @@ The roadmap lists these as not built, and the post repeats them without softenin
 
 - **Code tiers for modules.** Packages cannot run code of their own yet. They use a small expression language for computed fields, checks and conditions. See the [module manifest reference](/docs/reference/module-manifest/).
 - **Agent token management.** Today an agent token never expires; it stops working when its owner is disabled.
-- **A change history for business records.** A security log of account and module events exists, but no model has change history switched on.
+- **A change history for business records.** At publication, only the security log covered account and module events. Tracked records now have [change history](/docs/reference/security/) with old and new values for eligible fields.
 - **Typed columns.** Records are JSON documents, so the schema manager that would issue typed DDL is not built.
 - **Country packs and e-invoicing formats.** The only bundled country package is the experimental Accounting Sweden. Germany is the first country the owner has decided. A reader for e-invoices exists as a library, covered in [the e-invoice reader post](/blog/e-invoice-reader-obop-edi/), and the post on [e-invoicing for Germany and Sweden](/blog/e-invoicing-for-germany-and-sweden/) gives the context.
 - **Importers** for other systems. Only a generic CSV import and a SIE file import exist.
@@ -63,7 +63,7 @@ A small team at SpaceCorps and [community contributors](https://github.com/Space
 
 <figure style="margin:1.5rem 0">
 <img src="/blog/what-obop-is-and-is-not-yet/diagram-built-partly-planned.png" alt="Diagram, not a screenshot: three columns. Built: one command catalogue, storage, backups, six built-in apps, 24 packages, agent tokens. Partly built: accounting guard in the command layer, some totals typed in, MCP sign-in tried on a test client. Not built: country packs, change history, typed columns, a hosted service, version 1.0." width="1100" height="420" loading="lazy" style="max-width:100%;height:auto">
-<figcaption>A diagram of the three columns of the roadmap page. It is not a screenshot.</figcaption>
+<figcaption>The roadmap at publication. Change history has since shipped for tracked records.</figcaption>
 </figure>
 
 ## How can you try it today?

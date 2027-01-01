@@ -50,7 +50,7 @@ Comprueba los permisos, el almacenamiento y la configuración.
 
 - Los paquetes pueden validar un entero con WebAssembly o enviar campos seleccionados a una aplicación remota mediante un webhook HTTPS firmado. El operador debe autorizar cada comando para esa versión del paquete. Los componentes requieren un entorno aislado.
 - En CRM, Ventas y Facturación, el propietario y los roles de gestión determinan quién ve cada registro. Las líneas heredan el acceso del pedido o la factura. Los directorios y libros contables se comparten por rol. Asigna los registros antiguos al actualizar.
-- El historial indica quién cambió qué campos y cuándo. Omite los valores y las consultas ordinarias. El registro de seguridad recoge los eventos de cuenta por separado.
+- El historial indica quién cambió qué campos y cuándo. Necesitas permisos de lectura vigentes para el registro y cada campo. Solo se guardan y muestran los valores anteriores y nuevos de campos almacenados de selección, sí/no o números enteros de clase `none` sin datos personales. De los demás campos solo se muestra el nombre. Los agentes no ven valores en el historial. Se omiten las lecturas ordinarias. El registro de seguridad recoge los eventos de cuenta por separado.
 - Con `api.export_owner`, el propietario puede exportar registros y archivos tras volver a iniciar sesión. Protege el archivo. Cada lista admite hasta 20 000 filas en CSV. Usa copias cifradas para restaurar los datos. Sin `OBOP_SECRET_KEY`, `obop backup --plain` puede incluir la clave generada.
 - El plano de control programa copias diarias cuando el operador define `OBOP_INSTANCE_BACKUP_DIR`. Usa almacenamiento persistente, guarda las claves por separado y prueba la restauración.
 

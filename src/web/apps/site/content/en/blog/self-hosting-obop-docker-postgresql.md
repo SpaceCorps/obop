@@ -91,7 +91,7 @@ The self-hosting page has a "known limits" list, and we repeat its main points:
 
 1. **Database backups.** The database server still needs its own `pg_dump` or WAL archive.
 2. **Monitoring.** The health and metrics routes are not yet tried against a real Prometheus or load balancer.
-3. **Audit.** Account, sign-in, security and module events are written to the security log, but it is not hash-chained, and no change history is switched on for business records yet.
+3. **Audit.** The security log records account, sign-in, security and module events. It has no hash chain. Tracked business records now have a separate [change history](/docs/reference/security/) with field access checks.
 4. **Size.** `list` and `search` read the whole model into memory, so very large tables are slow, and no index speeds up a filter or a sort yet.
 5. **Hosting by SpaceCorps.** A free sandbox with sample data and paid hosting are planned, not open, and no date is promised. See [Pricing](/pricing/) and the [roadmap](/roadmap/).
 

@@ -32,7 +32,7 @@ obop is below version 1.0. This page separates what runs today from what the pla
 
 - **More extension options.** CEL expressions, broader component interfaces and a full remote app lifecycle remain open. An operator can approve a specific command to run an integer check in an isolated WebAssembly component or send selected fields to a remote app in a signed HTTPS request.
 - **An end date that you can set on an agent token,** and a way for an administrator to revoke another person's token. Today an agent token ends by itself only on an account linked to a Microsoft sign-in, after 90 days; its owner can revoke it under Customize, Security, Agent tokens, and it stops working when its owner is disabled or offboarded.
-- **Auditing ordinary reads.** Change history on tracked records shows the time, actor and names of changed fields. It omits field values and ordinary reads.
+- **Auditing ordinary reads.** Change history records writes to tracked records and skips ordinary reads. The [security reference](/docs/reference/security/) explains which field values it keeps and who can see them.
 - **More granular sharing.** CRM, Sales and Invoicing restrict records by ownership and manager role. Order and invoice lines follow the parent. Shared catalogues and accounting books remain visible to the corresponding groups.
 - **Single sign-on** other than Microsoft Entra. Entra sign-in is built and has been tried only against a stand-in.
 - **A schema manager with typed columns**; records are JSON documents. Schema versions, the migration ledger (`obop migrate`) and the `[[migration]]` steps of module updates exist; the component that issues DDL and the check that the previous release runs against the new schema do not.
