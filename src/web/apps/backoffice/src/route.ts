@@ -99,16 +99,18 @@ export function href(r: Partial<Route>): string {
  * answered). Leaving waits for the save instead, and what the save left decides what is asked.
  *
  * `save` saves the unsaved work (true when it is saved), where that can be done from here: the
- * question then offers it, and `ask` may answer "save" (U106).
+ * question then offers it, and `ask` may answer "save" (U106). `made` is the record that the form in
+ * a picker's dialog has made while it still holds something that could not be saved in it.
  */
 export const nav: {
   dirty: (() => boolean) | null;
   saving: (() => Promise<void> | null) | null;
   save: (() => Promise<boolean>) | null;
+  made: (() => { id: string; unsaved: boolean } | null) | null;
   ask:
     | ((message: string, leave: string, stay: string, save?: string) => Promise<boolean | "save">)
     | null;
-} = { dirty: null, saving: null, save: null, ask: null };
+} = { dirty: null, saving: null, save: null, made: null, ask: null };
 
 /**
  * What to ask before the address changes, in order; nothing to ask means go ahead. Unsaved changes

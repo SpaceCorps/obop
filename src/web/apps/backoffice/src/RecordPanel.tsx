@@ -87,6 +87,12 @@ type Props = {
   startError?: string;
   /** Called instead of `onSaved` when the save came from "Add a line": the panel is to stay. */
   onKept?: (id: string) => void;
+  /**
+   * Called when the new record `id` was made and something typed meanwhile could not be saved in it.
+   * This form goes on as that record's, so it is to stay, with its key. Without it `onSaved` comes
+   * once that is saved or discarded, and `nav.made` tells until then.
+   */
+  onUnsaved?: (id: string) => void;
   /** The ids of the list the record was opened from, in its order, for the pager. */
   siblings?: readonly string[];
   /** Open another record of the same model (the pager). */
@@ -101,6 +107,9 @@ type Props = {
   /** The record this new one is a copy of: its lines are made with the copy (U195). */
   copyOf?: CopySource;
 };
+
+/** What a new record's form still holds: the record, the draft last stored in it, and why. */
+type Rest = { row: Row; stored: Record<string, Edit>; say: () => void };
 
 const without = <V,>(m: Record<string, V>, name: string): Record<string, V> =>
   Object.fromEntries(Object.entries(m).filter(([k]) => k !== name));
@@ -147,6 +156,7 @@ export function RecordPanel({
   onClose,
   onSaved,
   onKept,
+  onUnsaved,
   startError,
   siblings,
   onOpen,
@@ -304,6 +314,8 @@ export function RecordPanel({
   dirtyRef.current = dirty;
   // A deleted record has nothing left to save: closing it asks nothing.
   const gone = useRef(false);
+  // The record this form has made and still holds something for, where nobody took it (`onUnsaved`).
+  const unfinished = useRef("");
   const unsaved = () => !gone.current && (dirtyRef.current || linesDirty(lines));
   const saveAll = useRef<() => Promise<boolean>>(async () => false);
 
@@ -312,8 +324,11 @@ export function RecordPanel({
   const lock = lockOf(model, row);
   const fixed = (f: FieldMeta) =>
     !canEdit || serverSet(f) || (!!lock && !lock.mutable.has(f.name)) || readonlyByState(f, row);
-  const editable = fields.some((f) => !fixed(f) && !governed(f) && f !== statusField);
   const writable = (f: FieldMeta) => !fixed(f) && !masked(f);
+  // Typed in a field that was locked since (by the save itself, say): it cannot be saved, and its
+  // box goes on showing it until the person discards it.
+  const stuck = (f: FieldMeta) => fixed(f) && (f.name in held || (f.name in draft && changed(f)));
+  const editable = fields.some((f) => stuck(f) || (!fixed(f) && !governed(f) && f !== statusField));
 
   const label = row ? titleOf(model, row, ctx) : "";
   const figures = keyFigures(model, fields, row);
@@ -408,6 +423,10 @@ export function RecordPanel({
     const belowSave = nav.save;
     const mineSave = below ? null : () => saveAll.current();
     nav.save = mineSave;
+    const belowMade = nav.made;
+    const mineMade = () =>
+      unfinished.current ? { id: unfinished.current, unsaved: unsaved() } : null;
+    nav.made = mineMade;
     const before = (e: BeforeUnloadEvent) => {
       if (unsaved()) e.preventDefault();
     };
@@ -416,6 +435,7 @@ export function RecordPanel({
       if (nav.dirty === mine) nav.dirty = below ?? null;
       if (nav.saving === mineSaving) nav.saving = belowSaving ?? null;
       if (nav.save === mineSave) nav.save = belowSave ?? null;
+      if (nav.made === mineMade) nav.made = belowMade ?? null;
       removeEventListener("beforeunload", before);
     };
   }, []);
@@ -440,8 +460,9 @@ export function RecordPanel({
 
   // The form as it was last drawn, for what goes on after a save was answered. `sendable`: a save
   // has something to send, and not only what was typed in a field that is locked by now.
+  const locked = fields.filter(stuck).map((f) => f.name);
   const sendable = !creating && fields.some((f) => writable(f) && (changed(f) || f.name in held));
-  const now = { save, read, draft, held, value, changed, currency, sendable };
+  const now = { save, read, draft, held, value, changed, currency, sendable, locked };
   const latest = useRef(now);
   latest.current = now;
   /** What the last save that was sent held, and the record's id once the server stored it. */
@@ -455,13 +476,15 @@ export function RecordPanel({
    * saving until nothing is left has no end while somebody types on. */
   const saveTyped = async () => {
     if (!dirtyRef.current) return true;
+    // Only what was typed in a locked field is left: that stays, and keeps no action from running.
+    if (!creating && !saving.current && !latest.current.sendable) return true;
     if ((await latest.current.save()) === null) return false;
     const { sendable, save: again } = latest.current;
     return !(typedSince() && sendable) || (await again()) !== null;
   };
   saveAll.current = async () => {
     if ((linesDirty(lines) && !(await flushLines(lines))) || !(await saveTyped())) return false;
-    if (!dirtyRef.current || !typedSince()) return true;
+    if (!dirtyRef.current || !(typedSince() || latest.current.locked.length)) return true;
     d.notify(t("You have unsaved changes. Save or discard them first."), "info");
     return false;
   };
@@ -501,6 +524,15 @@ export function RecordPanel({
   function failure(message: string, sent?: Record<string, unknown>) {
     d.notify(serverMessage(message), "error");
     showRefusal(message, sent);
+  }
+  /** Mark the fields that failed the check. One is named in the toast, as it may be out of sight. */
+  function markWrong(errs: Record<string, string>) {
+    const wrong = Object.values(errs);
+    setInvalid(Object.fromEntries(Object.keys(errs).map((name) => [name, true as const])));
+    d.notify(wrong.length === 1 ? wrong[0]! : t("Fix the highlighted fields first"), "error", {
+      untilOk: true,
+    });
+    setAttempt((n) => n + 1);
   }
   // What refused the one-click create that opened this form (U087), said in the form.
   useEffect(() => {
@@ -570,16 +602,15 @@ export function RecordPanel({
     );
     for (const f of editable)
       if (held[f.name] !== undefined) errs[f.name] = notChosen(held[f.name]!);
-    setInvalid(Object.fromEntries(Object.keys(errs).map((name) => [name, true as const])));
+    setInvalid({});
     setRefused({});
     setClash({});
-    const wrong = Object.values(errs);
-    if (wrong.length) {
-      // One wrong field is named in the toast, as it may be out of sight.
-      d.notify(wrong.length === 1 ? wrong[0]! : t("Fix the highlighted fields first"), "error", {
-        untilOk: true,
-      });
-      setAttempt((n) => n + 1);
+    if (Object.keys(errs).length) {
+      markWrong(errs);
+      return null;
+    }
+    if (locked.length && !sendable) {
+      d.notify(t("Your changes are not saved yet."), "error");
       return null;
     }
     const body: Record<string, unknown> = {};
@@ -616,6 +647,7 @@ export function RecordPanel({
         ? await d.run(`${model.name}.create`, body)
         : await d.run(`${model.name}.update`, { id: row.id, ...body });
       let id: string | null = null;
+      let rest: Rest | null = null;
       if (r.kind === "ok") {
         d.notify(creating ? t("{model} created", { model: title }) : t("Saved"));
         id = last.current.id = String((r.value as Row).id ?? row?.id);
@@ -623,7 +655,7 @@ export function RecordPanel({
           // The lines of a copy are part of saving it: Create stays off and a way out waits until
           // they are made (U195).
           if (copyOf) await copyLines(copyOf, id);
-          await saveLate(id, body);
+          rest = await saveLate({ ...body, ...(r.value as Row), id }, body);
         }
       }
       answered();
@@ -632,16 +664,30 @@ export function RecordPanel({
       flushSync(() => {
         setBusy(false);
         if (r.kind !== "ok") return;
-        if (creating) {
+        if (creating && !rest) {
           setDraft({});
           return setHeld({});
         }
         const over = latest.current.read;
-        setLanded({ row: { ...over, ...body, ...(r.value as Row) }, over });
+        const stored = rest?.stored ?? draft;
+        setLanded({ row: rest?.row ?? { ...over, ...body, ...(r.value as Row) }, over });
         setDraft((x) =>
-          Object.fromEntries(Object.entries(x).filter(([name, v]) => draft[name] !== v)),
+          Object.fromEntries(
+            Object.entries(x).filter(([name, v]) => stored[name] !== v || locked.includes(name)),
+          ),
         );
       });
+      if (rest) {
+        rest.say();
+        // Nobody is taken out of the box they type in.
+        if (panel.current?.querySelector(".fgrid :focus")) setAttempt(attempt);
+        // The address turns to the record with this form still in it: that is no departure.
+        gone.current = true;
+        if (onUnsaved) onUnsaved(rest.row.id);
+        else unfinished.current = rest.row.id;
+        gone.current = false;
+        return null;
+      }
       if (id !== null) {
         if (more && onKept) onKept(id);
         else onSaved(id);
@@ -656,32 +702,36 @@ export function RecordPanel({
   }
 
   /**
-   * What was typed while the new record `id` was being made (with `stored`) is saved in it: this
-   * form closes or becomes that record, and would take it along. What cannot be saved is said.
+   * What was typed while the new record `row` was being made (with `sent`) is saved in it, all of it
+   * at once as any save does. Null when it is; else what is left, which stays in this form.
    */
-  async function saveLate(id: string, stored: Record<string, unknown>) {
+  async function saveLate(row: Row, sent: Record<string, unknown>): Promise<Rest | null> {
+    let stored = draft;
     // A round takes what was typed during the one before: five, and somebody who types on is told.
     for (let round = 1; ; round++) {
       const now = latest.current;
-      last.current = { draft: now.draft, held: now.held, id };
-      const wrong = Object.values(now.held).map(notChosen);
+      last.current = { draft: now.draft, held: now.held, id: row.id };
+      const left = (say: () => void): Rest => ({ row, stored, say });
+      const errs: Record<string, string> = {};
+      for (const [name, text] of Object.entries(now.held)) errs[name] = notChosen(text);
       const body: Record<string, unknown> = {};
       for (const f of fields) {
         // After Discard a box is empty and not in the draft: that empties nothing in the record.
         if (!writable(f) || governed(f) || !(f.name in now.draft || now.changed(f))) continue;
         const r = fromEdit(f, now.value(f), now.currency);
-        const was = stored[f.name] ?? (f.kind === "bool" ? false : null);
-        if ("error" in r) wrong.push(r.error);
+        const was = sent[f.name] ?? (f.kind === "bool" ? false : null);
+        if ("error" in r) errs[f.name] ??= r.error;
         else if (JSON.stringify(r.value) !== JSON.stringify(was)) body[f.name] = r.value;
       }
-      const left = Object.keys(body).length > 0;
-      if (left && round > 5) wrong.push(t("Your changes are not saved yet."));
-      if (wrong.length && (!left || round > 5)) d.notify(wrong.join(" · "), "error");
-      if (!left || round > 5) return;
-      stored = { ...stored, ...body };
-      const r = await d.run(`${model.name}.update`, { id, ...body });
-      if (r.kind === "approval") notifySent(d.notify, r.planId);
-      else if (r.kind === "error") return d.notify(serverMessage(r.message), "error");
+      if (Object.keys(errs).length) return left(() => markWrong(errs));
+      if (!Object.keys(body).length) return null;
+      if (round > 5) return left(() => d.notify(t("Your changes are not saved yet."), "error"));
+      const r = await d.run(`${model.name}.update`, { id: row.id, ...body });
+      if (r.kind === "approval") return left(() => notifySent(d.notify, r.planId));
+      if (r.kind === "error") return left(() => failure(r.message, body));
+      stored = now.draft;
+      sent = { ...sent, ...body };
+      row = { ...row, ...body, ...(r.value as Row) };
     }
   }
 
@@ -962,7 +1012,7 @@ export function RecordPanel({
           governed={governed}
           sections={sections}
           copyOf={copyOf}
-          fixed={fixed}
+          fixed={(f) => fixed(f) && !stuck(f)}
           editable={editable}
           locked={!!lock}
           onEdit={(name, v) => {
@@ -979,6 +1029,7 @@ export function RecordPanel({
               setInvalid({});
               setRefused({});
               setError(null);
+              if (unfinished.current) onSaved(unfinished.current);
             } else onClose();
           }}
           save={() => save(true)}

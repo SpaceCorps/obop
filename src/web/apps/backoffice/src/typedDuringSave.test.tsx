@@ -91,7 +91,7 @@ const kinds: [FieldMeta, unknown, string, string, unknown, unknown][] = [
   [field("owner_id", { kind: "ref", to: "person" }), "p1", "Beta", "Gamma", "p2", "p3"],
 ];
 const stored = Object.fromEntries(kinds.map(([f, value]) => [f.name, value]));
-const person = model("person", []);
+const person = model("person", [field("code", { kind: "number" })]);
 const lead = model("lead", [...kinds.map(([f]) => f), field("memo")], {
   actions: [{ id: "lead.ping", description: "Ping", needs_approval: false }],
 });
@@ -127,6 +127,10 @@ let held: (() => void)[] | null;
 /** Set: reading waits, so the form goes on with the record as it was. */
 let unread: (() => void)[] | null;
 let refuse: string;
+/** Set: the connection is lost before or after an update has reached the server. */
+let down: "" | "before" | "after";
+/** Set: a change is sent for approval, as this plan. */
+let plan: string;
 /** Set: what the server makes of a record that it stores, and what it answers then. */
 let keeps: ((row: Row) => Row) | null;
 let answers: ((row: Row) => unknown) | null;
@@ -163,7 +167,7 @@ beforeEach(async () => {
   };
   sent = [];
   held = unread = question = keeps = answers = null;
-  refuse = "";
+  refuse = plan = down = "";
   said = [];
   asked = [];
   reply = false;
@@ -195,10 +199,13 @@ beforeEach(async () => {
       const old = rows.find((r) => r.id === body.id);
       const next = { ...old, ...body, id: old?.id ?? `made${rows.length}` } as Row;
       const row = keeps?.(next) ?? next;
-      if (!error && verb !== "bulk_create")
+      if (!error && verb !== "bulk_create" && !(verb === "update" && (plan || down === "before")))
         tables[name] = old ? rows.map((r) => (r === old ? row : r)) : [...rows, row];
       if (held) await new Promise<void>((go) => held!.push(go));
       if (error) return Response.json({ error }, { status: 400 });
+      if (down && verb === "update") throw new TypeError("Failed to fetch");
+      if (plan && verb === "update")
+        return Response.json({ plan_id: plan, status: "approval_required" }, { status: 202 });
       const value = verb === "bulk_create" ? {} : (answers?.(row) ?? row);
       return Response.json({ value, denied: [] });
     }),
@@ -225,7 +232,10 @@ async function draw(page: ReactNode) {
         modules={[module]}
         apps={[app]}
         notify={(text) => said.push(text)}
-        confirm={async () => true}
+        confirm={async (message) => {
+          asked.push(message);
+          return reply === true;
+        }}
         linkFor={() => null}
       >
         {page}
@@ -243,8 +253,10 @@ async function open(m: ModelMeta, id: string) {
   await draw(<Page />);
 }
 
+/** The form on top: the page's, or the one of a new record over a picker. */
+const top = () => document.querySelector(".rp-stack") ?? container;
 const box = (name: string) =>
-  container.querySelector<HTMLInputElement>(`.record .fields [id$="-${name}"]`)!;
+  top().querySelector<HTMLInputElement>(`.record .fields [id$="-${name}"]`)!;
 /** Puts `text` in the place of what the box holds. A switch is pressed, a name is picked. */
 async function type(name: string, text: string) {
   const el = box(name);
@@ -279,7 +291,7 @@ const answer = async (more = false) => {
   await settle();
 };
 const button = (text: string) =>
-  [...container.querySelectorAll<HTMLButtonElement>(".record button")].find(
+  [...top().querySelectorAll<HTMLButtonElement>(".record button")].find(
     (b) => b.textContent!.trim() === text,
   )!;
 const click = async (text: string) => {
@@ -901,4 +913,441 @@ it("Discard while a new record is being made changes nothing in that record", as
   await click("Discard");
   await answer();
   expect(sent.map(([command]) => command)).toEqual(["lead.create"]);
+});
+
+describe("what could not be saved in the new record stays in its form", () => {
+  const tooMuch = "99999999999999999999.99";
+  const outOfRange = "lead.amount is out of range";
+  const text = () => container.querySelector(".record")!.textContent!;
+  const commands = () => sent.map(([command]) => command);
+  /** A lead of 45 is being made; then a note and `amount` are typed, and the first answer comes. */
+  const typedOn = async (amount: string, refusal = "") => {
+    await open(lead, "new");
+    await type("name", "Roof");
+    await type("amount", "45");
+    held = [];
+    await ctrlS();
+    await type("note", "Ada");
+    await type("amount", amount);
+    refuse = refusal;
+    await answer();
+    refuse = "";
+  };
+
+  it("a refused update with two fields: both are there, and go again in one update", async () => {
+    await typedOn(tooMuch, outOfRange);
+    expect(commands()).toEqual(["lead.create", "lead.update"]);
+    expect(location.hash).toContain("id=made1");
+    expect([box("note").value, box("amount").value]).toEqual(["Ada", tooMuch]);
+    expect(box("amount").getAttribute("aria-invalid")).toBe("true");
+    expect(text()).toContain("out of range");
+    expect(said.at(-1)).toContain("out of range");
+    expect([button("Save").disabled, button("Discard").disabled]).toEqual([false, false]);
+    await type("amount", "450");
+    // An amount is written out once its box is left.
+    await act(async () => box("note").focus());
+    await click("Save");
+    expect(sent.slice(2)).toEqual([update({ note: "Ada", amount: 45000 }, "made1")]);
+    expect([box("note").value, box("amount").value]).toEqual(["Ada", "450.00"]);
+    expect(button("Save").disabled).toBe(true);
+    expect(tables.lead).toHaveLength(2);
+  });
+
+  it("text that is no amount stays as it was typed, and the valid field with it", async () => {
+    await typedOn("45x");
+    expect(commands()).toEqual(["lead.create"]);
+    expect([box("note").value, box("amount").value]).toEqual(["Ada", "45x"]);
+    expect(box("amount").getAttribute("aria-invalid")).toBe("true");
+    expect(text()).toContain("Amount must be an amount like 12.50");
+    await type("amount", "450");
+    await ctrlS();
+    expect(sent.slice(1)).toEqual([update({ note: "Ada", amount: 45000 }, "made1")]);
+  });
+
+  it("Discard shows what the record holds, and nothing is sent", async () => {
+    await typedOn("45x");
+    await act(async () => box("note").focus());
+    await click("Discard");
+    expect([box("note").value, box("amount").value]).toEqual(["", "45.00"]);
+    expect([commands(), button("Save").disabled]).toEqual([["lead.create"], true]);
+    await press("Escape");
+    expect([asked, location.hash.includes("id=")]).toEqual([[], false]);
+  });
+
+  it.each<[string, boolean | "save", boolean, number]>([
+    ["stays", false, true, 1],
+    ["goes without saving", true, false, 1],
+    ["saves, and goes", "save", false, 2],
+  ])("leaving asks: the person %s", async (_what, says, stays, requests) => {
+    await typedOn("45x");
+    if (says === "save") await type("amount", "450");
+    reply = says;
+    await press("Escape");
+    expect(asked).toEqual(["Your changes are not saved yet."]);
+    expect([location.hash.includes("id=made1"), sent.length]).toEqual([stays, requests]);
+    if (stays) expect(box("amount").value).toBe("45x");
+  });
+
+  it.each(["Escape", "Save and continue"])(
+    "%s pressed while the record is made does not take the form away",
+    async (way) => {
+      await open(lead, "new");
+      await type("name", "Roof");
+      held = [];
+      reply = way === "Escape" ? false : "save";
+      if (way === "Escape") await ctrlS();
+      await press("Escape");
+      await type("amount", "45x");
+      await answer();
+      expect(asked).toHaveLength(1);
+      expect([location.hash.includes("id=made1"), box("amount").value]).toEqual([true, "45x"]);
+      expect(commands()).toEqual(["lead.create"]);
+    },
+  );
+
+  it.each(["before", "after"] as const)("the connection is lost %s it is stored", async (when) => {
+    await open(lead, "new");
+    await type("name", "Roof");
+    held = [];
+    await ctrlS();
+    await type("note", "Ada");
+    down = when;
+    await answer();
+    down = "";
+    expect(box("note").value).toBe("Ada");
+    expect(said.at(-1)).toContain("server");
+    // The record is read again: what it turns out to hold is not unsaved, and is not sent again.
+    expect(button("Save").disabled).toBe(when === "after");
+    await ctrlS();
+    const again = when === "after" ? [] : [update({ note: "Ada" }, "made1")];
+    expect(sent.slice(1)).toEqual([update({ note: "Ada" }, "made1"), ...again]);
+    expect(tables.lead!.at(-1)!.note).toBe("Ada");
+  });
+
+  it("stays when it was sent for approval, and is not sent twice", async () => {
+    await open(lead, "new");
+    await type("name", "Roof");
+    held = [];
+    await ctrlS();
+    await type("note", "Ada");
+    plan = "plan1";
+    await answer();
+    expect(commands()).toEqual(["lead.create", "lead.update"]);
+    expect(said.at(-1)).toContain("Sent for approval");
+    expect([box("note").value, button("Save").disabled]).toEqual(["Ada", false]);
+  });
+
+  it("keeps a name that was typed and not picked", async () => {
+    await open(lead, "new");
+    await type("name", "Roof");
+    held = [];
+    await ctrlS();
+    await type("owner_id", "Nobody");
+    await act(async () => box("note").focus());
+    await answer();
+    expect([box("owner_id").value, button("Save").disabled]).toEqual(["Nobody", false]);
+    expect(commands()).toEqual(["lead.create"]);
+    await type("owner_id", "Beta");
+    await ctrlS();
+    expect(sent.slice(1)).toEqual([update({ owner_id: "p2" }, "made1")]);
+  });
+
+  it("keeps what is typed after the last of the five updates", async () => {
+    await open(lead, "new");
+    await type("name", "Roof");
+    held = [];
+    await ctrlS();
+    for (let n = 0; held.length; n++) {
+      await type("note", `text ${n}`);
+      await answer(true);
+    }
+    held = null;
+    expect(sent).toHaveLength(6);
+    expect([box("note").value, button("Save").disabled]).toEqual(["text 5", false]);
+    await ctrlS();
+    expect(sent.slice(6)).toEqual([update({ note: "text 5" }, "made1")]);
+  });
+
+  it("sends again only what a later update could not store", async () => {
+    await open(lead, "new");
+    await type("name", "Roof");
+    held = [];
+    await ctrlS();
+    await type("amount", "450");
+    await answer(true);
+    await type("note", "Ada");
+    refuse = "lead.note is too short";
+    await answer();
+    refuse = "";
+    expect(box("note").value).toBe("Ada");
+    await ctrlS();
+    expect(sent.slice(1)).toEqual([
+      update({ amount: 45000 }, "made1"),
+      update({ note: "Ada" }, "made1"),
+      update({ note: "Ada" }, "made1"),
+    ]);
+  });
+
+  it("can be read and discarded by somebody who may make records but not change them", async () => {
+    await open({ ...lead, can_update: false }, "new");
+    await type("name", "Roof");
+    held = [];
+    await ctrlS();
+    await type("note", "Ada");
+    refuse = "You may not change this";
+    await answer();
+    expect(box("note").value).toBe("Ada");
+    await click("Discard");
+    expect([text().includes("Ada"), button("Save")]).toEqual([false, undefined]);
+    expect(text()).toContain("Read only for you");
+  });
+
+  it("leaves the person in the box they type in", async () => {
+    await open(lead, "new");
+    await type("name", "Roof");
+    held = [];
+    await ctrlS();
+    await type("amount", "45x");
+    await type("note", "Ad");
+    const el = box("note");
+    await answer();
+    expect(document.activeElement).toBe(el);
+    await type("note", "Ada");
+    await type("amount", "1");
+    await ctrlS();
+    expect(sent.slice(1)).toEqual([update({ note: "Ada", amount: 100 }, "made1")]);
+  });
+
+  it("a text that the server trims is not sent again", async () => {
+    keeps = (row) => ({ ...row, name: String(row.name).trim() });
+    await open(lead, "new");
+    await type("name", "Roof ");
+    await ctrlS();
+    expect(commands()).toEqual(["lead.create"]);
+  });
+
+  it("its record, opened again later, is not drawn as a new one before it is read", async () => {
+    await typedOn("45x");
+    await click("Discard");
+    await press("Escape");
+    // The list does not hold it any more, so it is read by itself.
+    const { lead: rows } = tables;
+    tables.lead = rows!.slice(0, 1);
+    await comeBack();
+    tables.lead = rows!;
+    unread = [];
+    await act(async () => void (location.hash = "#/m/lead?view=list&id=made1&full=1"));
+    await settle();
+    expect(container.querySelector(".record")).toBeNull();
+    const reads: (() => void)[] = unread;
+    unread = null;
+    await act(async () => reads.forEach((go) => go()));
+    await settle();
+    expect([box("name").value, button("Create")]).toEqual(["Roof", undefined]);
+  });
+
+  it("New after it is an empty form, which makes a record of its own", async () => {
+    await typedOn("45x");
+    await click("Discard");
+    await act(async () => void (location.hash = "#/m/lead?view=list&id=new&full=1"));
+    await settle();
+    expect([box("name").value, box("amount").value]).toEqual(["", ""]);
+    await type("name", "Wall");
+    await ctrlS();
+    expect(commands()).toEqual(["lead.create", "lead.create"]);
+  });
+
+  it("Add a line opens no line while something is not saved", async () => {
+    await open(order, "new");
+    await type("name", "Offer");
+    held = [];
+    await click("Add a line");
+    await type("memo", "second");
+    refuse = "quote.memo is too short";
+    await answer();
+    expect(commands()).toEqual(["quote.create", "quote.update"]);
+    expect([box("memo").value, location.hash.includes("id=made1")]).toEqual(["second", true]);
+  });
+
+  it("a copy with lines keeps it too, and copies its lines once", async () => {
+    await open(order, "q1");
+    await act(async () =>
+      container.querySelector<HTMLElement>('.record [aria-label="More actions"]')!.click(),
+    );
+    await act(async () =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((x) => x.textContent!.includes("Duplicate"))!
+        .click(),
+    );
+    await settle();
+    held = [];
+    await ctrlS();
+    await answer(true);
+    await type("memo", "second");
+    refuse = "quote.memo is too short";
+    await answer();
+    refuse = "";
+    expect(box("memo").value).toBe("second");
+    await ctrlS();
+    expect(commands()).toEqual([
+      "quote.create",
+      "quote_line.bulk_create",
+      "quote.update",
+      "quote.update",
+    ]);
+  });
+});
+
+describe("a field that the save itself locks", () => {
+  it.each(["new", "v1"])(
+    "shows what was typed in it, and never calls it saved (%s)",
+    async (id) => {
+      keeps = (row) => ({ ...row, state: "closed" });
+      await open(visit, id);
+      await type(id === "new" ? "name" : "memo", "called");
+      held = [];
+      await ctrlS();
+      await type("note", "late");
+      if (id === "new") refuse = "visit.note can no longer be changed";
+      await answer();
+      refuse = "";
+      expect(box("note").value).toBe("late");
+      const before = sent.length;
+      said = [];
+      await ctrlS();
+      expect([sent.length, said]).toEqual([before, ["Your changes are not saved yet."]]);
+      expect(box("note").value).toBe("late");
+      // What can be changed is saved all the same.
+      await type("memo", "called back");
+      await ctrlS();
+      expect(sent.at(-1)![1]).toEqual({ id: id === "new" ? "made1" : id, memo: "called back" });
+      expect(box("note").value).toBe("late");
+      await click("Ping");
+      expect(sent.at(-1)![0]).toBe("visit.ping");
+      reply = "save";
+      await press("Escape");
+      expect([asked.length, location.hash.includes("id=")]).toEqual([1, true]);
+      await click("Discard");
+      expect(container.querySelector(".record")!.textContent).not.toContain("late");
+    },
+  );
+});
+
+it("an existing record keeps what a second save could not store", async () => {
+  await saving("note", "two");
+  await type("note", "three");
+  await type("amount", "99999999999999999999.99");
+  await answer();
+  refuse = "lead.amount is out of range";
+  await ctrlS();
+  refuse = "";
+  expect([box("note").value, box("amount").value]).toEqual(["three", "99999999999999999999.99"]);
+  await type("amount", "450");
+  await ctrlS();
+  expect(sent.at(-1)).toEqual(update({ note: "three", amount: 45000 }));
+});
+
+describe("a new record made over a picker, with something that is not saved", () => {
+  const dialog = () => document.querySelector(".rp-stack");
+  /** Delta is being made from the owner's picker; then a code that the server refuses is typed. */
+  const delta = async () => {
+    await open(lead, "r1");
+    await act(async () => box("owner_id").focus());
+    await type("owner_id", "Nobody");
+    await act(async () => {
+      const create = [...document.querySelectorAll('.rp-pop [role="option"]')].at(-1)!;
+      create.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    });
+    await settle();
+    await type("name", "Delta");
+    held = [];
+    await ctrlS();
+    await type("code", "7");
+    // Escape does not take the form away before the answer is there.
+    await press("Escape");
+    refuse = "person.code is taken";
+    await answer();
+    refuse = "";
+    expect(dialog()).not.toBeNull();
+    expect([box("code").value, box("code").getAttribute("aria-invalid")]).toEqual(["7", "true"]);
+    // Nothing is picked yet: the picker below still shows the name that was looked for.
+    expect(container.querySelector<HTMLInputElement>('[id$="-owner_id"]')!.value).toBe("Nobody");
+  };
+  const made = (values: object) => ["person.update", { id: "made3", ...values }];
+
+  it("stays open, and the record is picked once it is saved", async () => {
+    await delta();
+    await type("code", "8");
+    await ctrlS();
+    expect(dialog()).toBeNull();
+    expect(box("owner_id").value).toBe("Delta");
+    await ctrlS();
+    expect(sent.map(([command]) => command)).toEqual([
+      "person.create",
+      "person.update",
+      "person.update",
+      "lead.update",
+    ]);
+    expect(sent.slice(2)).toEqual([made({ code: 8 }), update({ owner_id: "made3" })]);
+  });
+
+  it("shows what an earlier update stored", async () => {
+    await open(lead, "r1");
+    await type("owner_id", "Nobody");
+    await act(async () => {
+      const create = [...document.querySelectorAll('.rp-pop [role="option"]')].at(-1)!;
+      create.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    });
+    await settle();
+    await type("name", "Delta");
+    held = [];
+    await ctrlS();
+    await type("code", "7");
+    await answer(true);
+    await type("name", "Alpha");
+    refuse = "person.name is taken";
+    await answer();
+    refuse = "";
+    expect([box("name").value, box("code").value]).toEqual(["Alpha", "7"]);
+    await type("name", "Delta 2");
+    await ctrlS();
+    expect(sent.slice(1)).toEqual([
+      made({ code: 7 }),
+      made({ name: "Alpha" }),
+      made({ name: "Delta 2" }),
+    ]);
+  });
+
+  it("is picked as it was made when the rest is discarded", async () => {
+    await delta();
+    await click("Discard");
+    expect([dialog(), box("owner_id").value, asked]).toEqual([null, "Delta", []]);
+  });
+
+  it("is picked without the rest when the person closes it", async () => {
+    await delta();
+    await press("Escape");
+    expect([asked.length, !!dialog()]).toEqual([1, true]);
+    reply = true;
+    await press("Escape");
+    expect([dialog(), box("owner_id").value]).toEqual([null, "Delta"]);
+    await ctrlS();
+    expect(sent.slice(2)).toEqual([update({ owner_id: "made3" })]);
+  });
+});
+
+it("the sheet of a phone goes on with what is not saved too", async () => {
+  const media = { matches: true, addEventListener() {}, removeEventListener() {} };
+  vi.stubGlobal("matchMedia", () => media);
+  await open(lead, "new");
+  expect(container.querySelector(".record.sheet.phone")).not.toBeNull();
+  await type("name", "Roof");
+  held = [];
+  await ctrlS();
+  await type("amount", "45x");
+  await answer();
+  expect([box("amount").value, location.hash.includes("id=made1")]).toEqual(["45x", true]);
+  await type("amount", "450");
+  await click("Save");
+  expect(sent.slice(1)).toEqual([update({ amount: 45000 }, "made1")]);
 });

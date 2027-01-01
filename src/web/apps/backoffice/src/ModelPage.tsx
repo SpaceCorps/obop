@@ -502,8 +502,25 @@ export function ModelPage({
     setNewValues(startValues({ ...takeNewDefaults?.(), ...given }));
     put({ id: "new", full: asPage ? "1" : "" });
   };
+  const saved = (id: string) =>
+    // A list in its default order shows the newest first: a new record is on the first page.
+    // The new form's address is replaced by the record's: Back leaves it and does not open
+    // an empty new form again (R16).
+    route.id === "new" && paging && !state.sort && listDefault[0]?.dir === "desc"
+      ? put({ id, page: "" }, true)
+      : put({ id }, route.id === "new");
   const found = useRecord(model.name, route.id, serverMode || aggMode ? srv.rows : store.rows);
-  const selected = route.id === "new" ? "new" : found;
+  // Each turn to another record is another form, but one: the form of a new record that still holds
+  // something unsaved goes on, with its key, as the form of the record it made (`onUnsaved`).
+  const form = useRef({ id: route.id, turn: 0, made: { id: "new", key: "" } }).current;
+  if (form.id !== route.id) {
+    form.id = route.id;
+    form.turn++;
+    if (form.made.id !== route.id) form.made = { id: "new", key: "" };
+  }
+  const newKey = `new-${form.turn}-${copyOf?.id}-${JSON.stringify(newValues)}`;
+  // Until that record is read, its form goes on with what the save answered.
+  const selected = route.id === "new" || (form.made.id === route.id && !found) ? "new" : found;
   useMissingRecord(found, route.id, () => put({ id: "", full: "" }, true));
   useAskAgainAfterClose(model.name, route.id);
 
@@ -887,7 +904,7 @@ export function ModelPage({
       )}
       {selected && (
         <RecordPanel
-          key={route.id === "new" ? `new-${copyOf?.id}-${JSON.stringify(newValues)}` : route.id}
+          key={route.id === "new" ? newKey : form.made.key || route.id}
           model={model}
           fields={fields}
           row={selected === "new" ? null : selected}
@@ -902,14 +919,11 @@ export function ModelPage({
           onFull={(on) => put({ full: on ? "1" : "" }, true)}
           onDuplicate={(values, from) => openNew(values, from)}
           copyOf={route.id === "new" ? copyOf : undefined}
-          onSaved={(id) =>
-            // A list in its default order shows the newest first: a new record is on the first page.
-            // The new form's address is replaced by the record's: Back leaves it and does not open
-            // an empty new form again (R16).
-            route.id === "new" && paging && !state.sort && listDefault[0]?.dir === "desc"
-              ? put({ id, page: "" }, true)
-              : put({ id }, route.id === "new")
-          }
+          onSaved={saved}
+          onUnsaved={(id) => {
+            form.made = { id, key: newKey };
+            saved(id);
+          }}
         />
       )}
     </>

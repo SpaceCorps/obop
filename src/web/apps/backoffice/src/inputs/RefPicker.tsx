@@ -47,6 +47,7 @@ import {
   titleOf,
   type PresentCtx,
 } from "../presentation.ts";
+import { nav } from "../route.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { Icon } from "../ui.tsx";
 import {
@@ -650,11 +651,19 @@ export function RefPicker(p: RefPickerProps) {
 
   /**
    * The form of a new record closed without saving: the name that was typed to make it goes with
-   * it, so the picker shows what it showed before and an empty new line can still go.
+   * it, so the picker shows what it showed before and an empty new line can still go. A record that
+   * was made, and whose last changes are left unsaved, is picked as it is.
    */
-  function dropStacked() {
+  async function dropStacked() {
+    // A save on its way decides: it closes the form, or leaves it open with what was refused.
+    if (nav.saving?.()) return;
+    const made = nav.made?.();
+    const question = t("You have unsaved changes. Leave and discard them?");
+    if (made?.unsaved && !(await d.confirm(question, t("Leave and discard"), t("Keep editing"))))
+      return;
     setStacked(null);
-    close();
+    if (made) pick(made.id);
+    else close();
   }
 
   function openStacked(text: string) {
