@@ -786,6 +786,10 @@ name = "Cuenta personal de Google"
 plural = "Cuentas personales de Google"
 description = "Acceso de lectura a tu correo de Gmail y a tu calendario principal de Google"
 
+[labels.es.model.personal_google.field.calendar_only]
+label = "Solo calendario"
+description = "Solicitar acceso solo al calendario al conectar"
+
 [labels.es.model.personal_google.field.query]
 label = "Consulta"
 description = "Expresión de búsqueda de Gmail"

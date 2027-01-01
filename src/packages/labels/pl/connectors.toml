@@ -786,6 +786,10 @@ name = "Osobiste konto Google"
 plural = "Osobiste konta Google"
 description = "Odczyt własnej poczty Gmail i głównego kalendarza Google"
 
+[labels.pl.model.personal_google.field.calendar_only]
+label = "Tylko kalendarz"
+description = "Poproś o dostęp tylko do kalendarza podczas łączenia"
+
 [labels.pl.model.personal_google.field.query]
 label = "Zapytanie"
 description = "Wyrażenie wyszukiwania Gmail"

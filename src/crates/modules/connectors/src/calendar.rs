@@ -22,7 +22,7 @@ pub fn module() -> Module {
     let field =
         |key, desc, kind| FieldDef::new(key, desc, DataClass::Internal, true, USER).kind(kind);
     let command = |name, desc| CommandDef::new(name, desc, USER).of_model();
-    Module {
+    let m = Module {
         id: "calendar".into(),
         name: "Calendar".into(),
         description: "Personal schedules, team availability and meeting suggestions.".into(),
@@ -95,7 +95,16 @@ pub fn module() -> Module {
             "calendar",
             &["connectors"],
         ),
-    }
+    };
+    m.translated(&[
+        include_str!("../../../../packages/labels/en/calendar.toml"),
+        include_str!("../../../../packages/labels/de/calendar.toml"),
+        include_str!("../../../../packages/labels/es/calendar.toml"),
+        include_str!("../../../../packages/labels/fi/calendar.toml"),
+        include_str!("../../../../packages/labels/fr/calendar.toml"),
+        include_str!("../../../../packages/labels/pl/calendar.toml"),
+        include_str!("../../../../packages/labels/sv/calendar.toml"),
+    ])
 }
 
 pub fn register(d: &Arc<Dispatcher>, rt: &Arc<Runtime>) {
