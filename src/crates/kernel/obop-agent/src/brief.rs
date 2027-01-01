@@ -20,9 +20,9 @@ use serde_json::{Map, Value as J, json};
 
 /// What the short definitions leave out, once, for the system prompt.
 pub const GRAMMAR: &str = "\
-How the tools take and give data:\n\
-- X__search finds records. filter is a list of {field, op, value} that must all hold; op is eq, ne, contains, in (value is a list), gt, gte, lt, lte or is_null (no value). order is a list of {field, dir: asc or desc}. limit is the page size (25 when you send none, at most 200). The answer has rows and total, the number of all matches, and next when there are more rows: send it as after, with the same filter, order and limit, to get them.\n\
-- To say how many or how much, never count rows: send aggregate instead, {group_by: [at most 2 fields, or {field, bucket} with bucket day, week, month, quarter or year for a date], measures: [{op: count, sum, min, max or avg, field}]}, with a filter but without order and limit. It counts every matching record.\n\
+Search and fields:\n\
+- X__search takes filter (AND list of {field,op,value}, op eq/ne/contains/gt/gte/lt/lte/in (list)/is_null (no value)), order (list of {field,dir: asc/desc}), limit (default 25, max 200). Returns rows,total and next. Pass next as after with unchanged query.\n\
+- Never count rows. With filter but no order/limit use aggregate {group_by:[up to 2 fields or {field,bucket} for dates: day/week/month/quarter/year],measures:[{op:count/sum/min/max/avg,field}]} over all matches.\n\
 - money is a whole number in the smallest unit of the currency (1250 is 12.50); a decimal is a string (\"12.50\"); a date is YYYY-MM-DD; a datetime is RFC 3339 with an offset or Z; \"party -> party\" in a list of fields is a field that holds the id of a party record.\n\
 - A field marked masked holds personal data: you read it as a mask token and cannot filter or sort by it. One marked withheld is never shown to you. One marked read-only is computed or numbered by the system.";
 
@@ -181,6 +181,9 @@ pub struct Command<'a> {
 /// input_schema}`. `offered` says whether another command of the same model is offered too.
 pub fn definition(c: &Command<'_>, m: Option<&ModelInfo>, offered: &dyn Fn(&str) -> bool) -> J {
     let say = |description: String, input_schema: J| json!({"name": c.name, "description": description, "input_schema": input_schema});
+    if c.model == "personal_google" {
+        return say(c.words.into(), c.full["inputSchema"].clone());
+    }
     let Some(m) = m else {
         // Not a command of a model (`plan.get`): as it is.
         return say(

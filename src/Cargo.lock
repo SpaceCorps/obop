@@ -1817,6 +1817,7 @@ version = "0.2.7"
 dependencies = [
  "base64 0.22.1",
  "hmac",
+ "lopdf",
  "obop-assistant-flow",
  "obop-commands",
  "obop-connector-core",

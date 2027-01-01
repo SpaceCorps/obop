@@ -780,3 +780,104 @@ microsoft_oauth = "Microsoft (calendario y contactos, lectura)"
 zapier = "Zapier (automatización)"
 make = "Make (automatización)"
 n8n = "n8n (automatización)"
+
+[labels.es.model.personal_google]
+name = "Cuenta personal de Google"
+plural = "Cuentas personales de Google"
+description = "Acceso de lectura a tu correo de Gmail y a tu calendario principal de Google"
+
+[labels.es.model.personal_google.field.query]
+label = "Consulta"
+description = "Expresión de búsqueda de Gmail"
+
+[labels.es.model.personal_google.field.after]
+label = "Continuación"
+description = "Token de página del resultado anterior"
+
+[labels.es.model.personal_google.field.limit]
+label = "Tamaño de página"
+description = "De uno a diez elementos por página"
+
+[labels.es.model.personal_google.field.start]
+label = "Inicio"
+description = "Hora de inicio con desfase horario"
+
+[labels.es.model.personal_google.field.end]
+label = "Fin"
+description = "Hora de fin con desfase horario"
+
+[labels.es.model.personal_google.field.connected]
+label = "Conectado"
+description = "La conexión con Google está activa"
+
+[labels.es.model.personal_google.field.gmail]
+label = "Correo"
+description = "Se concedió acceso para leer mensajes"
+
+[labels.es.model.personal_google.field.calendar]
+label = "Calendario"
+description = "Se concedió acceso para leer eventos"
+
+[labels.es.model.personal_google.field.setup]
+label = "Configuración"
+description = "El administrador debe configurar la conexión"
+
+[labels.es.model.personal_google.field.url]
+label = "Enlace de consentimiento"
+description = "Enlace de un solo uso para autorizar el acceso a Google"
+
+[labels.es.model.personal_google.field.rows]
+label = "Mensajes"
+description = "Identificadores y cabeceras de mensajes"
+
+[labels.es.model.personal_google.field.next]
+label = "Página siguiente"
+description = "Token de la página siguiente"
+
+[labels.es.model.personal_google.field.subject]
+label = "Asunto"
+description = "Asunto de este correo"
+
+[labels.es.model.personal_google.field.date]
+label = "Fecha"
+description = "Fecha del correo"
+
+[labels.es.model.personal_google.field.from]
+label = "Remitente"
+description = "Remitente del correo"
+
+[labels.es.model.personal_google.field.parts]
+label = "Partes"
+description = "Contenido sin verificar del mensaje y sus adjuntos"
+
+[labels.es.model.personal_google.field.parts_omitted]
+label = "Partes omitidas"
+description = "Partes MIME que superan el límite de lectura"
+
+[labels.es.model.personal_google.field.events]
+label = "Eventos"
+description = "Títulos y horas del calendario principal"
+
+[labels.es.model.personal_google.action.status]
+label = "Estado"
+description = "Consultar tu conexión a Google"
+
+[labels.es.model.personal_google.action.connect]
+label = "Conectar"
+description = "Iniciar la autorización de Google para esta cuenta"
+
+[labels.es.model.personal_google.action.disconnect]
+label = "Desconectar"
+description = "Eliminar la autorización de Google y las conexiones pendientes"
+
+[labels.es.model.personal_google.action.gmail_search]
+label = "Buscar en Gmail"
+description = "Buscar facturas de proveedores, recibos y PDF en el buzón. Usa la sintaxis de Gmail en query y pasa next como after."
+
+[labels.es.model.personal_google.action.gmail_read]
+label = "Leer correo"
+description = "Leer un mensaje de Gmail por ID con el texto de las facturas en PDF. Señalar contenido ilegible o truncado."
+
+[labels.es.model.personal_google.action.calendar_events]
+label = "Listar eventos"
+description = "Listar eventos del calendario principal entre start y end (RFC 3339). Pasar next como after."
