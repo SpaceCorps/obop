@@ -191,6 +191,12 @@ fn only_a_time_manager_moves_unbilled_time_to_another_project() {
         "projects_project",
         json!({"name": "Shop", "code": "SHOP", "hourly_rate": 60_000}),
     );
+    for id in [&t.project, &other] {
+        t.shop.ok(
+            "projects_project.update",
+            json!({"id": id, "members": "bob"}),
+        );
+    }
     let bob = Principal::user("bob", &["base.user", "projects.user"]);
     let to_other = json!({"id": t.task, "project_id": other});
     let m = format!(

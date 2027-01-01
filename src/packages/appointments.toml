@@ -1,6 +1,6 @@
 [module]
 id = "appointments"
-version = "0.5.0"
+version = "0.5.1"
 name = "Appointments"
 description = "Bookable resources (people, rooms, equipment) and appointments with a date, start and end time and a status flow. A resource cannot be booked twice at overlapping times, or more times at once than its capacity when it has one (cancelled and missed appointments excepted)."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["booking", "scheduling", "resources"]
 categories = ["services"]
 maturity = "beta"
 requires_core = "^0.2.5"
-changelog = "Refused since 0.5.0: marking an appointment held or missed before its day. Refused since 0.4.0: an attendee email that is not an email address (one stored before is kept until it is changed). Refused since 0.3.5: an appointment of no length. Refused since 0.3.2: an appointment that ends before it starts, and one that books a resource at an overlapping time more often than its capacity allows (once when it has none). 0.5.0: the list opens on what is coming up, while the calendar shows all days; the question before No show says that the appointment can no longer be changed (machine-drafted translations). 0.4.0: an appointment can name a contact record, whose name and email address are copied in; a confirmed appointment can be cancelled (Cancel, after a question). 0.3.4: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.3: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The booking form asks what the appointment is and who comes first, then the resource, the day and the time, and shows the free half-hour slots of that resource on that day: a free slot fills the start and the end, and a time that clashes with another booking is named before saving."
+changelog = "Refused since 0.5.0: marking an appointment held or missed before its day. Refused since 0.4.0: an attendee email that is not an email address (one stored before is kept until it is changed). Refused since 0.3.5: an appointment of no length. Refused since 0.3.2: an appointment that ends before it starts, and one that books a resource at an overlapping time more often than its capacity allows (once when it has none). 0.5.0: the list opens on what is coming up, while the calendar shows all days; the question before No show says that the appointment can no longer be changed (machine-drafted translations). 0.4.0: an appointment can name a contact record, whose name and email address are copied in; a confirmed appointment can be cancelled (Cancel, after a question). 0.3.4: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.3: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The booking form asks what the appointment is and who comes first, then the resource, the day and the time, and shows the free half-hour slots of that resource on that day: a free slot fills the start and the end, and a time that clashes with another booking is named before saving. 0.5.1: Managers can see all records. Assign owner logins to existing records before ordinary users can see them."
 home = "appointments_appointment"
 
 [module.dependencies]
@@ -66,6 +66,10 @@ description = "A booking of a resource at a time"
 read_group = "appointments.user"
 write_group = "appointments.user"
 
+  [model.access]
+  own = "owner"
+  see_all_group = "appointments.manager"
+
   [model.ui]
   title = "{title}"
   subtitle = "{resource_id} · {attendee_name}"
@@ -113,6 +117,13 @@ write_group = "appointments.user"
   ignore_states = ["cancelled", "no_show"]
   capacity = "resource_id.capacity"
   message = "The resource is already booked at that time: pick another time or another resource"
+
+  [[model.field]]
+  name = "owner"
+  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  class = "internal"
+  personal_data = true
+  default = "$user"
 
   [[model.field]]
   name = "resource_id"

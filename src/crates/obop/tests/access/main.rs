@@ -17,4 +17,5 @@ mod brand_enrol_tests;
 mod brand_http_tests;
 mod oauth_tests;
 mod passkey_tests;
+mod record_rules;
 mod setup_tests;

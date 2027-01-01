@@ -24,8 +24,20 @@ pub fn module() -> Module {
                 description: "A customer invoice; no action takes a posted invoice back to draft or cancels it",
                 read_group: "invoicing.user",
                 write_group: "invoicing.user",
-                access: None,
+                access: Some(obop_registry::Access {
+                    own: Some("owner"),
+                    see_all: vec!["invoicing.manager"],
+                    ..Default::default()
+                }),
                 fields: vec![
+                    F::new(
+                        "owner",
+                        "Login of the person responsible. Defaults to the creator. Managers can reassign it.",
+                        obop_types::DataClass::Internal,
+                        true,
+                        "invoicing.user",
+                    )
+                    .default_value("$user"),
                     F::new(
                         "sale_order_id",
                         "Source sale order id",
@@ -261,7 +273,10 @@ pub fn module() -> Module {
                 description: "One product or service on an invoice",
                 read_group: "invoicing.user",
                 write_group: "invoicing.user",
-                access: None,
+                access: Some(obop_registry::Access {
+                    via: Some("invoice_id"),
+                    ..Default::default()
+                }),
                 fields: vec![
                     F::new(
                         "invoice_id",
@@ -492,7 +507,7 @@ struct OrderInvoices {
 
 /// The invoices that name the order, and the credit notes of those that were made before a
 /// credit note kept the order (found by the credit link).
-fn order_invoices(store: &Store, order: &str) -> Result<OrderInvoices, String> {
+fn order_invoices(store: &Store, p: &Principal, order: &str) -> Result<OrderInvoices, String> {
     let mut all = rows_where(store, "invoice", "sale_order_id", order)?;
     let mut credited = BTreeSet::new();
     let mut unnamed = Vec::new();
@@ -516,11 +531,20 @@ fn order_invoices(store: &Store, order: &str) -> Result<OrderInvoices, String> {
     let mut open = Vec::new();
     let mut posted = Vec::new();
     for (id, f) in &all {
+        // The invoice is an independent record, even when its order is visible.
+        // Count all invoices for the billing invariant. Never identify an unseen
+        // invoice, or cancel another person's draft as a side effect.
+        let visible = p.allows("invoicing.user")
+            && (p.allows("invoicing.manager")
+                || word(f, "owner") == obop_commands::account_of(&p.id));
         match word(f, "state") {
             "draft"
                 if word(f, "credit_of").is_empty()
                     && rows_where(store, "invoice_credit", "credit_invoice_id", id)?.is_empty() =>
             {
+                if !visible && p.allows("invoicing.user") {
+                    return Err("an invoicing manager must resolve the billing of this order first (nothing was written)".into());
+                }
                 drafts.push(id.clone())
             }
             "posted" => {
@@ -528,6 +552,7 @@ fn order_invoices(store: &Store, order: &str) -> Result<OrderInvoices, String> {
                 let of = sums.entry(word(f, "currency").to_string()).or_default();
                 *of = of.checked_add(sum).ok_or("the order total overflows")?;
                 let number = match word(f, "number") {
+                    _ if !visible => "[restricted]".to_string(),
                     "" => id.clone(),
                     n => n.to_string(),
                 };
@@ -548,8 +573,8 @@ fn order_invoices(store: &Store, order: &str) -> Result<OrderInvoices, String> {
 }
 
 /// Why an order is not confirmed (again): it is billed already, or a draft invoice waits.
-fn confirmable(store: &Store, order: &str) -> Result<(), String> {
-    let found = order_invoices(store, order)?;
+fn confirmable(store: &Store, p: &Principal, order: &str) -> Result<(), String> {
+    let found = order_invoices(store, p, order)?;
     if !found.billed.is_empty() {
         return Err(format!(
             "the order is still billed by invoice {}; credit it before confirming the order again (nothing was written)",
@@ -567,7 +592,7 @@ fn confirmable(store: &Store, order: &str) -> Result<(), String> {
 
 /// Why an order is not cancelled, else what cancelling it also needs: its drafts go with it.
 fn cancellable(store: &Store, p: &Principal, order: &str) -> Result<Verdict, String> {
-    let found = order_invoices(store, order)?;
+    let found = order_invoices(store, p, order)?;
     if !found.billed.is_empty() {
         return Err(format!(
             "the order is still billed by invoice {}; credit it before cancelling the order (nothing was written)",
@@ -653,9 +678,9 @@ fn tie_orders(d: &Dispatcher, module: &str, store: &Store) {
             module,
             command,
             true,
-            Box::new(move |_, input| {
+            Box::new(move |p, input| {
                 if let Some(order) = moves_to(&st, "sale_order", update, "confirmed", input)? {
-                    confirmable(&st, order)?;
+                    confirmable(&st, p, order)?;
                 }
                 Ok(Verdict::default())
             }),
@@ -697,7 +722,7 @@ fn tie_orders(d: &Dispatcher, module: &str, store: &Store) {
     let st = store.clone();
     d.observe(
         module,
-        Box::new(move |id, _, input, _| {
+        Box::new(move |id, p, input, _| {
             if id != "sale_order.cancel" && id != "sale_order.update" {
                 return;
             }
@@ -712,7 +737,7 @@ fn tie_orders(d: &Dispatcher, module: &str, store: &Store) {
             {
                 return;
             }
-            if let Err(e) = cancel_drafts(&st, order) {
+            if let Err(e) = cancel_drafts(&st, p, order) {
                 eprintln!(
                     "the order was cancelled but its draft invoice could not be: {e}; cancel the draft invoice"
                 );
@@ -790,11 +815,13 @@ fn copy_customer(store: &Store, id: &str) -> Result<(), String> {
 }
 
 /// The draft invoices of a cancelled order go with it.
-fn cancel_drafts(store: &Store, order: &str) -> Result<(), String> {
-    if !row(store, "sale_order", order)?.is_some_and(|o| word(&o, "state") == "cancelled") {
+fn cancel_drafts(store: &Store, p: &Principal, order: &str) -> Result<(), String> {
+    if !p.allows("invoicing.user")
+        || !row(store, "sale_order", order)?.is_some_and(|o| word(&o, "state") == "cancelled")
+    {
         return Ok(());
     }
-    for id in order_invoices(store, order)?.drafts {
+    for id in order_invoices(store, p, order)?.drafts {
         let cancelled = BTreeMap::from([("state".to_string(), Value::text("cancelled"))]);
         store.update("invoice", &id, cancelled)?;
     }
@@ -805,6 +832,7 @@ fn cancel_drafts(store: &Store, order: &str) -> Result<(), String> {
 /// seeds are, so it has no number until it is posted.
 pub fn seed(store: &Store, order_id: &str) -> String {
     let mut fields: BTreeMap<String, Value> = [
+        ("owner".to_string(), Value::text("dev-sales")),
         ("sale_order_id".to_string(), Value::text(order_id)),
         ("state".to_string(), Value::text("draft")),
     ]
@@ -1019,7 +1047,7 @@ mod tests {
         let (d, s) = (Dispatcher::new(), Store::new());
         d.set_clock(std::sync::Arc::new(|| 1_790_000_000)); // September 2026
         register(&d, &s);
-        let user = Principal::user("u", &["invoicing.user"]);
+        let user = Principal::user("dev-sales", &["invoicing.user"]);
         let manager = Principal::user("m", &["invoicing.user", "invoicing.manager"]);
         let bot = Principal::agent(
             "a",

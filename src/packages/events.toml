@@ -1,6 +1,6 @@
 [module]
 id = "events"
-version = "0.3.0"
+version = "0.3.1"
 name = "Events"
 description = "Events of any kind with a programme and an attendee list: create an event, build its programme of items with presenters and spaces, keep the attendee list, and check people in at the door. Categories and spaces are data the manager adds."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["events", "scheduling", "attendees"]
 categories = ["services"]
 maturity = "experimental"
 requires_core = "^0.2.5"
-changelog = "Refused since 0.3.0: marking an event done before it has started. 0.3.0: an event shows its programme and its attendee list on its record; the name comes first in the attendee list and the title first in the programme list; the attendee list of the app opens on the expected guests; the question before Mark done names what can no longer be changed (machine-drafted translations). 0.2.2: the names of several records and the card text are translated into German, French, Polish, Finnish, Swedish and Spanish where they were missing (machine-drafted). 0.2.1: the spaces of a cancelled event are free again: its programme items know that their event is cancelled and no longer hold a space (events cancelled before are freed at the update). 0.2.0: initial draft. Categories, spaces, events with a programme and an attendee list, check-in at the door (machine-drafted labels)."
+changelog = "Refused since 0.3.0: marking an event done before it has started. 0.3.0: an event shows its programme and its attendee list on its record; the name comes first in the attendee list and the title first in the programme list; the attendee list of the app opens on the expected guests; the question before Mark done names what can no longer be changed (machine-drafted translations). 0.2.2: the names of several records and the card text are translated into German, French, Polish, Finnish, Swedish and Spanish where they were missing (machine-drafted). 0.2.1: the spaces of a cancelled event are free again: its programme items know that their event is cancelled and no longer hold a space (events cancelled before are freed at the update). 0.2.0: initial draft. Categories, spaces, events with a programme and an attendee list, check-in at the door (machine-drafted labels). 0.3.1: Managers can see all records. Assign owner logins to existing records before ordinary users can see them. Add team logins to members to share a record and its children."
 home = "events_event"
 
 # ── events_category ──────────────────────────────────────────────────────────
@@ -87,6 +87,11 @@ description = "An event: a concert, a lecture, a conference or any other gatheri
 read_group = "events.door"
 write_group = "events.manager"
 
+  [model.access]
+  own = "owner"
+  see_all_group = "events.manager"
+  shared_with = "members"
+
   [model.ui]
   title = "{name}"
   list = ["name", "category_id", "starts_at", "ends_at", "state", "expected_people", "arrived_people"]
@@ -133,6 +138,19 @@ write_group = "events.manager"
   key = "ends_after_start"
   expr = "ends_at > starts_at"
   message = "The event ends before it starts"
+
+  [[model.field]]
+  name = "owner"
+  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  class = "internal"
+  personal_data = true
+  default = "$user"
+
+  [[model.field]]
+  name = "members"
+  description = "Logins of people working on this record, separated by commas"
+  class = "internal"
+  personal_data = true
 
   [[model.field]]
   name = "name"
@@ -269,6 +287,9 @@ description = "An item on the programme: a talk, a performance or a session with
 read_group = "events.door"
 write_group = "events.manager"
 
+  [model.access]
+  via = "event_id"
+
   [model.ui]
   title = "{title}"
   list = ["title", "event_id", "presenter_name", "space_id", "starts_at", "ends_at"]
@@ -365,6 +386,9 @@ name = "events_attendee"
 description = "A person on the attendee list of an event, with how many people the entry covers."
 read_group = "events.door"
 write_group = "events.manager"
+
+  [model.access]
+  via = "event_id"
 
   [model.ui]
   title = "{name}"

@@ -338,12 +338,15 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
     if i.from > i.to {
         return Err("from is after to".into());
     }
-    let (pid, project) = pick(
-        &list("projects_project")?,
-        "project",
-        &i.project,
-        &["code", "name"],
-    )?;
+    let actor = Actor::of(p);
+    let mut projects = list("projects_project")?;
+    projects.retain(|(id, f)| {
+        (id == &i.project || text(f, "code") == i.project || text(f, "name") == i.project)
+            && env
+                .d
+                .record_visible(env.store, &actor, "projects_project", id)
+    });
+    let (pid, project) = pick(&projects, "project", &i.project, &["code", "name"])?;
     // The project's customer and rate stand in for what the call leaves out (projects 0.6.0).
     let rate = i
         .hourly_rate_minor
@@ -702,8 +705,8 @@ fn write_invoice(env: Env<'_>, p: &Principal, pl: &Planned) -> Result<String, St
 
 pub fn register(d: &Arc<Dispatcher>, store: &Store) {
     let m = module();
-    let st = store.clone();
-    d.register(
+    let (weak, st) = (Arc::downgrade(d), store.clone());
+    d.register_with_actor(
         &m,
         MODEL,
         "get",
@@ -718,9 +721,15 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
             if entry.is_empty() {
                 return Err("entry is required: the id of the time entry".into());
             }
+            let actor = Actor::from_input(input);
+            let d = weak.upgrade().ok_or("the dispatcher is gone")?;
+            if !d.record_visible(&st, &actor, "timesheets_entry", &entry) {
+                return Err(format!("no timesheets_entry {entry}"));
+            }
             let invoice = links(&*st.backend())?
                 .live
                 .remove(&entry)
+                .filter(|id| d.record_visible(&st, &actor, "invoice", id))
                 .unwrap_or_default();
             Ok(Value::map([
                 ("id", Value::text(&entry)),

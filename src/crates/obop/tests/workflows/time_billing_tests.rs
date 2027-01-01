@@ -190,7 +190,12 @@ fn a_dry_run_writes_nothing_and_an_agent_may_only_dry_run() {
     assert_eq!(dry["net"], json!(90_000));
     assert!(rows(&f.app, "invoice").is_empty());
     assert!(rows(&f.app, "time_billing").is_empty());
-    let groups = ["invoicing.user", "timesheets.manager"];
+    let groups = [
+        "invoicing.user",
+        "timesheets.manager",
+        "projects.user",
+        "projects.manager",
+    ];
     let agent = Principal::agent("bot", &groups, &groups);
     let m = refusal(call(
         &f.app,
@@ -470,7 +475,12 @@ fn time_that_is_not_approved_is_counted_by_state_and_names_who_has_drafts() {
     );
     assert_eq!(refusal(f.run(f.input(false))), m);
     assert_eq!(refusal(f.run(f.input(true))), m);
-    let groups = ["invoicing.user", "timesheets.manager"];
+    let groups = [
+        "invoicing.user",
+        "timesheets.manager",
+        "projects.user",
+        "projects.manager",
+    ];
     let agent = Principal::agent("bot", &groups, &groups);
     let told = refusal(call(
         &f.app,

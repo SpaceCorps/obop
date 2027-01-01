@@ -216,10 +216,12 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
     if i.invoice.is_empty() {
         return Err("invoice is required (its id or number)".into());
     }
+    let actor = Actor::of(p);
     let invoices = list("invoice")?;
     let hits: Vec<_> = invoices
         .iter()
         .filter(|(id, f)| *id == i.invoice || text(f, "number") == i.invoice)
+        .filter(|(id, _)| env.d.record_visible(env.store, &actor, "invoice", id))
         .collect();
     let (iid, inv) = match hits.as_slice() {
         [(id, f)] => (id.clone(), f.clone()),
@@ -931,8 +933,17 @@ fn tie(d: &Arc<Dispatcher>, store: &Store) {
             "invoicing",
             command,
             true,
-            Box::new(move |_, input| {
+            Box::new(move |p, input| {
                 if let (Some(x), Some(d)) = (map_of(input), dw.upgrade()) {
+                    // Let the ordinary reference check answer for missing and hidden
+                    // parents alike. The credit-note guard would reveal their kind.
+                    let parent = given(x, "invoice_id");
+                    if command.starts_with("invoice_line.")
+                        && !parent.is_empty()
+                        && !d.record_visible(&st, &Actor::of(p), "invoice", &parent)
+                    {
+                        return Ok(Verdict::default());
+                    }
                     check(&*st.backend(), &d.currency(), x)?;
                 }
                 Ok(Verdict::default())
@@ -940,13 +951,16 @@ fn tie(d: &Arc<Dispatcher>, store: &Store) {
         );
     }
     // Ahead of the generated guard, which would name the lines the note cannot lose.
-    let st = store.clone();
+    let (st, dw) = (store.clone(), Arc::downgrade(d));
     d.prepend_guard(
         "invoicing",
         "invoice.delete",
         true,
-        Box::new(move |_, input| {
-            if let Some(x) = map_of(input) {
+        Box::new(move |p, input| {
+            if let Some(x) = map_of(input)
+                && let Some(d) = dw.upgrade()
+                && d.record_visible(&st, &Actor::of(p), "invoice", &given(x, "id"))
+            {
                 note_delete(&*st.backend(), x)?;
             }
             Ok(Verdict::default())

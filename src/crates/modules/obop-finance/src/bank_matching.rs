@@ -666,6 +666,12 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         let hits: Vec<_> = invs
             .iter()
             .filter(|(id, f)| *id == i.invoice || text(f, "number") == i.invoice)
+            .filter(|(id, f)| {
+                text(f, "state") == "posted"
+                    || env
+                        .d
+                        .record_visible(env.store, &obop_commands::Actor::of(p), "invoice", id)
+            })
             .collect();
         let (iid, inv) = match hits.as_slice() {
             [h] => (h.0.clone(), h.1.clone()),

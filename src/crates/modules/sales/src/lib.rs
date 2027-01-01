@@ -17,8 +17,20 @@ pub fn module() -> Module {
                 description: "A quotation or confirmed order for a customer",
                 read_group: "sales.user",
                 write_group: "sales.user",
-                access: None,
+                access: Some(obop_registry::Access {
+                    own: Some("owner"),
+                    see_all: vec!["sales.manager"],
+                    ..Default::default()
+                }),
                 fields: vec![
+                    F::new(
+                        "owner",
+                        "Login of the person responsible. Defaults to the creator. Managers can reassign it.",
+                        obop_types::DataClass::Internal,
+                        true,
+                        "sales.user",
+                    )
+                    .default_value("$user"),
                     F::new(
                         "number",
                         "Order number such as SO-00042, assigned when the order is created",
@@ -177,7 +189,10 @@ pub fn module() -> Module {
                 description: "One product or service on a sale order",
                 read_group: "sales.user",
                 write_group: "sales.user",
-                access: None,
+                access: Some(obop_registry::Access {
+                    via: Some("order_id"),
+                    ..Default::default()
+                }),
                 fields: vec![
                     F::new(
                         "order_id",
@@ -330,6 +345,7 @@ pub fn seed(store: &Store, party_id: &str) -> String {
         .insert(
             "sale_order",
             [
+                ("owner".to_string(), Value::text("dev-sales")),
                 ("party_id".to_string(), Value::text(party_id)),
                 ("state".to_string(), Value::text("draft")),
                 ("currency".to_string(), Value::text("EUR")),
@@ -377,7 +393,7 @@ mod tests {
             .insert("party", [("name".to_string(), Value::text("Acme"))].into())
             .unwrap();
         let id = seed(&s, &party);
-        let u = Principal::user("u", &["sales.user", "invoicing.user"]);
+        let u = Principal::user("dev-sales", &["sales.user", "invoicing.user"]);
         let i = Value::map([("id", Value::text(&id))]);
         d.call(
             Surface::Rest,
@@ -483,7 +499,7 @@ mod tests {
             .insert("party", [("name".to_string(), Value::text("Acme"))].into())
             .unwrap();
         let order = seed(&s, &party);
-        let sales = Principal::user("u", &["sales.user", "invoicing.user"]);
+        let sales = Principal::user("dev-sales", &["sales.user", "invoicing.user"]);
         let manager = Principal::user("m", &["invoicing.user", "invoicing.manager"]);
         let run = |p: &Principal, cmd: &str, i: Value| {
             d.call(Surface::Rest, p, &mut Vault::new(), cmd, &i)
@@ -539,7 +555,7 @@ mod tests {
         assert!(e.contains("Add at least one line"), "{e}");
         // Without the invoicing group the confirmation is refused and nothing happens.
         let order2 = seed(&s, &party);
-        let plain = Principal::user("p", &["sales.user"]);
+        let plain = Principal::user("dev-sales", &["sales.user"]);
         let Err(CallError::Handler(e)) = run(&plain, "sale_order.confirm", by_id(&order2)) else {
             panic!()
         };

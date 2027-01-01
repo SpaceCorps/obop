@@ -44,7 +44,11 @@ impl Drop for Server {
 fn prepare(db: &str) -> Vec<String> {
     let backend = obop_storage::open(db).expect("open the database");
     let auth = Auth::with_test_params(backend.clone());
-    let groups = ["crm.user".to_string(), "base.user".to_string()];
+    let groups = [
+        "crm.user".to_string(),
+        "crm.manager".to_string(),
+        "base.user".to_string(),
+    ];
     for n in 0..LEADS {
         let mut f = obop_storage::Fields::new();
         f.insert("title".into(), json!(format!("Lead number {n}")));

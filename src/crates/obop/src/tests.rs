@@ -1604,6 +1604,14 @@ async fn a_lead_has_a_salesperson_a_phone_number_and_notes() {
     assert_eq!(roof["salesperson"], "sam", "{roof}");
     assert_eq!(roof["contact_phone"], "+46 70 000 00 00", "{roof}");
     assert_eq!(roof["notes"], "Call after five.", "{roof}");
-    let shed = new(json!({"title": "Shed", "salesperson": "ada"})).await;
-    assert_eq!(shed["salesperson"], "ada", "{shed}");
+    // Only a manager can assign a lead to another login.
+    let (s, b) = post(
+        &r,
+        Some(&sam),
+        "/api/lead/create",
+        json!({"title": "Shed", "salesperson": "ada"}),
+    )
+    .await;
+    assert_eq!(s, 400, "{b}");
+    assert!(b.to_string().contains("creator_blocked"), "{b}");
 }

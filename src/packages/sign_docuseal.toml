@@ -1,6 +1,6 @@
 [module]
 id = "sign_docuseal"
-version = "0.2.2"
+version = "0.2.3"
 name = "Sign with DocuSeal"
 description = "Receives the events of a DocuSeal server (viewed, signed, declined, expired) as records, next to the Sign app's requests. A signature request is sent to DocuSeal by the DocuSeal connector when sign_request.send runs; DocuSeal keeps the signed document and its audit trail, and the event here names the request by its reference and links to the document. The event does not move the request: a person still records the signature with the sign action, which needs approval."
 author = "SpaceCorps"
@@ -14,7 +14,7 @@ maturity = "experimental"
 requires_core = "^0.2.2"
 home = "sign_docuseal_event"
 launcher = false
-changelog = "Works with Sign 0.3 as well as 0.2."
+changelog = "Works with Sign 0.3 as well as 0.2. 0.2.3: Managers can see all records. Assign owner logins to existing records before ordinary users can see them."
 
 [module.dependencies]
 sign = ">=0.2, <0.4"
@@ -25,6 +25,10 @@ description = "One event DocuSeal reported about a signing request, written by t
 read_group = "sign_docuseal.user"
 write_group = "sign_docuseal.manager"
 
+  [model.access]
+  own = "owner"
+  see_all_group = "sign_docuseal.manager"
+
   [model.ui]
   title = "{event} · {completed_at} | {event}"
   subtitle = "{status}"
@@ -32,6 +36,13 @@ write_group = "sign_docuseal.manager"
   default_view = "list"
   menu = "main"
   menu_order = 1
+
+  [[model.field]]
+  name = "owner"
+  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  class = "internal"
+  personal_data = true
+  default = "$user"
 
   [[model.field]]
   name = "event"
