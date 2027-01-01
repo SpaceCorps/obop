@@ -22,6 +22,7 @@ import { flushSync } from "react-dom";
 import { compareText, Dialog, fmt, getCurrency, inSentence, t } from "@obop/ui";
 import {
   ACTION_ONLY_MODELS,
+  call,
   search,
   type FieldMeta,
   type ModelMeta,
@@ -47,6 +48,7 @@ import {
   titleOf,
   type PresentCtx,
 } from "../presentation.ts";
+import { nav } from "../route.ts";
 import { serverMessage } from "../serverMessage.ts";
 import { Icon } from "../ui.tsx";
 import { FollowsValue } from "./common.ts";
@@ -176,6 +178,8 @@ export function RefPicker(p: RefPickerProps) {
   const [making, setMaking] = useState(false);
   // The record the dialog saved and stays open on, as a line is added to it next (U163).
   const [saved, setSaved] = useState("");
+  // What was picked when the dialog opened.
+  const before = useRef("");
   // Why the server refused the one-click create: the full form says it (U087).
   const [refusedWith, setRefusedWith] = useState<string | undefined>(undefined);
   // ArrowDown stops once at the last record, so one press too many does not land on "Create".
@@ -208,7 +212,7 @@ export function RefPicker(p: RefPickerProps) {
   );
   const savedRow = useRecord(to, saved, rows);
   useEffect(() => {
-    if (stacked) return;
+    if (stacked) return void (before.current = current);
     setSaved("");
     setRefusedWith(undefined);
   }, [stacked]);
@@ -670,11 +674,28 @@ export function RefPicker(p: RefPickerProps) {
 
   /**
    * The form of a new record closed without saving: the name that was typed to make it goes with
-   * it, so the picker shows what it showed before and an empty new line can still go.
+   * it, so the picker shows what it showed before and an empty new line can still go. A record that
+   * was made, and whose last changes are left unsaved, is picked as it is, unless somebody has
+   * deleted it meanwhile.
    */
-  function dropStacked() {
+  async function dropStacked() {
+    const made = nav.made?.();
+    // Its own save on its way decides: it closes the form, or leaves it open with what was refused.
+    if (made?.saving) return;
+    if (made?.id) {
+      const question = t("You have unsaved changes. Leave and discard them?");
+      if (made.unsaved && !(await d.confirm(question, t("Leave and discard"), t("Keep editing"))))
+        return;
+      const r = await call(d.token, `${to}.get`, { id: made.id });
+      setStacked(null);
+      if (r.kind !== "error" || r.status !== 400) return pick(made.id);
+      d.notify(t("This record no longer exists, or you may not see it"), "error");
+      return close();
+    }
     setStacked(null);
-    close();
+    // Picked when a line was added to it, and deleted since.
+    if (saved && made?.gone) pick(before.current);
+    else close();
   }
 
   function openStacked(text: string) {

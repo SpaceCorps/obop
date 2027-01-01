@@ -78,6 +78,7 @@ import {
   type PresentCtx,
 } from "./presentation.ts";
 import { encodeState } from "./query.ts";
+import { turnsSoFar } from "./route.ts";
 import { serverMessage } from "./serverMessage.ts";
 import { Badge, Button, Dialog, Icon, IconButton } from "./ui.tsx";
 import { useServerRows } from "./useServer.ts";
@@ -93,9 +94,10 @@ const LIST_LIMIT = 50;
 /**
  * A line to open once its parent exists: the first "Add a line" on a new record saves the record,
  * which mounts a new panel for it; the new panel's section opens the line. Keyed by
- * `<parent model>:<parent id>`, the value is the child model.
+ * `<parent model>:<parent id>`, the value is the child model and when it was asked: the line opens
+ * in the form that comes next, and not when the person has left and opens the record another time.
  */
-const pendingAdd = new Map<string, string>();
+const pendingAdd = new Map<string, { child: string; turn: number }>();
 
 export function LinesSection(p: LinesSlotProps) {
   const d = useData();
@@ -517,8 +519,9 @@ function ChildSection(props: SectionProps) {
   async function add(focus = true) {
     if (!canAdd) return;
     if (creatingParent) {
-      const id = await slot.save();
-      if (id) pendingAdd.set(`${parent.name}:${id}`, model.name);
+      await slot.save((id) =>
+        pendingAdd.set(`${parent.name}:${id}`, { child: model.name, turn: turnsSoFar() }),
+      );
       return;
     }
     const key = `new-${++s.seq}`;
@@ -547,10 +550,10 @@ function ChildSection(props: SectionProps) {
   useEffect(() => {
     if (!parentId) return;
     const k = `${parent.name}:${parentId}`;
-    if (pendingAdd.get(k) === model.name) {
-      pendingAdd.delete(k);
-      void add();
-    }
+    const asked = pendingAdd.get(k);
+    if (asked?.child !== model.name) return;
+    pendingAdd.delete(k);
+    if (turnsSoFar() <= asked.turn + 1) void add();
     // Only when the parent changes: `add` reads the current rows itself.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [parentId]);
