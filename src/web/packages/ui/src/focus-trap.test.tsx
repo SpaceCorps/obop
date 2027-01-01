@@ -50,14 +50,9 @@ const pressOn = (target: Element, holder: HTMLElement) =>
   });
 const timers = () => act(() => new Promise((r) => setTimeout(r, 0)));
 
-/**
- * Press Tab (or Shift+Tab) as a browser does: where it is not stopped, focus moves on. It moves on
- * from the focused element, or from `start` where a browser knows a place jsdom does not: that of a
- * control that has gone.
- */
-async function tab(shift = false, start?: Element) {
+/** Press Tab (or Shift+Tab) as a browser does: where it is not stopped, focus moves on. */
+async function tab(shift = false) {
   const at = document.activeElement ?? document.body;
-  const from = start ?? at;
   const stops = [
     ...document.querySelectorAll<HTMLElement>(
       "a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]",
@@ -69,7 +64,7 @@ async function tab(shift = false, start?: Element) {
   if (shift) stops.reverse();
   // Read before the press: a menu takes itself away on Tab, and a browser goes on from its place.
   const side = shift ? Node.DOCUMENT_POSITION_PRECEDING : Node.DOCUMENT_POSITION_FOLLOWING;
-  const next = [...stops.filter((e) => from.compareDocumentPosition(e) & side), ...stops];
+  const next = [...stops.filter((e) => at.compareDocumentPosition(e) & side), ...stops];
   const press = new KeyboardEvent("keydown", {
     key: "Tab",
     shiftKey: shift,
@@ -282,49 +277,100 @@ describe("Tab in a dialog", () => {
     }
   });
 
-  it("goes on from the place of a control that removed itself, as the browser knows it", async () => {
-    function Line() {
-      const [picked, pick] = useState(true);
-      return (
-        <Page>
-          <Dialog title="Line" onClose={noop} footer={<button>Delete</button>}>
-            <input aria-label="Product" />
-            {picked && <button onClick={() => pick(false)}>Clear product</button>}
-            <input aria-label="Quantity" />
-          </Dialog>
-        </Page>
-      );
-    }
-    await render(<Line />);
-    // A press on text outside, then focus back in the dialog: the press says nothing any more.
-    await run(
-      () => void el("Behind").dispatchEvent(new MouseEvent("mousedown", { bubbles: true })),
+  /** A dialog whose `gone` part leaves when its button is used; Delete is its last button. */
+  function Line({ whole = false }: { whole?: boolean }) {
+    const [there, setThere] = useState(true);
+    const remove = <button onClick={() => setThere(false)}>Remove</button>;
+    return (
+      <Page>
+        <Dialog bare title="Line" onClose={noop}>
+          <input aria-label="Product" />
+          {whole && there && (
+            <div>
+              <input aria-label="Quantity" />
+              <input aria-label="Price" />
+              {remove}
+            </div>
+          )}
+          {!whole && there && remove}
+          <input aria-label="Note" />
+          <button>Delete</button>
+        </Dialog>
+      </Page>
     );
-    await focus(el("Clear product"));
-    await run(() => el("Clear product").click());
-    expect(focused()).toBe("(body)");
-    // Not to an end of the dialog, where Delete is.
-    expect((await tab(true, el("Quantity"))).defaultPrevented).toBe(false);
-    await timers();
-    expect(focused()).toBe("Product");
-    await toBody();
-    expect((await tab(false, el("Product"))).defaultPrevented).toBe(false);
-    await timers();
-    expect(focused()).toBe("Quantity");
+  }
+  const remove = () => run(() => el("Remove").click());
+
+  it.each([
+    ["the control", false],
+    ["its whole row", true],
+  ])("goes on from the place when %s has gone, without asking the browser", async (_, whole) => {
+    for (const [shift, to] of [
+      [true, "Product"],
+      [false, "Note"],
+    ] as const) {
+      await render(<Line whole={whole} key={`${shift}`} />);
+      await focus(el("Remove"));
+      await remove();
+      expect(focused()).toBe("(body)");
+      // Not to an end of the dialog, where Delete is; Firefox would go there with Shift+Tab.
+      expect((await tab(shift)).defaultPrevented).toBe(true);
+      expect(focused()).toBe(to);
+    }
   });
 
-  it("goes to an end at once from the body after a press outside, as on a toast", async () => {
+  it("goes on from a pressed button that has gone, where a press gives it no focus", async () => {
+    // Safari: the focus of a click on a button goes to the dialog round it.
+    for (const [shift, to] of [
+      [true, "Product"],
+      [false, "Note"],
+    ] as const) {
+      await render(<Line key={`${shift}`} />);
+      await focus(el("Note"));
+      await pressOn(el("Remove"), dialog("Line"));
+      await remove();
+      await tab(shift);
+      expect(focused()).toBe(to);
+    }
+  });
+
+  it("starts at the first control, not the last, when nothing is left that way", async () => {
+    function First() {
+      const [there, setThere] = useState(true);
+      return (
+        <Dialog bare title="Line" onClose={noop}>
+          {there && <button onClick={() => setThere(false)}>Remove</button>}
+          <input aria-label="Product" />
+          <button>Delete</button>
+        </Dialog>
+      );
+    }
+    await render(<First />);
+    await pressOn(el("Remove"), dialog("Line"));
+    await remove();
+    await tab(true);
+    expect(focused()).toBe("Product");
+  });
+
+  it("goes on from where the person was after a press outside, as on a toast", async () => {
     await render(
       <Page>
-        <Dialog title="Pay" onClose={noop} footer={<button>Charge</button>} />
+        <Dialog title="Pay" onClose={noop} footer={<button>Delete</button>}>
+          <input aria-label="Product" />
+        </Dialog>
+        <ToastRegion items={[{ id: 1, text: "Saved", tone: "ok" }]} onDismiss={noop} />
       </Page>,
     );
-    await run(() => {
-      el("Behind").dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
-      (document.activeElement as HTMLElement).blur();
-    });
-    expect((await tab(true)).defaultPrevented).toBe(true);
-    expect(focused()).toBe("Charge");
+    await focus(el("Product"));
+    await pressOn(el("Dismiss"), el("Dismiss"));
+    await tab(true);
+    expect(focused()).toBe("Close");
+    await focus(el("Product"));
+    // The toast is gone with its button.
+    await pressOn(el("Dismiss"), el("Dismiss"));
+    await toBody();
+    await tab(true);
+    expect(focused()).toBe("Close");
   });
 
   it("comes back in from a toast that lies over it", async () => {

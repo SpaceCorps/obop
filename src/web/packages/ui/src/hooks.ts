@@ -92,6 +92,16 @@ function tabStops(root: HTMLElement, from: Element | null) {
 }
 
 /**
+ * Where the person last was in a modal: the element, and what Tab stopped on before and after it,
+ * nearest first. Kept as the neighbours, not as a number: a whole row can go with its button.
+ */
+interface Place {
+  el: Element;
+  before: HTMLElement[];
+  after: HTMLElement[];
+}
+
+/**
  * Keep keyboard focus inside `ref` while `active` and no other trap lies over it, focus the element
  * marked `data-autofocus` (else the first control) on open and hand focus back to whatever had it
  * before on close.
@@ -110,6 +120,21 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
     const root = ref.current;
     if (!root) return;
     traps.add(root);
+    // Where the person last was. That control may go with the focus on it (a field's clear button, a
+    // removed row) or turn disabled, and not every browser then starts Tab at its place.
+    let last: Place | null = null;
+    const remember = (el: Element | null | undefined) => {
+      if (!el || el === root || topModal() !== root || !root.contains(el)) return;
+      const others = tabStops(root, el).filter((s) => s !== el);
+      const side = (way: number) => others.filter((s) => el.compareDocumentPosition(s) & way);
+      last = {
+        el,
+        before: side(root.DOCUMENT_POSITION_PRECEDING).reverse(),
+        after: side(root.DOCUMENT_POSITION_FOLLOWING),
+      };
+    };
+    const enter = (e: FocusEvent) => remember(e.target as Element);
+    root.addEventListener("focusin", enter);
     // A side sheet can switch on under an open dialog (the window made narrow): the dialog keeps
     // the focus.
     const covered = !root.contains(topModal()!);
@@ -117,7 +142,8 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
     const inside = !!now && root.contains(now);
     returnTo.current = covered ? null : inside ? opener.current : now;
     // A field that took focus itself keeps it.
-    if (!inside && !covered) {
+    if (inside) remember(now);
+    else if (!covered) {
       root.querySelector<HTMLElement>("[data-autofocus]")?.focus();
       // That one may be missing or disabled: then the first control, else the modal itself.
       if (!root.contains(document.activeElement))
@@ -125,54 +151,61 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
     }
     // Where the mouse last went down. In the modal, what takes no focus (plain text, and in Safari
     // also a button) leaves focus on what lies round it, and Tab goes on from the spot pressed.
-    let pressed: Node | null = null;
-    let outside = false;
+    let pressed: Element | null = null;
     const press = (e: MouseEvent) => {
-      pressed = e.target as Node;
-      outside = !root.contains(pressed);
-    };
-    // Focus that came back into the modal since ends what a press outside it said.
-    const enter = () => {
-      outside = false;
+      pressed = e.target as Element;
+      remember(pressed.closest?.(FOCUSABLE));
     };
     const key = (e: KeyboardEvent) => {
-      if (e.key !== "Tab" || topModal() !== root) return;
+      if (topModal() !== root) return;
       const doc = root.ownerDocument;
       const at = doc.activeElement as HTMLElement | null;
+      // Another key may take its control away: its place as it is now.
+      if (e.key !== "Tab") return remember(at);
       const stops = tabStops(root, at);
-      if (e.shiftKey) stops.reverse();
-      const way = e.shiftKey ? root.DOCUMENT_POSITION_PRECEDING : root.DOCUMENT_POSITION_FOLLOWING;
+      const back = e.shiftKey;
+      const way = back ? root.DOCUMENT_POSITION_PRECEDING : root.DOCUMENT_POSITION_FOLLOWING;
       const inside = at && root.contains(at) ? at : null;
-      const from = inside && !stops.includes(inside) && inside.contains(pressed) ? pressed : inside;
-      // Focus on the body with no press outside: what had it removed itself or turned disabled. Only
-      // the browser knows where that was, and goes on from there. Moved from here, Shift+Tab after
-      // a field's clear button would land on the dialog's last button, which may well be Delete.
-      const lost = (!at || at === doc.body) && !outside;
+      const spot =
+        pressed !== root && root.contains(pressed) && (!inside || inside.contains(pressed))
+          ? pressed
+          : null;
+      // With what the person was on gone, focus on the modal itself does not say where to go on.
+      const gone =
+        (!!pressed && !pressed.isConnected) ||
+        (!!last && (!root.contains(last.el) || !canFocus(last.el)));
       pressed = null;
-      outside = false;
-      const next =
-        from && stops.find((el) => from.compareDocumentPosition(el) & way && canFocus(el));
+      const from =
+        inside && stops.includes(inside)
+          ? inside
+          : (spot ?? (inside === root && gone ? null : inside));
+      const order = back ? [...stops].reverse() : stops;
+      // Only a few browsers know where a control that has gone was, so it is not left to them.
+      const next = from
+        ? order.find((el) => from.compareDocumentPosition(el) & way && canFocus(el))
+        : (back ? last?.before : last?.after)?.find((el) => stops.includes(el) && canFocus(el));
       // From one stop to the next the browser moves by itself (the radios of a group, the parts of a
       // date). In every other case focus is moved here: from the last stop, and from what is no stop
       // (the modal itself, a toast, the page behind), from where a browser could lead out of the
       // modal. A move made here asks for the focus ring: after a click Safari draws none.
-      if (lost || (next && stops.includes(at!))) {
+      if (next && stops.includes(at!)) {
         // Should the browser's move take focus out of the modal (Safari passes links by and, as it
-        // comes, buttons; what was lost may have been the last control), it comes back in.
+        // comes, buttons), it comes back in.
         doc.defaultView!.setTimeout(() => {
           if (!e.defaultPrevented && topModal() === root && !root.contains(doc.activeElement))
-            (next ?? stops.find(canFocus) ?? root).focus({ focusVisible: true });
+            next.focus({ focusVisible: true });
         });
         return;
       }
       e.preventDefault();
-      (next ?? stops.find(canFocus) ?? root).focus({ focusVisible: true });
+      // Past an end it goes round. From a place that is lost it does not: with nothing that way it
+      // starts at the first control, never at the last, which may well be Delete.
+      (next ?? (from ? order : stops).find(canFocus) ?? root).focus({ focusVisible: true });
     };
     // On the window, not on the modal: focus can be outside it (a button that turns disabled leaves
     // it on the body), where the modal hears no key.
     addEventListener("keydown", key, true);
     addEventListener("mousedown", press, true);
-    root.addEventListener("focusin", enter);
     return () => {
       removeEventListener("keydown", key, true);
       removeEventListener("mousedown", press, true);
