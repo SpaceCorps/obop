@@ -124,6 +124,62 @@ fn row<'a>(rows: &'a Value, id: &str) -> &'a Value {
 }
 
 #[test]
+fn extension_no_app_and_optional_support_are_real_catalogue_metadata() {
+    let extension = r#"
+[module]
+id = "connector_example"
+version = "0.1.0"
+name = "Example connector"
+description = "Independent extension"
+license = "AGPL-3.0-only"
+requires_core = "^0.2"
+launcher = false
+[module.dependencies]
+platform = "^0.2"
+[module.supported_modules]
+crm = "^0.2"
+"#
+    .to_string();
+    let (d, _) = setup(
+        vec![extension, pkg("crm", "0.2.0", "^0.2", &[])],
+        &Store::new(),
+    );
+    let market = call(
+        &d,
+        &admin(),
+        "marketplace_listing.list",
+        Value::Map(Default::default()),
+    )
+    .unwrap()
+    .value;
+    let item = row(&market, "connector_example");
+    assert_eq!(get(item, "launcher"), &Value::Bool(false));
+    assert_eq!(get(item, "installable"), &Value::Bool(true));
+    let supports = list(get(item, "supported_modules"));
+    assert_eq!(supports.len(), 1);
+    assert_eq!(text(get(&supports[0], "id")), "crm");
+    assert_eq!(get(&supports[0], "optional"), &Value::Bool(true));
+    assert_eq!(get(&supports[0], "satisfied"), &Value::Bool(false));
+    let installed = call(
+        &d,
+        &admin(),
+        "marketplace_listing.install",
+        by_id("connector_example"),
+    )
+    .unwrap();
+    assert_eq!(step_ids(&installed.value), ["connector_example:install"]);
+    assert!(!d.has_model("crm_item"));
+    let rows = call(&d, &admin(), "module.list", Value::Map(Default::default()))
+        .unwrap()
+        .value;
+    let item = row(&rows, "connector_example");
+    assert_eq!(get(item, "launcher"), &Value::Bool(false));
+    assert_eq!(list(get(item, "supported_modules")).len(), 1);
+    assert_eq!(list(get(item, "dependencies")).len(), 1);
+    assert!(list(get(item, "models")).is_empty());
+}
+
+#[test]
 fn installing_one_module_installs_its_dependencies_in_order_in_one_operation() {
     let (d, _) = setup(chain(), &Store::new());
     let r = call(&d, &admin(), "marketplace_listing.install", by_id("c")).unwrap();

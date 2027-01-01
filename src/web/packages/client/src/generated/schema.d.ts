@@ -7371,6 +7371,8 @@ export interface components {
             installed_version?: string;
             /** @description Search keywords (a list) */
             keywords?: string;
+            /** @description Whether the module has a standalone launcher app */
+            launcher?: boolean;
             /** @description SPDX licence expression, LicenseRef-... or proprietary */
             license?: string;
             /** @description spdx, custom, proprietary or none */
@@ -7395,6 +7397,8 @@ export interface components {
             summary?: string;
             /** @description Link to where support is given */
             support?: string;
+            /** @description Optional integrations with their version requirements and compatibility (a list) */
+            supported_modules?: string;
             /** @description The newer version the marketplace offers, if any */
             update_available?: string;
             /** @description Latest version */
@@ -7553,6 +7557,8 @@ export interface components {
             installed_by?: string;
             /** @description Search keywords (a list) */
             keywords?: string;
+            /** @description Whether the module has a standalone launcher app */
+            launcher?: boolean;
             /** @description SPDX licence expression, LicenseRef-... or proprietary */
             license?: string;
             /** @description spdx, custom, proprietary or none */
@@ -7589,6 +7595,8 @@ export interface components {
             summary?: string;
             /** @description Link to where support is given */
             support?: string;
+            /** @description Optional integrations with their version requirements and compatibility (a list) */
+            supported_modules?: string;
             /** @description What stops it from being removed (a list) */
             uninstall_blockers?: string;
             /** @description Whether it can be removed now */

@@ -178,6 +178,14 @@ description = "Indique si le noyau en cours d’exécution convient au module"
 label = "Dépendances"
 description = "Dépendances avec leur exigence et leur état actuel (une liste)"
 
+[labels.fr.model.module.field.supported_modules]
+label = "Intégrations facultatives"
+description = "Intégrations facultatives avec leurs exigences de version et leur compatibilité (une liste)"
+
+[labels.fr.model.module.field.launcher]
+label = "Application autonome"
+description = "Indique si le module dispose de sa propre application dans le lanceur"
+
 [labels.fr.model.module.field.dependents]
 label = "Requis par"
 description = "Identifiants des modules installés qui ont besoin de celui-ci (une liste)"
@@ -273,6 +281,14 @@ description = "Indique si le noyau en cours d’exécution convient au module"
 [labels.fr.model.marketplace_listing.field.dependencies]
 label = "Dépendances"
 description = "Dépendances avec leur exigence et leur état actuel (une liste)"
+
+[labels.fr.model.marketplace_listing.field.supported_modules]
+label = "Intégrations facultatives"
+description = "Intégrations facultatives avec leurs exigences de version et leur compatibilité (une liste)"
+
+[labels.fr.model.marketplace_listing.field.launcher]
+label = "Application autonome"
+description = "Indique si le module dispose de sa propre application dans le lanceur"
 
 [labels.fr.model.marketplace_listing.field.dependents]
 label = "Requis par"

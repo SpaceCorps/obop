@@ -4180,5 +4180,9 @@
   "Connect a model service below and switch a model on.": "Conecte abajo un servicio de modelos y active un modelo.",
   "Attach files": "Adjuntar archivos",
   "Attached files, saved in Documents:": "Archivos adjuntos, guardados en Documentos:",
-  "Remove {name}": "Quitar {name}"
+  "Remove {name}": "Quitar {name}",
+  "Extension": "Extensión",
+  "Optional integrations": "Integraciones opcionales",
+  "Optional integrations do not install or require another module.": "Las integraciones opcionales no instalan ni requieren otro módulo.",
+  "Works with {modules}": "Funciona con {modules}"
 }

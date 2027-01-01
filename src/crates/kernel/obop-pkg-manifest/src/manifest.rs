@@ -96,6 +96,9 @@ pub struct Meta {
     /// dependency on a built-in module is checked against the core version.
     #[serde(default)]
     pub dependencies: std::collections::BTreeMap<String, String>,
+    /// Optional interoperability, not a dependency, permission or installation decision.
+    #[serde(default)]
+    pub supported_modules: std::collections::BTreeMap<String, String>,
     /// Network destinations the package may reach (D41). Declarative packages run no code, so
     /// this must stay empty; the field exists so the contract is the same for later tiers.
     #[serde(default)]
@@ -1694,6 +1697,32 @@ impl Manifest {
         if m.dependencies.contains_key(&m.id) {
             return Err(format!("{} depends on itself", m.id));
         }
+        if m.supported_modules.len() > 20 {
+            return Err("a module may declare at most 20 supported modules".into());
+        }
+        for (id, req) in &m.supported_modules {
+            if !ident_ok(id) || id == &m.id {
+                return Err(format!(
+                    "[module.supported_modules]: {id:?} is not another module id"
+                ));
+            }
+            if m.dependencies.contains_key(id) {
+                return Err(format!(
+                    "[module.supported_modules] {id}: already a required dependency"
+                ));
+            }
+            if req.trim().is_empty() {
+                return Err(format!(
+                    "[module.supported_modules] {id}: the version range is empty"
+                ));
+            }
+            let r = Req::parse(req).map_err(|e| format!("[module.supported_modules] {id}: {e}"))?;
+            if !r.is_satisfiable() {
+                return Err(format!(
+                    "[module.supported_modules] {id} = {req:?} matches no version"
+                ));
+            }
+        }
         Ok(())
     }
 
@@ -1706,6 +1735,18 @@ impl Manifest {
     pub fn requirements(&self) -> Vec<Requirement> {
         self.module
             .dependencies
+            .iter()
+            .map(|(id, r)| Requirement {
+                id: id.clone(),
+                req: Req::parse(r).unwrap_or_else(|_| Req::any()),
+            })
+            .collect()
+    }
+
+    /// Optional interoperability, in id order. Never used by dependency resolution.
+    pub fn supported_requirements(&self) -> Vec<Requirement> {
+        self.module
+            .supported_modules
             .iter()
             .map(|(id, r)| Requirement {
                 id: id.clone(),
@@ -1750,6 +1791,11 @@ impl Manifest {
         for r in self.requirements() {
             if !r.req.is_bounded() {
                 out.push(format!("dependency {} = {:?}", r.id, r.req.as_str()));
+            }
+        }
+        for r in self.supported_requirements() {
+            if !r.req.is_bounded() {
+                out.push(format!("supported module {} = {:?}", r.id, r.req.as_str()));
             }
         }
         out
@@ -2095,6 +2141,11 @@ impl Manifest {
             maturity: m.maturity.clone(),
             dependencies: self
                 .requirements()
+                .into_iter()
+                .map(|r| (r.id, r.req.to_string()))
+                .collect(),
+            supported_modules: self
+                .supported_requirements()
                 .into_iter()
                 .map(|r| (r.id, r.req.to_string()))
                 .collect(),
@@ -4224,6 +4275,65 @@ write_group = "desk.manager"
             desk(SHOWS)
         );
         assert!(Manifest::parse(&ok).is_ok());
+    }
+
+    #[test]
+    fn optional_module_support_is_validated_but_not_a_dependency() {
+        let m = Manifest::parse(
+            r#"
+[module]
+id = "messaging_extension"
+version = "0.1.0"
+name = "Messaging extension"
+description = "An extension with no app of its own"
+license = "AGPL-3.0-only"
+requires_core = "^0.2"
+launcher = false
+[module.dependencies]
+base = "^0.2"
+[module.supported_modules]
+helpdesk = "^0.3"
+crm = ">=0.2, <1"
+"#,
+        )
+        .unwrap();
+        assert_eq!(m.dependency_ids(), ["base"]);
+        assert_eq!(
+            m.supported_requirements()
+                .iter()
+                .map(|r| r.id.as_str())
+                .collect::<Vec<_>>(),
+            ["crm", "helpdesk"]
+        );
+        let module = m.to_module().unwrap();
+        assert_eq!(module.meta.ui.launcher, Some(false));
+        assert!(module.models.is_empty());
+        assert_eq!(
+            module.meta.supported_modules[0],
+            ("crm".into(), ">=0.2, <1".into())
+        );
+        let described = crate::describe::describe(&[module]);
+        assert_eq!(described.packages[0].supported_modules.len(), 2);
+        for bad in [
+            "[module.supported_modules]\ncrm = \"\"",
+            "[module.supported_modules]\ncrm = \">=2, <1\"",
+            "[module.supported_modules]\n\"not an id\" = \"^0.2\"",
+            "[module.supported_modules]\nfleet = \"^0.2\"",
+            "[module.dependencies]\ncrm = \"^0.2\"\n[module.supported_modules]\ncrm = \"^0.2\"",
+        ] {
+            assert!(
+                Manifest::parse(&with_meta(bad))
+                    .unwrap_err()
+                    .contains("supported_modules"),
+                "{bad}"
+            );
+        }
+        let any = ok_meta("[module.supported_modules]\ncrm = \"*\"");
+        assert!(
+            any.unbounded()
+                .iter()
+                .any(|u| u.contains("supported module crm"))
+        );
     }
 
     #[test]

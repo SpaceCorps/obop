@@ -916,6 +916,8 @@ pub struct ModuleMeta {
     pub maturity: String,
     /// Module id and semver requirement, in declaration order.
     pub dependencies: Vec<(String, String)>,
+    /// Optional interoperability, informative only: module id and semver range.
+    pub supported_modules: Vec<(String, String)>,
     /// `[module] home` and `launcher` (D95).
     pub ui: ModuleUi,
     /// Who wrote a module that is compiled into the binary (D98); not declared for a package.
@@ -979,6 +981,7 @@ impl ModuleMeta {
                 .iter()
                 .map(|d| (d.to_string(), format!("^{major}.{minor}")))
                 .collect(),
+            supported_modules: Vec::new(),
             ui: ModuleUi::default(),
             origin: Origin::FirstParty,
         }

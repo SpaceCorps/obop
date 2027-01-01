@@ -4180,5 +4180,9 @@
   "Connect a model service below and switch a model on.": "Anslut en modelltjänst nedan och slå på en modell.",
   "Attach files": "Bifoga filer",
   "Attached files, saved in Documents:": "Bifogade filer, sparade i Dokument:",
-  "Remove {name}": "Ta bort {name}"
+  "Remove {name}": "Ta bort {name}",
+  "Extension": "Tillägg",
+  "Optional integrations": "Valfria integrationer",
+  "Optional integrations do not install or require another module.": "Valfria integrationer installerar eller kräver inte någon annan modul.",
+  "Works with {modules}": "Fungerar med {modules}"
 }

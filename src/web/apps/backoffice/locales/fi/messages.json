@@ -4180,5 +4180,9 @@
   "Connect a model service below and switch a model on.": "Yhdistä alla mallipalvelu ja ota malli käyttöön.",
   "Attach files": "Liitä tiedostoja",
   "Attached files, saved in Documents:": "Liitetyt tiedostot, tallennettu Asiakirjoihin:",
-  "Remove {name}": "Poista {name}"
+  "Remove {name}": "Poista {name}",
+  "Extension": "Laajennus",
+  "Optional integrations": "Valinnaiset integraatiot",
+  "Optional integrations do not install or require another module.": "Valinnaiset integraatiot eivät asenna tai edellytä muita moduuleja.",
+  "Works with {modules}": "Toimii seuraavien kanssa: {modules}"
 }

@@ -4180,5 +4180,9 @@
   "Connect a model service below and switch a model on.": "machine-drafted",
   "Attach files": "machine-drafted",
   "Attached files, saved in Documents:": "machine-drafted",
-  "Remove {name}": "machine-drafted"
+  "Remove {name}": "machine-drafted",
+  "Extension": "machine-drafted",
+  "Optional integrations": "machine-drafted",
+  "Optional integrations do not install or require another module.": "machine-drafted",
+  "Works with {modules}": "machine-drafted"
 }
