@@ -220,7 +220,7 @@ impl Maker<'_> {
                 open.push(to.to_string());
                 let input = self.input(to, None, open);
                 open.pop();
-                m.insert(f.name.to_string(), Value::text(self.create(to, input)));
+                m.insert(f.name.to_string(), Value::text(&self.create(to, input)));
                 continue;
             }
             // Computed values, numbers and read-only fields (D95) are the system's to give.
