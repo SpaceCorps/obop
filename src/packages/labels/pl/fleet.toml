@@ -61,6 +61,10 @@ in_service = "W użyciu"
 maintenance = "W warsztacie"
 retired = "Wycofany"
 
+[labels.pl.model.fleet_vehicle.field.owner]
+label = "Osoba odpowiedzialna"
+description = "Nazwa użytkownika osoby odpowiedzialnej. Domyślnie jest to osoba, która utworzyła wpis. Kierownicy mogą przypisać wpis innej osobie."
+
 [labels.pl.model.fleet_vehicle.action.dispatch]
 label = "Wydaj"
 description = "Wydaje dostępny pojazd do użytku"
@@ -105,6 +109,10 @@ description = "Status kierowcy: aktywny, zawieszony"
 [labels.pl.model.fleet_vehicle_driver.field.state.options]
 active = "Aktywny"
 suspended = "Zawieszony"
+
+[labels.pl.model.fleet_vehicle_driver.field.owner]
+label = "Osoba odpowiedzialna"
+description = "Nazwa użytkownika osoby odpowiedzialnej. Domyślnie jest to osoba, która utworzyła wpis. Kierownicy mogą przypisać wpis innej osobie."
 
 [labels.pl.model.fleet_vehicle_driver.action.suspend]
 label = "Zawieś"

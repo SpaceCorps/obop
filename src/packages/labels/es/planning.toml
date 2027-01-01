@@ -79,6 +79,14 @@ open = "Sin publicar"
 published = "Publicado"
 confirmed = "Confirmado"
 
+[labels.es.model.planning_shift.field.owner]
+label = "Responsable"
+description = "Nombre de usuario del empleado asignado si está vinculado al registro. En caso contrario, se usa el de quien creó el registro."
+
+[labels.es.model.planning_shift.field.open_to_all]
+label = "Abierto a todos"
+description = "¿Pueden acceder a este registro todas las personas con el rol correspondiente en la aplicación?"
+
 [labels.es.model.planning_shift.action.publish]
 label = "Publicar"
 description = "Publicar el turno para el empleado asignado o, si está libre, para todos"

@@ -54,6 +54,14 @@ draft = "Entwurf"
 published = "Veröffentlicht"
 archived = "Archiviert"
 
+[labels.de.model.knowledge_article.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
+
+[labels.de.model.knowledge_article.field.open_to_all]
+label = "Für alle zugänglich"
+description = "Dürfen alle mit der entsprechenden App-Rolle auf diesen Eintrag zugreifen?"
+
 [labels.de.model.knowledge_article.action.publish]
 label = "Veröffentlichen"
 description = "Den Artikel veröffentlichen (nur Manager)"

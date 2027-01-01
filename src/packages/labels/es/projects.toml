@@ -53,6 +53,14 @@ planned = "Planificado"
 active = "Activo"
 done = "Terminado"
 
+[labels.es.model.projects_project.field.owner]
+label = "Responsable"
+description = "Nombre de usuario de la persona responsable. Por defecto, se asigna a quien crea el registro. Los responsables de gestión pueden reasignarlo."
+
+[labels.es.model.projects_project.field.members]
+label = "Miembros"
+description = "Nombres de usuario de las personas que trabajan en este registro, separados por comas"
+
 [labels.es.model.projects_project.action.start]
 label = "Iniciar"
 description = "Pasar un proyecto planificado a activo"

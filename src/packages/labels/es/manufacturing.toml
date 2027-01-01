@@ -50,6 +50,10 @@ name = "Orden de fabricación"
 plural = "Órdenes de fabricación"
 description = "Una instrucción para producir una cantidad de un producto"
 
+[labels.es.model.manufacturing_order.field.owner]
+label = "Responsable"
+description = "Nombre de usuario de la persona responsable. Por defecto, se asigna a quien crea el registro. Los responsables de gestión pueden reasignarlo."
+
 [labels.es.model.manufacturing_order.guard]
 message = "Una orden de fabricación terminada o cancelada no se puede modificar."
 

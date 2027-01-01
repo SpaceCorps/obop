@@ -63,6 +63,14 @@ name = "Gerät"
 plural = "Geräte"
 description = "Ein Gerät des Unternehmens, von obop nummeriert, und wer es hat"
 
+[labels.de.model.equipment_item.field.members]
+label = "Mitwirkende"
+description = "Benutzernamen der Personen, die an diesem Eintrag arbeiten, durch Kommas getrennt"
+
+[labels.de.model.equipment_item.field.open_to_all]
+label = "Für alle zugänglich"
+description = "Dürfen alle mit der entsprechenden App-Rolle auf diesen Eintrag zugreifen?"
+
 [labels.de.model.equipment_item.section.item]
 label = "Gerät"
 
@@ -567,6 +575,14 @@ description = "Wann er geändert wurde"
 name = "Softwaretool"
 plural = "Softwaretools"
 description = "Software, für die das Unternehmen zahlt: der Preis für alle Lizenzen, wie viele bezahlt und wie viele genutzt werden"
+
+[labels.de.model.equipment_software_tool.field.members]
+label = "Mitwirkende"
+description = "Benutzernamen der Personen, die an diesem Eintrag arbeiten, durch Kommas getrennt"
+
+[labels.de.model.equipment_software_tool.field.open_to_all]
+label = "Für alle zugänglich"
+description = "Dürfen alle mit der entsprechenden App-Rolle auf diesen Eintrag zugreifen?"
 
 [labels.de.model.equipment_software_tool.section.tool]
 label = "Tool"

@@ -34,6 +34,10 @@ name = "Rendez-vous"
 plural = "Rendez-vous"
 description = "La réservation d’une ressource à un moment donné"
 
+[labels.fr.model.appointments_appointment.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."
+
 [labels.fr.model.appointments_appointment.guard]
 message = "Un rendez-vous terminé, annulé ou manqué ne peut pas être modifié. Prenez plutôt un nouveau rendez-vous."
 

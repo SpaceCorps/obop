@@ -53,6 +53,14 @@ planned = "Prévu"
 active = "Actif"
 done = "Terminé"
 
+[labels.fr.model.projects_project.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."
+
+[labels.fr.model.projects_project.field.members]
+label = "Membres"
+description = "Identifiants des personnes qui travaillent sur cette fiche, séparés par des virgules"
+
 [labels.fr.model.projects_project.action.start]
 label = "Démarrer"
 description = "Fait passer un projet prévu à l’état actif"

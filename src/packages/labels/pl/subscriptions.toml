@@ -42,6 +42,10 @@ name = "Subskrypcja"
 plural = "Subskrypcje"
 description = "Cykliczna subskrypcja planu, którą ma klient"
 
+[labels.pl.model.subscriptions_subscription.field.owner]
+label = "Osoba odpowiedzialna"
+description = "Nazwa użytkownika osoby odpowiedzialnej. Domyślnie jest to osoba, która utworzyła wpis. Kierownicy mogą przypisać wpis innej osobie."
+
 [labels.pl.model.subscriptions_subscription.guard]
 message = "Anulowanej subskrypcji nie można zmienić. Zamiast tego utwórz nową."
 

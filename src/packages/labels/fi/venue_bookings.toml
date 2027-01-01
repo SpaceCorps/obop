@@ -23,6 +23,10 @@ name = "Varaus"
 plural = "Varaukset"
 description = "Esiintyjän varaus lavalle tiettynä päivänä ja kellonaikana."
 
+[labels.fi.model.venue_bookings_booking.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
+
 [labels.fi.model.venue_bookings_booking.guard]
 message = "Toteutunutta, peruutettua tai saapumatta jäänyttä varausta ei voi muuttaa. Käytä kumoa-toimintoa palauttaaksesi sen."
 

@@ -63,6 +63,14 @@ name = "Equipo"
 plural = "Equipos"
 description = "Un equipo de la empresa, numerado por obop, y quién lo tiene"
 
+[labels.es.model.equipment_item.field.members]
+label = "Miembros"
+description = "Nombres de usuario de las personas que trabajan en este registro, separados por comas"
+
+[labels.es.model.equipment_item.field.open_to_all]
+label = "Abierto a todos"
+description = "¿Pueden acceder a este registro todas las personas con el rol correspondiente en la aplicación?"
+
 [labels.es.model.equipment_item.section.item]
 label = "Equipo"
 
@@ -567,6 +575,14 @@ description = "Cuándo se cambió"
 name = "Herramienta de software"
 plural = "Herramientas de software"
 description = "Software que paga la empresa: el precio de todas sus licencias, cuántas se pagan y cuántas se usan"
+
+[labels.es.model.equipment_software_tool.field.members]
+label = "Miembros"
+description = "Nombres de usuario de las personas que trabajan en este registro, separados por comas"
+
+[labels.es.model.equipment_software_tool.field.open_to_all]
+label = "Abierto a todos"
+description = "¿Pueden acceder a este registro todas las personas con el rol correspondiente en la aplicación?"
 
 [labels.es.model.equipment_software_tool.section.tool]
 label = "Herramienta"

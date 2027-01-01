@@ -208,6 +208,10 @@ name = "Pedido web"
 plural = "Pedidos web"
 description = "Un pedido hecho online"
 
+[labels.es.model.ecommerce_order.field.owner]
+label = "Responsable"
+description = "Nombre de usuario de la persona responsable. Por defecto, se asigna a quien crea el registro. Los responsables de gestión pueden reasignarlo."
+
 [labels.es.model.ecommerce_order.guard]
 message = "Un pedido entregado, cancelado o reembolsado no se puede modificar, salvo su contacto y su número de seguimiento."
 

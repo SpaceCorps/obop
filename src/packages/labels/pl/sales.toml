@@ -7,6 +7,10 @@ name = "Oferta / zamówienie"
 plural = "Oferty i zamówienia"
 description = "Oferta lub potwierdzone zamówienie dla klienta"
 
+[labels.pl.model.sale_order.field.owner]
+label = "Osoba odpowiedzialna"
+description = "Nazwa użytkownika osoby odpowiedzialnej. Domyślnie jest to osoba, która utworzyła wpis. Kierownicy mogą przypisać wpis innej osobie."
+
 [labels.pl.model.sale_order.guard]
 message = "Potwierdzonego zamówienia nie można zmienić. Anuluj je, aby je poprawić."
 

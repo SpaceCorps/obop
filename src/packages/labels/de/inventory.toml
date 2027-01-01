@@ -85,6 +85,10 @@ name = "Lagerbewegung"
 plural = "Lagerbewegungen"
 description = "Eine Bewegung eines Produkts zwischen Lagerorten oder in das Unternehmen hinein oder aus ihm heraus"
 
+[labels.de.model.inventory_move.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
+
 [labels.de.model.inventory_move.guard]
 message = "Eine erledigte oder stornierte Bewegung kann nicht geändert werden. Legen Sie eine neue Bewegung an, um den Bestand zu korrigieren."
 

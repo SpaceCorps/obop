@@ -20,6 +20,14 @@ description = "Qué reciben los suscriptores"
 label = "Público"
 description = "Indica si los visitantes pueden suscribirse por sí mismos"
 
+[labels.es.model.email_marketing_list.field.owner]
+label = "Responsable"
+description = "Nombre de usuario de la persona responsable. Por defecto, se asigna a quien crea el registro. Los responsables de gestión pueden reasignarlo."
+
+[labels.es.model.email_marketing_list.field.members]
+label = "Miembros"
+description = "Nombres de usuario de las personas que trabajan en este registro, separados por comas"
+
 [labels.es.model.email_marketing_contact]
 name = "Contacto"
 plural = "Contactos"

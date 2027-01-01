@@ -8,6 +8,14 @@ name = "Sivu"
 plural = "Sivut"
 description = "Verkkosivuston sivu"
 
+[labels.fi.model.website_page.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
+
+[labels.fi.model.website_page.field.open_to_all]
+label = "Avoin kaikille"
+description = "Onko kaikilla sovelluksen roolin saaneilla käyttäjillä pääsy tähän tietueeseen?"
+
 [labels.fi.model.website_page.guard]
 message = "Arkistoitu sivu on poistettu käytöstä lopullisesti. Tee uusi sivu sen tilalle."
 
@@ -99,6 +107,14 @@ description = "Aukeaako linkki uuteen ikkunaan"
 name = "Blogikirjoitus"
 plural = "Blogikirjoitukset"
 description = "Blogikirjoitus"
+
+[labels.fi.model.website_blog_post.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
+
+[labels.fi.model.website_blog_post.field.open_to_all]
+label = "Avoin kaikille"
+description = "Onko kaikilla sovelluksen roolin saaneilla käyttäjillä pääsy tähän tietueeseen?"
 
 [labels.fi.model.website_blog_post.guard]
 message = "Arkistoitu kirjoitus on poistettu käytöstä lopullisesti. Kirjoita uusi sen tilalle."
@@ -203,6 +219,10 @@ description = "Käsittelyn tila: uusi, käsitelty, roskaposti"
 new = "Uusi"
 handled = "Käsitelty"
 spam = "Roskaposti"
+
+[labels.fi.model.website_form_submission.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
 
 [labels.fi.model.website_form_submission.action.handle]
 label = "Merkitse käsitellyksi"

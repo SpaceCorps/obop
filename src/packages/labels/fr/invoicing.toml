@@ -7,6 +7,10 @@ name = "Facture client"
 plural = "Factures clients"
 description = "Une facture client ; aucune action ne remet en brouillon ni n’annule une facture validée"
 
+[labels.fr.model.invoice.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."
+
 [labels.fr.model.invoice.guard]
 message = "Une facture validée ou annulée ne peut pas être modifiée."
 

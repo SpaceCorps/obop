@@ -208,6 +208,10 @@ name = "Webbestellung"
 plural = "Webbestellungen"
 description = "Eine online aufgegebene Bestellung"
 
+[labels.de.model.ecommerce_order.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
+
 [labels.de.model.ecommerce_order.guard]
 message = "Eine gelieferte, stornierte oder erstattete Bestellung kann nicht geändert werden, nur ihr Kontakt und ihre Sendungsnummer."
 

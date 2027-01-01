@@ -71,7 +71,10 @@ fn every_existing_model_has_the_default_extensions() {
             assert_eq!(
                 bare(&def.ext),
                 ModelExt {
-                    commands_only: m.id == "observability" && def.name == "observation",
+                    commands_only: matches!(
+                        (m.id.as_str(), def.name),
+                        ("observability", "observation") | ("platform", "business")
+                    ),
                     ..ModelExt::default()
                 },
                 "built-in model {}",
@@ -512,7 +515,7 @@ fn the_tree_list_and_plan_commands_run() {
     let t = app.installer.tree(Some("timesheets")).unwrap();
     assert!(t.contains("timesheets 0.6.1"), "{t}");
     assert!(
-        t.contains("projects >=0.3, <1  [not installed, marketplace offers 0.6.3]"),
+        t.contains("projects >=0.3, <1  [not installed, marketplace offers 0.6.4]"),
         "{t}"
     );
     let t = app.installer.tree(Some("field_service")).unwrap();

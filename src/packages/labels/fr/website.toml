@@ -8,6 +8,14 @@ name = "Page"
 plural = "Pages"
 description = "Une page du site web"
 
+[labels.fr.model.website_page.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."
+
+[labels.fr.model.website_page.field.open_to_all]
+label = "Accessible à tous"
+description = "Toute personne disposant du rôle requis dans l’application peut-elle accéder à cette fiche ?"
+
 [labels.fr.model.website_page.guard]
 message = "Une page archivée est retirée définitivement. Créez une nouvelle page pour la remplacer."
 
@@ -99,6 +107,14 @@ description = "Indique si le lien s’ouvre dans une nouvelle fenêtre"
 name = "Article de blog"
 plural = "Articles de blog"
 description = "Un article de blog"
+
+[labels.fr.model.website_blog_post.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."
+
+[labels.fr.model.website_blog_post.field.open_to_all]
+label = "Accessible à tous"
+description = "Toute personne disposant du rôle requis dans l’application peut-elle accéder à cette fiche ?"
 
 [labels.fr.model.website_blog_post.guard]
 message = "Un article archivé est retiré définitivement. Écrivez un nouvel article pour le remplacer."
@@ -203,6 +219,10 @@ description = "Statut de traitement : nouveau, traité, spam"
 new = "Nouveau"
 handled = "Traité"
 spam = "Spam"
+
+[labels.fr.model.website_form_submission.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."
 
 [labels.fr.model.website_form_submission.action.handle]
 label = "Traiter"

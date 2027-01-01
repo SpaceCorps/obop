@@ -8,6 +8,10 @@ name = "Uppdrag"
 plural = "Uppdrag"
 description = "Ett uppdrag hos en kund"
 
+[labels.sv.model.field_service_job.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den tilldelade medarbetaren om en medarbetare är kopplad till posten. Annars används användarnamnet för den som skapade posten."
+
 [labels.sv.model.field_service_job.guard]
 message = "Ett underskrivet, klart eller annullerat uppdrag kan inte ändras. En ansvarig för fältservice kan ta bort underskriften på ett underskrivet uppdrag med ”Ändra efter underskrift”; för ett klart uppdrag planerar du ett uppföljande uppdrag."
 

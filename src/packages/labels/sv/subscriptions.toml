@@ -42,6 +42,10 @@ name = "Abonnemang"
 plural = "Abonnemang"
 description = "En kunds återkommande abonnemang på en plan"
 
+[labels.sv.model.subscriptions_subscription.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
+
 [labels.sv.model.subscriptions_subscription.guard]
 message = "Ett uppsagt abonnemang kan inte ändras. Starta ett nytt abonnemang i stället."
 

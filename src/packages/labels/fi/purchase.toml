@@ -37,6 +37,10 @@ name = "Ostotilaus"
 plural = "Ostotilaukset"
 description = "Pyyntö toimittajalle toimittaa tavaroita tai palveluja"
 
+[labels.fi.model.purchase_order.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
+
 [labels.fi.model.purchase_order.guard]
 message = "Vahvistettua, vastaanotettua tai peruutettua tilausta ei voi muuttaa, paitsi muistiinpanoja, odotettua saapumispäivää ja vastaanottopaikkaa."
 

@@ -7,6 +7,10 @@ name = "Faktura"
 plural = "Faktury sprzedaży"
 description = "Faktura sprzedaży dla klienta; żadna akcja nie cofa wystawionej faktury do wersji roboczej ani jej nie anuluje"
 
+[labels.pl.model.invoice.field.owner]
+label = "Osoba odpowiedzialna"
+description = "Nazwa użytkownika osoby odpowiedzialnej. Domyślnie jest to osoba, która utworzyła wpis. Kierownicy mogą przypisać wpis innej osobie."
+
 [labels.pl.model.invoice.guard]
 message = "Wystawionej lub anulowanej faktury nie można zmienić."
 

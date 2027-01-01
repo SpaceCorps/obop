@@ -63,6 +63,14 @@ name = "Appareil"
 plural = "Appareils"
 description = "Un appareil que possède l’entreprise, numéroté par obop, et qui le détient"
 
+[labels.fr.model.equipment_item.field.members]
+label = "Membres"
+description = "Identifiants des personnes qui travaillent sur cette fiche, séparés par des virgules"
+
+[labels.fr.model.equipment_item.field.open_to_all]
+label = "Accessible à tous"
+description = "Toute personne disposant du rôle requis dans l’application peut-elle accéder à cette fiche ?"
+
 [labels.fr.model.equipment_item.section.item]
 label = "Appareil"
 
@@ -567,6 +575,14 @@ description = "Quand il a été modifié"
 name = "Outil logiciel"
 plural = "Outils logiciels"
 description = "Un logiciel que l’entreprise paie : le prix de toutes ses licences, combien sont payées et combien sont utilisées"
+
+[labels.fr.model.equipment_software_tool.field.members]
+label = "Membres"
+description = "Identifiants des personnes qui travaillent sur cette fiche, séparés par des virgules"
+
+[labels.fr.model.equipment_software_tool.field.open_to_all]
+label = "Accessible à tous"
+description = "Toute personne disposant du rôle requis dans l’application peut-elle accéder à cette fiche ?"
 
 [labels.fr.model.equipment_software_tool.section.tool]
 label = "Outil"

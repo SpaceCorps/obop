@@ -34,6 +34,10 @@ name = "Cita"
 plural = "Citas"
 description = "Una reserva de un recurso a una hora determinada"
 
+[labels.es.model.appointments_appointment.field.owner]
+label = "Responsable"
+description = "Nombre de usuario de la persona responsable. Por defecto, se asigna a quien crea el registro. Los responsables de gestión pueden reasignarlo."
+
 [labels.es.model.appointments_appointment.guard]
 message = "Una cita realizada, cancelada o a la que nadie se presentó no se puede modificar. Reserva una nueva."
 

@@ -79,6 +79,14 @@ open = "Nieopublikowana"
 published = "Opublikowana"
 confirmed = "Potwierdzona"
 
+[labels.pl.model.planning_shift.field.owner]
+label = "Osoba odpowiedzialna"
+description = "Nazwa użytkownika przypisanego pracownika, jeśli powiązano jego kartę. W przeciwnym razie nazwa użytkownika osoby, która utworzyła wpis."
+
+[labels.pl.model.planning_shift.field.open_to_all]
+label = "Dostęp dla wszystkich"
+description = "Czy każdy z odpowiednią rolą w aplikacji ma dostęp do tego wpisu?"
+
 [labels.pl.model.planning_shift.action.publish]
 label = "Opublikuj"
 description = "Publikuje zmianę dla przypisanego pracownika lub dla wszystkich, gdy jest nieobsadzona"

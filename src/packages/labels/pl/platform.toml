@@ -1359,3 +1359,52 @@ description = "Wynik status, gdy podano caller: wywołania tego wywołującego w
 [labels.pl.model.route_owner.action.status]
 label = "Status"
 description = "Tylko odczyt: wszystkie trasy z drzew tras modułów z właścicielem, wywołaniami z ostatnich 28 dni według właściciela (instancja lub usługa nadrzędna) i informacją, czy trasa otwarta nie ma limitu na adres. Podaj id, aby zobaczyć jedną trasę, i caller, aby zobaczyć wywołania jednego wywołującego. Trasa bez wywołań przez 28 dni ma idle"
+
+[labels.pl.model.business]
+name = "Eksport danych firmy"
+plural = "Eksporty danych firmy"
+description = "Prywatny eksport danych firmy dla osoby z uprawnieniem api.export_owner"
+
+[labels.pl.model.business.field.state]
+label = "Stan"
+description = "W toku, gotowy lub zakończony niepowodzeniem"
+
+[labels.pl.model.business.field.expires_at]
+label = "Termin ważności"
+description = "Czas UTC, po którym pobieranie nie będzie już możliwe"
+
+[labels.pl.model.business.field.chunks]
+label = "Liczba części"
+description = "Liczba części pliku TAR"
+
+[labels.pl.model.business.field.part]
+label = "Numer części"
+description = "Numer części liczony od zera"
+
+[labels.pl.model.business.field.bytes]
+label = "Rozmiar pliku"
+description = "Rozmiar pliku TAR w bajtach"
+
+[labels.pl.model.business.field.sha256]
+label = "Suma kontrolna SHA-256"
+description = "Suma kontrolna SHA-256 całego pliku TAR"
+
+[labels.pl.model.business.field.data]
+label = "Dane części"
+description = "Jedna część zakodowana w formacie base64, dostępna tylko dla osoby, która zleciła eksport"
+
+[labels.pl.model.business.field.wait]
+label = "Czekaj na zakończenie"
+description = "Czekaj w tym procesie na zakończenie eksportu"
+
+[labels.pl.model.business.action.export]
+label = "Rozpocznij eksport"
+description = "Rozpocznij prywatny eksport w nowej sesji. Przy lokalnym wywołaniu z wiersza poleceń podaj wait=true"
+
+[labels.pl.model.business.action.status]
+label = "Sprawdź stan"
+description = "Sprawdź eksport według identyfikatora w sesji, w której go zlecono"
+
+[labels.pl.model.business.action.download]
+label = "Pobierz część"
+description = "Odczytaj część gotowego pliku TAR na podstawie identyfikatora i numeru części liczonego od zera"

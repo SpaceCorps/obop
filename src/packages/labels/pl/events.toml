@@ -40,6 +40,14 @@ name = "Wydarzenie"
 plural = "Wydarzenia"
 description = "Wydarzenie: koncert, wykład, konferencja lub inne spotkanie z nazwą, terminem, programem i listą uczestników."
 
+[labels.pl.model.events_event.field.owner]
+label = "Osoba odpowiedzialna"
+description = "Nazwa użytkownika osoby odpowiedzialnej. Domyślnie jest to osoba, która utworzyła wpis. Kierownicy mogą przypisać wpis innej osobie."
+
+[labels.pl.model.events_event.field.members]
+label = "Współpracownicy"
+description = "Nazwy użytkowników osób pracujących nad tym wpisem, oddzielone przecinkami"
+
 [labels.pl.model.events_event.guard]
 message = "Zakończonego lub anulowanego wydarzenia nie można zmienić."
 

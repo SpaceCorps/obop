@@ -7,6 +7,10 @@ name = "Offert/order"
 plural = "Offerter och order"
 description = "En offert eller bekräftad order till en kund"
 
+[labels.sv.model.sale_order.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
+
 [labels.sv.model.sale_order.guard]
 message = "En bekräftad order kan inte ändras. Annullera den för att rätta den."
 

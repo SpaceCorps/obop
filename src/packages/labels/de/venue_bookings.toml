@@ -23,6 +23,10 @@ name = "Buchung"
 plural = "Buchungen"
 description = "Die Buchung eines Künstlers auf einer Bühne zu einem bestimmten Termin."
 
+[labels.de.model.venue_bookings_booking.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
+
 [labels.de.model.venue_bookings_booking.guard]
 message = "Eine gespielte, stornierte oder nicht erschienene Buchung kann nicht geändert werden. Verwenden Sie eine Rückgängig-Aktion, um sie zurückzusetzen."
 

@@ -61,6 +61,10 @@ in_service = "En service"
 maintenance = "En maintenance"
 retired = "Réformé"
 
+[labels.fr.model.fleet_vehicle.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."
+
 [labels.fr.model.fleet_vehicle.action.dispatch]
 label = "Mettre en service"
 description = "Met en service un véhicule disponible"
@@ -105,6 +109,10 @@ description = "Statut du conducteur : actif, suspendu"
 [labels.fr.model.fleet_vehicle_driver.field.state.options]
 active = "Actif"
 suspended = "Suspendu"
+
+[labels.fr.model.fleet_vehicle_driver.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."
 
 [labels.fr.model.fleet_vehicle_driver.action.suspend]
 label = "Suspendre"

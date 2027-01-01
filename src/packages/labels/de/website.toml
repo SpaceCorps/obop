@@ -8,6 +8,14 @@ name = "Seite"
 plural = "Seiten"
 description = "Eine Seite der Website"
 
+[labels.de.model.website_page.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
+
+[labels.de.model.website_page.field.open_to_all]
+label = "Für alle zugänglich"
+description = "Dürfen alle mit der entsprechenden App-Rolle auf diesen Eintrag zugreifen?"
+
 [labels.de.model.website_page.guard]
 message = "Eine archivierte Seite ist endgültig offline. Legen Sie als Ersatz eine neue Seite an."
 
@@ -99,6 +107,14 @@ description = "Ob der Link in einem neuen Fenster geöffnet wird"
 name = "Blogbeitrag"
 plural = "Blogbeiträge"
 description = "Ein Beitrag im Blog"
+
+[labels.de.model.website_blog_post.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
+
+[labels.de.model.website_blog_post.field.open_to_all]
+label = "Für alle zugänglich"
+description = "Dürfen alle mit der entsprechenden App-Rolle auf diesen Eintrag zugreifen?"
 
 [labels.de.model.website_blog_post.guard]
 message = "Ein archivierter Beitrag ist endgültig offline. Schreiben Sie als Ersatz einen neuen Beitrag."
@@ -203,6 +219,10 @@ description = "Bearbeitungsstatus: neu, bearbeitet, Spam"
 new = "Neu"
 handled = "Bearbeitet"
 spam = "Spam"
+
+[labels.de.model.website_form_submission.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
 
 [labels.de.model.website_form_submission.action.handle]
 label = "Als bearbeitet markieren"

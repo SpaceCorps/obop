@@ -54,6 +54,14 @@ draft = "Wersja robocza"
 published = "Opublikowany"
 archived = "Zarchiwizowany"
 
+[labels.pl.model.knowledge_article.field.owner]
+label = "Osoba odpowiedzialna"
+description = "Nazwa użytkownika osoby odpowiedzialnej. Domyślnie jest to osoba, która utworzyła wpis. Kierownicy mogą przypisać wpis innej osobie."
+
+[labels.pl.model.knowledge_article.field.open_to_all]
+label = "Dostęp dla wszystkich"
+description = "Czy każdy z odpowiednią rolą w aplikacji ma dostęp do tego wpisu?"
+
 [labels.pl.model.knowledge_article.action.publish]
 label = "Opublikuj"
 description = "Publikuje artykuł (tylko kierownik)"

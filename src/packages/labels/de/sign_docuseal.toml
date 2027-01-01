@@ -31,3 +31,7 @@ description = "Adresse des unterschriebenen Dokuments auf dem DocuSeal-Server; z
 [labels.de.model.sign_docuseal_event.field.completed_at]
 label = "Abgeschlossen am"
 description = "Wann der Unterzeichner laut DocuSeal fertig war, so wie DocuSeal es geschrieben hat"
+
+[labels.de.model.sign_docuseal_event.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."

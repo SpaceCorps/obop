@@ -54,6 +54,14 @@ draft = "Utkast"
 published = "Publicerad"
 archived = "Arkiverad"
 
+[labels.sv.model.knowledge_article.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
+
+[labels.sv.model.knowledge_article.field.open_to_all]
+label = "Öppen för alla"
+description = "Har alla med rätt roll i appen åtkomst till posten?"
+
 [labels.sv.model.knowledge_article.action.publish]
 label = "Publicera"
 description = "Publicera artikeln (endast ansvarig)"

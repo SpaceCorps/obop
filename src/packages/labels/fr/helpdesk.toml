@@ -39,6 +39,10 @@ name = "Ticket"
 plural = "Tickets"
 description = "Une demande d’assistance d’un client"
 
+[labels.fr.model.helpdesk_ticket.field.open_to_all]
+label = "Accessible à tous"
+description = "Toute personne disposant du rôle requis dans l’application peut-elle accéder à cette fiche ?"
+
 [labels.fr.model.helpdesk_ticket.guard]
 message = "Un ticket clôturé ne peut pas être modifié. Ouvrez un nouveau ticket si le problème revient."
 

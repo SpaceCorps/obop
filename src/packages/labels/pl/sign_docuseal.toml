@@ -31,3 +31,7 @@ description = "Adres podpisanego dokumentu na serwerze DocuSeal; aby go otworzy�
 [labels.pl.model.sign_docuseal_event.field.completed_at]
 label = "Czas zakończenia"
 description = "Kiedy według DocuSeal podpisujący skończył, w zapisie DocuSeal"
+
+[labels.pl.model.sign_docuseal_event.field.owner]
+label = "Osoba odpowiedzialna"
+description = "Nazwa użytkownika osoby odpowiedzialnej. Domyślnie jest to osoba, która utworzyła wpis. Kierownicy mogą przypisać wpis innej osobie."

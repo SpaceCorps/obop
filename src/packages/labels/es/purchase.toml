@@ -37,6 +37,10 @@ name = "Pedido de compra"
 plural = "Pedidos de compra"
 description = "Una solicitud a un proveedor para que suministre bienes o servicios"
 
+[labels.es.model.purchase_order.field.owner]
+label = "Responsable"
+description = "Nombre de usuario de la persona responsable. Por defecto, se asigna a quien crea el registro. Los responsables de gestión pueden reasignarlo."
+
 [labels.es.model.purchase_order.guard]
 message = "Un pedido confirmado, recibido o cancelado no se puede modificar, salvo sus notas, la fecha prevista y la ubicación de recepción."
 

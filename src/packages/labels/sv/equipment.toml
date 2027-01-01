@@ -63,6 +63,14 @@ name = "Enhet"
 plural = "Enheter"
 description = "En enhet som företaget äger, numrerad av obop, och vem som har den"
 
+[labels.sv.model.equipment_item.field.members]
+label = "Medlemmar"
+description = "Användarnamn för dem som arbetar med posten, åtskilda med kommatecken"
+
+[labels.sv.model.equipment_item.field.open_to_all]
+label = "Öppen för alla"
+description = "Har alla med rätt roll i appen åtkomst till posten?"
+
 [labels.sv.model.equipment_item.section.item]
 label = "Enhet"
 
@@ -567,6 +575,14 @@ description = "När det ändrades"
 name = "Programvaruverktyg"
 plural = "Programvaruverktyg"
 description = "Programvara som företaget betalar för: priset för alla licenser, hur många som betalas och hur många som används"
+
+[labels.sv.model.equipment_software_tool.field.members]
+label = "Medlemmar"
+description = "Användarnamn för dem som arbetar med posten, åtskilda med kommatecken"
+
+[labels.sv.model.equipment_software_tool.field.open_to_all]
+label = "Öppen för alla"
+description = "Har alla med rätt roll i appen åtkomst till posten?"
 
 [labels.sv.model.equipment_software_tool.section.tool]
 label = "Verktyg"

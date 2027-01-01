@@ -53,6 +53,14 @@ planned = "Planerat"
 active = "Aktivt"
 done = "Avslutat"
 
+[labels.sv.model.projects_project.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
+
+[labels.sv.model.projects_project.field.members]
+label = "Medlemmar"
+description = "Användarnamn för dem som arbetar med posten, åtskilda med kommatecken"
+
 [labels.sv.model.projects_project.action.start]
 label = "Starta"
 description = "Gör ett planerat projekt aktivt"

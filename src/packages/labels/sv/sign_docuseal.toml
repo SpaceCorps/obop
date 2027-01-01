@@ -31,3 +31,7 @@ description = "Adressen till det signerade dokumentet på DocuSeal-servern; att 
 [labels.sv.model.sign_docuseal_event.field.completed_at]
 label = "Klar"
 description = "När undertecknaren enligt DocuSeal blev klar, som DocuSeal skrev det"
+
+[labels.sv.model.sign_docuseal_event.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."

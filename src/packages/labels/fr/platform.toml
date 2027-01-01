@@ -1359,3 +1359,52 @@ description = "Résultat de status si caller est indiqué : les appels de cet a
 [labels.fr.model.route_owner.action.status]
 label = "Statut"
 description = "Lecture seule : toutes les routes des arbres de routes des modules, avec leur propriétaire, leurs appels des 28 derniers jours par propriétaire (l’instance ou le service amont) et, pour une route ouverte, l’absence éventuelle de limite par adresse. Indiquez id pour une seule route et caller pour les appels d’un appelant. Une route sans appel en 28 jours est marquée idle"
+
+[labels.fr.model.business]
+name = "Export de l’entreprise"
+plural = "Exports de l’entreprise"
+description = "Export privé des données de l’entreprise pour la personne disposant du droit api.export_owner"
+
+[labels.fr.model.business.field.state]
+label = "État"
+description = "En cours, prêt ou en échec"
+
+[labels.fr.model.business.field.expires_at]
+label = "Expiration"
+description = "Heure d’expiration du téléchargement en UTC"
+
+[labels.fr.model.business.field.chunks]
+label = "Nombre de parties"
+description = "Nombre de parties du fichier TAR"
+
+[labels.fr.model.business.field.part]
+label = "Numéro de partie"
+description = "Numéro de la partie, à partir de zéro"
+
+[labels.fr.model.business.field.bytes]
+label = "Taille du fichier"
+description = "Taille du fichier TAR en octets"
+
+[labels.fr.model.business.field.sha256]
+label = "Empreinte SHA-256"
+description = "Empreinte SHA-256 du fichier TAR complet"
+
+[labels.fr.model.business.field.data]
+label = "Contenu de la partie"
+description = "Une partie en base64, réservée à la personne qui a demandé l’export"
+
+[labels.fr.model.business.field.wait]
+label = "Attendre la fin"
+description = "Attendre la fin de l’export dans ce processus"
+
+[labels.fr.model.business.action.export]
+label = "Lancer l’export"
+description = "Lancer un export privé avec une nouvelle session. Pour un appel local en ligne de commande, indiquer wait=true"
+
+[labels.fr.model.business.action.status]
+label = "Vérifier l’export"
+description = "Vérifier l’export par son identifiant dans la session où il a été demandé"
+
+[labels.fr.model.business.action.download]
+label = "Télécharger une partie"
+description = "Lire une partie du fichier TAR prêt à l’aide de l’identifiant et du numéro de partie, à partir de zéro"

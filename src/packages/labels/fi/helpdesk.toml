@@ -39,6 +39,10 @@ name = "Tiketti"
 plural = "Tiketit"
 description = "Asiakastukipyyntö"
 
+[labels.fi.model.helpdesk_ticket.field.open_to_all]
+label = "Avoin kaikille"
+description = "Onko kaikilla sovelluksen roolin saaneilla käyttäjillä pääsy tähän tietueeseen?"
+
 [labels.fi.model.helpdesk_ticket.guard]
 message = "Suljettua tikettiä ei voi muuttaa. Avaa uusi tiketti, jos ongelma palaa."
 

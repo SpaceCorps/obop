@@ -85,6 +85,10 @@ name = "Mouvement de stock"
 plural = "Mouvements de stock"
 description = "Un déplacement de produit entre emplacements, ou une entrée ou une sortie de stock"
 
+[labels.fr.model.inventory_move.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."
+
 [labels.fr.model.inventory_move.guard]
 message = "Un mouvement terminé ou annulé ne peut pas être modifié. Créez un nouveau mouvement pour corriger le stock."
 

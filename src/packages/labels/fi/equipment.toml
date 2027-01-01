@@ -63,6 +63,14 @@ name = "Laite"
 plural = "Laitteet"
 description = "Yksi yrityksen omistama, obopin numeroima laite ja kenellä se on"
 
+[labels.fi.model.equipment_item.field.members]
+label = "Jäsenet"
+description = "Tietuetta käsittelevien henkilöiden käyttäjätunnukset pilkuilla erotettuina"
+
+[labels.fi.model.equipment_item.field.open_to_all]
+label = "Avoin kaikille"
+description = "Onko kaikilla sovelluksen roolin saaneilla käyttäjillä pääsy tähän tietueeseen?"
+
 [labels.fi.model.equipment_item.section.item]
 label = "Laite"
 
@@ -567,6 +575,14 @@ description = "Milloin hinta muutettiin"
 name = "Ohjelmistotyökalu"
 plural = "Ohjelmistotyökalut"
 description = "Ohjelmisto, josta yritys maksaa: kaikkien lisenssien hinta, montako maksetaan ja montako on käytössä"
+
+[labels.fi.model.equipment_software_tool.field.members]
+label = "Jäsenet"
+description = "Tietuetta käsittelevien henkilöiden käyttäjätunnukset pilkuilla erotettuina"
+
+[labels.fi.model.equipment_software_tool.field.open_to_all]
+label = "Avoin kaikille"
+description = "Onko kaikilla sovelluksen roolin saaneilla käyttäjillä pääsy tähän tietueeseen?"
 
 [labels.fi.model.equipment_software_tool.section.tool]
 label = "Työkalu"

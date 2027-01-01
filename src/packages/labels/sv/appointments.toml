@@ -34,6 +34,10 @@ name = "Bokning"
 plural = "Bokningar"
 description = "En bokning av en resurs vid en viss tid"
 
+[labels.sv.model.appointments_appointment.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
+
 [labels.sv.model.appointments_appointment.guard]
 message = "En genomförd, avbokad eller utebliven bokning kan inte ändras. Gör en ny bokning i stället."
 

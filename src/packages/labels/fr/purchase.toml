@@ -37,6 +37,10 @@ name = "Commande fournisseur"
 plural = "Commandes fournisseurs"
 description = "Une demande faite à un fournisseur de livrer des biens ou des services"
 
+[labels.fr.model.purchase_order.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."
+
 [labels.fr.model.purchase_order.guard]
 message = "Une commande confirmée, reçue ou annulée ne peut pas être modifiée, sauf ses notes, la date prévue et l’emplacement de réception."
 

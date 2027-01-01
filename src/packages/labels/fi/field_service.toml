@@ -8,6 +8,10 @@ name = "Työtehtävä"
 plural = "Työtehtävät"
 description = "Asiakkaan luona tehtävä työtehtävä"
 
+[labels.fi.model.field_service_job.field.owner]
+label = "Vastuuhenkilö"
+description = "Tietueeseen liitetyn työntekijän käyttäjätunnus. Jos työntekijää ei ole liitetty, käytetään tietueen luojan tunnusta."
+
 [labels.fi.model.field_service_job.guard]
 message = "Kuitattua, valmista tai peruutettua työtehtävää ei voi muuttaa. Kenttäpalvelun esihenkilö voi poistaa kuitatun tehtävän kuittauksen toiminnolla ”Muuta kuittauksen jälkeen”; valmiille tehtävälle tee uusi jatkotehtävä."
 

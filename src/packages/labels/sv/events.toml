@@ -40,6 +40,14 @@ name = "Evenemang"
 plural = "Evenemang"
 description = "Ett evenemang: en konsert, en föreläsning, en konferens eller någon annan sammankomst med ett namn, en tid, ett program och en deltagarlista."
 
+[labels.sv.model.events_event.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
+
+[labels.sv.model.events_event.field.members]
+label = "Medlemmar"
+description = "Användarnamn för dem som arbetar med posten, åtskilda med kommatecken"
+
 [labels.sv.model.events_event.guard]
 message = "Ett avslutat eller inställt evenemang kan inte ändras."
 

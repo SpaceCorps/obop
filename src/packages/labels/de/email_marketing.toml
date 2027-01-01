@@ -20,6 +20,14 @@ description = "Was Abonnenten erhalten"
 label = "Offen für Anmeldungen"
 description = "Ob sich Besucher selbst anmelden können"
 
+[labels.de.model.email_marketing_list.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
+
+[labels.de.model.email_marketing_list.field.members]
+label = "Mitwirkende"
+description = "Benutzernamen der Personen, die an diesem Eintrag arbeiten, durch Kommas getrennt"
+
 [labels.de.model.email_marketing_contact]
 name = "Kontakt"
 plural = "Kontakte"
