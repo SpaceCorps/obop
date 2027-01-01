@@ -2538,6 +2538,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-wint"
+version = "0.2.7"
+dependencies = [
+ "obop-operation",
+ "obop-types",
+ "serde_json",
+]
+
+[[package]]
+name = "obop-wint-tests"
+version = "0.2.7"
+dependencies = [
+ "obop-operation",
+ "obop-wint",
+ "serde_json",
+]
+
+[[package]]
 name = "once_cell"
 version = "1.21.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"

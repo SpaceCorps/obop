@@ -81,6 +81,7 @@ obop-stripe-read = { path = "crates/kernel/obop-stripe-read" }
 obop-types = { path = "crates/kernel/obop-types" }
 obop-update = { path = "crates/kernel/obop-update" }
 obop-values = { path = "crates/kernel/obop-values" }
+obop-wint = { path = "crates/kernel/obop-wint" }
 obop-finance = { path = "crates/modules/obop-finance" }
 obop-leave = { path = "crates/modules/obop-leave" }
 obop-import-oas = { path = "crates/modules/obop-import-oas" }
