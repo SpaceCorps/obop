@@ -50,9 +50,14 @@ const pressOn = (target: Element, holder: HTMLElement) =>
   });
 const timers = () => act(() => new Promise((r) => setTimeout(r, 0)));
 
-/** Press Tab (or Shift+Tab) as a browser does: where it is not stopped, focus moves on. */
-async function tab(shift = false) {
-  const from = document.activeElement ?? document.body;
+/**
+ * Press Tab (or Shift+Tab) as a browser does: where it is not stopped, focus moves on. It moves on
+ * from the focused element, or from `start` where a browser knows a place jsdom does not: that of a
+ * control that has gone.
+ */
+async function tab(shift = false, start?: Element) {
+  const at = document.activeElement ?? document.body;
+  const from = start ?? at;
   const stops = [
     ...document.querySelectorAll<HTMLElement>(
       "a[href], button, input, select, textarea, summary, [tabindex], [contenteditable]",
@@ -74,7 +79,7 @@ async function tab(shift = false) {
   await act(async () => {
     // As in a browser: React draws what the press changed (a menu closes), then focus moves on, all
     // in one task, which no timer of the hook can come between.
-    flushSync(() => void from.dispatchEvent(press));
+    flushSync(() => void at.dispatchEvent(press));
     if (!press.defaultPrevented) next.find((e) => e.isConnected)?.focus();
   });
   return press;
@@ -272,8 +277,54 @@ describe("Tab in a dialog", () => {
     for (const shift of [false, true]) {
       await toBody();
       await tab(shift);
+      await timers();
       expect(dialog("Pay").contains(document.activeElement), focused()).toBe(true);
     }
+  });
+
+  it("goes on from the place of a control that removed itself, as the browser knows it", async () => {
+    function Line() {
+      const [picked, pick] = useState(true);
+      return (
+        <Page>
+          <Dialog title="Line" onClose={noop} footer={<button>Delete</button>}>
+            <input aria-label="Product" />
+            {picked && <button onClick={() => pick(false)}>Clear product</button>}
+            <input aria-label="Quantity" />
+          </Dialog>
+        </Page>
+      );
+    }
+    await render(<Line />);
+    // A press on text outside, then focus back in the dialog: the press says nothing any more.
+    await run(
+      () => void el("Behind").dispatchEvent(new MouseEvent("mousedown", { bubbles: true })),
+    );
+    await focus(el("Clear product"));
+    await run(() => el("Clear product").click());
+    expect(focused()).toBe("(body)");
+    // Not to an end of the dialog, where Delete is.
+    expect((await tab(true, el("Quantity"))).defaultPrevented).toBe(false);
+    await timers();
+    expect(focused()).toBe("Product");
+    await toBody();
+    expect((await tab(false, el("Product"))).defaultPrevented).toBe(false);
+    await timers();
+    expect(focused()).toBe("Quantity");
+  });
+
+  it("goes to an end at once from the body after a press outside, as on a toast", async () => {
+    await render(
+      <Page>
+        <Dialog title="Pay" onClose={noop} footer={<button>Charge</button>} />
+      </Page>,
+    );
+    await run(() => {
+      el("Behind").dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      (document.activeElement as HTMLElement).blur();
+    });
+    expect((await tab(true)).defaultPrevented).toBe(true);
+    expect(focused()).toBe("Charge");
   });
 
   it("comes back in from a toast that lies over it", async () => {
@@ -697,6 +748,7 @@ describe("Tab with a side sheet, and with dialogs on top of each other", () => {
     await run(() => setAsking(true));
     await run(() => setAsking(false));
     await tab();
+    await timers();
     expect(focused()).toBe("Store record");
   });
 
