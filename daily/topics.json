@@ -534,6 +534,7 @@
     {"id": "instance-branding", "kind": "how-to", "angle": "Branding your own instance: name, logo and colours, and which surfaces use them", "sources": ["docs/spec/branding.md", "docs/DEPLOY.md"]},
     {"id": "oauth-sign-in-for-mcp-clients", "kind": "architecture", "angle": "OAuth sign-in for chat clients that connect over MCP: consent, scopes and what is untested", "sources": ["src/crates/kernel/obop-oauth", "src/web/apps/site/content/en/docs/agents"]},
     {"id": "updating-an-obop-instance", "kind": "how-to", "angle": "Updating a self-hosted obop: releases, the update command and backups first", "sources": ["docs/RELEASING.md", "src/crates/kernel/obop-update"]},
+    {"id": "obop-new-look", "kind": "feature", "angle": "The December redesign of obop.dev, industry trials and workspace themes", "sources": ["src/web/apps/site/.vitepress/theme/components/HomePage.vue", "src/packages/industries.json", "src/web/apps/platform/src/Industry.tsx", "src/packages/expenses.toml", "src/web/apps/backoffice/src/Customize.tsx", "src/web/packages/ui/src/palettes.ts"]},
     {"id": "public-site-seo-and-agents", "kind": "feature", "angle": "What the obop public site gives search engines and AI agents: sitemap, feed, robots.txt and llms.txt", "sources": ["src/crates/kernel/obop-site/src/seo.rs", "src/web/apps/site/content/en/docs/web-shop.md"]}
   ]
 }

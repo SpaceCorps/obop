@@ -224,6 +224,10 @@
    "date": "2027-01-01",
    "slug": "obop-instance-branding"
   },
+  "obop-new-look": {
+   "date": "2027-01-01",
+   "slug": "obop-new-look"
+  },
   "oauth-sign-in-for-mcp-clients": {
    "date": "2027-01-01",
    "slug": "obop-mcp-oauth-sign-in"
