@@ -86,6 +86,8 @@ function serve(command: string, body: Record<string, unknown>): Response {
       return new Response(JSON.stringify({ modules: [], currency: serverCurrency }), {
         headers: { "content-type": "application/json" },
       });
+    case "pos_opening.propose":
+      return answer({ config: body.config, opening_cash: 10000 });
     case "pos_session.create":
       noSession = false;
       return answer({ id: "s1", state: "open", config_id: "c1" });
