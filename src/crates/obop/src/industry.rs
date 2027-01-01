@@ -2,11 +2,28 @@
 use super::App;
 use obop_platform::trial::industry_apps;
 
+/// PostgreSQL opens advisory-lock connections on a helper thread. With
+/// OBOP_DB_MAX_WAITERS=0 the first lease can report Busy while that first
+/// connection opens. Only retry acquisition, never the writes it guards.
+fn startup_lock(store: &dyn obop_storage::Backend) -> Result<obop_storage::LockGuard, String> {
+    use obop_storage::fault::Fault;
+    use std::time::{Duration, Instant};
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        match store.lock("obop.industry") {
+            Err(e) if Fault::of_message(&e) == Some(Fault::Busy) && Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(25));
+            }
+            result => return result,
+        }
+    }
+}
+
 /// A separate marker lets an existing business gain Equipment once without
 /// reapplying its original industry or touching any stock records.
 pub(super) fn defaults(app: &App) -> Result<(), String> {
     let store = app.store.backend();
-    let _lock = store.lock("obop.industry")?;
+    let _lock = startup_lock(&*store)?;
     let table = obop_migrate::META_MODEL;
     let key = "default_equipment";
     if store.get(table, key)?.is_some() {
@@ -51,7 +68,7 @@ fn equipment_is_standard_and_stock_is_opt_in() {
 
 pub(super) fn start(app: &App, slug: &str) -> Result<(), String> {
     let store = app.store.backend();
-    let _lock = store.lock("obop.industry")?;
+    let _lock = startup_lock(&*store)?;
     let table = obop_migrate::META_MODEL;
     // The provider retains the environment across restarts. Never undo an
     // administrator's later uninstalls or apply a revised preset to an existing trial.
