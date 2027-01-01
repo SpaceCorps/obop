@@ -261,6 +261,19 @@ describe("with no payment provider, the trial is the only thing offered", () => 
 describe("a trial in the list", () => {
   beforeEach(() => sessionStorage.setItem(TOKEN_KEY, "session"));
 
+  it("offers no second trial while the first is being provisioned", async () => {
+    rows = [trialRow({ status: "provisioning", url: "" })];
+    await mount();
+    expect(text()).toContain("You already have a free trial.");
+    expect(container.querySelector("form.create")).toBeNull();
+  });
+
+  it("can retry a failed setup with no service", async () => {
+    rows = [trialRow({ status: "failed", url: "" })];
+    await mount();
+    expect(button("Start free trial")).toBeDefined();
+  });
+
   it("is badged as a free trial and says when it ends and what happens then", async () => {
     rows = [trialRow()];
     await mount();
@@ -360,8 +373,8 @@ describe("in the person's language", () => {
         "everything in it is deleted",
       ])
         expect(said, english).not.toContain(english);
-      // The number of days, in every language, and no placeholder left over.
-      expect(said).toContain("14");
+      // An existing trial has no second signup form in any language.
+      expect(container.querySelector("form.create")).toBeNull();
       expect(/[{}]/.test(said), said).toBe(false);
       await setLanguage("en", false);
     });

@@ -205,7 +205,10 @@ fn a_version_that_does_not_come_up_is_rolled_back_before_the_failure_is_reported
         "the old image was put back"
     );
     // Both ways the instance gets the settings that follow from its state (D117).
-    let on = vec![("OBOP_CONNECTORS_OUTBOUND", "on".to_string())];
+    let on = vec![
+        ("OBOP_CONNECTORS_OUTBOUND", "on".to_string()),
+        ("OBOP_REQUIRE_MFA_FOR_ADMINS", "1".to_string()),
+    ];
     assert_eq!(*fake.upgrade_env.lock().unwrap(), [on.clone(), on]);
     // When even the rollback fails, the state says an operator must look.
     *fake.upgrade_fail_image.lock().unwrap() = None;

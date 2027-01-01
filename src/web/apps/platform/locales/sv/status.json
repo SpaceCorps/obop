@@ -1,4 +1,7 @@
 {
+  "Checking your instances…": "machine-drafted",
+  "For extra protection, we recommend adding a passkey or an authenticator in the Security settings of your trial. You can do this later.": "machine-drafted",
+  "You already have a free trial. Open it above when it is ready.": "machine-drafted",
   "{days, plural, one {Free for # day} other {Free for # days}}": "machine-drafted",
   "{days, plural, one {The instance and everything in it is deleted after # day} other {The instance and everything in it is deleted after # days}}": "machine-drafted",
   "{days, plural, one {Try it free for # day. No card needed.} other {Try it free for # days. No card needed.}}": "machine-drafted",

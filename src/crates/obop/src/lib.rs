@@ -840,6 +840,7 @@ fn main_pool_has_a_spare_connection() -> bool {
 /// the job store, when this database has it, as a web node has (D100).
 fn open_app_for_calls(o: &Opts) -> Result<App, ExitCode> {
     let app = open_app(o)?;
+    industry::defaults(&app).map_err(|e| fail(&format!("default packages: {e}")))?;
     let url = o.db.clone().unwrap_or_else(|| "sqlite://obop.db".into());
     jobs_host::attach(&app, &url).map_err(|e| fail(&format!("error: {e}")))?;
     Ok(app)

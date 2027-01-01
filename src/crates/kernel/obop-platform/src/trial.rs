@@ -319,8 +319,20 @@ fn outbound(f: &Fields) -> Option<Outbound> {
 /// settings adds to the ones there are and takes none away.
 pub(crate) fn state_env(f: &Fields) -> StateEnv {
     outbound(f)
-        .map(|o| (OUTBOUND_ENV, o.as_str().to_string()))
         .into_iter()
+        .flat_map(|o| {
+            // The stored security policy still takes precedence. Restore the
+            // normal admin default on conversion to a paid plan.
+            let admins = if matches!(o, Outbound::Trial) {
+                "0"
+            } else {
+                "1"
+            };
+            [
+                (OUTBOUND_ENV, o.as_str().to_string()),
+                ("OBOP_REQUIRE_MFA_FOR_ADMINS", admins.to_string()),
+            ]
+        })
         .chain(
             f.get("industry")
                 .and_then(J::as_str)

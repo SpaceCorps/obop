@@ -706,7 +706,11 @@ That website has no "Try it free" and no "Sign in" buttons (`src/deploy/site.Doc
 
 ### Automatic deployment from main
 
-Every push to `main` starts the release process for obop.dev, including changes without new blog posts (owner decision, 2026-12-29). Trial instances still use the separately managed `OBOP_IMAGE`.
+Every push to `main` starts the release process for obop.dev, including changes without new blog posts (owner decision, 2026-12-29). The public control image sets `OBOP_USE_CONTROL_IMAGE=1`. Every new hosted instance starts on that deployed build's immutable commit tag. Other operators can leave it unset to keep using `OBOP_IMAGE` or `OBOP_REPO`. A trial starts with optional administrator MFA. An explicit security setting wins, and converting to a paid plan restores the normal default.
+
+Equipment and its HR dependency are installed once per database. Inventory is optional and is included in sales and fulfilment presets. Existing installations and stock records are preserved.
+
+Managed operators can opt into automatic core patch updates with `OBOP_AUTO_UPDATE=1` and a durable `OBOP_BACKUP_DIR`. The server checks its control plane's release feed after five minutes and daily thereafter. It only requests compatible patches after a successful backup. Failed upgrades and rollbacks suspend automatic requests until a successful manual update. Publish verified versions with `obop platform release publish` as described above.
 
 1. **Check the latest commit.** Whenever `ci` or `image` finishes on `main`, `.github/workflows/deploy.yml` runs `src/deploy/deploy-obop-dev.sh`. Both the required `ci` job (`all`) and the image build must pass for the current tip of `main`. Runs are serialized. They skip superseded commits and avoid restarting a version already live. The following conditions require operator review.
     - The control plane Dockerfile pins an older image.

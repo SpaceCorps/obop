@@ -2,6 +2,53 @@
 use super::App;
 use obop_platform::trial::industry_apps;
 
+/// A separate marker lets an existing business gain Equipment once without
+/// reapplying its original industry or touching any stock records.
+pub(super) fn defaults(app: &App) -> Result<(), String> {
+    let store = app.store.backend();
+    let _lock = store.lock("obop.industry")?;
+    let table = obop_migrate::META_MODEL;
+    let key = "default_equipment";
+    if store.get(table, key)?.is_some() {
+        return Ok(());
+    }
+    for (id, manifest) in [
+        ("hr", include_str!("../../../packages/hr.toml")),
+        (
+            "equipment",
+            include_str!("../../../packages/equipment.toml"),
+        ),
+    ] {
+        if !app.installer.installed_manifests().contains_key(id) {
+            app.installer.install(manifest, "bundled", "defaults")?;
+        }
+    }
+    store.insert(
+        table,
+        key,
+        &[("installed".into(), true.into())].into_iter().collect(),
+    )
+}
+
+#[test]
+fn equipment_is_standard_and_stock_is_opt_in() {
+    let app = App::new();
+    defaults(&app).unwrap();
+    let ids = || {
+        app.installer
+            .installed_manifests()
+            .into_keys()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(ids(), ["equipment", "hr"]);
+    start(&app, "book-store").unwrap();
+    defaults(&app).unwrap();
+    assert_eq!(ids(), ["equipment", "hr", "inventory", "pos", "purchase"]);
+    app.installer.uninstall("equipment").unwrap();
+    defaults(&app).unwrap();
+    assert!(!ids().iter().any(|id| id == "equipment"));
+}
+
 pub(super) fn start(app: &App, slug: &str) -> Result<(), String> {
     let store = app.store.backend();
     let _lock = store.lock("obop.industry")?;

@@ -41,6 +41,11 @@ fn main() {
     } else {
         (build_commit::UNKNOWN.to_string(), "none")
     };
+    // Keep the full immutable registry tag separately from the short display version.
+    let tag = std::env::var("OBOP_BUILD_COMMIT").unwrap_or_default();
+    if tag.len() == 40 && tag.bytes().all(|c| c.is_ascii_hexdigit()) {
+        println!("cargo:rustc-env=OBOP_IMAGE_COMMIT={tag}");
+    }
     println!("cargo:rustc-env=OBOP_BUILD_COMMIT={commit}");
     println!("cargo:rustc-env=OBOP_BUILD_COMMIT_SOURCE={source}");
 }

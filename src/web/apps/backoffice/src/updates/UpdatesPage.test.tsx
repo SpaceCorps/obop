@@ -117,6 +117,18 @@ describe("opening the page", () => {
   });
 });
 
+it("distinguishes an empty feed from a current installation", async () => {
+  const page = await opened({
+    ...value,
+    update_available: false,
+    latest_version: null,
+    releases: [],
+  });
+  expect(page.container.textContent).toContain("No releases are published in this feed.");
+  expect(page.container.textContent).not.toContain("You are up to date");
+  page.close();
+});
+
 describe("a check that failed", () => {
   it("is shown again later with the time it was tried", async () => {
     const page = await opened({
