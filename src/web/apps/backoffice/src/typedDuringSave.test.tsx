@@ -129,8 +129,11 @@ let unread: (() => void)[] | null;
 let refuse: string;
 /** Set: the connection is lost before or after an update has reached the server. */
 let down: "" | "before" | "after";
-/** Set: a change is sent for approval, as this plan. */
+/** Set: a change is sent for approval, as this plan. `proposed`: the commands that are. */
 let plan: string;
+let proposed: string[];
+/** What became of the plans; the server says it when it is asked about one. Empty: it can't. */
+let decided: string;
 /** Set: what the server makes of a record that it stores, and what it answers then. */
 let keeps: ((row: Row) => Row) | null;
 let answers: ((row: Row) => unknown) | null;
@@ -168,6 +171,8 @@ beforeEach(async () => {
   sent = [];
   held = unread = question = keeps = answers = null;
   refuse = plan = down = "";
+  proposed = ["update"];
+  decided = "waiting";
   said = [];
   asked = [];
   reply = false;
@@ -183,6 +188,8 @@ beforeEach(async () => {
       const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
       if (/^(get|list|search)$/.test(verb)) {
         if (unread) await new Promise<void>((go) => unread!.push(go));
+        if (name === "plan" && decided)
+          return Response.json({ value: { id: body.id, status: decided }, denied: [] });
         if (verb === "get") {
           const value = rows.find((r) => r.id === body.id);
           if (!value) return Response.json({ error: "no such record" }, { status: 400 });
@@ -199,12 +206,18 @@ beforeEach(async () => {
       const old = rows.find((r) => r.id === body.id);
       const next = { ...old, ...body, id: old?.id ?? `made${rows.length}` } as Row;
       const row = keeps?.(next) ?? next;
-      if (!error && verb !== "bulk_create" && !(verb === "update" && (plan || down === "before")))
+      const proposes = !!plan && proposed.includes(verb);
+      if (
+        !error &&
+        verb !== "bulk_create" &&
+        !proposes &&
+        !(verb === "update" && down === "before")
+      )
         tables[name] = old ? rows.map((r) => (r === old ? row : r)) : [...rows, row];
       if (held) await new Promise<void>((go) => held!.push(go));
       if (error) return Response.json({ error }, { status: 400 });
       if (down && verb === "update") throw new TypeError("Failed to fetch");
-      if (plan && verb === "update")
+      if (proposes)
         return Response.json({ plan_id: plan, status: "approval_required" }, { status: 202 });
       const value = verb === "bulk_create" ? {} : (answers?.(row) ?? row);
       return Response.json({ value, denied: [] });
@@ -631,8 +644,8 @@ describe("typed while a new record is being made", () => {
 });
 
 /** Back in the window after a while: the page reads again what it shows. */
-async function comeBack() {
-  const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 3_600_000);
+async function comeBack(hours = 1) {
+  const now = vi.spyOn(Date, "now").mockReturnValue(Date.now() + hours * 3_600_000);
   await act(async () => void dispatchEvent(new Event("focus")));
   await settle();
   now.mockRestore();
@@ -1035,6 +1048,8 @@ describe("what could not be saved in the new record stays in its form", () => {
     expect(commands()).toEqual(["lead.create", "lead.update"]);
     expect(said.at(-1)).toContain("Sent for approval");
     expect([box("note").value, button("Save").disabled]).toEqual(["Ada", false]);
+    await ctrlS();
+    expect(commands()).toEqual(["lead.create", "lead.update"]);
   });
 
   it("keeps a name that was typed and not picked", async () => {
@@ -1350,4 +1365,305 @@ it("the sheet of a phone goes on with what is not saved too", async () => {
   await type("amount", "450");
   await click("Save");
   expect(sent.slice(1)).toEqual([update({ amount: 45000 }, "made1")]);
+});
+
+describe("what was sent for approval is not sent again while it waits", () => {
+  const waiting = "Lead, waiting for approval";
+  /** The memo of the record is sent for approval, as plan1. */
+  const pending = async (values: Record<string, string> = { memo: "Ada" }) => {
+    await open(lead, "r1");
+    for (const [name, text] of Object.entries(values)) await type(name, text);
+    plan = "plan1";
+    await ctrlS();
+    plan = "plan2";
+    said = [];
+  };
+  /** Somebody else changed the record, and the person comes back to the window. */
+  const readAgain = async (values: object, of = "lead", hours = 1) => {
+    tables[of] = [{ ...tables[of]![0]!, ...values }];
+    await comeBack(hours);
+  };
+
+  it("an existing record: by Ctrl+S, Enter or Save, and it is said", async () => {
+    await pending();
+    await ctrlS();
+    await click("Save");
+    await act(async () =>
+      container.querySelector<HTMLFormElement>(".record form")!.requestSubmit(),
+    );
+    await settle();
+    expect(sent).toEqual([update({ memo: "Ada" })]);
+    expect(said).toEqual([waiting, waiting, waiting]);
+    // It does not look saved.
+    expect([box("memo").value, button("Save").disabled]).toEqual(["Ada", false]);
+  });
+
+  it("nor while the server can't say what became of it", async () => {
+    await pending();
+    decided = "";
+    await ctrlS();
+    expect([sent.length, said]).toEqual([1, [waiting]]);
+  });
+
+  it("nor twice at once when it is asked for again", async () => {
+    await pending();
+    decided = "rejected";
+    unread = [];
+    await ctrlS();
+    await ctrlS();
+    const reads: (() => void)[] = unread;
+    unread = null;
+    await act(async () => reads.forEach((go) => go()));
+    await settle();
+    expect(sent).toEqual([update({ memo: "Ada" }), update({ memo: "Ada" })]);
+  });
+
+  it("a changed value goes with the one that waits, so that one request holds the form", async () => {
+    await pending({ memo: "Ada", note: "two" });
+    await type("note", "three");
+    await ctrlS();
+    await ctrlS();
+    expect(sent).toEqual([
+      update({ note: "two", memo: "Ada" }),
+      update({ note: "three", memo: "Ada" }),
+    ]);
+    // The first is granted: what is left waits in the second.
+    await readAgain({ note: "two", memo: "Ada" });
+    await ctrlS();
+    expect([sent.length, box("note").value]).toEqual([2, "three"]);
+    await press("Escape");
+    expect([asked, onPage()]).toEqual([[], false]);
+  });
+
+  it("a value put back to what waits is not new; one put back after another was sent is", async () => {
+    await pending();
+    await type("memo", "Bob");
+    await type("memo", "Ada");
+    await ctrlS();
+    expect(sent).toHaveLength(1);
+    await type("memo", "Bob");
+    await ctrlS();
+    await type("memo", "Ada");
+    await ctrlS();
+    expect(sent.map(([, body]) => body.memo)).toEqual(["Ada", "Bob", "Ada"]);
+  });
+
+  it("one of two values put back to what is stored: the other is asked for alone", async () => {
+    await pending({ memo: "Ada", note: "two" });
+    await type("note", "one");
+    await ctrlS();
+    expect(sent.slice(1)).toEqual([update({ memo: "Ada" })]);
+    await type("memo", "");
+    expect(button("Save").disabled).toBe(true);
+  });
+
+  it("the same amount written in another way is not new", async () => {
+    await pending({ amount: "45" });
+    await type("amount", "45.00");
+    await ctrlS();
+    expect(sent).toEqual([update({ amount: 4500 })]);
+  });
+
+  it("Discard shows what is stored; the same typed again still waits", async () => {
+    await pending();
+    await click("Discard");
+    expect([box("memo").value, button("Save").disabled]).toEqual(["", true]);
+    await type("memo", "Ada");
+    await ctrlS();
+    expect([sent.length, said]).toEqual([1, [waiting]]);
+  });
+
+  it.each(["rejected", "failed", "expired"])("is sent again once it was %s", async (state) => {
+    await pending();
+    decided = state;
+    await ctrlS();
+    expect(sent).toEqual([update({ memo: "Ada" }), update({ memo: "Ada" })]);
+    expect(said).toEqual(["Sent for approval."]);
+    decided = "waiting";
+    await ctrlS();
+    expect(sent).toHaveLength(2);
+  });
+
+  it("nothing is unsaved once it was granted and the record is read again", async () => {
+    await pending({ memo: "Ada", amount: "45" });
+    await readAgain({ memo: "Ada", amount: 4500 });
+    expect([box("memo").value, button("Save").disabled]).toEqual(["Ada", true]);
+    // As after any save, the form shows what somebody stores later.
+    await readAgain({ memo: "Eve" }, "lead", 2);
+    expect([box("memo").value, button("Save").disabled]).toEqual(["Eve", true]);
+  });
+
+  it("what was typed over it stays when it is granted", async () => {
+    await pending({ amount: "45" });
+    await type("amount", "450");
+    await readAgain({ amount: 4500 });
+    expect(box("amount").value).toBe("450");
+    await ctrlS();
+    expect(sent.slice(1)).toEqual([update({ amount: 45000 })]);
+  });
+
+  it("Save finds out that it was granted meanwhile", async () => {
+    await pending({ amount: "45" });
+    tables.lead = [{ ...tables.lead![0]!, amount: 4500 }];
+    decided = "approved";
+    await ctrlS();
+    expect([sent.length, said, button("Save").disabled]).toEqual([1, ["Saved"], true]);
+  });
+
+  it("shows what somebody stored after it was granted, and it can be asked for again", async () => {
+    await pending();
+    tables.lead = [{ ...tables.lead![0]!, memo: "Eve" }];
+    decided = "approved";
+    await ctrlS();
+    expect([box("memo").value, button("Save").disabled, sent.length]).toEqual(["Eve", true, 1]);
+    await type("memo", "Ada");
+    await ctrlS();
+    expect(sent.slice(1)).toEqual([update({ memo: "Ada" })]);
+  });
+
+  it("leaving does not ask about it, but about anything else that is typed", async () => {
+    await pending();
+    await type("note", "two");
+    await press("Escape");
+    expect([asked.length, onPage()]).toEqual([1, true]);
+    await type("note", "one");
+    await type("amount", "45x");
+    await press("Escape");
+    expect([asked.length, onPage()]).toEqual([2, true]);
+    await type("amount", "100.00");
+    await type("owner_id", "Nobody");
+    await act(async () => box("note").focus());
+    await press("Escape");
+    expect([asked.length, onPage()]).toEqual([3, true]);
+    await type("owner_id", "Alpha");
+    await press("Escape");
+    expect([asked.length, onPage(), sent.length]).toEqual([3, false, 1]);
+  });
+
+  it("leaving asks about text in a field that was locked since", async () => {
+    await open(visit, "v1");
+    await type("memo", "Ada");
+    plan = "plan1";
+    await ctrlS();
+    await type("note", "late");
+    await readAgain({ state: "closed" }, "visit");
+    await press("Escape");
+    expect([asked.length, box("note").value]).toEqual([1, "late"]);
+  });
+
+  it("closing the tab does not ask about it either", async () => {
+    await pending();
+    const close = () => {
+      const e = new Event("beforeunload", { cancelable: true });
+      dispatchEvent(e);
+      return e.defaultPrevented;
+    };
+    expect(close()).toBe(false);
+    await type("note", "two");
+    expect(close()).toBe(true);
+  });
+
+  it("Save and continue goes on once all of it waits", async () => {
+    await open(lead, "r1");
+    await type("memo", "Ada");
+    plan = "plan1";
+    reply = "save";
+    await press("Escape");
+    expect([asked.length, onPage(), sent.length]).toEqual([1, false, 1]);
+  });
+
+  it("an action waits for it, and sends nothing twice", async () => {
+    await pending();
+    await click("Ping");
+    await click("Ping");
+    expect([sent.length, said]).toEqual([1, [waiting, waiting]]);
+    await click("Discard");
+    await click("Ping");
+    expect(sent.at(-1)![0]).toBe("lead.ping");
+  });
+
+  it("the question of an app is not asked again for the same change", async () => {
+    await pending();
+    question = "Sure?";
+    await ctrlS();
+    expect([asked, sent.length]).toEqual([[], 1]);
+  });
+
+  it("a copy is still made only of what is saved", async () => {
+    await pending();
+    await act(async () =>
+      container.querySelector<HTMLElement>('.record [aria-label="More actions"]')!.click(),
+    );
+    await act(async () =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((x) => x.textContent!.includes("Duplicate"))!
+        .click(),
+    );
+    await settle();
+    expect(said).toEqual(["You have unsaved changes. Save or discard them first."]);
+    expect(onPage()).toBe(true);
+  });
+
+  it.each(["waiting", "approved"])(
+    "a new record: no second one is asked for (%s)",
+    async (state) => {
+      await open(lead, "new");
+      await type("name", "Roof");
+      plan = "plan1";
+      proposed = ["create"];
+      await ctrlS();
+      decided = state;
+      await ctrlS();
+      await click("Create");
+      expect(sent.map(([command]) => command)).toEqual(["lead.create"]);
+      expect(said.at(-1)).toBe(state === "waiting" ? waiting : "Approved");
+      await press("Escape");
+      expect([asked, location.hash.includes("id=")]).toEqual([[], false]);
+    },
+  );
+
+  it("a new record that was declined, or changed, is asked for again", async () => {
+    await open(lead, "new");
+    await type("name", "Roof");
+    plan = "plan1";
+    proposed = ["create"];
+    await ctrlS();
+    await type("name", "Wall");
+    await ctrlS();
+    decided = "rejected";
+    await ctrlS();
+    expect(sent.map(([, body]) => body.name)).toEqual(["Roof", "Wall", "Wall"]);
+  });
+
+  it("Add a line on a new record asks for the record once", async () => {
+    await open(order, "new");
+    await type("name", "Offer");
+    plan = "plan1";
+    proposed = ["create"];
+    await click("Add a line");
+    await click("Add a line");
+    expect(sent.map(([command]) => command)).toEqual(["quote.create"]);
+  });
+
+  it("a picker's dialog: the late change is asked for once, and closing it picks the record", async () => {
+    await open(lead, "r1");
+    await type("owner_id", "Nobody");
+    await act(async () => {
+      const create = [...document.querySelectorAll('.rp-pop [role="option"]')].at(-1)!;
+      create.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+    });
+    await settle();
+    await type("name", "Delta");
+    held = [];
+    await ctrlS();
+    await type("code", "7");
+    plan = "plan1";
+    await answer();
+    await ctrlS();
+    expect(sent.map(([command]) => command)).toEqual(["person.create", "person.update"]);
+    expect(box("code").value).toBe("7");
+    await press("Escape");
+    expect([asked, document.querySelector(".rp-stack")]).toEqual([[], null]);
+    expect(box("owner_id").value).toBe("Delta");
+  });
 });

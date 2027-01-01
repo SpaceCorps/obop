@@ -6,6 +6,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { fmt, getCurrency, inSentence, t, useFocusTrap, useI18n } from "@obop/ui";
+import { planGet } from "./approvals/planApi.ts";
 import { notifySent } from "./approvals/sent.ts";
 import { search, type Command, type FieldMeta, type ModelMeta, type Row } from "./api.ts";
 import { ActionDialog } from "./ActionDialog.tsx";
@@ -117,6 +118,8 @@ const without = <V,>(m: Record<string, V>, name: string): Record<string, V> =>
 /** Whether `now` holds a value that `then` does not. */
 const differs = (now: Record<string, unknown>, then: Record<string, unknown>) =>
   Object.keys(now).some((name) => now[name] !== then[name]);
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 const NO_ACTIONS: NextActions = { secondary: [], danger: [] };
 
@@ -298,6 +301,16 @@ export function RecordPanel({
     const r = fromEdit(f, value(f), currency, true);
     return "error" in r || r.value !== (stored[f.name] ?? null);
   };
+  // The last request of this form that went for approval, and what it holds.
+  const asked = useRef<{ plan: string; body: Record<string, unknown> } | null>(null);
+  useEffect(() => {
+    // Granted meanwhile: what the record holds by now is not unsaved, however it was typed.
+    const was = asked.current?.body ?? {};
+    for (const f of fields.filter((x) => x.name in was && same(was[x.name], row?.[x.name]))) {
+      const r = fromEdit(f, value(f), currency);
+      if ("value" in r && same(r.value, was[f.name])) setDraft((x) => without(x, f.name));
+    }
+  }, [read]);
   // An unset switch shows No: choosing No for it is a change that writes an explicit false.
   const changed = (f: FieldMeta) =>
     amountMoved(f) ||
@@ -316,7 +329,9 @@ export function RecordPanel({
   const gone = useRef(false);
   // The record this form has made and still holds something for, where nobody took it (`onUnsaved`).
   const unfinished = useRef("");
-  const unsaved = () => !gone.current && (dirtyRef.current || linesDirty(lines));
+  // What only waits for approval is not lost by leaving: the request holds it.
+  const unsaved = () =>
+    !gone.current && ((dirtyRef.current && !latest.current.waits()) || linesDirty(lines));
   const saveAll = useRef<() => Promise<boolean>>(async () => false);
 
   // A frozen record (meta `guard`) keeps only its mutable fields; the server says the same. A field
@@ -462,7 +477,33 @@ export function RecordPanel({
   // has something to send, and not only what was typed in a field that is locked by now.
   const locked = fields.filter(stuck).map((f) => f.name);
   const sendable = !creating && fields.some((f) => writable(f) && (changed(f) || f.name in held));
-  const now = { save, read, draft, held, value, changed, currency, sendable, locked };
+  /** What a save sends of the form as it is. */
+  const toSend = () => {
+    const body: Record<string, unknown> = {};
+    for (const f of fields.filter(writable)) {
+      const r = fromEdit(f, value(f), currency);
+      const v = "error" in r ? value(f) : r.value;
+      if (creating) {
+        if (governed(f)) continue; // the server starts it at the first option
+        if (v !== null && (f.kind !== "bool" || v === true || f.name in draft)) body[f.name] = v;
+      } else if (changed(f)) body[f.name] = v;
+    }
+    return body;
+  };
+  const sentAway = (plan: string, body: Record<string, unknown>) => {
+    asked.current = { plan, body };
+    notifySent(d.notify, plan);
+  };
+  /** The last request, when it is for `body`; what it holds besides is stored by now. */
+  const askedFor = (body: Record<string, unknown>) => {
+    const was = asked.current;
+    const now: Record<string, unknown> = { ...row, ...body };
+    const names = Object.keys({ ...was?.body, ...body });
+    return was && names.every((name) => same(was.body[name], now[name])) ? was : null;
+  };
+  /** Whether all that is not saved waits for approval. */
+  const waits = () => !locked.length && !Object.keys(held).length && !!askedFor(toSend());
+  const now = { save, read, draft, held, value, changed, currency, sendable, locked, waits };
   const latest = useRef(now);
   latest.current = now;
   /** What the last save that was sent held, and the record's id once the server stored it. */
@@ -483,7 +524,8 @@ export function RecordPanel({
     return !(typedSince() && sendable) || (await again()) !== null;
   };
   saveAll.current = async () => {
-    if ((linesDirty(lines) && !(await flushLines(lines))) || !(await saveTyped())) return false;
+    if (linesDirty(lines) && !(await flushLines(lines))) return false;
+    if (!(await saveTyped())) return !unsaved();
     if (!dirtyRef.current || !(typedSince() || latest.current.locked.length)) return true;
     d.notify(t("You have unsaved changes. Save or discard them first."), "info");
     return false;
@@ -613,19 +655,12 @@ export function RecordPanel({
       d.notify(t("Your changes are not saved yet."), "error");
       return null;
     }
-    const body: Record<string, unknown> = {};
-    for (const f of editable) {
-      const r = fromEdit(f, value(f), currency);
-      if ("error" in r) continue;
-      if (creating) {
-        if (governed(f)) continue; // the server starts it at the first option
-        if (r.value !== null && (f.kind !== "bool" || r.value === true || f.name in draft))
-          body[f.name] = r.value;
-      } else if (changed(f)) body[f.name] = r.value;
-    }
+    const body = toSend();
+    // The same was sent for approval before. It is not sent again, unless it was decided against.
+    const before = askedFor(body);
     // A change the app wants a yes for (an extension's `confirmSave`) is asked first; Keep editing
     // saves nothing and leaves the form as it is.
-    if (row && !creating) {
+    if (row && !creating && !before) {
       for (const ask of ext.confirmSave) {
         const question = ask(row, body);
         if (question && nav.ask && !(await nav.ask(question, t("Save"), t("Keep editing"))))
@@ -643,9 +678,20 @@ export function RecordPanel({
     saving.current = sent;
     last.current = { draft, held, id: null };
     try {
-      const r = creating
-        ? await d.run(`${model.name}.create`, body)
-        : await d.run(`${model.name}.update`, { id: row.id, ...body });
+      const plan = before && (await planGet(d.token, before.plan));
+      const state = plan && (plan.ok ? plan.value.status : "waiting");
+      if (state === "approved") {
+        if (!creating) asked.current = null;
+        void d.changed(model.name);
+      }
+      const r =
+        state === "approved" && !creating
+          ? { kind: "ok" as const, value: {} }
+          : before && (state === "waiting" || state === "approved")
+            ? { kind: "approval" as const, planId: before.plan }
+            : creating
+              ? await d.run(`${model.name}.create`, body)
+              : await d.run(`${model.name}.update`, { id: row.id, ...body });
       let id: string | null = null;
       let rest: Rest | null = null;
       if (r.kind === "ok") {
@@ -692,7 +738,9 @@ export function RecordPanel({
         if (more && onKept) onKept(id);
         else onSaved(id);
       } else if (r.kind === "approval") {
-        notifySent(d.notify, r.planId);
+        if (r.planId !== before?.plan) sentAway(r.planId, body);
+        else if (state === "approved") d.notify(t("Approved"));
+        else d.notify(t("{label}, waiting for approval", { label: label || title }), "info");
       } else if (r.kind === "error") failure(r.message, body);
       return id;
     } finally {
@@ -727,7 +775,7 @@ export function RecordPanel({
       if (!Object.keys(body).length) return null;
       if (round > 5) return left(() => d.notify(t("Your changes are not saved yet."), "error"));
       const r = await d.run(`${model.name}.update`, { id: row.id, ...body });
-      if (r.kind === "approval") return left(() => notifySent(d.notify, r.planId));
+      if (r.kind === "approval") return left(() => sentAway(r.planId, body));
       if (r.kind === "error") return left(() => failure(r.message, body));
       stored = now.draft;
       sent = { ...sent, ...body };
@@ -932,7 +980,7 @@ export function RecordPanel({
               ? () => {
                   // The copy is taken from what is saved: saved on the way out, unsaved changes
                   // would be in the original and in the copy's lines but not in its fields.
-                  if (unsaved())
+                  if (dirty || linesDirty(lines))
                     return d.notify(
                       t("You have unsaved changes. Save or discard them first."),
                       "info",
