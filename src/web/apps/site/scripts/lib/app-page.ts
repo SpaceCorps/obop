@@ -189,7 +189,6 @@ export function developerBody(
   }
 
   out.push(`${h2} ${a.h.install}`, "");
-  if (app.id === "hr" || app.id === "equipment") out.push(s.included, "");
   if (app.builtin) out.push(a.installBuiltin, "");
   else {
     out.push(
@@ -232,6 +231,7 @@ export function appMirror(
   for (const f of v.facts) out.push(`- **${f.label}:** ${f.value}`);
   out.push("");
   if (v.experimental) out.push(s.experimentalNote, "");
+  if (app.id === "hr" || app.id === "equipment") out.push(s.included, "");
   if (app.builtin) out.push(`[${s.open}](${prefix}/docs/getting-started/)`, "");
 
   // The page shows the purpose in two parts (large, then quiet); the copy says it in one paragraph.
