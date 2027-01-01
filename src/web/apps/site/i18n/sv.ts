@@ -296,9 +296,10 @@ export const sv: Messages = {
     ownGuide: "Konfigurera din AI-anslutning",
     hosted: "Drift hos oss",
     hostedLead:
-      "En server för hela teamet, utan avgifter per användare. AI-token ingår varje månad utan extra kostnad i alla abonnemang.",
+      "Varje server har en månadspott med AI-krediter för hela teamet. Inga avgifter per användare. Priser exklusive moms.",
     serverTitle: "Jämför månadspriser",
-    guidance: "Ett månadspris för hela teamet. Inga avgifter per medarbetare eller besökare.",
+    guidance:
+      "Varje server har en månadspott med AI-krediter för hela teamet. Inga avgifter per användare. Priser exklusive moms.",
     staff: "Medarbetare",
     clients: "Kunder eller besökare per månad",
     visitorsHint:
@@ -313,9 +314,9 @@ export const sv: Messages = {
     regular: "Regelbundet",
     daily: "Dagligen",
     usage:
-      "Vi räknar med 1 obop-token per person och månad vid sporadisk AI-användning, 2 vid regelbunden och 5 vid daglig. Åtgången beror på uppgiften.",
+      "Vi räknar med 1 kredit per person och månad vid sporadisk användning, 2 vid regelbunden och 5 vid daglig. Kostnaden beror på modell och uppgift.",
     more: "fler AI-användare",
-    details: "Serverdetaljer och AI-token",
+    details: "Serverdetaljer och AI-krediter",
     basis:
       "Snittet gäller teamet på varje rad. Teamstorlek och trafik är uppskattningar vid jämn belastning. Toppar kan kräva mer kapacitet.",
     invalid: "Ange heltal med minst en medarbetare och noll eller fler besökare.",
@@ -326,18 +327,19 @@ export const sv: Messages = {
     enough: "Räcker för hela teamet i den här takten.",
     shortfall: "Extra behov om alla använder AI i samma takt",
     recommended: "Rekommenderas",
-    tokens: "AI-token",
-    includedTokens: "AI-token ingår",
+    tokens: "AI-krediter",
+    includedTokens: "Krediter som ingår",
     monthly: "Per månad",
-    aiTitle: "Behöver ni mer AI?",
+    aiTitle: "Paket med AI-krediter",
     optional: "Valfritt",
-    aiLead:
-      "Valfria tillägg ökar teamets gemensamma månadspott. Exemplen utgår från vald användning.",
+    aiLead: "Välj paket för att beräkna ett engångsköp i USD. Priserna är exklusive moms.",
     estimate: "Beräknad månadskostnad",
-    extra: "Extra token",
-    total: "AI-token totalt",
-    enterprise: "Enterprise",
-    custom: "Anpassat pris för team som behöver mer kapacitet eller en egen mängd token.",
+    extra: "Extra krediter",
+    total: "AI-krediter totalt",
+    enterprise: "Business",
+    oneTime: "Engångsköp",
+    custom:
+      "Teckna ett separat avtal för valfri Team-plan. Få hjälp med installation, felsökning och egna moduler för 200 USD per timme plus moms.",
     selfHostTitle: "Kör själv gratis",
     unit: "GB",
     plans: hostedPlans({
@@ -373,11 +375,11 @@ export const sv: Messages = {
     faq: [
       {
         q: "Vad ingår i varje server?",
-        a: `Teamet får en egen server med obop och PostgreSQL. Alla storlekar har ${HOSTING.servers[0].storageGb} GB NVMe-lagring, alla appar och AI-token varje månad. Inga avgifter per användare.`,
+        a: `Teamet får en egen server med obop och PostgreSQL. Alla storlekar har ${HOSTING.servers[0].storageGb} GB NVMe-lagring, alla appar och AI-krediter varje månad. Inga avgifter per användare.`,
       },
       {
-        q: "Hur fungerar AI-token?",
-        a: "Teamet delar på de token som ingår i servern. Ett valfritt abonnemang ger fler varje månad. Antalen är preliminära och kan ändras före lanseringen.",
+        q: "Hur fungerar AI-krediter?",
+        a: "För varje USD som modellens API kostar dras 2 krediter. Teamets gemensamma månadspott återställs vid förnyelse. Köpta krediter sparas.",
       },
     ],
     cta: "Kör det själv",

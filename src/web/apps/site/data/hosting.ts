@@ -1,15 +1,10 @@
-/**
- * Planned prices of dedicated hosting (owner ruling OR-22, 2026-10-27): the provider's list price
- * of the server of the same size on 2026-10-27, times three, rounded up to the next price that ends
- * in 9. Extra storage follows the provider's block price times three. Euro, excluding VAT, per
- * month. Nothing is offered or charged yet.
- *
- * Change the numbers here and nowhere else: every language, the home page and the Markdown
- * mirrors read them from this file. The one exception is the English FAQ page
- * (content/en/docs/reference/faq.md), which repeats the first server's price and the storage
- * price in words.
- */
+// Planned Team prices per dedicated server, in euros per month excluding VAT.
+// These public estimates do not enable paid plans on the control plane.
 export interface HostedServer {
+  name: string;
+  credits: number;
+  team: number;
+  visitors: number;
   vcpu: number;
   ramGb: number;
   /** NVMe storage included. */
@@ -25,12 +20,39 @@ export const HOSTING: {
   extraStorage: { blockGb: number; providerEur: number; eur: number };
 } = {
   servers: [
-    { vcpu: 1, ramGb: 1, storageGb: 20, providerEur: 9, eur: 29 },
-    { vcpu: 2, ramGb: 2, storageGb: 20, providerEur: 17.8, eur: 59 },
-    { vcpu: 3, ramGb: 4, storageGb: 20, providerEur: 28.8, eur: 89 },
-    { vcpu: 4, ramGb: 8, storageGb: 20, providerEur: 45, eur: 139 },
-    { vcpu: 8, ramGb: 16, storageGb: 20, providerEur: 88.2, eur: 269 },
-    { vcpu: 16, ramGb: 32, storageGb: 20, providerEur: 224, eur: 679 },
+    {
+      name: "Team S",
+      credits: 10,
+      team: 5,
+      visitors: 5000,
+      vcpu: 1,
+      ramGb: 1,
+      storageGb: 20,
+      providerEur: 9,
+      eur: 29,
+    },
+    {
+      name: "Team M",
+      credits: 30,
+      team: 15,
+      visitors: 20000,
+      vcpu: 2,
+      ramGb: 2,
+      storageGb: 20,
+      providerEur: 17.8,
+      eur: 79,
+    },
+    {
+      name: "Team L",
+      credits: 90,
+      team: 50,
+      visitors: 100000,
+      vcpu: 4,
+      ramGb: 8,
+      storageGb: 20,
+      providerEur: 45,
+      eur: 199,
+    },
   ],
   extraStorage: { blockGb: 50, providerEur: 5, eur: 15 },
 };
