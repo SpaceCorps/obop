@@ -40,7 +40,7 @@ pub fn sso_provider_model() -> ModelDef {
     );
     let set_open = CommandDef::new(
         "set_open",
-        "Change the open sign-in: auto_create (true: a first Microsoft sign-in of the tenant makes a Microsoft-only account by itself; needs two administrators who sign in locally with a second factor), allowed_domains (the domains of the sign-in addresses it admits, separated by commas; empty admits nobody), default_groups (the groups every account it governs holds) and trust_idp_for_admins (true: a Microsoft sign-in is enough for an administrator the grant list made). What is not given keeps its value. Refused for agents",
+        "Change the open sign-in: auto_create (true: a first Microsoft sign-in of the tenant makes a Microsoft-only account by itself), allowed_domains (the domains of the sign-in addresses it admits, separated by commas; empty admits nobody), default_groups (the groups every account it governs holds) and trust_idp_for_admins (true: a Microsoft sign-in is enough for an administrator the grant list made). What is not given keeps its value. Refused for agents",
         ADMIN_GROUP,
     );
     ModelDef {
@@ -64,7 +64,7 @@ pub fn sso_provider_model() -> ModelDef {
             f("modified_at", "When the configuration was last changed"),
             f("last_editor", "Who changed it last"),
             f("break_glass", "The administrators who sign in locally with a password and a second factor (the way in when Microsoft cannot be reached), separated by commas"),
-            f("break_glass_enough", "Whether there are enough of them (at least two) to make an account sign in with Microsoft only").kind(FieldKind::Bool),
+            f("break_glass_enough", "Always true for compatibility. Local recovery accounts are optional").kind(FieldKind::Bool),
             f("auto_create", "Whether a first Microsoft sign-in of the tenant that nobody is bound to makes a Microsoft-only account by itself (the open sign-in)").kind(FieldKind::Bool),
             f("allowed_domains", "The domains of the sign-in addresses the open sign-in admits, separated by commas; empty admits nobody"),
             f("default_groups", "The groups every account the open sign-in governs holds, separated by commas"),
@@ -180,7 +180,7 @@ pub fn sso_grant_model() -> ModelDef {
         commands: vec![
             CommandDef::new(
                 "add",
-                "Give a sign-in address its groups (the complete list; an existing entry is replaced). Applies at once to the account the open sign-in governs under that address. platform.admin is given only while two administrators who sign in locally with a second factor remain. Give email and groups",
+                "Give a sign-in address its groups (the complete list; an existing entry is replaced). Applies at once to the account the open sign-in governs under that address. The last enabled administrator keeps platform.admin until there is another. Give email and groups",
                 ADMIN_GROUP,
             )
             .approval(),
@@ -203,7 +203,7 @@ pub fn sso_grant_model() -> ModelDef {
             ),
             CommandDef::new(
                 "apply",
-                "Apply the grant list and the default groups to every account the open sign-in governs now (after a restore, or once two local administrators exist again)",
+                "Apply the grant list and the default groups to every account the open sign-in governs now (for example, after a restore)",
                 ADMIN_GROUP,
             )
             .approval(),

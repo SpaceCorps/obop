@@ -327,20 +327,16 @@ test.describe("administering Sign in with Microsoft", () => {
     await ctx.close();
   });
 
-  test("Microsoft only: when the rule is not met the checkbox is off limits and says why", async ({
-    page,
-    request,
-  }) => {
+  test("Microsoft only is available without local recovery accounts", async ({ page, request }) => {
     await adminPage(page, request);
     await microsoft(page, "bea").click();
     const dialog = page.getByRole("dialog", { name: "Microsoft sign-in for bea" });
     await expect(dialog.getByText(`Bound to ${BEA}`)).toBeVisible();
     expect(await unnamedControls(page), "People Microsoft dialog").toEqual([]);
-    // Nobody here keeps a password and a second step, so the page says so instead of letting the
-    // person press a box the server will refuse.
+    // No administrator here has a local second factor. Bea has verified her binding.
     const box = dialog.getByRole("checkbox", { name: /Microsoft only/ });
-    await expect(box).toBeDisabled();
-    await expect(box).toHaveAccessibleName(/At least two other administrators with a password/);
+    await expect(box).toBeEnabled();
+    await expect(box).not.toBeChecked();
     // The keyboard goes back to the row's button when the dialog is closed.
     await dialog.locator("button.btn", { hasText: "Close" }).click();
     await expect(microsoft(page, "bea")).toBeFocused();

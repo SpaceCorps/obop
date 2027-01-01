@@ -794,8 +794,7 @@ async fn google_guards_keep_a_way_in_for_administrators() {
         assert!(b.to_string().contains("no password"), "{uri}: {b}");
     }
 
-    // She does not count as an administrator who can sign in without Google: with root3 gone,
-    // root1 is the only other one beside root2.
+    // Nina is a full administrator even though she signs in through Google.
     let boss = first_step(&w.router, "boss").await["token"]
         .as_str()
         .unwrap()
@@ -808,16 +807,11 @@ async fn google_guards_keep_a_way_in_for_administrators() {
         json!({}),
     )
     .await;
-    assert_ne!(s, 200, "{b}");
-    assert!(b.to_string().contains("fewer than 2"), "{b}");
-
-    // Nor as the last administrator.
-    for name in ["root1", "root2"] {
-        w.auth.operator_set_disabled(name, true).unwrap();
-    }
-    let e = w.auth.operator_set_disabled("boss", true).unwrap_err();
+    assert_eq!(s, 200, "{b}");
+    w.auth.operator_set_disabled("root1", true).unwrap();
+    w.auth.operator_set_disabled("boss", true).unwrap();
+    let e = w.auth.operator_set_disabled("nina", true).unwrap_err();
     assert!(e.contains("last enabled administrator"), "{e}");
-    assert!(e.contains("sign in with Google"), "{e}");
 }
 
 #[tokio::test]

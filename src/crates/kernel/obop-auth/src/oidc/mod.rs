@@ -56,9 +56,6 @@ const PROVIDER_ID: &str = "provider";
 pub const SECRET_PURPOSE: &str = "sso-client-secret";
 /// How long a one-time code lives, in seconds.
 pub const CODE_SECS: u64 = 60;
-/// Administrators that stay able to sign in locally (password and a second factor) when an account
-/// is made SSO-only.
-pub const BREAK_GLASS_MIN: usize = 2;
 const MAX_SECRET_CHARS: usize = 512;
 /// How long a line about a sign-in with no account to be named under is written once per source,
 /// kind and [`AnonLine`] (`audit_throttled`), in milliseconds.
@@ -383,53 +380,8 @@ impl Auth {
                 .is_some_and(|sealed| self.open_secret(name, sealed).is_ok())
     }
 
-    /// Whether `u` is a break-glass administrator: enabled, in the administrator group, not
-    /// Microsoft-only, with a working second factor.
-    fn is_break_glass(&self, name: &str, u: &J) -> bool {
-        str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP)
-            && u["disabled"].as_bool() != Some(true)
-            && u["sso_only"].as_bool() != Some(true)
-            // An account without a password depends on the provider that signs it in (D125).
-            && u["passwordless"].as_bool() != Some(true)
-            // An administrator the grant list made depends on Microsoft (D106).
-            && !open::managed_admin(u)
-            && self.working_second_factor(name, u)
-    }
-
-    /// What the refusals of the "last administrator" rule add while enabled administrators sign in
-    /// with Microsoft only: they are not counted, and how to give one a password again.
-    pub(crate) fn microsoft_only_admins_note(&self) -> String {
-        let any = self.backend.list("auth_user").is_ok_and(|us| {
-            us.iter().any(|(_, u)| {
-                str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP)
-                    && u.get("disabled").and_then(J::as_bool) != Some(true)
-                    && u.get("sso_only").and_then(J::as_bool) == Some(true)
-            })
-        });
-        let without = self.backend.list("auth_user").is_ok_and(|us| {
-            us.iter().any(|(_, u)| {
-                str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP)
-                    && u.get("disabled").and_then(J::as_bool) != Some(true)
-                    && u.get("passwordless").and_then(J::as_bool) == Some(true)
-            })
-        });
-        let mut note = String::new();
-        if any {
-            note.push_str(" (administrators who sign in with Microsoft only are not counted: `obop admin sso only NAME off` gives one of them its password back)");
-        }
-        if without {
-            note.push_str(" (administrators without a password, who sign in with Google, are not counted: set one a temporary password)");
-        }
-        note
-    }
-
-    /// How many enabled administrators other than `except` sign in without Microsoft only. The
-    /// "last administrator" rule of disabling, offboarding and removing the group counts these,
-    /// not the Microsoft-only ones: an administrator who has no sign-in of their own does not
-    /// keep the instance reachable when Microsoft is not. An administrator whose group the grant
-    /// list of the open sign-in gave (D106) is not counted either: the list, and so Microsoft,
-    /// decides whether it stays one.
-    pub(crate) fn other_local_admins(&self, except: &str) -> Result<usize, MfaError> {
+    /// Count all other enabled administrators, regardless of how they sign in.
+    pub(crate) fn other_admins(&self, except: &str) -> Result<usize, MfaError> {
         Ok(self
             .backend
             .list("auth_user")
@@ -439,70 +391,8 @@ impl Auth {
                 name != except
                     && str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP)
                     && u.get("disabled").and_then(J::as_bool) != Some(true)
-                    && u.get("sso_only").and_then(J::as_bool) != Some(true)
-                    && u.get("passwordless").and_then(J::as_bool) != Some(true)
-                    && !str_list(open::managed_of(u).unwrap_or(&J::Null))
-                        .iter()
-                        .any(|g| g == ADMIN_GROUP)
             })
             .count())
-    }
-
-    /// Whether taking away the local sign-in of `target` (the account is disabled, offboarded,
-    /// loses the administrator group, or its last second factor goes) would leave fewer than
-    /// [`BREAK_GLASS_MIN`] break-glass administrators while an enabled account signs in with
-    /// Microsoft only. `Some(why)` when it would. Only an account that is a break-glass
-    /// administrator now can be the cause, so every other change passes.
-    pub(crate) fn break_glass_shortfall(&self, target: &str) -> Result<Option<String>, MfaError> {
-        let users = self
-            .backend
-            .list("auth_user")
-            .map_err(MfaError::Unavailable)?;
-        let microsoft_only = users
-            .iter()
-            .filter(|(n, u)| {
-                n != target
-                    && u.get("sso_only").and_then(J::as_bool) == Some(true)
-                    && u.get("disabled").and_then(J::as_bool) != Some(true)
-            })
-            .count();
-        if microsoft_only == 0 {
-            return Ok(None);
-        }
-        let Some((_, me)) = users.iter().find(|(n, _)| n == target) else {
-            return Ok(None);
-        };
-        if !self.is_break_glass(target, &J::Object(me.clone())) {
-            return Ok(None);
-        }
-        let rest = self
-            .break_glass(Some(target))
-            .map_err(|e| MfaError::Unavailable(describe_sso(e)))?;
-        if rest.len() >= BREAK_GLASS_MIN {
-            return Ok(None);
-        }
-        Ok(Some(format!(
-            "{microsoft_only} account(s) sign in with Microsoft only, and {target} is one of the administrators who can still sign in without it; {} would remain, fewer than {BREAK_GLASS_MIN}. Add another administrator with a password and a second factor first, or give the Microsoft-only accounts their own sign-in back",
-            rest.len()
-        )))
-    }
-
-    /// The guard for a request of a person (REST, MCP, the sign-in page): refuse. For the
-    /// operator at the command line (database access is the authority, and the way out when an
-    /// account is compromised) the same finding is a warning in the log and on screen.
-    pub(crate) fn guard_break_glass(
-        &self,
-        target: &str,
-        operator: bool,
-    ) -> Result<Option<String>, MfaError> {
-        match self.break_glass_shortfall(target)? {
-            None => Ok(None),
-            Some(why) if operator => {
-                eprintln!("WARNING: {why}");
-                Ok(Some(format!("WARNING: {why}")))
-            }
-            Some(why) => Err(MfaError::Invalid(why)),
-        }
     }
 
     /// The enabled administrators other than `except` that are not SSO-only and hold a working
@@ -1012,17 +902,6 @@ impl Auth {
             )));
         }
         let rest = self.break_glass(Some(&user))?;
-        if rest.len() < BREAK_GLASS_MIN {
-            return Err(invalid(format!(
-                "at least {BREAK_GLASS_MIN} other enabled administrators must keep signing in locally (password and an authenticator app or a passkey, not SSO-only) before an account is made SSO-only; there are {} now{}",
-                rest.len(),
-                if rest.is_empty() {
-                    String::new()
-                } else {
-                    format!(": {}", rest.join(", "))
-                }
-            )));
-        }
         let previous = self
             .owe_revocation(&user, "sso_only", None)
             .map_err(|e| unavailable(format!("{e:?}")))?;
@@ -1095,7 +974,8 @@ impl Auth {
             })),
             "accounts": rows,
             "break_glass": bg,
-            "break_glass_enough": bg.len() >= BREAK_GLASS_MIN,
+            // Compatibility field for clients that used to gate SSO on a local account count.
+            "break_glass_enough": true,
         }))
     }
 }

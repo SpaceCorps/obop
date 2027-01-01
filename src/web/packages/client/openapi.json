@@ -2977,7 +2977,7 @@
             "type": "string"
           },
           "break_glass_enough": {
-            "description": "Whether there are enough of them (at least two) to make an account sign in with Microsoft only",
+            "description": "Always true for compatibility. Local recovery accounts are optional",
             "type": "boolean"
           },
           "client_id": {
@@ -60276,7 +60276,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Give a sign-in address its groups (the complete list; an existing entry is replaced). Applies at once to the account the open sign-in governs under that address. platform.admin is given only while two administrators who sign in locally with a second factor remain. Give email and groups",
+        "summary": "Give a sign-in address its groups (the complete list; an existing entry is replaced). Applies at once to the account the open sign-in governs under that address. The last enabled administrator keeps platform.admin until there is another. Give email and groups",
         "tags": [
           "Customize"
         ]
@@ -60401,7 +60401,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Apply the grant list and the default groups to every account the open sign-in governs now (after a restore, or once two local administrators exist again)",
+        "summary": "Apply the grant list and the default groups to every account the open sign-in governs now (for example, after a restore)",
         "tags": [
           "Customize"
         ]
@@ -62303,7 +62303,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Change the open sign-in: auto_create (true: a first Microsoft sign-in of the tenant makes a Microsoft-only account by itself; needs two administrators who sign in locally with a second factor), allowed_domains (the domains of the sign-in addresses it admits, separated by commas; empty admits nobody), default_groups (the groups every account it governs holds) and trust_idp_for_admins (true: a Microsoft sign-in is enough for an administrator the grant list made). What is not given keeps its value. Refused for agents",
+        "summary": "Change the open sign-in: auto_create (true: a first Microsoft sign-in of the tenant makes a Microsoft-only account by itself), allowed_domains (the domains of the sign-in addresses it admits, separated by commas; empty admits nobody), default_groups (the groups every account it governs holds) and trust_idp_for_admins (true: a Microsoft sign-in is enough for an administrator the grant list made). What is not given keeps its value. Refused for agents",
         "tags": [
           "Customize"
         ]
@@ -64804,7 +64804,7 @@
             "bearerAuth": []
           }
         ],
-        "summary": "Make an account sign in with Microsoft only (it then refuses its password and its passkey on their own), or turn that off again. Give id and sso_only (true or false). Needs the account bound, to have signed in once with the button after it was bound (that proves the object id; the log line oidc_login says whether Microsoft reported a second factor, which is not checked here), and at least two other administrators who still sign in locally with a second factor. Ends the account's sessions",
+        "summary": "Make an account sign in with Microsoft only (it then refuses its password and its passkey on their own), or turn that off again. Give id and sso_only (true or false). Requires a bound account and one successful sign-in with the button after it was bound (that proves the object id; the log line oidc_login says whether Microsoft reported a second factor, which is not checked here). Ends the account's sessions",
         "tags": [
           "Customize"
         ]

@@ -1065,23 +1065,9 @@ describe("People: Microsoft, the questions and the rules", () => {
     expect(other).not.toHaveBeenCalled();
   });
 
-  it("Microsoft only is off limits for a person when fewer than two OTHER administrators keep a password and a second step", async () => {
-    // The list names every such administrator, the person themselves included: ada and root1 are
-    // two, but for ada only root1 is another one.
-    server.provider = stored({ break_glass: "ada, root1" });
+  it("allows Microsoft only with no local recovery administrators", async () => {
+    server.provider = stored({ break_glass: "", break_glass_enough: true });
     server.users = [bound()];
-    await mountPeople();
-    await click(microsoftButton("ada"));
-    expect(field("Microsoft only")!.disabled).toBe(true);
-    expect(dialog()!.textContent).toContain(
-      "At least two other administrators with a password and a second step are needed before an account can be made Microsoft only.",
-    );
-    await click(button("Close", dialog()!));
-
-    // Two others: allowed.
-    await act(async () => root.unmount());
-    root = createRoot(container);
-    server.provider = stored({ break_glass: "ada, root1, root2" });
     await mountPeople();
     await click(microsoftButton("ada"));
     expect(field("Microsoft only")!.disabled).toBe(false);

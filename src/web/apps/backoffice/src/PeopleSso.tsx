@@ -10,8 +10,7 @@ import { isGuid, type SsoState } from "./SsoAdmin.tsx";
 /* People: one person's Microsoft sign-in (D91). Bind the account to the person's object id at
    Microsoft, remove the binding, and make the account sign in with Microsoft only. The commands are
    `user_account.bind_sso`, `unbind_sso` and `set_sso_only`; the server decides every rule (a provider
-   first, a person who has signed in once, two other administrators with a password and a second
-   step) and this dialog shows its sentence when it refuses. */
+   first and a successful sign-in on the binding). The dialog shows the reason for a refusal. */
 
 /** What the People list knows of a person's Microsoft binding. */
 export type PersonSso = { name: string; sso_only?: boolean; sso_oid?: string | null };
@@ -67,15 +66,6 @@ export function MicrosoftDialog({
       : undefined;
   // Turning Microsoft only on needs a provider that is on; the server refuses it otherwise.
   const providerOff = sso.kind === "none" || (sso.kind === "set" && !sso.provider.enabled);
-  // ...and two OTHER administrators with a password and a second step (the server counts others).
-  const others =
-    sso.kind === "set"
-      ? sso.provider.break_glass
-          .split(",")
-          .map((n) => n.trim().toLowerCase())
-          .filter((n) => n !== "" && n !== person.name.trim().toLowerCase()).length
-      : 0;
-  const tooFew = sso.kind === "set" && others < 2;
   useEffect(() => {
     if (attempt > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [attempt]);
@@ -243,10 +233,10 @@ export function MicrosoftDialog({
           <Checkbox
             label={t("Microsoft only")}
             hint={`${t(
-              "The account then refuses its password and its passkeys. The person must have signed in with the Microsoft button once, and two other administrators must keep a password and a second step. Ends the person's sessions.",
-            )}${providerOff && !only ? ` ${t("Turn Microsoft sign-in on first (Customize, Security).")}` : ""}${tooFew && !only ? ` ${t("At least two other administrators with a password and a second step are needed before an account can be made Microsoft only.")}` : ""}`}
+              "The account then refuses its password and its passkeys. The person must have signed in with the Microsoft button once. Ends the person's sessions.",
+            )}${providerOff && !only ? ` ${t("Turn Microsoft sign-in on first (Customize, Security).")}` : ""}`}
             checked={only}
-            disabled={busy || ((providerOff || tooFew) && !only)}
+            disabled={busy || (providerOff && !only)}
             onChange={(e) => (e.target.checked ? setConfirm("only") : void setOnly(false))}
           />
           {error && confirm !== "unbind" && <Refusal message={error} />}
