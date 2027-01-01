@@ -271,8 +271,11 @@ export function ReconcileView(p: ModelPageProps) {
       1;
   const journal = journalOf(journalId);
 
+  const showList = !phone || !detail;
+  const showDetail = !phone || detail;
   const runRef = useRef<() => void>(() => {});
-  // j / k / arrows move, Enter runs the first proposal; never while typing in a field.
+  // j / k / arrows move, Enter runs the first proposal of the transaction on screen, which a closed
+  // detail leaves behind in `runRef`; never while typing in a field.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (typing(e.target) || e.ctrlKey || e.metaKey || e.altKey || busy) return;
@@ -282,14 +285,19 @@ export function ReconcileView(p: ModelPageProps) {
         e.preventDefault();
         const next = rows[Math.min(rows.length - 1, Math.max(0, index + step))];
         if (next) setSelected(next.id);
-      } else if (e.key === "Enter" && line && !(e.target instanceof HTMLButtonElement)) {
+      } else if (
+        e.key === "Enter" &&
+        line &&
+        showDetail &&
+        !(e.target instanceof HTMLButtonElement)
+      ) {
         e.preventDefault();
         runRef.current();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [rows, index, line, busy]);
+  }, [rows, index, line, busy, showDetail]);
 
   const done = (message: string) => {
     d.notify(message);
@@ -376,8 +384,6 @@ export function ReconcileView(p: ModelPageProps) {
 
   const back = () => p.go({ ...p.route, view: "", section: "" });
   const pickJournal = (id: string) => p.go({ ...p.route, view: RECONCILE, section: id });
-  const showList = !phone || !detail;
-  const showDetail = !phone || detail;
 
   return (
     <section className="main panel acc-rec" aria-label={t("Match bank transactions")}>
