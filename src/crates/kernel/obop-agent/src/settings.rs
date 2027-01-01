@@ -597,6 +597,10 @@ pub fn speech_choices(value: &J) -> Result<BTreeMap<String, String>, String> {
             if !SPEECH_USES.contains(&key.as_str())
                 || !(model == "off"
                     || LIVE_MODELS.contains(&model)
+                    || model.split_once('#').is_some_and(|(proxy, id)| {
+                        (proxy == "primary" || crate::provider::valid(proxy))
+                            && LIVE_MODELS.contains(&id)
+                    })
                     || (key == "assistant" && model == "browser"))
             {
                 return Err(bad.to_string());
@@ -654,6 +658,10 @@ pub fn read(backend: &dyn Backend, cfg: &Config) -> Result<AiSettings, String> {
 /// A stored name in a line of the security log: a model's or a module's name and nothing else that
 /// somebody may have written into the old object.
 fn named(raw: &str) -> String {
+    let (name, id) = crate::provider::route(raw);
+    if crate::provider::valid(name) && model_name(id).is_some() {
+        return raw.to_owned();
+    }
     model_name(raw).unwrap_or_else(|| "(not a name)".into())
 }
 

@@ -2341,6 +2341,26 @@ Before the change all turns ran at once, so the last of the fifty had its answer
 - **Updating from inside** has run against the fake provisioner and a loopback control plane, not against live Sliplane; the release feed is not checked against a signature yet: the signing and the check are built, no release key is pinned (H7).
 - **The published image** has not been built by GitHub from this history yet, and `upgrade-instances` against live Sliplane has not been run; both are covered by tests against stand-ins (the Docker build, the runner fakes), not against the real services.
 
+## Multiple model services
+
+In **Customize → AI agents → Model service**, choose **Add proxy**, give it a name such as `studio`, enter its address and key, and connect. Choose a connection to **Fetch models** again or inspect **All models**. Each key gets its own catalogue. OBOP accepts up to 16 additional proxies, 1,000 model IDs per service and ten pages of results. An incomplete refresh leaves the previous catalogue intact. Use a lowercase name starting with a letter, up to 32 letters, digits or hyphens. The name `primary` is reserved.
+
+Under **Models**, switch on the chat models you want to offer. **AI model** chooses the default when several are on. Each chat can pick an enabled model. The same model from two proxies has separate access rules. **Live transcription** selects the audio service independently for dictation, meetings and voice chats. A proxy needs the realtime WebSocket API for live speech. The choices include supported live IDs advertised by a connected service. The full list can also include models without a matching OBOP task, such as image or embedding models.
+
+For the API, pass `proxy` to `ai.connect`, `ai.refresh_models` or `ai.disconnect`. Omitting it targets the original service. Inspect `ai.status` as an administrator for `provider.proxies`. Each service has `available` (all valid IDs) and `catalogue` (chat IDs). A named model uses `proxy#model` in settings, per-chat choices, group permissions and app restrictions. Only the original model ID is sent upstream. Named credentials are sealed in separate `obop_setting` rows and follow the existing key rotation procedure.
+
+For example, after connecting a proxy named `studio`, this `ai.configure` payload enables two chat models and routes meeting audio through that proxy. Both lists replace their respective settings.
+
+```json
+{
+  "enabled_models": ["claude-sonnet-5-6", "studio#gpt-6-luna"],
+  "model": "studio#gpt-6-luna",
+  "transcription": {"meeting": "studio#gpt-live-transcribe"}
+}
+```
+
+Bare speech IDs use the operator's separate transcription key. Use `primary#` for speech with the primary service connected in settings. Disconnecting a named service turns off its assigned speech tasks and removes its enabled chat models. Change the address of a named service by disconnecting it first.
+
 ## Live transcription
 
 To enable live speech on an instance with AI, set `OBOP_TRANSCRIPTION_KEY` to a separate, budgeted key. Give it only the live transcription models. The default upstream is OpenAI. Set `OBOP_TRANSCRIPTION_BASE_URL` to the HTTPS origin of a compatible proxy if needed. The proxy must support WebSocket upgrades at `/v1/realtime?intent=transcription&model=...`. For an EU-only instance, set `OBOP_TRANSCRIPTION_EU=1` only if the entire audio service keeps data in the EU.

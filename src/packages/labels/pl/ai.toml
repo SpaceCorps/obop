@@ -281,6 +281,10 @@ description = "status: identyfikatory czatów osoby, w których trwa teraz tura"
 label = "Zalecany model"
 description = "Proponowany model spośród dostępnych modeli i jego zastosowanie, jeśli istnieje rekomendacja"
 
+[labels.pl.model.ai.field.proxy]
+label = "Nazwa serwera proxy"
+description = "Opcjonalna nazwa serwera proxy dla connect, refresh_models i disconnect. Pomiń dla usługi głównej. Modele nazwanych usług mają format proxy#model."
+
 [labels.pl.model.ai.field.base_url]
 label = "Adres"
 description = "connect: adres usługi AI obsługującej Anthropic Messages API, np. proxy LiteLLM (udostępnia też modele innych dostawców)"

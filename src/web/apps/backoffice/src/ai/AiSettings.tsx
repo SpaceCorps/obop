@@ -174,6 +174,23 @@ export function AiSettings({
         }}
         notify={notify}
       />
+      {models.length > 1 && (
+        <Select
+          label={t("AI model")}
+          value={status.model ?? ""}
+          disabled={busy || envOff}
+          onChange={(e) => void keep({ model: e.target.value })}
+        >
+          {status.model && !models.includes(status.model) && (
+            <option value={status.model}>{status.model}</option>
+          )}
+          {models.map((m) => (
+            <option key={m} value={m}>
+              {modelName(m)}
+            </option>
+          ))}
+        </Select>
+      )}
       {status.transcription && (
         <>
           <h3>{t("Live transcription")}</h3>
@@ -206,7 +223,7 @@ export function AiSettings({
               )}
               {status.transcription_models?.map((id) => (
                 <option key={id} value={id}>
-                  {id}
+                  {id.replace("#", " · ")}
                 </option>
               ))}
             </Select>
@@ -221,23 +238,6 @@ export function AiSettings({
         </>
       )}
       <ModelAccess token={token} apps={apps} status={status} busy={busy} save={keep} />
-      {models.length > 1 && (
-        <Select
-          label={t("AI model")}
-          value={status.model ?? ""}
-          disabled={busy || envOff}
-          onChange={(e) => void keep({ model: e.target.value })}
-        >
-          {status.model && !models.includes(status.model) && (
-            <option value={status.model}>{status.model}</option>
-          )}
-          {models.map((m) => (
-            <option key={m} value={m}>
-              {modelName(m)}
-            </option>
-          ))}
-        </Select>
-      )}
       <ModelRecommendation status={status} />
       {status?.model_note && <Notice tone="info">{noticeText(status.model_note)}</Notice>}
       <h4>{t("How much should the assistant do for you?")}</h4>

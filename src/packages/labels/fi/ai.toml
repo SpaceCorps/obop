@@ -281,6 +281,10 @@ description = "status: henkilön niiden keskustelujen tunnisteet, joissa vuoro o
 label = "Suositeltu malli"
 description = "Käytettävissä olevista malleista suositeltu malli ja sen käyttötarkoitus, jos suositus on saatavilla"
 
+[labels.fi.model.ai.field.proxy]
+label = "Välityspalvelimen nimi"
+description = "Valinnainen välityspalvelimen nimi komennoille connect, refresh_models ja disconnect. Jätä tyhjäksi ensisijaiselle palvelulle. Nimettyjen palvelujen mallien muoto on proxy#malli."
+
 [labels.fi.model.ai.field.base_url]
 label = "Osoite"
 description = "connect: Anthropic Messages API:a puhuvan tekoälypalvelun osoite, esimerkiksi LiteLLM-välityspalvelin (joka tarjoaa myös muiden valmistajien malleja)"

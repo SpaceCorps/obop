@@ -4155,7 +4155,6 @@
   "You can choose a different model for each chat.": "Puedes elegir un modelo diferente para cada chat.",
   "Connected.": "Conectado.",
   "Model service": "Servicio de modelos",
-  "This instance asks the service connected here.": "Esta instancia usa el servicio conectado aquí.",
   "This instance asks the service set where it runs: {url}": "Esta instancia usa el servicio configurado donde se ejecuta: {url}",
   "No service is connected yet.": "Todavía no hay ningún servicio conectado.",
   "Address": "Dirección",
@@ -4211,5 +4210,10 @@
   "Include tab audio": "Incluir el audio de la pestaña",
   "Get everyone’s permission first. Audio goes to the transcription service. Copy your notes before closing this chat.": "Pide permiso a todos antes de empezar. El audio se envía al servicio de transcripción. Copia tus notas antes de cerrar este chat.",
   "Transcript": "Transcripción",
-  "Start transcription": "Iniciar transcripción"
+  "Start transcription": "Iniciar transcripción",
+  "Add proxy": "Añadir proxy",
+  "All models ({count})": "Todos los modelos ({count})",
+  "New proxy": "Nuevo proxy",
+  "Primary service": "Servicio principal",
+  "Proxy name": "Nombre del proxy"
 }

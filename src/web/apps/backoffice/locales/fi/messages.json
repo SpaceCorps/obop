@@ -4155,7 +4155,6 @@
   "You can choose a different model for each chat.": "Voit valita eri mallin jokaiseen keskusteluun.",
   "Connected.": "Yhdistetty.",
   "Model service": "Mallipalvelu",
-  "This instance asks the service connected here.": "Tämä instanssi käyttää tässä yhdistettyä palvelua.",
   "This instance asks the service set where it runs: {url}": "Tämä instanssi käyttää ajoympäristössään asetettua palvelua: {url}",
   "No service is connected yet.": "Palvelua ei ole vielä yhdistetty.",
   "Address": "Osoite",
@@ -4211,5 +4210,10 @@
   "Include tab audio": "Sisällytä välilehden ääni",
   "Get everyone’s permission first. Audio goes to the transcription service. Copy your notes before closing this chat.": "Pyydä ensin lupa kaikilta. Ääni lähetetään litterointipalveluun. Kopioi muistiinpanot ennen keskustelun sulkemista.",
   "Transcript": "Litterointi",
-  "Start transcription": "Aloita litterointi"
+  "Start transcription": "Aloita litterointi",
+  "Add proxy": "Lisää välityspalvelin",
+  "All models ({count})": "Kaikki mallit ({count})",
+  "New proxy": "Uusi välityspalvelin",
+  "Primary service": "Ensisijainen palvelu",
+  "Proxy name": "Välityspalvelimen nimi"
 }

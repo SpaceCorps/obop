@@ -281,6 +281,10 @@ description = "status : les identifiants des conversations de la personne dont u
 label = "Modèle recommandé"
 description = "Modèle suggéré parmi ceux qui vous sont accessibles et usage conseillé, si une recommandation existe"
 
+[labels.fr.model.ai.field.proxy]
+label = "Nom du proxy"
+description = "Nom de proxy facultatif pour connect, refresh_models et disconnect. Omettre pour le service principal. Les modèles des services nommés utilisent proxy#modèle."
+
 [labels.fr.model.ai.field.base_url]
 label = "Adresse"
 description = "connect : l'adresse d'un service d'IA qui parle l'API Anthropic Messages, par exemple un proxy LiteLLM (qui sert aussi les modèles d'autres éditeurs)"

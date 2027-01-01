@@ -12,6 +12,8 @@
 //! - [`leaves`] and [`refused`]: the row of a turn in the data flow log, never with its content;
 //! - [`register_row`]: the entry in the records of processing activities.
 
+pub mod proxy;
+
 use std::sync::Arc;
 
 use obop_connector_core::model::{FLOW_LOG, InstancePolicy, provider_policy, try_provider_policy};

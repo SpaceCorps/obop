@@ -2,7 +2,7 @@
 // them are on and who may use each. The key goes to the server once and is never shown again.
 // Which models may work with an app is set with the app (AgentAccess.tsx).
 import { useState, type FormEvent } from "react";
-import { Button, Checkbox, Input, Notice, Switch, t } from "@obop/ui";
+import { Button, Checkbox, Input, Notice, Select, Switch, t } from "@obop/ui";
 import type { App } from "../Chrome.tsx";
 import { GroupBoxes } from "./AgentAccess.tsx";
 import {
@@ -23,7 +23,7 @@ type Notify = (text: string, tone?: "ok" | "error" | "info") => void;
 
 export function AiService({
   token,
-  provider,
+  provider: primary,
   onStatus,
   notify,
 }: {
@@ -32,13 +32,29 @@ export function AiService({
   onStatus: (s: AiStatus) => void;
   notify: Notify;
 }) {
+  const proxies = primary?.proxies ?? [];
+  const [selected, select] = useState("");
+  const [name, setName] = useState("");
+  const adding = selected === "+";
+  const provider = selected ? proxies.find((p) => p.name === selected) : primary;
   const connected = provider?.source === "screen";
+  const proxy = adding ? name.trim() : selected || undefined;
+  const list = provider?.available?.length ? provider.available : (provider?.catalogue ?? []);
   const [url, setUrl] = useState(connected ? (provider.base_url ?? "") : "");
   const [key, setKey] = useState("");
   const [eu, setEu] = useState(connected && provider.in_eu === true);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
 
+  function change(id: string, next = primary) {
+    const p = id ? next?.proxies?.find((item) => item.name === id) : next;
+    select(id);
+    setProblem(null);
+    setKey("");
+    setName("");
+    setUrl(p?.source === "screen" ? (p.base_url ?? "") : "");
+    setEu(p?.source === "screen" && p.in_eu === true);
+  }
   async function run(call: Promise<AiReply<AiStatus>>, said: string) {
     setBusy(true);
     setProblem(null);
@@ -48,7 +64,8 @@ export function AiService({
       setProblem(r.error);
       return;
     }
-    setKey("");
+    const next = r.value.provider ?? undefined;
+    change(next?.proxies?.find((p) => p.name === proxy)?.name ?? "", next);
     onStatus(r.value);
     notify(said, "ok");
   }
@@ -56,7 +73,7 @@ export function AiService({
   const submit = (e: FormEvent) => {
     e.preventDefault();
     void run(
-      aiConnect(token, { base_url: url, api_key: key || undefined, in_eu: eu }),
+      aiConnect(token, { proxy, base_url: url, api_key: key || undefined, in_eu: eu }),
       t("Connected."),
     );
   };
@@ -64,19 +81,66 @@ export function AiService({
   return (
     <section className="ai-section">
       <h3>{t("Model service")}</h3>
-      <p className="hint">
-        {connected
-          ? t("This instance asks the service connected here.")
-          : provider?.source === "environment"
-            ? t("This instance asks the service set where it runs: {url}", {
-                url: provider.base_url ?? "",
-              })
-            : t("No service is connected yet.")}
-      </p>
+      <div className="ai-proxy-bar">
+        {(adding || proxies.length > 0) && (
+          <Select
+            label={t("Connection")}
+            value={selected}
+            disabled={busy}
+            onChange={(e) => change(e.target.value)}
+          >
+            <option value="">{t("Primary service")}</option>
+            {proxies.map((p) => (
+              <option key={p.name} value={p.name}>
+                {p.name}
+              </option>
+            ))}
+            {adding && <option value="+">{t("New proxy")}</option>}
+          </Select>
+        )}
+        <Button type="button" disabled={busy || adding} onClick={() => change("+")}>
+          {t("Add proxy")}
+        </Button>
+      </div>
+      {!adding && (
+        <p className="hint">
+          {connected
+            ? provider.base_url
+            : provider?.source === "environment"
+              ? t("This instance asks the service set where it runs: {url}", {
+                  url: provider.base_url ?? "",
+                })
+              : t("No service is connected yet.")}
+        </p>
+      )}
+      {list.length > 0 && (
+        <details className="ai-catalogue" key={selected}>
+          <summary>{t("All models ({count})", { count: String(list.length) })}</summary>
+          <ul>
+            {list.map((id) => (
+              <li key={id}>
+                <code>{id}</code>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
       <form className="ai-connect" onSubmit={submit}>
+        {adding && (
+          <Input
+            label={t("Proxy name")}
+            required
+            placeholder="studio"
+            maxLength={32}
+            pattern="[a-z][a-z0-9\-]{0,31}"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+          />
+        )}
         <Input
           label={t("Address")}
           type="url"
+          disabled={busy || !!(connected && selected)}
           required
           placeholder="https://llm.example.com"
           hint={t("A service that speaks the Anthropic Messages API, such as a LiteLLM proxy.")}
@@ -87,6 +151,7 @@ export function AiService({
           label={t("API key")}
           type="password"
           autoComplete="off"
+          disabled={busy}
           required={!connected}
           hint={
             connected
@@ -99,6 +164,7 @@ export function AiService({
         <Checkbox
           label={t("This service keeps the data in the EU")}
           checked={eu}
+          disabled={busy}
           onChange={(e) => setEu(e.target.checked)}
         />
         {problem !== null && (
@@ -108,7 +174,11 @@ export function AiService({
           />
         )}
         <div className="ai-actions">
-          <Button type="submit" variant="primary" disabled={busy}>
+          <Button
+            type="submit"
+            variant="primary"
+            disabled={busy || (adding && proxies.some((p) => p.name === proxy))}
+          >
             {connected ? t("Save and fetch models") : t("Connect")}
           </Button>
           {provider && provider.source !== "none" && (
@@ -116,7 +186,9 @@ export function AiService({
               type="button"
               variant="ghost"
               disabled={busy}
-              onClick={() => void run(aiRefreshModels(token), t("The model list is up to date."))}
+              onClick={() =>
+                void run(aiRefreshModels(token, proxy), t("The model list is up to date."))
+              }
             >
               {t("Fetch models")}
             </Button>
@@ -126,7 +198,7 @@ export function AiService({
               type="button"
               variant="ghost"
               disabled={busy}
-              onClick={() => void run(aiDisconnect(token), t("Disconnected."))}
+              onClick={() => void run(aiDisconnect(token, proxy), t("Disconnected."))}
             >
               {t("Disconnect")}
             </Button>
@@ -153,7 +225,12 @@ export function ModelAccess({
   const [query, setQuery] = useState("");
   const on = status.enabled_models ?? [];
   const byModel = status.model_groups ?? {};
-  const named = status.provider?.catalogue ?? [];
+  const named = [
+    ...(status.provider?.catalogue ?? []),
+    ...(status.provider?.proxies ?? []).flatMap((p) =>
+      (p.catalogue ?? []).map((id) => p.name + "#" + id),
+    ),
+  ];
   const all = [...new Set([...on, ...named])].sort(
     (a, b) =>
       (modelMaker(a) ?? "~").localeCompare(modelMaker(b) ?? "~") ||

@@ -4155,7 +4155,6 @@
   "You can choose a different model for each chat.": "Du kan välja en annan modell för varje chatt.",
   "Connected.": "Ansluten.",
   "Model service": "Modelltjänst",
-  "This instance asks the service connected here.": "Den här instansen använder tjänsten som är ansluten här.",
   "This instance asks the service set where it runs: {url}": "Den här instansen använder tjänsten som är inställd där den körs: {url}",
   "No service is connected yet.": "Ingen tjänst är ansluten ännu.",
   "Address": "Adress",
@@ -4211,5 +4210,10 @@
   "Include tab audio": "Ta med ljud från fliken",
   "Get everyone’s permission first. Audio goes to the transcription service. Copy your notes before closing this chat.": "Be först alla om lov. Ljudet skickas till transkriberingstjänsten. Kopiera anteckningarna innan du stänger chatten.",
   "Transcript": "Transkription",
-  "Start transcription": "Starta transkribering"
+  "Start transcription": "Starta transkribering",
+  "Add proxy": "Lägg till proxy",
+  "All models ({count})": "Alla modeller ({count})",
+  "New proxy": "Ny proxy",
+  "Primary service": "Primär tjänst",
+  "Proxy name": "Proxynamn"
 }

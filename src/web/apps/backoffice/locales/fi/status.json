@@ -4155,7 +4155,6 @@
   "You can choose a different model for each chat.": "machine-drafted",
   "Connected.": "machine-drafted",
   "Model service": "machine-drafted",
-  "This instance asks the service connected here.": "machine-drafted",
   "This instance asks the service set where it runs: {url}": "machine-drafted",
   "No service is connected yet.": "machine-drafted",
   "Address": "machine-drafted",
@@ -4211,5 +4210,10 @@
   "Include tab audio": "machine-drafted",
   "Get everyone’s permission first. Audio goes to the transcription service. Copy your notes before closing this chat.": "machine-drafted",
   "Transcript": "machine-drafted",
-  "Start transcription": "machine-drafted"
+  "Start transcription": "machine-drafted",
+  "Add proxy": "machine-drafted",
+  "All models ({count})": "machine-drafted",
+  "New proxy": "machine-drafted",
+  "Primary service": "machine-drafted",
+  "Proxy name": "machine-drafted"
 }
