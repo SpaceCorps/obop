@@ -1027,6 +1027,7 @@
   "Copy it from the Overview page of the app registration at Microsoft (Directory (tenant) ID). It looks like 00000000-0000-0000-0000-000000000000.": "Copy it from the Overview page of the app registration at Microsoft (Directory (tenant) ID). It looks like 00000000-0000-0000-0000-000000000000.",
   "Copy it from the person's page in the Microsoft Entra admin centre (Users, the person, Object ID). It looks like 00000000-0000-0000-0000-000000000000.": "Copy it from the person's page in the Microsoft Entra admin centre (Users, the person, Object ID). It looks like 00000000-0000-0000-0000-000000000000.",
   "Copy it from the same Overview page (Application (client) ID). It looks like 00000000-0000-0000-0000-000000000000.": "Copy it from the same Overview page (Application (client) ID). It looks like 00000000-0000-0000-0000-000000000000.",
+  "Copy key": "Copy key",
   "Copy redirect address": "Copy redirect address",
   "Copy the API key into the field below. On your own DocuSeal server, find it under “Settings”, then “API”.": "Copy the API key into the field below. On your own DocuSeal server, find it under “Settings”, then “API”.",
   "Copy the codes or write them down.": "Copy the codes or write them down.",

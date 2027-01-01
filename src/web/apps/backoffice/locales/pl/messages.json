@@ -3747,6 +3747,7 @@
   "Change Microsoft sign-in": "Zmień logowanie przez Microsoft",
   "Change settings": "Zmień ustawienia",
   "Client secret": "Klucz tajny klienta",
+  "Copy key": "Kopiuj klucz",
   "Copy redirect address": "Kopiuj adres przekierowania",
   "Copy the API key into the field below. On your own DocuSeal server, find it under “Settings”, then “API”.": "Skopiuj klucz API do pola poniżej. Na własnym serwerze DocuSeal znajdziesz go w „Settings”, a następnie „API”.",
   "Could not bind the account.": "Nie udało się powiązać konta.",
