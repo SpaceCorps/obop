@@ -56,6 +56,7 @@ pub(crate) fn own_modules() -> Vec<Module> {
         mileage::module(),
         obop_observability::module(),
         ::connectors::module(),
+        ::connectors::calendar::module(),
         obop_mail::module(),
         obop_jobs_module::module(),
         obop_files_module::module(),
@@ -195,6 +196,7 @@ impl App {
             .map_err(|e| BuildError::new(format!("a provider of the build: {e}")))?
         };
         ::connectors::register(&d, &store, &connectors);
+        ::connectors::calendar::register(&d, &connectors);
         // Where uploaded files are kept follows what is connected (D113).
         let places = obop_files_module::FilePlaces::new(connectors.clone());
         store.routes().attach(places.clone());

@@ -148,6 +148,15 @@ impl Runtime {
             return Ok(json!({"connected":false}));
         }
         let cfg = config(self);
+        if cmd == "calendar_status" {
+            // A sealed but unreadable grant is not the same as no connection.
+            let t = f
+                .as_ref()
+                .filter(|row| row.contains_key("tokens"))
+                .map(|row| credentials(self, &k, row))
+                .transpose()?;
+            return Ok(json!({"calendar":t.is_some_and(|tokens|granted(&tokens,CAL))}));
+        }
         if cmd == "status" {
             let t = f.as_ref().and_then(|f| credentials(self, &k, f).ok());
             return Ok(
@@ -156,8 +165,11 @@ impl Runtime {
             );
         }
         enabled(self)?;
-        let cfg = cfg?;
+        let mut cfg = cfg?;
         if cmd == "connect" {
+            if args["calendar_only"] == true {
+                cfg.scopes = CAL.to_owned();
+            }
             oauth::end_flows(&*self.backend, &k)?;
             let link = oauth::begin(&*self.backend, &self.secrets, &cfg, &k, owner)?;
             let state = url::Url::parse(&link)
@@ -175,7 +187,11 @@ impl Runtime {
             return Ok(json!({"url":link}));
         }
         let mut t = credentials(self, &k, &f.ok_or(RECONNECT)?)?;
-        let scope = if cmd == "calendar_events" { CAL } else { MAIL };
+        let scope = if cmd.starts_with("calendar_") {
+            CAL
+        } else {
+            MAIL
+        };
         if !granted(&t, scope) {
             return Err(RECONNECT.into());
         }
@@ -201,7 +217,7 @@ impl Runtime {
             self,
             owner,
             match cmd {
-                "calendar_events" => "personal_calendar_read",
+                "calendar_events" | "calendar_window" | "calendar_busy" => "personal_calendar_read",
                 "gmail_search" => "personal_gmail_search",
                 _ => "personal_gmail_read",
             },

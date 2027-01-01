@@ -367,11 +367,13 @@ checksum = "6e8ccc4ea9f6acc32d102c0f6d471d11d913ad15f20c04de743374861fa1d414"
 name = "connectors"
 version = "0.2.7"
 dependencies = [
+ "jiff",
  "obop-commands",
  "obop-connectors",
  "obop-registry",
  "obop-storage",
  "obop-types",
+ "serde",
  "serde_json",
  "uuid",
 ]

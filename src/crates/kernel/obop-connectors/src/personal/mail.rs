@@ -185,6 +185,25 @@ pub(super) fn read(rt: &Runtime, token: &str, cmd: &str, args: &J) -> Result<J, 
             out["parts_omitted"] = json!(parts.len().saturating_sub(8));
             Ok(out)
         }
+        // Internal scheduling reads. Never ask for titles on another user's behalf.
+        "calendar_busy" | "calendar_window" => {
+            let fields = if cmd == "calendar_busy" {
+                "nextPageToken,timeZone,items(start,end,status,transparency,attendees(self,responseStatus))"
+            } else {
+                "nextPageToken,timeZone,items(summary,start,end,status,transparency,attendees(self,responseStatus))"
+            };
+            api.get(
+                "calendar/v3/calendars/primary/events",
+                &[
+                    ("singleEvents", "true"),
+                    ("timeMin", text(args, "start")),
+                    ("timeMax", text(args, "end")),
+                    ("pageToken", after),
+                    ("maxResults", "250"),
+                    ("fields", fields),
+                ],
+            )
+        }
         "calendar_events" => {
             let (start, end) = (text(args, "start"), text(args, "end"));
             if start.is_empty() || end.is_empty() || start.len() > 40 || end.len() > 40 {

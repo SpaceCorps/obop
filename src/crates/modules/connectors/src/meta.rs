@@ -350,6 +350,7 @@ pub fn models() -> Vec<ModelDef> {
             write_group: obop_commands::ANY_GROUP,
             access: None,
             fields: vec![
+                flag("calendar_only","Request only Calendar access when connecting",obop_commands::ANY_GROUP),
                 t("query","Gmail search expression",obop_commands::ANY_GROUP),
                 t("after","Page token from the previous result",obop_commands::ANY_GROUP),
                 num("limit","Page size from one to ten",obop_commands::ANY_GROUP),
