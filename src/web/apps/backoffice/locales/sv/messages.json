@@ -633,6 +633,7 @@
   "Add custom filter": "Lägg till anpassat filter",
   "Add field": "Lägg till fält",
   "Add mail server": "Lägg till e-postserver",
+  "Add suggested migrations to draft": "Lägg till föreslagna migreringar i utkastet",
   "Add the components and a production location, and finishing the order moves the stock.": "Lägg till komponenterna och en tillverkningsplats, så skapas lagerrörelserna när ordern slutförs.",
   "Add the first line; the record is saved with it.": "Lägg till den första raden; posten sparas med den.",
   "Add the first one here; it is linked to {parent}.": "Lägg till den första här; den kopplas till {parent}.",

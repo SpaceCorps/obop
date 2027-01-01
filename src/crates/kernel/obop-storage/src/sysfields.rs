@@ -669,6 +669,11 @@ impl<'a> Stage<'a> {
                 };
                 let mut data = stripped(live);
                 data.extend(stripped(patch));
+                if legacy {
+                    // Only the renamed business value belongs in the new record.
+                    // Never use a package's old timestamps, version or author as stamps.
+                    self.recs[i].live = Some(stripped(live));
+                }
                 self.write(tx, i, data)
             }
             Op::Patch {
@@ -683,17 +688,21 @@ impl<'a> Stage<'a> {
                 };
                 // An absent version reads as 1, so a record from before the tracking can be
                 // guarded by the version a client was shown for it.
+                // A rename out of a pre-D75 package compares the original user
+                // field verbatim, even if it happens to be named row_version.
+                let legacy = self.ctx.via.path == "migration"
+                    && patch.iter().any(|(k, v)| is_system_key(k) && v.is_null());
                 let current = row_version(live).unwrap_or(1);
                 let mut changed = false;
                 let mut stale = false;
                 for (k, v) in expect {
-                    let got = if k == "row_version" {
+                    let got = if !legacy && k == "row_version" {
                         J::from(current)
                     } else {
                         live.get(k).cloned().unwrap_or(J::Null)
                     };
                     if got != *v {
-                        if k == "row_version" {
+                        if !legacy && k == "row_version" {
                             stale = true;
                         } else {
                             changed = true;

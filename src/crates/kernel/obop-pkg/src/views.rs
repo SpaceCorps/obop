@@ -347,6 +347,13 @@ pub fn plan_value(plan: &Plan, root: &str, ctx: &Ctx<'_>, manifest_warnings: &[S
                     ("changelog", text(&x.changelog)),
                     ("dependents", Value::List(dependents)),
                     (
+                        "suggested_migrations",
+                        Value::List(
+                            data.map(|d| d.suggested_migrations.iter().map(|s| text(s)).collect())
+                                .unwrap_or_default(),
+                        ),
+                    ),
+                    (
                         "changes",
                         Value::List(
                             data.map(|d| d.changes.iter().map(change_value).collect())

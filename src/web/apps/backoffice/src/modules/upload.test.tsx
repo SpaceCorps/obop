@@ -5,6 +5,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage, type ToastAction } from "@obop/ui";
+import { UploadArea } from "./UploadArea.tsx";
 import { ModulesPage } from "./ModulesPage.tsx";
 import { useModulesView } from "./view.ts";
 
@@ -125,4 +126,48 @@ describe("installing an uploaded package", () => {
     expect(container.querySelector(".mods-check")!.textContent).toBe("");
     expect(container.querySelector("textarea")).toBeNull();
   });
+});
+
+it("adds only the root migration to the editable draft and rechecks it before installation", async () => {
+  const migration =
+    '[[migration]]\nfrom = "=0.1.0"\nop = "rename_field"\nmodel = "equip_item"\nfield = "created_at"\nto = "recorded_at"';
+  const draft = '[module]\nid = "equip"\n';
+  const seen: string[] = [];
+  vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+    expect(url).toContain("module_plan/preview");
+    const { manifest } = JSON.parse(String(init.body));
+    seen.push(manifest);
+    const ok = manifest.includes(migration);
+    return Response.json({
+      value: {
+        root: "equip",
+        ok,
+        core_version: "0.2.1",
+        steps: [
+          { ...step, id: "dependency", suggested_migrations: ["unrelated"] },
+          { ...step, action: "upgrade", suggested_migrations: ok ? [] : [migration] },
+        ],
+        blockers: ok ? [] : [{ module: "equip", kind: "data", message: migration }],
+      },
+      denied: [],
+    });
+  });
+  const install = vi.fn();
+  await act(async () =>
+    root.render(<UploadArea token="t" nameOf={(s) => s} onBuild={() => {}} onInstall={install} />),
+  );
+  await act(async () => button("Paste the text instead").click());
+  const box = container.querySelector("textarea")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(box, draft);
+    box.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await settle(400);
+  expect(button("Install").disabled).toBe(true);
+  await act(async () => button("Add suggested migrations to draft").click());
+  expect(box.value).toBe(draft + "\n" + migration + "\n");
+  await settle(400);
+  expect(seen).toEqual([draft, box.value]);
+  expect(button("Install").disabled).toBe(false);
+  expect(install).not.toHaveBeenCalled();
 });

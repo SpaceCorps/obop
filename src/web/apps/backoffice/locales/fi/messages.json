@@ -633,6 +633,7 @@
   "Add custom filter": "Lisää oma suodatin",
   "Add field": "Lisää kenttä",
   "Add mail server": "Lisää postipalvelin",
+  "Add suggested migrations to draft": "Lisää ehdotetut migraatiot luonnokseen",
   "Add the components and a production location, and finishing the order moves the stock.": "Kun lisäät komponentit ja tuotantopaikan, tilauksen merkitseminen valmiiksi siirtää varastosaldot.",
   "Add the first line; the record is saved with it.": "Lisää ensimmäinen rivi; tietue tallennetaan sen mukana.",
   "Add the first one here; it is linked to {parent}.": "Lisää ensimmäinen tähän; se liitetään kohteeseen {parent}.",

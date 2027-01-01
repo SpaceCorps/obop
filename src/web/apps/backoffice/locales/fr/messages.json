@@ -633,6 +633,7 @@
   "Add custom filter": "Ajouter un filtre personnalisé",
   "Add field": "Ajouter un champ",
   "Add mail server": "Ajouter un serveur de messagerie",
+  "Add suggested migrations to draft": "Ajouter les migrations proposées au brouillon",
   "Add the components and a production location, and finishing the order moves the stock.": "Ajoutez les composants et un emplacement de production : terminer l’ordre déplacera alors le stock.",
   "Add the first line; the record is saved with it.": "Ajoutez la première ligne ; l’enregistrement est sauvegardé en même temps.",
   "Add the first one here; it is linked to {parent}.": "Ajoutez le premier ici ; il est lié à {parent}.",

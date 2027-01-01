@@ -1437,7 +1437,13 @@ impl Installer {
                 }
             }
         }
-        if let Err(e) = self.backend.apply_checked(&ops) {
+        let ctx = obop_storage::ctx::current()
+            .unwrap_or_else(|| obop_storage::WriteCtx::new(by, "system", "module.upgrade"));
+        let applied_batch = {
+            let _migration = obop_storage::ctx::scope(ctx.path("migration"));
+            self.backend.apply_checked(&ops)
+        };
+        if let Err(e) = applied_batch {
             self.unwind(done);
             return Err(match e {
                 ApplyError::Conflict { reason, .. } => Failure::Retry(reason),
@@ -1941,7 +1947,13 @@ impl Installer {
             id: id.to_string(),
             fields: f,
         });
-        if let Err(e) = self.backend.apply_checked(&ops) {
+        let ctx = obop_storage::ctx::current()
+            .unwrap_or_else(|| obop_storage::WriteCtx::new(by, "system", "module.rollback"));
+        let applied_batch = {
+            let _migration = obop_storage::ctx::scope(ctx.path("migration"));
+            self.backend.apply_checked(&ops)
+        };
+        if let Err(e) = applied_batch {
             self.unwind(vec![undo]);
             return Err(match e {
                 ApplyError::Conflict { reason, .. } => Failure::Retry(reason),
@@ -4662,6 +4674,12 @@ write_group = \"fine.user\"
     /// field, until an upgrade has to rename it.
     #[test]
     fn a_package_installed_before_a_name_was_reserved_still_loads_and_its_upgrade_is_refused() {
+        for (old_name, new_name) in [("created_at", "recorded_at"), ("row_version", "revision")] {
+            exercise_legacy_rename(old_name, new_name);
+        }
+    }
+
+    fn exercise_legacy_rename(old_name: &str, new_name: &str) {
         let package = |version: &str, field: &str| {
             format!(
                 r#"
@@ -4697,7 +4715,7 @@ write_group = "gadget.manager"
         );
         assert!(!d.has_model("gadget_item"));
         // An instance that has had it since before: the stored record, as the installer writes it.
-        let old = package("0.1.0", "created_at");
+        let old = package("0.1.0", old_name);
         let record: Fields = [
             ("manifest".to_string(), J::from(old.as_str())),
             ("version".to_string(), J::from("0.1.0")),
@@ -4717,35 +4735,53 @@ write_group = "gadget.manager"
         assert_eq!(mine.module.models.len(), 1, "the contents are not emptied");
         // The data it belongs to is writable with its own field: the name is not read-only there.
         assert!(
-            !mine.module.models[0].is_system_field("created_at"),
+            !mine.module.models[0].is_system_field(old_name),
             "an installed package's own field stays its own"
         );
         // An upgrade that keeps the name is refused; renaming it lets the upgrade through.
         let e = inst2
-            .install(&package("0.1.1", "created_at"), "upload", "root")
+            .install(&package("0.1.1", old_name), "upload", "root")
             .unwrap_err();
-        assert!(e.contains("`created_at`"), "{e}");
+        assert!(e.contains(old_name), "{e}");
         let db = store.backend();
         db.insert(
             "gadget_item",
             "one",
-            &[("created_at".to_owned(), J::from("legacy"))]
+            &[(old_name.to_owned(), J::from("legacy"))]
                 .into_iter()
                 .collect(),
         )
         .unwrap();
-        let upgrade = package("0.1.1", "recorded_at");
+        let upgrade = package("0.1.1", new_name);
         let advice = inst2.install(&upgrade, "upload", "root").unwrap_err();
         let (_, step) = advice.split_once("[[migration]]").expect(&advice);
+        let preview = inst2
+            .preview(Request::Manifest(&upgrade))
+            .unwrap()
+            .to_json();
+        assert_eq!(
+            preview["steps"][0]["suggested_migrations"][0],
+            format!("[[migration]]{step}")
+        );
         let renamed = inst2
             .install(&format!("{upgrade}\n[[migration]]{step}"), "upload", "root")
             .unwrap();
         assert_eq!(renamed.version, "0.1.1");
         assert_eq!(
-            db.get("gadget_item", "one").unwrap().unwrap()["recorded_at"],
+            db.get("gadget_item", "one").unwrap().unwrap()[new_name],
             "legacy"
         );
         assert!(d2.only_reads("gadget_item.history"));
+        let history = db
+            .history(&obop_storage::HistoryQuery::of("gadget_item", "one", 1))
+            .unwrap();
+        assert_eq!(history[0].actor, "root");
+        assert_eq!(history[0].via["path"], "migration");
+        inst2.rollback("gadget", "root").unwrap();
+        assert_eq!(
+            db.get("gadget_item", "one").unwrap().unwrap()[old_name],
+            "legacy"
+        );
     }
 
     /// `history` became a generated command name (D75). A package that was installed with an
