@@ -1085,6 +1085,36 @@ fn with_zero_the_last_local_administrator_goes_once_any_other_administrator_rema
 }
 
 #[test]
+fn an_administrator_without_a_password_counts_only_with_a_number_of_zero() {
+    let r = rig_with(AuthConfig::insecure_dev());
+    for n in ["solo", "gina"] {
+        user_with(&r.a, n, &[ADMIN_GROUP]);
+    }
+    // As an account is that has no password and signs in with Google (D125).
+    let mut f = obop_storage::Fields::new();
+    f.insert("passwordless".into(), J::Bool(true));
+    assert!(r.b.update("auth_user", "gina", &f).unwrap());
+
+    let e = r.a.operator_set_disabled("solo", true).unwrap_err();
+    assert!(e.contains("last enabled administrator"), "{e}");
+
+    r.a.set_break_glass_min_for_test(0);
+    r.a.operator_set_disabled("solo", true).unwrap();
+    // ...and now that account is the last one, and stays.
+    let to_base = ["base.user".to_string()];
+    for refusal in [
+        r.a.operator_set_disabled("gina", true),
+        r.a.operator_offboard("gina", "").map(|_| ()),
+        r.a.operator_set_groups("gina", &to_base, &known())
+            .map(|_| ()),
+    ] {
+        let m = refusal.unwrap_err();
+        assert!(m.contains("last enabled administrator"), "{m}");
+    }
+    assert!(groups(&r, "gina").contains(&ADMIN_GROUP.to_string()));
+}
+
+#[test]
 fn with_zero_no_change_is_refused_for_the_way_in_without_microsoft() {
     // Two local administrators and one Microsoft-only account: with 2, whatever takes a local
     // sign-in away from one of them is refused.
