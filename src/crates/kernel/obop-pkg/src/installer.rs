@@ -2874,6 +2874,56 @@ fn effect_target_problems(d: &Dispatcher, module: &Module) -> Vec<String> {
     out
 }
 
+/// Direct personal grant required to request and retrieve a business archive.
+pub const EXPORT_OWNER: &str = "api.export_owner";
+
+// Build this model before validating translations, including in the admin
+// registry used by the installer. The application supplies the job handlers.
+fn business_model() -> ModelDef {
+    let field = |key, description| {
+        FieldDef::new(key, description, DataClass::Internal, false, EXPORT_OWNER)
+    };
+    ModelDef {
+        name: "business",
+        description: "Private export of this business for the person holding api.export_owner",
+        read_group: EXPORT_OWNER,
+        write_group: EXPORT_OWNER,
+        access: None,
+        ext: obop_registry::ModelExt {
+            commands_only: true,
+            ..Default::default()
+        },
+        fields: vec![
+            field("state", "running, ready or failed"),
+            field("expires_at", "Time the download expires in UTC"),
+            field("chunks", "Number of parts of the TAR file").kind(FieldKind::Number),
+            field("part", "Zero-based part number").kind(FieldKind::Number),
+            field("bytes", "Size of the TAR file in bytes").kind(FieldKind::Number),
+            field("sha256", "SHA-256 of the entire TAR file"),
+            field("data", "One part in base64, for the requesting person only"),
+            field("wait", "Wait for completion in this process").kind(FieldKind::Bool),
+        ],
+        commands: vec![
+            CommandDef::new(
+                "export",
+                "Start a private export with a fresh session. Pass wait=true for a local CLI call",
+                EXPORT_OWNER,
+            )
+            .of_model(),
+            CommandDef::new(
+                "status",
+                "Check an export by id with the session that requested it",
+                EXPORT_OWNER,
+            ),
+            CommandDef::new(
+                "download",
+                "Read part of a ready TAR by id and zero-based part",
+                EXPORT_OWNER,
+            ),
+        ],
+    }
+}
+
 /// Registry metadata of the admin commands. The models are virtual: they have no stored
 /// records of their own, only handlers.
 pub fn admin_module() -> Module {
@@ -3276,6 +3326,7 @@ pub fn admin_module() -> Module {
             // The approvals inbox (D97): the five commands run in the dispatcher, bound by
             // `register_admin`.
             obop_commands::plans::model_def(),
+            business_model(),
         ],
         network_destinations: vec![],
         description: String::new(),

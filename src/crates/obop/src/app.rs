@@ -47,8 +47,6 @@ pub struct App {
 /// obop's own modules, in the order they register. A new version can add one, so this is also what
 /// a customer build is held against before anything of it runs (`Build::check_names`).
 pub(crate) fn own_modules() -> Vec<Module> {
-    let mut platform = obop_pkg::admin_module();
-    platform.models.push(crate::business_export::model());
     vec![
         base::module(),
         product::module(),
@@ -62,7 +60,7 @@ pub(crate) fn own_modules() -> Vec<Module> {
         obop_jobs_module::module(),
         obop_files_module::module(),
         obop_agent::module(),
-        platform,
+        obop_pkg::admin_module(),
     ]
 }
 

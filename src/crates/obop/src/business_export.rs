@@ -10,16 +10,15 @@ mod tests;
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use obop_commands::{Dispatcher, Principal, Store, Value, Verdict, audit};
 use obop_keys::KeyRing;
-use obop_registry::{CommandDef, FieldDef, FieldKind, ModelDef, Module};
+use obop_pkg::installer::EXPORT_OWNER as OWNER;
+use obop_registry::Module;
 use obop_storage::Backend;
-use obop_types::DataClass;
 use serde_json::{Value as J, json};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 pub(super) use cli::run;
 
-const OWNER: &str = "api.export_owner";
 const TTL: u64 = 2 * 60 * 60;
 const STEP_UP: &str = "step_up_required: sign in again and start the export within five minutes";
 const GONE: &str = "no such business export in this session";
@@ -30,50 +29,6 @@ fn now() -> u64 {
         .duration_since(UNIX_EPOCH)
         .unwrap_or_default()
         .as_secs()
-}
-
-pub(super) fn model() -> ModelDef {
-    let field =
-        |key, description| FieldDef::new(key, description, DataClass::Internal, false, OWNER);
-    ModelDef {
-        name: "business",
-        description: "Private export of this business for the person holding api.export_owner",
-        read_group: OWNER,
-        write_group: OWNER,
-        access: None,
-        ext: obop_registry::ModelExt {
-            commands_only: true,
-            ..Default::default()
-        },
-        fields: vec![
-            field("state", "running, ready or failed"),
-            field("expires_at", "Time the download expires in UTC"),
-            field("chunks", "Number of parts of the TAR file").kind(FieldKind::Number),
-            field("part", "Zero-based part number").kind(FieldKind::Number),
-            field("bytes", "Size of the TAR file in bytes").kind(FieldKind::Number),
-            field("sha256", "SHA-256 of the entire TAR file"),
-            field("data", "One part in base64, for the requesting person only"),
-            field("wait", "Wait for completion in this process").kind(FieldKind::Bool),
-        ],
-        commands: vec![
-            CommandDef::new(
-                "export",
-                "Start a private export with a fresh session. Pass wait=true for a local CLI call",
-                OWNER,
-            )
-            .of_model(),
-            CommandDef::new(
-                "status",
-                "Check an export by id with the session that requested it",
-                OWNER,
-            ),
-            CommandDef::new(
-                "download",
-                "Read part of a ready TAR by id and zero-based part",
-                OWNER,
-            ),
-        ],
-    }
 }
 
 fn authorize(
