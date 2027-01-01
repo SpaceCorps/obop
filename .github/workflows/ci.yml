@@ -40,6 +40,9 @@ jobs:
       OBOP_REQUIRE_EINVOICE_SAMPLES: "1"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - name: Verify published-release promotion guard without service access
+        working-directory: .
+        run: python3 src/deploy/test-release-promotion.py
       - name: Test production deployment decisions without network access
         working-directory: .
         run: bash src/deploy/deploy-obop-dev-test.sh

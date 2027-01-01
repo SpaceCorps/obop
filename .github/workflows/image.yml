@@ -33,6 +33,8 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
+      attestations: write
     env:
       IMAGE: ghcr.io/spacecorps/obop
     steps:
@@ -53,7 +55,7 @@ jobs:
           # What `obop --version` reports after the version: the image has no .git to read it from.
           build-args: |
             OBOP_BUILD_COMMIT=${{ github.sha }}
-          # Only the immutable commit tag here; the branch tag is moved below.
+          # Commit-named tag here; an OCI digest, not a tag, is immutable. The branch tag is moved below.
           tags: |
             ${{ env.IMAGE }}:${{ github.sha }}
           labels: |
@@ -70,7 +72,7 @@ jobs:
       - name: The pushed image starts and reports the commit it was built from
         run: |
           sha="${{ github.sha }}"
-          line=$(docker run --rm "$IMAGE:$sha" obop --version)
+          line=$(docker run --rm "$IMAGE@${{ steps.build.outputs.digest }}" obop --version)
           echo "$line"
           # `obop <core version> (<first 12 digits of the commit>)`
           echo "$line" | grep -Eq "^obop [0-9][^ ]* \(${sha:0:12}\)$"
@@ -85,3 +87,21 @@ jobs:
           fi
           docker buildx imagetools create -t "$IMAGE:${{ github.ref_name }}" "$IMAGE:${{ github.sha }}"
           echo "moved: $IMAGE:${{ github.ref_name }}" >> "$GITHUB_STEP_SUMMARY"
+      # The release-only operator guard checks this GitHub-signed source/digest attestation.
+      # BuildKit provenance/SBOM remains useful but does not authenticate the builder on its own.
+      - name: Attest the immutable image after the version/source smoke check
+        id: release_attestation
+        if: github.ref_name == 'main'
+        # Do not gate the existing moving-branch/site deployment on this separate operator policy.
+        # The release-only guard has no missing-attestation fallback.
+        continue-on-error: true
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+      - name: Report a missing release-promotion attestation
+        if: github.ref_name == 'main' && steps.release_attestation.outcome != 'success'
+        run: |
+          echo '::warning::This image is not eligible for strict official-release promotion without a verified signed attestation.'
+          echo 'Official-release promotion attestation missing; the separate release guard will refuse this image.' >> "$GITHUB_STEP_SUMMARY"
