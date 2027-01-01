@@ -486,6 +486,40 @@ describe("Tab in a dialog", () => {
     expect(focused()).toBe("Note");
   });
 
+  it.each([
+    ["Shift+Tab", true, "Customer"],
+    ["Tab", false, "Note"],
+  ])("goes on with %s where it was after a second dialog closes", async (_, shift, want) => {
+    // As in Safari, where a button takes no focus: the dialog under it keeps the focus, so that is
+    // where it goes back to, and the button last pressed is one of the dialog that has gone.
+    function Order() {
+      const [asking, set] = useState(false);
+      return (
+        <>
+          <Dialog bare title="Order" onClose={noop}>
+            <input aria-label="Customer" />
+            <button onClick={() => set(true)}>Remove line</button>
+            <input aria-label="Note" />
+            <button>Delete order</button>
+          </Dialog>
+          {asking && (
+            <Dialog bare title="Sure" onClose={() => set(false)}>
+              <button onClick={() => set(false)}>Keep</button>
+            </Dialog>
+          )}
+        </>
+      );
+    }
+    await render(<Order />);
+    await pressOn(el("Remove line"), dialog("Order"));
+    await run(() => el("Remove line").click());
+    await pressOn(el("Keep"), dialog("Sure"));
+    await run(() => el("Keep").click());
+    expect(document.activeElement).toBe(dialog("Order"));
+    await tab(shift);
+    expect(focused()).toBe(want);
+  });
+
   it("wraps as usual from a control a script focused under another dialog", async () => {
     let set: (s: { row: boolean; upper: boolean }) => void = noop;
     function Lines() {

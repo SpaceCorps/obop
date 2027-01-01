@@ -134,8 +134,10 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
     let pressed: Element | null = null;
     const enter = (e: FocusEvent) => {
       const el = e.target as Element;
-      // Focus gone elsewhere since the press: the spot no longer says where the person is.
-      if (pressed && !el.contains(pressed)) pressed = null;
+      // Focus gone elsewhere since the press: the spot no longer says where the person is. The modal
+      // itself is not elsewhere: focus comes back to it from a dialog over it, and what was pressed
+      // there, gone by now, says that the person's place has to be found again.
+      if (pressed && el !== root && !el.contains(pressed)) pressed = null;
       remember(el);
     };
     root.addEventListener("focusin", enter);
