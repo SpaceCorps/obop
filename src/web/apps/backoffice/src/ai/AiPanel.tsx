@@ -65,6 +65,7 @@ import {
 } from "./aiState.ts";
 import { useAttachments } from "./attachments.ts";
 import { AutonomyChip } from "./AutonomyChip.tsx";
+import { LiveNotes, liveError } from "./LiveNotes.tsx";
 import { recognizer, speechLang, useDictation, type DictationError } from "./dictation.ts";
 import { chosenModel, lastPick, rememberPick } from "./model.ts";
 import { ModelPicker } from "./ModelPicker.tsx";
@@ -499,7 +500,11 @@ export function AiPanel({
     lastPick(),
   );
   const model = chosen ?? status.model ?? offered[0];
-  const canSpeak = recognizer() !== undefined;
+  const speech = status.transcription?.assistant ?? "browser";
+  const cloud = speech !== "browser" && speech !== "off";
+  const canSpeak = cloud || (speech === "browser" && recognizer() !== undefined);
+  const [takingNotes, setTakingNotes] = useState(false);
+  useEffect(() => endListening(), [speech, token, endListening]);
   // Who may set the assistant up is shown where; the others are told to ask.
   const [maySetUp, setMaySetUp] = useState<boolean>();
   useEffect(() => {
@@ -544,6 +549,7 @@ export function AiPanel({
   }
 
   async function submit(text = draft, typed = text === draft) {
+    if (cloud && (dictation.listening || dictation.finishing)) return;
     // A starter or an answer to a question leaves the attached files where they are.
     const files = typed ? attached.said() : "";
     const body = [text.trim(), files].filter(Boolean).join("\n\n");
@@ -608,6 +614,7 @@ export function AiPanel({
     if (dictation.listening) return dictation.stop();
     const chat = active;
     void dictation.start({
+      live: cloud ? { usage: "assistant", token, model: speech } : undefined,
       lang: speechLang(lang),
       base: draft,
       current: () => draftOf(chat),
@@ -898,6 +905,13 @@ export function AiPanel({
             </div>
           )}
           <AllowanceMeter allowance={status.allowance} />
+          <LiveNotes
+            key={active}
+            token={token}
+            status={status}
+            disabled={blocked || listening || dictation.finishing || view !== "chat"}
+            onActive={setTakingNotes}
+          />
           <Composer
             className="ai-composer"
             data-owns-escape={listening || undefined}
@@ -930,7 +944,7 @@ export function AiPanel({
                     icon="mic"
                     label={t("Voice input")}
                     aria-pressed={listening}
-                    disabled={blocked}
+                    disabled={blocked || takingNotes || (cloud && dictation.finishing)}
                     onClick={talk}
                   />
                 )}
@@ -941,7 +955,8 @@ export function AiPanel({
                   disabled={
                     turn
                       ? turn.stopping
-                      : starting ||
+                      : (cloud && (listening || dictation.finishing)) ||
+                        starting ||
                         blocked ||
                         tooMuch ||
                         attached.busy ||
@@ -975,16 +990,26 @@ export function AiPanel({
             />
             <CharCounter id="ai-used" state={used} max={MESSAGE_MAX} />
             <div role="status" className="ai-listening hint">
-              {listening &&
-                (dictation.local
-                  ? t("Listening. Speech is turned into text on your device.")
-                  : t(
-                      "Listening. Your browser turns speech into text and may send the audio to its maker; this server never receives it.",
-                    ))}
+              {cloud
+                ? dictation.connecting
+                  ? t("Connecting…")
+                  : dictation.finishing
+                    ? t("Finishing…")
+                    : listening
+                      ? t("Listening…")
+                      : t("Voice input streams audio to the transcription service.")
+                : listening &&
+                  (dictation.local
+                    ? t("Listening. Speech is turned into text on your device.")
+                    : t(
+                        "Listening. Your browser turns speech into text and may send the audio to its maker; this server never receives it.",
+                      ))}
             </div>
             {dictation.error && (
               <div role="alert" className="ai-mic-error">
-                {speechError(dictation.error)}
+                {cloud && dictation.error !== "network" && dictation.error !== "other"
+                  ? liveError(dictation.error)
+                  : speechError(dictation.error)}
               </div>
             )}
           </Composer>

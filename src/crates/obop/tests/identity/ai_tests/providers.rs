@@ -200,3 +200,23 @@ async fn a_model_is_for_the_groups_named_and_works_with_the_apps_it_may() {
     assert_eq!(sent["value"]["status"], "model_not_allowed", "{sent}");
     assert_eq!(asked.lock().unwrap().len(), before);
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn transcription_choices_are_scoped_and_admin_only() {
+    let w = bare();
+    let choices = json!({"assistant":"browser","meeting":"gpt-live-transcribe","voice_chat":"off"});
+    let patch = json!({"transcription":choices});
+    assert!(w.ask("ada", "/api/ai/configure", patch.clone()).await.0 >= 400);
+    let (code, b) = w.configure(patch).await;
+    assert_eq!(code, 200, "{b}");
+    assert_eq!(w.status("ada").await["transcription"], choices);
+    for bad in [
+        json!({"meeting":"browser"}),
+        json!({"assistant":"gpt-chat"}),
+        json!({"other":"off"}),
+    ] {
+        assert!(w.configure(json!({"transcription":bad})).await.0 >= 400);
+    }
+    assert_eq!(w.status("root").await["transcription"], choices);
+    assert_eq!(w.configure(json!({"transcription":null})).await.0, 200);
+}

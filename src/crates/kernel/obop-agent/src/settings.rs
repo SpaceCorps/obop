@@ -255,6 +255,7 @@ pub struct ModelChoice {
 /// The stored settings of the agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AiSettings {
+    pub transcription: BTreeMap<String, String>,
     pub enabled: bool,
     pub level: u8,
     pub level_stored: bool,
@@ -370,7 +371,8 @@ impl AiSettings {
 }
 
 /// The keys that say who may use AI and what agents may do: read strictly.
-const RESTRICTIONS: [&str; 7] = [
+const RESTRICTIONS: [&str; 8] = [
+    "transcription",
     "allowed_groups",
     "module_levels",
     "external_level",
@@ -556,6 +558,7 @@ pub fn adopt(b: &dyn Backend) -> Result<(), String> {
 /// can).
 fn readable(ai: &Map<String, J>, key: &str) -> bool {
     match key {
+        "transcription" => ai.get(key).is_none_or(|v| speech_choices(v).is_ok()),
         "module_levels" => app_levels(ai).is_ok(),
         "external_level" => external(ai).is_ok(),
         "model_groups" | "module_models" => named_lists(ai, key).is_ok(),
@@ -579,9 +582,38 @@ fn for_the_log(ai: &Map<String, J>, cfg: &Config) -> Result<AiSettings, String> 
     parsed(&plain, cfg)
 }
 
+/// Explicit choices override the operator default. Without one only browser dictation is on.
+pub const SPEECH_USES: [&str; 3] = ["assistant", "meeting", "voice_chat"];
+pub const LIVE_MODELS: [&str; 2] = ["gpt-live-transcribe", "gpt-realtime-whisper"];
+
+pub fn speech_choices(value: &J) -> Result<BTreeMap<String, String>, String> {
+    let bad = "Choose a live transcription model, browser (assistant only), or off for each use";
+    value
+        .as_object()
+        .ok_or(bad)?
+        .iter()
+        .map(|(key, v)| {
+            let model = v.as_str().ok_or(bad)?;
+            if !SPEECH_USES.contains(&key.as_str())
+                || !(model == "off"
+                    || LIVE_MODELS.contains(&model)
+                    || (key == "assistant" && model == "browser"))
+            {
+                return Err(bad.to_string());
+            }
+            Ok((key.clone(), model.to_owned()))
+        })
+        .collect()
+}
+
 pub(crate) fn parsed(ai: &Map<String, J>, cfg: &Config) -> Result<AiSettings, String> {
     let level = ai.get("autonomy").and_then(level_of);
     Ok(AiSettings {
+        transcription: ai
+            .get("transcription")
+            .map(speech_choices)
+            .transpose()?
+            .unwrap_or_default(),
         enabled: ai.get("enabled").and_then(J::as_bool).unwrap_or(true),
         level: level.unwrap_or(cfg.default_level),
         level_stored: level.is_some(),
@@ -762,6 +794,16 @@ impl Change {
                 "who may use a model from {} to {}",
                 was("model_groups", lists(&before.model_groups)),
                 lists(&after.model_groups)
+            ));
+        }
+        if unreadable("transcription") || before.transcription != after.transcription {
+            out.push(format!(
+                "transcription from {} to {}",
+                was(
+                    "transcription",
+                    serde_json::json!(before.transcription).to_string()
+                ),
+                serde_json::json!(after.transcription)
             ));
         }
         if unreadable("module_models") || before.module_models != after.module_models {

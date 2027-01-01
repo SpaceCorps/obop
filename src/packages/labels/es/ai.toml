@@ -305,6 +305,14 @@ description = "configure: los modelos activados, una lista, o null para la lista
 label = "Grupos por modelo"
 description = "configure: quién puede usar un modelo: un objeto de identificador de modelo a una lista de grupos de permisos, o null sin límite (los administradores siempre pueden; lista vacía: solo administradores; un modelo no nombrado: todos los que pueden usar la IA)"
 
+[labels.es.model.ai.field.transcription]
+label = "Transcripción en directo"
+description = "Modelo para assistant, meeting y voice_chat. Elige gpt-live-transcribe, gpt-realtime-whisper u off. Solo assistant admite también browser. El valor null restablece los valores predeterminados del servidor."
+
+[labels.es.model.ai.field.transcription_models]
+label = "Modelos de transcripción"
+description = "Modelos disponibles para la transcripción en directo"
+
 [labels.es.model.ai.field.module_models]
 label = "Modelos por aplicación"
 description = "configure: qué modelos pueden trabajar con una aplicación: un objeto de identificador de módulo a una lista de identificadores de modelos, o null sin límite (aplicación no nombrada: todos los modelos; lista vacía: ninguno)"

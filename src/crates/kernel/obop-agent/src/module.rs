@@ -350,6 +350,8 @@ fn ai_model() -> ModelDef {
             t("provider", "status, for an administrator: where the model is asked: source (screen, environment or none), base_url, key_set, in_eu, the chat models the service last named (catalogue) and when (fetched_at)").kind(FieldKind::Json).readonly(),
             t("enabled_models", "configure: the models that are on, a list, or null for the server's own list; status, for an administrator: the models that are on").kind(FieldKind::Json),
             t("model_groups", "configure: who may use a model: an object of model id to a list of permission groups, or null for none (administrators always may; an empty list: administrators only; a model not named: everyone who may use AI)").kind(FieldKind::Json),
+            t("transcription", "Live transcription by use (assistant, meeting, voice_chat). Each value is gpt-live-transcribe, gpt-realtime-whisper, off or, for assistant, browser. Null resets to operator defaults.").kind(FieldKind::Json),
+            t("transcription_models", "Available live speech models").kind(FieldKind::Json).readonly(),
             t("module_models", "configure: which models may work with an app: an object of module id to a list of model ids, or null for none (an app not named: every model; an empty list: none)").kind(FieldKind::Json),
             t("running", "status: the ids of the person's chats that have a turn running now").kind(FieldKind::Json).readonly(),
             t("recommendation", "status: suggested model and use case among the models available to you, if known").kind(FieldKind::Json).readonly(),
@@ -403,7 +405,7 @@ fn ai_model() -> ModelDef {
             .of_model(),
             CommandDef::new(
                 "configure",
-                "Set up AI for the instance: enabled, model, disabled_modules, allowed_groups, module_levels, external_level, enabled_models, model_groups and module_models. What is left out stays as it is; the level has its own command, autonomy_set. Answers what status answers. Needs platform.admin, a person only; the agent cannot change its own settings",
+                "Set up AI for the instance: enabled, model, disabled_modules, allowed_groups, module_levels, external_level, enabled_models, model_groups, transcription and module_models. What is left out stays as it is; the level has its own command, autonomy_set. Answers what status answers. Needs platform.admin, a person only; the agent cannot change its own settings",
                 ADMIN_GROUP,
             )
             .of_model(),
@@ -1246,6 +1248,8 @@ fn asked_for(
             }
             ("enabled_models", v) => models_named(may_name, &v.to_json())?,
             ("model_groups", v) => model_groups_named(d, may_name, now, &v.to_json())?,
+            ("transcription", Value::Null) => J::Null,
+            ("transcription", v) => json!(settings::speech_choices(&v.to_json())?),
             ("module_models", v) => module_models_named(d, may_name, now, &v.to_json())?,
             ("disabled_modules", v) => {
                 let kept: Vec<&str> = now.map_or_else(Vec::new, |s| {
@@ -1257,14 +1261,14 @@ fn asked_for(
             ("module_levels", v) => levels_named(d, now, &v.to_json())?,
             ("external_level", v) => external_named(&v.to_json())?,
             _ => {
-                return Err("ai.configure takes enabled, model, disabled_modules, allowed_groups, module_levels, external_level, enabled_models, model_groups and module_models; the level is set with ai.autonomy_set".into());
+                return Err("ai.configure takes enabled, model, disabled_modules, allowed_groups, module_levels, external_level, enabled_models, model_groups, transcription and module_models; the level is set with ai.autonomy_set".into());
             }
         };
         patch.insert(k.clone(), to);
     }
     if patch.is_empty() {
         return Err(
-            "say what to change: enabled, model, disabled_modules, allowed_groups, module_levels, external_level, enabled_models, model_groups or module_models"
+            "say what to change: enabled, model, disabled_modules, allowed_groups, module_levels, external_level, enabled_models, model_groups, transcription or module_models"
                 .into(),
         );
     }
@@ -1674,6 +1678,29 @@ fn status(d: &Dispatcher, b: &dyn Backend, a: &Agent, who: &Actor) -> Result<Val
     v["reason"] = if ok { J::Null } else { J::from(reason) };
     v["model"] = J::from(choice.model.as_str());
     v["models"] = json!(models);
+    let live = settings::env("OBOP_TRANSCRIPTION_KEY").is_some();
+    let default = settings::env("OBOP_TRANSCRIPTION_MODEL")
+        .filter(|m| live && settings::LIVE_MODELS.contains(&m.as_str()));
+    let mut speech = json!({});
+    for usage in settings::SPEECH_USES {
+        let model = s
+            .transcription
+            .get(usage)
+            .or(default.as_ref())
+            .map(String::as_str)
+            .unwrap_or(if usage == "assistant" {
+                "browser"
+            } else {
+                "off"
+            });
+        speech[usage] = json!(model);
+    }
+    v["transcription"] = speech;
+    v["transcription_models"] = if live {
+        json!(settings::LIVE_MODELS)
+    } else {
+        json!([])
+    };
     if let Some((id, kind)) = crate::recommendations::best(&models) {
         v["recommendation"] = json!({"model":id,"kind":kind});
     }
