@@ -2,6 +2,7 @@ import { t } from "@obop/ui";
 import type { App } from "../Chrome.tsx";
 import { useData } from "../data.tsx";
 import { href } from "../route.ts";
+import { useProductDocsVisible } from "../productDocs.ts";
 import { Button, Notice } from "../ui.tsx";
 import type { Provider } from "./model.ts";
 import {
@@ -29,6 +30,7 @@ export function MessagingSetup({
   onRecipe: (recipe: MessagingRecipe) => void;
 }) {
   const d = useData();
+  const docsVisible = useProductDocsVisible();
   const recipes = messagingRecipes(extension).filter((recipe) => d.models.has(recipe.model));
   const link = (model: string) => href({ app: app.id, model });
   return (
@@ -52,14 +54,18 @@ export function MessagingSetup({
         <a href={extensionDocs[extension]} target="_blank" rel="noopener noreferrer">
           {t("Provider documentation")}
         </a>
-        {" · "}
-        <a
-          href="https://github.com/SpaceCorps/obop/blob/main/docs/CONNECTOR-MESSAGING.md"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          {t("Bridge setup guide")}
-        </a>
+        {docsVisible && (
+          <>
+            {" · "}
+            <a
+              href="https://github.com/SpaceCorps/obop/blob/main/docs/CONNECTOR-MESSAGING.md"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {t("Bridge setup guide")}
+            </a>
+          </>
+        )}
       </p>
       <p>
         {t(

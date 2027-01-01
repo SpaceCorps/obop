@@ -80,18 +80,46 @@ fn every_existing_model_has_the_default_extensions() {
             seen += 1;
         }
     }
+    // Messaging evidence requires a directly held writer group, even for an administrator.
+    // Keep an exact inventory: new read-only models or an accidentally mutable evidence model
+    // must both fail this test. All other extension defaults remain checked below.
+    let evidence_models = BTreeSet::from([
+        "discord_connector_message",
+        "discord_connector_participant",
+        "discord_connector_public_message",
+        "discord_connector_handoff_receipt",
+        "telegram_connector_message",
+        "telegram_connector_participant",
+        "telegram_connector_public_message",
+        "telegram_connector_handoff_receipt",
+        "whatsapp_connector_message",
+        "whatsapp_connector_participant",
+        "whatsapp_connector_handoff_receipt",
+        "instagram_connector_message",
+        "instagram_connector_participant",
+        "instagram_connector_handoff_receipt",
+    ]);
+    let mut observed_evidence = BTreeSet::new();
     for manifest in bundled() {
         let module = manifest.to_module().unwrap();
         for def in &module.models {
+            let read_only = evidence_models.contains(def.name);
             assert_eq!(
                 bare(&def.ext),
-                ModelExt::default(),
+                ModelExt {
+                    read_only,
+                    ..ModelExt::default()
+                },
                 "package model {}",
                 def.name
             );
+            if read_only {
+                observed_evidence.insert(def.name);
+            }
             seen += 1;
         }
     }
+    assert_eq!(observed_evidence, evidence_models);
     assert!(seen > 40, "only {seen} models were checked");
     assert_eq!(ModelExt::default().history.off_reason, None);
     assert_eq!(ModelExt::default().history.retention_days, None);

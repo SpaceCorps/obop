@@ -1,7 +1,7 @@
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
-import { ADMIN, buildAccess, groupsOfModule, type ModuleLike } from "./access.ts";
+import { ADMIN, buildAccess, groupsOfModule, withLevel, type ModuleLike } from "./access.ts";
 
 // The bundled modules, read from their manifests (packages/*.toml): no server needed. Only what
 // access needs is read: each model's name, read group and write group (top-level keys of a
@@ -58,6 +58,14 @@ const ODD: Record<string, { base: string; manage: string | null }> = {
   venue_bookings: { base: "venue_bookings.booker", manage: "venue_bookings.manager" },
   // The base rung is the door person; there is no `events.user`.
   events: { base: "events.door", manage: "events.manager" },
+  // Connector readers must not automatically receive separate ingest, operator or publisher roles.
+  discord_connector: { base: "discord_connector.reader", manage: "discord_connector.manager" },
+  telegram_connector: { base: "telegram_connector.reader", manage: "telegram_connector.manager" },
+  whatsapp_connector: { base: "whatsapp_connector.reader", manage: "whatsapp_connector.manager" },
+  instagram_connector: {
+    base: "instagram_connector.reader",
+    manage: "instagram_connector.manager",
+  },
 };
 
 describe("the bundled manifests", () => {
@@ -80,6 +88,26 @@ describe("the bundled manifests", () => {
     for (const g of ACCESS.other) put(g);
     expect([...named].filter((g) => !placed.has(g))).toEqual([]);
     expect([...placed].filter(([, n]) => n > 1)).toEqual([]);
+  });
+
+  it("gives connector readers and managers only their respective ladder groups on a fresh grant", () => {
+    for (const id of [
+      "discord_connector",
+      "telegram_connector",
+      "whatsapp_connector",
+      "instagram_connector",
+    ]) {
+      const ladder = ACCESS.ladders.find((l) => l.id === id)!;
+      expect(ladder.base).toBe(`${id}.reader`);
+      expect(ladder.manage).toBe(`${id}.manager`);
+      expect(withLevel([], ladder, "user")).toEqual([`${id}.reader`]);
+      expect(new Set(withLevel([], ladder, "manager"))).toEqual(
+        new Set([`${id}.reader`, `${id}.manager`]),
+      );
+      for (const role of ["ingest", "operator", "receipt_publisher"]) {
+        expect(ladder.extras).toContain(`${id}.${role}`);
+      }
+    }
   });
 
   it("give every app with groups a base, and the ladder <id>.user then <id>.manager unless listed as odd", () => {

@@ -4,6 +4,9 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vite-plus/test";
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { ModelInfo } from "../data.tsx";
+import type { App } from "../Chrome.tsx";
+import { setProductDocsHidden } from "../productDocs.ts";
+import { MessagingSetup } from "./MessagingSetup.tsx";
 import type { Provider } from "./model.ts";
 import {
   messagingRecipes,
@@ -106,6 +109,7 @@ afterEach(async () => {
   dispose = undefined;
   world.run.mockReset();
   world.models.clear();
+  setProductDocsHidden(false);
 });
 it("offers exact routes only and refuses unsupported public mirroring", () => {
   for (const id of PROVIDER_EXTENSIONS) {
@@ -149,6 +153,37 @@ it("requires explicit per-field approval and never a broad class override", () =
     "discord_connector_public_message.content": "allow",
   });
 });
+it("hides only the product setup guide when the instance disables product documents", async () => {
+  provideCatalogue("en", {});
+  await setLanguage("en", false);
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  dispose = async () => {
+    await act(async () => root.unmount());
+    host.remove();
+  };
+  const app = { id: "connectors", name: "Connectors" } as App;
+  await act(async () =>
+    root.render(
+      <MessagingSetup
+        app={app}
+        extension="discord_connector"
+        providers={[]}
+        isAdmin={false}
+        onRecipe={() => {}}
+      />,
+    ),
+  );
+  const labels = () => [...host.querySelectorAll("a")].map((a) => a.textContent);
+  expect(labels()).toContain("Bridge setup guide");
+  expect(labels()).toContain("Provider documentation");
+  await act(async () => setProductDocsHidden(true));
+  expect(labels()).not.toContain("Bridge setup guide");
+  expect(labels()).toContain("Provider documentation");
+  await act(async () => setProductDocsHidden(false));
+  expect(labels()).toContain("Bridge setup guide");
+});
+
 it("opens the native wizard with fixed event and no automatic save or connect", async () => {
   provideCatalogue("en", {});
   await setLanguage("en", false);
