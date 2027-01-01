@@ -16,6 +16,8 @@ import "../supply.css";
 
 const ORDER = "purchase_order";
 const LINE = "purchase_order_line";
+/** The most drafts one answer holds. */
+const DRAFTS = 20;
 
 export function OrderMoreAction({ row, busy }: RecordExtProps) {
   const d = useData();
@@ -73,8 +75,9 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
   const [vendorEdit, setVendor] = useState<Edit | null>(null);
   const [placeEdit, setPlace] = useState<Edit | null>(null);
   const [found, setFound] = useState<{ ask: object; rows?: Row[]; error?: string } | null>(null);
-  // The orders made here, and what for: a refused line must not leave one more with each try.
-  const [own, setOwn] = useState<{ order: Row; vendor: string; place: string }[]>([]);
+  // The orders made here, as the server last showed them: a refused line must not leave one more
+  // with each try.
+  const [own, setOwn] = useState<Row[]>([]);
   // The order whose line the server refused: the dialog links to it.
   const [refused, setRefused] = useState<Row | null>(null);
   // The server's answer stays until the next try; what is wrong with a field, until it changes.
@@ -115,9 +118,18 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
         { field: "state", op: "eq", value: "draft" },
       ],
       order: [{ field: "number", dir: "desc" }],
-      limit: 20,
+      limit: DRAFTS,
     }).then((r) => {
-      if (live) setFound("error" in r ? { ask, error: r.error } : { ask, rows: r.rows });
+      if (!live) return;
+      if ("error" in r) return setFound({ ask, error: r.error });
+      setFound({ ask, rows: r.rows });
+      // What is no longer this vendor's draft is not used again, also when a later read fails. Only
+      // an answer with all of them tells, and only about an order made before it was asked for.
+      const gone = (o: Row) =>
+        own.includes(o) && o.vendor_id === vendorId && r.rows.length < DRAFTS;
+      setOwn((all) =>
+        all.flatMap((o) => r.rows.find((now) => now.id === o.id) ?? (gone(o) ? [] : o)),
+      );
     });
     return () => {
       live = false;
@@ -127,10 +139,11 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
   const reading = last === undefined || (!!vendorId && !answer);
   // The one for the same place (or without a place yet) takes the line: first the one made here,
   // which is also known when they can't be read.
-  const mine = own.find((o) => o.vendor === vendorId && o.place === placeId)?.order;
-  const drafts = answer?.rows ?? (answer && mine ? [mine] : []);
+  const drafts = answer?.rows ?? own.filter((o) => o.vendor_id === vendorId);
   const here = drafts.filter((o) => (o.receive_location_id || placeId) === placeId);
-  const draft = reading ? undefined : (here.find((o) => o.id === mine?.id) ?? here[0]);
+  const draft = reading
+    ? undefined
+    : (here.find((o) => own.some((mine) => mine.id === o.id)) ?? here[0]);
 
   async function submit() {
     if (busy || reading) return;
@@ -170,7 +183,7 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
         return onClose();
       }
       order = made.value as Row;
-      const first = { order, vendor: vendorId, place: placeId };
+      const first = order;
       setOwn((all) => [first, ...all]);
     }
     // The last price holds for the same vendor and currency; else the server fills the cost.
@@ -184,6 +197,9 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
     });
     if (line.kind === "error") {
       setRefused(order);
+      // A refusal that names the order is about the order: it is gone, or takes no more lines.
+      const { id } = order;
+      if (line.message.includes(String(id))) setOwn((all) => all.filter((o) => o.id !== id));
       return fail(line.message);
     }
     const number = String(order.number ?? "");

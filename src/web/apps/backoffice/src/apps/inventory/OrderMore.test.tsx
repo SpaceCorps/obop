@@ -353,10 +353,11 @@ describe("the order that takes the line", () => {
       set.call(quantityBox(), value);
       quantityBox().dispatchEvent(new Event("input", { bubbles: true }));
     });
-  /** The window comes back to the front a minute later. */
+  /** The window comes back to the front, each time a minute later. */
+  let away = 0;
   const comeBack = async () => {
-    const now = Date.now();
-    const clock = vi.spyOn(Date, "now").mockReturnValue(now + 60_000);
+    away += 60_000;
+    const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + away);
     await act(async () => void dispatchEvent(new Event("focus")));
     await ready();
     clock.mockRestore();
@@ -511,6 +512,128 @@ describe("the order that takes the line", () => {
     refuseLine = "";
     await press();
     expect(lines()).toEqual(["o7", "o1"]);
+  });
+
+  /** Birch gets the draft o1 here, and its line is refused. */
+  const refusedForBirch = async () => {
+    refuseLine = "unit_price is required";
+    await start();
+    await press();
+    expect([made(), lines()]).toEqual([["v1"], ["o1"]]);
+  };
+  /** The next read fails, and the line would be taken now. */
+  const thenReadsFail = async () => {
+    draftsFail = "The disk is full";
+    refuseLine = "";
+    await comeBack();
+    expect(text()).toContain("The disk is full");
+  };
+
+  it("is not the one made here once it is another vendor's, also when a later read fails", async () => {
+    await refusedForBirch();
+    drafts = [open("o1", "PO-00009", "v2")];
+    await choose("Acme");
+    expect(text()).toContain("PO-00009");
+    await choose("Birch");
+    expect(text()).toContain("A new draft order is made");
+    await thenReadsFail();
+    expect(text()).toContain("A new draft order is made");
+    await press();
+    expect(made()).toEqual(["v1", "v1"]);
+    expect(lines()).toEqual(["o1", "o2"]);
+  });
+
+  it("is the one made here as the server has it now: vendor, number and currency", async () => {
+    await refusedForBirch();
+    drafts = [open("o1", "PO-00010", "v2", { currency: "USD" })];
+    // Acme's answer alone says that it is no longer Birch's.
+    await choose("Acme");
+    draftsFail = "The disk is full";
+    await choose("Birch");
+    expect(text()).toContain("A new draft order is made");
+    await choose("Acme");
+    expect(text()).toContain("PO-00010");
+    drafts = [open("o1", "PO-00011", "v1", { currency: "USD" })];
+    draftsFail = "";
+    await choose("Birch");
+    await thenReadsFail();
+    expect(text()).toContain("PO-00011");
+    await press();
+    expect(made()).toEqual(["v1"]);
+    // The last price was in the currency of the instance.
+    expect(line()).toEqual({ order_id: "o1", product_id: "p1", quantity: 8 });
+  });
+
+  it("is not the one made here once it is for another place", async () => {
+    await refusedForBirch();
+    drafts = [open("o1", "PO-00009", "v1", { receive_location_id: "loc2" })];
+    await comeBack();
+    await thenReadsFail();
+    expect(text()).toContain("A new draft order is made");
+    await press();
+    expect(lines()).toEqual(["o1", "o2"]);
+  });
+
+  it("is not the one made here once it is no longer among the vendor's drafts", async () => {
+    await refusedForBirch();
+    drafts = [];
+    await comeBack();
+    await thenReadsFail();
+    await press();
+    expect(lines()).toEqual(["o1", "o2"]);
+  });
+
+  it("is still the one made here when an answer can't tell: another vendor's, or a full one", async () => {
+    await refusedForBirch();
+    // Acme has none; Birch has more than one answer holds.
+    await choose("Acme");
+    drafts = Array.from({ length: 20 }, (_, i) =>
+      open(`x${i}`, `PO-001${10 + i}`, "v1", { receive_location_id: "loc2" }),
+    );
+    await choose("Birch");
+    await thenReadsFail();
+    expect(text()).toContain("PO-00009");
+    await press();
+    expect(made()).toEqual(["v1"]);
+    expect(lines()).toEqual(["o1", "o1"]);
+  });
+
+  it("is still the one made here when the answer was asked for before it was made", async () => {
+    refuseLine = "unit_price is required";
+    hold = "purchase_order/create";
+    await start();
+    await press();
+    hold = "drafts";
+    await comeBack();
+    hold = "";
+    const [create, earlier] = held;
+    // The earlier answer comes when the order is known, before the dialog has drawn that.
+    await act(async () => {
+      create!();
+      while (!lines().length) await Promise.resolve();
+      earlier!();
+      for (let i = 0; i < 5; i++) await new Promise((next) => setImmediate(next));
+      draftsFail = "The disk is full";
+    });
+    await ready();
+    expect(text()).toContain("PO-00009");
+    await press();
+    expect(made()).toEqual(["v1"]);
+    expect(lines()).toEqual(["o1", "o1"]);
+  });
+
+  it("is a new one after a refusal that names the order, when the drafts can't be read", async () => {
+    draftsFail = "The disk is full";
+    refuseLine =
+      "purchase_order o1 can no longer be changed, so no purchase_order_line can be added to it";
+    await start();
+    await press();
+    expect(text()).toContain("A new draft order is made");
+    refuseLine = "unit_price is required";
+    await press();
+    await press();
+    expect(made()).toEqual(["v1", "v1"]);
+    expect(lines()).toEqual(["o1", "o2", "o2"]);
   });
 
   it("is not left without its line unseen: the dialog stays open while it saves", async () => {
