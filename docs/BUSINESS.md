@@ -123,7 +123,7 @@ Licence, contributor terms and publisher are RATIFIED (OR-1, OR-10, OR-18; D1, D
 
 | Component | Licence or form | Rationale |
 |---|---|---|
-| Whole project: core, first-party apps, CLI, SDKs, WIT worlds, UI SDK, templates, documentation | AGPL-3.0-only; `LICENSE` and `NOTICE` at the repository root ("Copyright 2026 SpaceCorps contributors") | [Owner update, 2026-12-28](DECISIONS.md) |
+| Whole project: core, first-party apps, CLI, SDKs, WIT worlds, UI SDK, templates, documentation | AGPL-3.0-only; `LICENSE` and `NOTICE` at the repository root ("Copyright 2027 SpaceCorps contributors") | [Owner update, 2026-12-28](DECISIONS.md) |
 | Proprietary layer | None: no open-core, no `ee` tree, no dual licence, no paid list | OR-2 |
 | Extension boundary | Review security and licence compatibility separately | In-process third-party Rust stays unsupported for security reasons (D11); section 3.3 |
 | Contributor terms | DCO sign-off, no CLA, inbound equals outbound | D82; section 3.4 |
@@ -494,7 +494,7 @@ Nothing here is legal advice. For the G0 checklist (before the 0.3 public alpha;
 
 | ID | Item | What counsel must settle | Needed by |
 |---|---|---|---|
-| CN-02 | DCO wording | Whether the DCO sign-off text suffices as the only contributor term; inbound equals outbound; copyright ownership and the NOTICE line "Copyright 2026 SpaceCorps contributors" when much of the code is agent-authored; whether the sign-off rule of OR-18 (the owner signs off every commit; agents are recorded by a `Co-Authored-By` trailer) satisfies the DCO (D82): OR-18 rules the sign-off rule, counsel confirms it | Before the 0.3 public alpha (G0 checklist) |
+| CN-02 | DCO wording | Whether the DCO sign-off text suffices as the only contributor term; inbound equals outbound; copyright ownership and the NOTICE line "Copyright 2027 SpaceCorps contributors" when much of the code is agent-authored; whether the sign-off rule of OR-18 (the owner signs off every commit; agents are recorded by a `Co-Authored-By` trailer) satisfies the DCO (D82): OR-18 rules the sign-off rule, counsel confirms it | Before the 0.3 public alpha (G0 checklist) |
 | CN-04 | CRA role of SpaceCorps | Manufacturer, open-source steward or neither for a free project with the sandbox and the planned hosting service in view (whether they change the analysis, CN-22); what "commercial activity" means with no revenue; whether the five-year minimum support period reaches it (D85); conformity route if a manufacturer (Module A); identity components (Annex III); Art. 64(10) wording; Art. 24(3) timing [R17 s7, R26 L3] | Written advice by 2027-03-15 (Q5, Q16); runbook drilled by 2027-06-01 |
 | CN-05 | Publisher form and foundation option | Which legal entity stands behind SpaceCorps and where (Q20); the liability of a publisher of free software; whether and when to move to a foundation, and the marks with it (a US intent-to-use mark cannot be assigned early) | Ask by 2026-10-23 (Q20); advice before the 0.3 public alpha (G0 checklist) |
 | CN-06 | Trademark | Searches in EUIPO, UKIPO, WIPO, DPMA, INPI; OBOPP and OBOL opinions; filing in SpaceCorps' name; the use policy (Q26); domains | Opinion by 2026-12-15 |
