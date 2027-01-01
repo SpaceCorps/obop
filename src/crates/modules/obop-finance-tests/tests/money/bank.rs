@@ -752,6 +752,181 @@ fn a_booked_payment_of_a_booked_bank_line_keeps_it_too() {
     match_to(&shop, &own, &side).unwrap();
 }
 
+/// `bank_matching.unbook` and its dry run refuse, in words that hold `why`, and keep the booking.
+fn not_unbooked(shop: &Shop, line: &str, why: &str) {
+    let before = (shop.rows("bank_matching"), shop.rows("accounting_move"));
+    for dry_run in [true, false] {
+        let input = json!({"bank_line": line, "dry_run": dry_run});
+        let m = shop.refusal("bank_matching.unbook", input);
+        assert!(m.contains(why), "{m}");
+    }
+    let after = (shop.rows("bank_matching"), shop.rows("accounting_move"));
+    assert_eq!(after, before);
+}
+
+/// What `unbook` says of an entry another transaction is matched to, and of one it pays.
+const MATCHED_THERE: &str = "is matched to a line of this entry";
+const PAID_THERE: &str = "Another bank transaction pays a line of this entry";
+
+/// `amount` of `BNK` booked against 1920, money on its way between the banks, which is reconciled.
+/// Returns the booked transaction and its draft entry.
+fn in_transit(shop: &Shop, amount: i64) -> (String, String) {
+    if shop
+        .rows("accounting_account")
+        .iter()
+        .all(|(_, a)| a["code"] != "1920")
+    {
+        shop.create(
+            "accounting_account",
+            json!({"code": "1920", "name": "Test 1920", "account_type": "asset_current",
+                   "reconcile": true}),
+        );
+    }
+    let out = shop.bank_line("BNK", amount);
+    let sent = shop.ok(
+        "bank_matching.book",
+        json!({"bank_line": out, "counter_account": "1920"}),
+    );
+    (out, sent["move_id"].as_str().unwrap().to_string())
+}
+
+#[test]
+fn a_booked_transfer_is_not_taken_back_under_the_other_banks_match() {
+    let shop = two_banks();
+    let out = shop.bank_line("BNK", -500_000);
+    let booked = shop.ok(
+        "bank_matching.book",
+        json!({"bank_line": out, "counter_account": "1930"}),
+    );
+    let entry = booked["move_id"].as_str().unwrap();
+    // Its own transaction is matched to the entry too: that one does not stop itself.
+    match_to(&shop, &out, &shop.item(entry, "1940")).unwrap();
+    let incoming = shop.bank_line("SAV", 500_000);
+    let other_side = shop.item(entry, "1930");
+    match_to(&shop, &incoming, &other_side).unwrap();
+    not_unbooked(&shop, &out, MATCHED_THERE);
+    assert_eq!(field(&shop, &out, "state"), json!("matched"));
+
+    // As the words say: the other match is undone, and then the booking is taken back. The item
+    // left on the unmatched transaction holds nothing.
+    shop.ok(&format!("{LINE}.unmatch"), json!({"id": incoming}));
+    assert_eq!(field(&shop, &incoming, "move_line_id"), json!(other_side));
+    shop.ok("bank_matching.unbook", json!({"bank_line": out}));
+    assert_eq!(shop.state("accounting_move", entry), "cancelled");
+    assert_eq!(field(&shop, &out, "state"), json!("unmatched"));
+}
+
+#[test]
+fn a_booked_entry_is_not_cancelled_under_the_cash_match_of_its_split_line() {
+    let shop = two_banks();
+    let (own, _, from_cash) = split_booking(&shop);
+    let cash = shop.bank_line("CSH", -10_000);
+    match_to(&shop, &cash, &from_cash).unwrap();
+    not_unbooked(&shop, &own, MATCHED_THERE);
+    shop.ok(&format!("{LINE}.unmatch"), json!({"id": cash}));
+    shop.ok("bank_matching.unbook", json!({"bank_line": own}));
+}
+
+#[test]
+fn a_booked_entry_is_not_cancelled_under_the_booking_that_pays_its_line() {
+    let shop = two_banks();
+    let (out, sent) = in_transit(&shop, -700_000);
+    let incoming = shop.bank_line("SAV", 700_000);
+    let item = shop.item(&sent, "1920");
+    shop.ok(
+        &format!("{LINE}.update"),
+        json!({"id": incoming, "settles_line_id": item}),
+    );
+    let received = shop.ok("bank_matching.book", json!({"bank_line": incoming}));
+    let received = received["move_id"].as_str().unwrap();
+    // Booked, and not matched: the payment uses the line.
+    not_unbooked(&shop, &out, PAID_THERE);
+    // Nor once each is matched to the bank line of its own entry: the payment still uses the line.
+    match_to(&shop, &incoming, &shop.item(received, "1930")).unwrap();
+    match_to(&shop, &out, &shop.item(&sent, "1940")).unwrap();
+    not_unbooked(&shop, &out, PAID_THERE);
+
+    // Its own Undo booking is not held back by the other, and frees it.
+    shop.ok("bank_matching.unbook", json!({"bank_line": incoming}));
+    shop.ok("bank_matching.unbook", json!({"bank_line": out}));
+    assert_eq!(shop.state("accounting_move", &sent), "cancelled");
+}
+
+#[test]
+fn a_booked_entry_is_not_cancelled_under_a_match_that_pays_its_line() {
+    let shop = two_banks();
+    let (out, sent) = in_transit(&shop, -700_000);
+    // Never booked: it pays the line and is matched to an entry of its own.
+    let incoming = shop.bank_line("SAV", 700_000);
+    shop.ok(
+        &format!("{LINE}.update"),
+        json!({"id": incoming, "settles_line_id": shop.item(&sent, "1920")}),
+    );
+    let apart = draft_entry(&shop, ("SAV", "1930"), 700_000, "3001");
+    match_to(&shop, &incoming, &shop.item(&apart, "1930")).unwrap();
+    not_unbooked(&shop, &out, PAID_THERE);
+    shop.post(&apart);
+    shop.ok(&format!("{LINE}.reconcile"), json!({"id": incoming}));
+    not_unbooked(&shop, &out, PAID_THERE);
+
+    // Undoing the match frees it: the transaction no longer pays anything.
+    shop.ok(&format!("{LINE}.unreconcile"), json!({"id": incoming}));
+    shop.ok(&format!("{LINE}.unmatch"), json!({"id": incoming}));
+    shop.ok("bank_matching.unbook", json!({"bank_line": out}));
+}
+
+#[test]
+fn what_only_names_a_line_does_not_keep_a_booking() {
+    let shop = two_banks();
+    let unbooked = |line: &str| {
+        for dry_run in [true, false] {
+            let input = json!({"bank_line": line, "dry_run": dry_run});
+            shop.ok("bank_matching.unbook", input);
+        }
+    };
+
+    // Created saying it pays a line, and one with a line named for a match that was never made.
+    let (out, sent) = in_transit(&shop, -700_000);
+    created_paying(&shop, "SAV", 700_000, &shop.item(&sent, "1920"));
+    let named = shop.bank_line("BNK", -700_000);
+    shop.ok(
+        &format!("{LINE}.update"),
+        json!({"id": named, "move_line_id": shop.item(&sent, "1940")}),
+    );
+    unbooked(&out);
+
+    // A booking whose entry is cancelled books nothing: its transaction only names the line.
+    let (out, sent) = in_transit(&shop, -300_000);
+    let payer = shop.bank_line("SAV", 300_000);
+    shop.ok(
+        &format!("{LINE}.update"),
+        json!({"id": payer, "settles_line_id": shop.item(&sent, "1920")}),
+    );
+    let received = shop.ok("bank_matching.book", json!({"bank_line": payer}));
+    shop.ok("accounting_move.cancel", json!({"id": received["move_id"]}));
+    unbooked(&out);
+}
+
+#[test]
+fn a_reversed_entry_is_left_as_it_is_whoever_uses_it() {
+    let shop = two_banks();
+    let out = shop.bank_line("BNK", -500_000);
+    let booked = shop.ok(
+        "bank_matching.book",
+        json!({"bank_line": out, "counter_account": "1930"}),
+    );
+    let entry = booked["move_id"].as_str().unwrap();
+    let incoming = shop.bank_line("SAV", 500_000);
+    match_to(&shop, &incoming, &shop.item(entry, "1930")).unwrap();
+    shop.post(entry);
+    let opposite = shop.reverse(entry);
+    shop.post(&opposite);
+    // Taking the booking back cancels nothing now.
+    shop.ok("bank_matching.unbook", json!({"bank_line": out}));
+    assert_eq!(shop.state("accounting_move", entry), "reversed");
+    assert_eq!(field(&shop, &incoming, "state"), json!("matched"));
+}
+
 #[test]
 fn reconcile_judges_the_journal_item_the_transaction_has() {
     let shop = Shop::ledger();

@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { errors, type Locator, type Page } from "@playwright/test";
 import { platformUrl } from "../support/env.ts";
 import { expect, test } from "../support/fixtures.ts";
 
@@ -13,10 +13,25 @@ const CAP = 1920;
 const WIDE = { width: 3440, height: 1440 };
 
 async function box(l: Locator) {
-  await expect(l).toBeVisible();
-  const b = await l.boundingBox();
-  expect(b).not.toBeNull();
-  return b!;
+  // Responsive shell rendering can replace a visible locator between the visibility
+  // check and its geometry read. Retry the fresh locator, not a stale ElementHandle.
+  const found: { box: Awaited<ReturnType<Locator["boundingBox"]>> } = { box: null };
+  await expect
+    .poll(
+      async () => {
+        found.box = null;
+        if (!(await l.isVisible())) return null;
+        try {
+          found.box = await l.boundingBox({ timeout: 250 });
+        } catch (error) {
+          if (!(error instanceof errors.TimeoutError)) throw error;
+        }
+        return found.box;
+      },
+      { timeout: 7000 },
+    )
+    .not.toBeNull();
+  return found.box!;
 }
 
 /** Every box is inside the centred column of `CAP` px of a window `width` wide. */
@@ -33,6 +48,21 @@ async function inColumn(width: number, ...boxes: Locator[]) {
 const launcher = (page: Page) =>
   page.locator(".topbar").getByRole("button", { name: "Open the app launcher" });
 const avatar = (page: Page) => page.locator(".topbar").getByRole("button", { name: "Account" });
+
+test("the home panel keeps the same gap below the bar as at the sides", async ({
+  page,
+  signIn,
+}) => {
+  await signIn("root", "/");
+  for (const width of [1440, 768, WIDE.width, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    const bar = await box(page.locator(".topbar"));
+    const home = await box(page.locator(".main.home"));
+    const gutter = width === 375 ? 0 : 12;
+    expect(home.y - bar.y - bar.height).toBe(gutter);
+    expect(home.x - Math.max(0, (width - CAP) / 2)).toBe(gutter);
+  }
+});
 
 test.describe("on an ultrawide window the shell is one centred column", () => {
   test.use({ viewport: WIDE });

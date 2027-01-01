@@ -148,16 +148,22 @@ pub(super) fn platform_serve(
     // /metrics of the control plane: the same rule as an instance (I6, D67).
     let metrics =
         obop_http::ops::MetricsAccess::from_env(is_loopback(addr)).map_err(|e| fail(&e))?;
-    let router = obop_http::platform_router_with_metrics(
+    let router = obop_http::platform_router_with_site_policy(
         Arc::new(obop_platform::Api(platform)),
         static_dir,
         metrics,
         community,
+        retired_site_routes(std::env::var("OBOP_SITE_RETIRED_REDIRECTS").ok().as_deref()),
     );
     eprintln!("obop platform listening on http://{addr}");
     let rt = tokio::runtime::Runtime::new().expect("tokio runtime");
     rt.block_on(obop_http::serve(addr, router))
         .map_err(|e| fail(&format!("error: {e}")))
+}
+
+/// Only an explicit operator opt-in enables public marketing retirement redirects.
+pub(crate) fn retired_site_routes(setting: Option<&str>) -> bool {
+    setting == Some("1")
 }
 
 /// Whether `platform serve` runs the forum and the status page: yes unless `OBOP_COMMUNITY` is

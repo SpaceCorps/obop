@@ -43,6 +43,13 @@ const featured = computed(() => current.value === 1);
         :class="{ feature: featured && i === 0 }"
       >
         <a :href="href(post.path)">
+          <img
+            :hidden="!post.screenshot"
+            class="preview"
+            :src="post.screenshot"
+            alt=""
+            :loading="featured && i === 0 ? 'eager' : 'lazy'"
+          />
           <div class="meta">
             <strong v-if="featured && i === 0">{{ m.blog.latest }}</strong
             ><time :datetime="post.date">{{ post.date }}</time
@@ -53,29 +60,6 @@ const featured = computed(() => current.value === 1);
             <h3>{{ post.title }}</h3>
             <p>{{ post.description }}</p>
           </div>
-          <svg
-            class="art"
-            v-if="featured && i === 0"
-            aria-hidden="true"
-            viewBox="0 0 320 210"
-            fill="none"
-          >
-            <g transform="translate(160 105)">
-              <rect
-                v-for="n in 25"
-                :key="n"
-                :transform="'rotate(' + n * 4 + ')'"
-                :x="-24 - n * 3"
-                :y="-24 - n * 3"
-                :width="48 + n * 6"
-                :height="48 + n * 6"
-                :rx="10 + n * 0.7"
-                :opacity="1 - n * 0.029"
-                stroke="currentColor"
-                stroke-width="1.6"
-              />
-            </g>
-          </svg>
         </a>
       </article>
     </div>
@@ -200,8 +184,7 @@ article a:hover {
 }
 article a:hover h3,
 .meta svg,
-.meta strong,
-.art {
+.meta strong {
   color: var(--accent-ink);
 }
 .meta {
@@ -225,13 +208,23 @@ article p {
   color: var(--text-muted);
   line-height: 1.55;
 }
+.preview {
+  display: block;
+  inline-size: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+  object-position: top;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  margin-block-end: 1.2rem;
+}
 .feature {
   grid-column: 1/-1;
 }
 .feature a {
   position: relative;
   padding: 2rem;
-  padding-inline-end: 32%;
+  padding-inline-end: 44%;
   background: linear-gradient(115deg, var(--surface), var(--accent-soft));
   overflow: clip;
 }
@@ -245,12 +238,15 @@ article p {
 .feature .meta svg {
   display: none;
 }
-.art {
+.feature .preview {
   position: absolute;
-  inset-inline-end: 0;
-  inset-block: 0;
-  inline-size: 32%;
-  block-size: 100%;
+  inset-inline-end: 2rem;
+  inset-block-start: 50%;
+  transform: translateY(-50%);
+  inline-size: 38%;
+  max-block-size: calc(100% - 3rem);
+  margin: 0;
+  box-shadow: var(--shadow-2);
 }
 nav,
 .more {
@@ -287,8 +283,12 @@ nav a[aria-current] {
   .articles {
     grid-template-columns: minmax(0, 1fr);
   }
-  .art {
-    display: none;
+  .feature .preview {
+    position: static;
+    transform: none;
+    inline-size: 100%;
+    max-block-size: none;
+    margin-block-end: 1rem;
   }
   .feature a {
     padding: 1.35rem;

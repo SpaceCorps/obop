@@ -960,7 +960,7 @@ button.avatar {
     box-shadow: none;
   }
 }
-/* On a phone a choice in a form (Mode, Density, Corners) fills its row instead of leaving an empty
+/* On a phone a choice in a form (for example, Mode) fills its row instead of leaving an empty
    track beside it. The view switchers are not in a .stack and keep their size. */
 @media (max-width: 40rem) {
   .stack > .switcher {
@@ -1728,4 +1728,167 @@ button.avatar {
     border: 1px solid CanvasText;
     forced-color-adjust: none;
   }
+}
+
+/* ---------- Chat composer (composer.tsx) ---------- */
+.composer {
+  display: grid;
+  gap: var(--space-2);
+}
+.composer-card {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4) var(--space-3) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 2);
+  background: var(--surface);
+  box-shadow: var(--shadow-3);
+  cursor: text;
+}
+.composer-card:focus-within {
+  border-color: var(--border-strong);
+}
+/* The card is the field, so the ring goes round the card. */
+.composer-card:has(textarea:focus-visible) {
+  border-color: var(--focus);
+}
+.composer[data-over] .composer-card {
+  border-color: var(--focus);
+  border-style: dashed;
+}
+.composer textarea {
+  inline-size: 100%;
+  min-block-size: 1.5rem;
+  max-block-size: 10rem;
+  field-sizing: content;
+  resize: none;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  box-shadow: none;
+  color: var(--text);
+  font: inherit;
+  line-height: 1.5;
+}
+.composer textarea:focus-visible {
+  outline: none;
+}
+.composer textarea:disabled {
+  cursor: not-allowed;
+}
+.composer-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  cursor: auto;
+}
+.composer-acts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-inline-start: auto;
+}
+.composer-round {
+  display: inline-grid;
+  place-items: center;
+  inline-size: var(--control-h);
+  block-size: var(--control-h);
+  flex: none;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.composer-round:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.composer-round:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+.composer-add {
+  border-color: var(--border);
+}
+.composer-send,
+.composer-send:hover:not(:disabled) {
+  background: var(--text);
+  color: var(--surface);
+}
+.composer-mode {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  block-size: var(--control-h);
+  padding-inline: var(--space-3);
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  cursor: pointer;
+}
+.composer-mode:hover:not(:disabled) {
+  background: var(--surface-3);
+  color: var(--text);
+}
+.composer-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.composer-file {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  max-inline-size: 100%;
+  padding: var(--space-1) var(--space-1) var(--space-1) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-pill);
+  background: var(--surface-2);
+  font-size: var(--text-sm);
+}
+.composer-file[data-state="failed"] {
+  color: var(--danger-ink);
+}
+.composer-file[data-state="uploading"] svg:first-child {
+  opacity: 0.6;
+}
+.composer-file-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-inline-size: 14rem;
+}
+/* The note is read out, and shown under the pointer by the title; why a file failed is on screen. */
+.composer-file:not([data-state="failed"]) .composer-file-note {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.composer-file button {
+  display: inline-grid;
+  place-items: center;
+  inline-size: 1.5rem;
+  block-size: 1.5rem;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.composer-file button:hover {
+  background: var(--surface-3);
+  color: var(--text);
 }

@@ -78,30 +78,28 @@ pub fn parse(p: Provider, d: &J, account: &str, sources: &Sources, clock: u64) -
                 s(&m["message_id"]),
                 m["text"].as_str(),
                 m["date"].as_u64(),
-            ) {
-                if sources
-                    .get(&peer)
-                    .is_some_and(|x| Some(x.chat_type.as_str()) == chat["type"].as_str())
-                    && matches!(
-                        chat["type"].as_str(),
-                        Some("private" | "group" | "supergroup")
-                    )
-                {
-                    add(
-                        p,
-                        sources,
-                        &mut out,
-                        Record {
-                            peer: &peer,
-                            event: &mid,
-                            sender: &sender,
-                            name: u["first_name"].as_str().unwrap_or("Telegram user"),
-                            body,
-                            at,
-                        },
-                        clock,
-                    )
-                }
+            ) && sources
+                .get(&peer)
+                .is_some_and(|x| Some(x.chat_type.as_str()) == chat["type"].as_str())
+                && matches!(
+                    chat["type"].as_str(),
+                    Some("private" | "group" | "supergroup")
+                )
+            {
+                add(
+                    p,
+                    sources,
+                    &mut out,
+                    Record {
+                        peer: &peer,
+                        event: &mid,
+                        sender: &sender,
+                        name: u["first_name"].as_str().unwrap_or("Telegram user"),
+                        body,
+                        at,
+                    },
+                    clock,
+                )
             }
         }
         Provider::WhatsApp => {
@@ -167,23 +165,22 @@ pub fn parse(p: Provider, d: &J, account: &str, sources: &Sources, clock: u64) -
                         m["mid"].as_str(),
                         m["text"].as_str(),
                         v["timestamp"].as_u64(),
-                    ) {
-                        if peer != account {
-                            add(
-                                p,
-                                sources,
-                                &mut out,
-                                Record {
-                                    peer,
-                                    event: mid,
-                                    sender: peer,
-                                    name: "Instagram customer",
-                                    body,
-                                    at: at / 1000,
-                                },
-                                clock,
-                            )
-                        }
+                    ) && peer != account
+                    {
+                        add(
+                            p,
+                            sources,
+                            &mut out,
+                            Record {
+                                peer,
+                                event: mid,
+                                sender: peer,
+                                name: "Instagram customer",
+                                body,
+                                at: at / 1000,
+                            },
+                            clock,
+                        )
                     }
                 }
             }

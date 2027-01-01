@@ -178,6 +178,14 @@ description = "Om den körande kärnan uppfyller kärnkravet"
 label = "Beroenden"
 description = "Beroenden med sina krav och hur var och ett står sig (en lista)"
 
+[labels.sv.model.module.field.supported_modules]
+label = "Valfria integrationer"
+description = "Valfria integrationer med versionskrav och kompatibilitet (en lista)"
+
+[labels.sv.model.module.field.launcher]
+label = "Fristående app"
+description = "Om modulen har en fristående app i appstartaren"
+
 [labels.sv.model.module.field.dependents]
 label = "Krävs av"
 description = "Id för de installerade moduler som behöver den här (en lista)"
@@ -273,6 +281,14 @@ description = "Om den körande kärnan uppfyller kärnkravet"
 [labels.sv.model.marketplace_listing.field.dependencies]
 label = "Beroenden"
 description = "Beroenden med sina krav och hur var och ett står sig (en lista)"
+
+[labels.sv.model.marketplace_listing.field.supported_modules]
+label = "Valfria integrationer"
+description = "Valfria integrationer med versionskrav och kompatibilitet (en lista)"
+
+[labels.sv.model.marketplace_listing.field.launcher]
+label = "Fristående app"
+description = "Om modulen har en fristående app i appstartaren"
 
 [labels.sv.model.marketplace_listing.field.dependents]
 label = "Krävs av"

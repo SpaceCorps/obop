@@ -12,11 +12,16 @@ keywords = ["connectors", "whatsapp", "messaging"]
 categories = ["platform", "productivity"]
 icon = "messages"
 maturity = "beta"
-requires_core = "^0.2.4"
+requires_core = ">=0.2.8,<0.3"
 launcher = false
 
 [module.dependencies]
-connectors = "^0.2.4"
+connectors = "^0.2.7"
+
+[module.supported_modules]
+crm = "^0.2.6"
+helpdesk = "^0.5.4"
+observability = "^0.2.6"
 
 [[model]]
 name = "whatsapp_connector_channel"

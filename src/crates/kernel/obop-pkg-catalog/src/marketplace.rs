@@ -45,6 +45,12 @@ pub struct Listing {
     /// Module id to the versions of it this module supports.
     #[serde(default)]
     pub dependencies: std::collections::BTreeMap<String, String>,
+    /// Optional interoperability; never used to install or block another module.
+    #[serde(default)]
+    pub supported_modules: std::collections::BTreeMap<String, String>,
+    /// False means an extension with no standalone launcher app.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launcher: Option<bool>,
 }
 
 impl Listing {
@@ -74,6 +80,12 @@ impl Listing {
                 .into_iter()
                 .map(|r| (r.id, r.req.to_string()))
                 .collect(),
+            supported_modules: m
+                .supported_requirements()
+                .into_iter()
+                .map(|r| (r.id, r.req.to_string()))
+                .collect(),
+            launcher: x.launcher,
         }
     }
 
@@ -85,13 +97,21 @@ impl Listing {
             .iter()
             .map(|(k, v)| format!("{k:?} = {v:?}"))
             .collect();
+        let supports: Vec<String> = self
+            .supported_modules
+            .iter()
+            .map(|(k, v)| format!("{k:?} = {v:?}"))
+            .collect();
+        let launcher = self
+            .launcher
+            .map_or(String::new(), |v| format!("launcher = {v}\n"));
         let toml_str = |s: &str| toml::Value::String(s.to_string()).to_string();
         let toml_list = |l: &[String]| {
             toml::Value::Array(l.iter().map(|x| toml::Value::String(x.clone())).collect())
                 .to_string()
         };
         let text = format!(
-            "[module]\nid = {}\nversion = {}\nname = {}\ndescription = {}\nauthor = {}\nauthors = {}\nsummary = {}\nlicense = {}\nhomepage = {}\nrepository = {}\ndocumentation = {}\nsupport = {}\nkeywords = {}\ncategories = {}\nicon = {}\nrequires_core = {}\nmaturity = {}\nchangelog = {}\n[module.dependencies]\n{}\n",
+            "[module]\nid = {}\nversion = {}\nname = {}\ndescription = {}\nauthor = {}\nauthors = {}\nsummary = {}\nlicense = {}\nhomepage = {}\nrepository = {}\ndocumentation = {}\nsupport = {}\nkeywords = {}\ncategories = {}\nicon = {}\nrequires_core = {}\nmaturity = {}\nchangelog = {}\n{}[module.dependencies]\n{}\n[module.supported_modules]\n{}\n",
             toml_str(&self.id),
             toml_str(&self.version),
             toml_str(&self.name),
@@ -114,7 +134,9 @@ impl Listing {
             toml_str(&self.requires_core),
             toml_str(&self.maturity),
             toml_str(&self.changelog),
+            launcher,
             deps.join("\n"),
+            supports.join("\n"),
         );
         Manifest::parse(&text).map_err(|e| format!("listing {}: {e}", self.id))
     }
@@ -320,6 +342,95 @@ impl Marketplace for Chain {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn optional_support_and_launcher_round_trip_through_marketplace() {
+        let m = Manifest::parse(
+            r#"
+[module]
+id = "connector_example"
+version = "0.1.0"
+name = "Connector example"
+description = "Optional extension"
+license = "AGPL-3.0-only"
+requires_core = "^0.2"
+launcher = false
+[module.dependencies]
+base = "^0.2"
+[module.supported_modules]
+helpdesk = "^0.2"
+crm = ">=0.2, <1"
+"#,
+        )
+        .unwrap();
+        let l = Listing::from_manifest(&m);
+        let round: Listing = serde_json::from_str(&serde_json::to_string(&l).unwrap()).unwrap();
+        assert_eq!(round, l);
+        let s = round.stub().unwrap();
+        assert_eq!(s.module.launcher, Some(false));
+        assert_eq!(s.module.supported_modules, m.module.supported_modules);
+        assert_eq!(s.dependency_ids(), ["base"]);
+        let old: Listing = serde_json::from_str(
+            r#"{"id":"old","name":"Old","version":"0.1.0","description":"Old"}"#,
+        )
+        .unwrap();
+        assert!(old.supported_modules.is_empty());
+        assert_eq!(old.launcher, None);
+    }
+
+    #[test]
+    fn messaging_extensions_require_the_next_core_and_do_not_install_optional_modules() {
+        use crate::resolve::{World, plan_install};
+        use crate::semver::Version;
+        use std::collections::BTreeMap;
+
+        for id in [
+            "discord_connector",
+            "telegram_connector",
+            "whatsapp_connector",
+            "instagram_connector",
+        ] {
+            let manifest = Manifest::parse(&Bundled.fetch(id).unwrap()).unwrap();
+            let listing = Listing::from_manifest(&manifest);
+            let stub = listing.stub().unwrap();
+            assert_eq!(listing.launcher, Some(false));
+            assert_eq!(
+                stub.module.supported_modules,
+                manifest.module.supported_modules
+            );
+            assert_eq!(
+                listing.dependencies,
+                BTreeMap::from([("connectors".into(), "^0.2.7".into())])
+            );
+            assert_eq!(
+                listing.supported_modules,
+                BTreeMap::from([
+                    ("crm".into(), "^0.2.6".into()),
+                    ("helpdesk".into(), "^0.5.4".into()),
+                    ("observability".into(), "^0.2.6".into()),
+                ])
+            );
+            let world = |core| World {
+                core,
+                builtin: BTreeMap::from([("connectors".into(), vec!["connection".into()])]),
+                installed: BTreeMap::new(),
+                market: &|_| Ok(None),
+                registered: &|_| false,
+            };
+            let old = plan_install(&world(Version::new(0, 2, 7)), &manifest, "marketplace");
+            assert!(!old.ok());
+            assert!(
+                old.blockers
+                    .iter()
+                    .any(|b| b.kind == "core" && b.module == id)
+            );
+            let next = plan_install(&world(Version::new(0, 2, 8)), &manifest, "marketplace");
+            assert!(next.ok(), "{id}: {:?}", next.blockers);
+            assert_eq!(next.work().map(|s| s.id.as_str()).collect::<Vec<_>>(), [id]);
+            let unsupported = plan_install(&world(Version::new(0, 3, 0)), &manifest, "marketplace");
+            assert!(!unsupported.ok());
+        }
+    }
 
     #[test]
     fn bundled_catalog_is_valid() {

@@ -178,6 +178,14 @@ description = "Ob der laufende Kern die Kernanforderung erfüllt"
 label = "Abhängigkeiten"
 description = "Abhängigkeiten mit ihrer Anforderung und wie sie derzeit erfüllt sind (eine Liste)"
 
+[labels.de.model.module.field.supported_modules]
+label = "Optionale Integrationen"
+description = "Optionale Integrationen mit ihren Versionsanforderungen und ihrer Kompatibilität (eine Liste)"
+
+[labels.de.model.module.field.launcher]
+label = "Eigenständige App"
+description = "Ob das Modul eine eigenständige App im App-Starter hat"
+
 [labels.de.model.module.field.dependents]
 label = "Benötigt von"
 description = "IDs der installierten Module, die dieses benötigen (eine Liste)"
@@ -273,6 +281,14 @@ description = "Ob der laufende Kern die Kernanforderung erfüllt"
 [labels.de.model.marketplace_listing.field.dependencies]
 label = "Abhängigkeiten"
 description = "Abhängigkeiten mit ihrer Anforderung und wie sie derzeit erfüllt sind (eine Liste)"
+
+[labels.de.model.marketplace_listing.field.supported_modules]
+label = "Optionale Integrationen"
+description = "Optionale Integrationen mit ihren Versionsanforderungen und ihrer Kompatibilität (eine Liste)"
+
+[labels.de.model.marketplace_listing.field.launcher]
+label = "Eigenständige App"
+description = "Ob das Modul eine eigenständige App im App-Starter hat"
 
 [labels.de.model.marketplace_listing.field.dependents]
 label = "Benötigt von"

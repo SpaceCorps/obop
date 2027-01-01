@@ -101,6 +101,10 @@ export type Row = {
   requires_core: string;
   compatible: boolean;
   dependencies: Dep[];
+  /** Informative integrations, not part of the dependency graph. */
+  supported_modules?: Dep[];
+  /** False means an extension with no standalone launcher app. */
+  launcher?: boolean;
   dependents: string[];
   update_available: string | null;
   models: string[];

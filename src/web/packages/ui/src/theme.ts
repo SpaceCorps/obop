@@ -5,8 +5,8 @@ import { msg } from "./i18n/store.ts";
 export { PALETTES };
 
 export type ThemeMode = "system" | "light" | "dark";
-export type ThemeDensity = "comfortable" | "compact";
-export type ThemeRadius = "sharp" | "soft" | "round";
+export type ThemeDensity = "compact" | "snug" | "comfortable" | "relaxed" | "sparse";
+export type ThemeRadius = keyof typeof RADII;
 export type ThemeSettings = {
   accent: string;
   palette?: string;
@@ -37,7 +37,13 @@ export const DEFAULT_THEME: ThemeSettings = {
   radius: "soft",
 };
 
-export const RADII = { sharp: "4px", soft: "12px", round: "20px" } as const;
+export const RADII = {
+  sharp: "4px",
+  slight: "8px",
+  soft: "12px",
+  rounded: "16px",
+  round: "20px",
+} as const;
 
 /**
  * Put a theme on the document: an attribute change per axis, plus the accent's custom properties.
@@ -77,7 +83,10 @@ export function applyTheme(t: ThemeSettings, root: HTMLElement = document.docume
     "field",
   ] as const) {
     const key = "--palette-" + role;
-    if (palette) root.style.setProperty(key, palette[role]);
+    // Keep the preset's exact field and card shapes only at its own slider position.
+    const shape = role === "box" || role === "field";
+    if (palette && (!shape || palette.radius === t.radius))
+      root.style.setProperty(key, palette[role]);
     else root.style.removeProperty(key);
   }
   root.dataset.density = t.density;

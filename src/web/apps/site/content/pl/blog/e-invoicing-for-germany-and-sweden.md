@@ -1,6 +1,7 @@
 ---
 title: "E-faktury dla Niemiec i Szwecji: co budujemy"
 description: "Niemcy wprowadzają od 2028 roku obowiązek ustrukturyzowanych e-faktur między firmami w Niemczech, a szwedzcy zamawiający publiczni już je przyjmują. Jak obop zamierza je odczytywać, sprawdzać i tworzyć oraz co jest gotowe już dziś."
+screenshot: "/pictures/apps/invoicing.png"
 date: "2026-12-11"
 author: "Abhinav Singh"
 ---

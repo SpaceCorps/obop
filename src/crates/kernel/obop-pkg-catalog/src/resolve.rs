@@ -778,6 +778,40 @@ mod tests {
     }
 
     #[test]
+    fn optional_support_never_installs_or_blocks_other_modules() {
+        let root = Manifest::parse(
+            r#"
+[module]
+id = "connector"
+version = "0.1.0"
+name = "Connector"
+description = "Extension"
+license = "MIT"
+requires_core = "^0.2"
+launcher = false
+[module.dependencies]
+base = "^0.2"
+[module.supported_modules]
+missing = "^1"
+projects = "^0.2"
+"#,
+        )
+        .unwrap();
+        let f = Fixture::new()
+            .have(m("projects", "2.0.0", "^0.2", &[]))
+            .offer(m("missing", "1.1.0", "^0.2", &[]));
+        let p = f.plan(&root);
+        assert!(p.ok(), "{}", msgs(&p));
+        assert_eq!(ids(&p), ["connector:install"]);
+        let installed = BTreeMap::from([
+            ("connector".into(), root),
+            ("projects".into(), m("projects", "2.0.0", "^0.2", &[])),
+        ]);
+        assert!(dependents(&installed, "projects").is_empty());
+        assert!(uninstall_blocker(&installed, "projects").is_none());
+    }
+
+    #[test]
     fn dependencies_come_first_and_transitively() {
         let f = Fixture::new()
             .offer(m("projects", "0.2.0", "^0.2", &[("base", "*")]))

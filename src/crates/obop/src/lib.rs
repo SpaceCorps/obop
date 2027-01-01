@@ -193,6 +193,51 @@ fn remote(args: &[String]) -> ExitCode {
     }
 }
 
+fn remote_upload(args: &[String], build: Build) -> ExitCode {
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let (field, words) = take_opt(&words, "--field");
+    let (record, words) = take_opt(&words, "--record");
+    let (content_type, words) = take_opt(&words, "--content-type");
+    if words.iter().any(|w| w.starts_with("--")) {
+        eprintln!("{}", upload_cmd::REMOTE_USAGE);
+        return ExitCode::from(2);
+    }
+    let session = match obop_remote::config_dir().and_then(|dir| obop_remote::Session::load(&dir)) {
+        Ok(Some(s)) => s,
+        Ok(None) => {
+            eprintln!("error: not signed in: run `obop login --url https://HOST` first");
+            return ExitCode::FAILURE;
+        }
+        Err(e) => {
+            eprintln!("error: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    let opts = Opts {
+        db: None,
+        token: Some(session.token),
+        demo: false,
+        dev_auth: false,
+        public_site: false,
+        trust_proxy: false,
+        admin_prefix: "/admin".into(),
+        build,
+    };
+    let done = upload_cmd::remote_run(
+        &opts,
+        &session.url,
+        &words,
+        &upload_cmd::Args {
+            file: "",
+            field,
+            record,
+            content_type,
+            url: None,
+        },
+    );
+    done.map_or_else(|c| c, |()| ExitCode::SUCCESS)
+}
+
 /// The whole `obop` command line: reads the arguments and the environment of this process, does
 /// what `obop <command>` does and returns its exit status. Nothing about the command line, its
 /// exit statuses or its environment variables is decided anywhere else: the `obop` binary only
@@ -202,6 +247,10 @@ pub fn run(build: Build) -> ExitCode {
     // Operator commands that work on a whole database: migrate, backup, restore, secrets.
     if let Some(code) = ops::dispatch(&args, &build) {
         return code;
+    }
+    // `obop remote upload` is `obop upload` against the instance of the stored sign-in.
+    if args.first().is_some_and(|a| a == "remote") && args.get(1).is_some_and(|a| a == "upload") {
+        return remote_upload(&args[2..], build);
     }
     // The commands that are a client of a running instance have their own flags and no database.
     if matches!(

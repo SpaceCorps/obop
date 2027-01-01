@@ -1,4 +1,4 @@
-import { fmt, getLang, isPseudo, t, type Factor } from "@obop/ui";
+import { fmt, getLang, isPseudo, t, type Factor, type ThemeSettings } from "@obop/ui";
 import { NETWORK_MESSAGE, NetworkError, request, serverFault } from "./net.ts";
 import { resolveShownOptions } from "./shownOption.ts";
 
@@ -1072,13 +1072,7 @@ export function resetDamagedSettings(token: string): Promise<SettingsResult> {
   });
 }
 
-export type Theme = {
-  palette?: string;
-  accent?: string;
-  mode?: "system" | "light" | "dark";
-  density?: "comfortable" | "compact";
-  radius?: "sharp" | "soft" | "round";
-};
+export type Theme = Partial<ThemeSettings>;
 export type AppLayout = {
   order?: string[];
   hidden?: string[];

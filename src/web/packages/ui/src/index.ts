@@ -13,3 +13,4 @@ export * from "./qr.tsx";
 export * from "./twofactor.tsx";
 export * from "./theme.ts";
 export * from "./i18n/index.ts";
+export * from "./composer.tsx";

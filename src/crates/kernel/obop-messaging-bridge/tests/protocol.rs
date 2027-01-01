@@ -233,6 +233,10 @@ fn durable_conflicts_and_windows() {
     assert!(l.reply("peer", 1001).unwrap());
     assert!(!l.reply("peer", 87400).unwrap());
     assert!(!l.reply("other", 1001).unwrap());
+    assert!(l.claim("overflow", "digest", u64::MAX).is_err());
+    assert!(l.finish("origin", "retry", u64::MAX).is_err());
+    assert!(l.window("peer", u64::MAX, u64::MAX).is_err());
+    assert!(l.reply("peer", u64::MAX).is_err());
     assert!(
         l.insert("inbox", "digest", &json!({"content":"test"}))
             .unwrap()

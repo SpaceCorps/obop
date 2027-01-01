@@ -28,6 +28,8 @@ export function normalize(r: Partial<Row> & { id: string }): Row {
     requires_core: "*",
     compatible: true,
     dependencies: [],
+    supported_modules: [],
+    launcher: true,
     dependents: [],
     update_available: null,
     models: [],

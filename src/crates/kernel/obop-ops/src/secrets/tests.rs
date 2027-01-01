@@ -259,6 +259,7 @@ fn the_inventory_names_every_place_the_server_seals_something() {
         (obop_connectors::model::VAULT, "value"),
         (obop_connectors::secretbox::PSEUDONYM_KEY_MODEL, "key"),
         ("connector_oauth_state", "verifier"),
+        ("connector_personal_google", "tokens"),
         ("connector_job", "body"),
         ("connector_dead", "body"),
         ("auth_sso_provider", "client_secret"),

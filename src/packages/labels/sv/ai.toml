@@ -280,3 +280,43 @@ description = "status: id för personens chattar där en omgång pågår just nu
 [labels.sv.model.ai.field.recommendation]
 label = "Rekommenderad modell"
 description = "Föreslagen modell och användningsområde bland de modeller du har tillgång till, om det finns en rekommendation"
+
+[labels.sv.model.ai.field.base_url]
+label = "Adress"
+description = "connect: adressen till en AI-tjänst som talar Anthropic Messages API, till exempel en LiteLLM-proxy (som även erbjuder andra tillverkares modeller)"
+
+[labels.sv.model.ai.field.api_key]
+label = "API-nyckel"
+description = "connect: tjänstens nyckel; utelämnas den behålls den sparade när adressen är densamma. Den sparas krypterad och inget kommando svarar med den"
+
+[labels.sv.model.ai.field.in_eu]
+label = "Data inom EU"
+description = "connect: du intygar att tjänsten behåller datan inom EU"
+
+[labels.sv.model.ai.field.provider]
+label = "Leverantör"
+description = "status, för en administratör: var modellen tillfrågas: source (screen, environment eller none), base_url, key_set, in_eu, chattmodellerna som tjänsten senast angav (catalogue) och när (fetched_at)"
+
+[labels.sv.model.ai.field.enabled_models]
+label = "Påslagna modeller"
+description = "configure: de påslagna modellerna som en lista, eller null för serverns egen lista; status, för en administratör: de påslagna modellerna"
+
+[labels.sv.model.ai.field.model_groups]
+label = "Grupper per modell"
+description = "configure: vem som får använda en modell: ett objekt från modell-id till en lista av behörighetsgrupper, eller null för ingen begränsning (administratörer får alltid; tom lista: bara administratörer; en modell som inte nämns: alla som får använda AI)"
+
+[labels.sv.model.ai.field.module_models]
+label = "Modeller per app"
+description = "configure: vilka modeller som får arbeta med en app: ett objekt från modul-id till en lista av modell-id, eller null för ingen begränsning (app som inte nämns: alla modeller; tom lista: ingen)"
+
+[labels.sv.model.ai.action.connect]
+label = "Anslut"
+description = "Anslut den AI-tjänst som instansen frågar, i stället för den i serverns miljö: ange base_url och api_key (och in_eu). Tjänsten tillfrågas först om sina modeller; inget sparas om den inte svarar eller avvisar nyckeln. Svarar som status. Kräver platform.admin, bara för personer"
+
+[labels.sv.model.ai.action.disconnect]
+label = "Koppla från"
+description = "Glöm den anslutna AI-tjänsten och dess nyckel: instansen frågar åter den i serverns miljö, om det finns en. Svarar som status. Kräver platform.admin, bara för personer"
+
+[labels.sv.model.ai.action.refresh_models]
+label = "Hämta modeller"
+description = "Fråga den AI-tjänst som används vilka modeller den har nu. Svarar som status. Kräver platform.admin, bara för personer"

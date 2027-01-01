@@ -590,6 +590,36 @@ fn render(rt: &Runtime, input: &Value) -> Result<Value, String> {
 // ---- the install ----------------------------------------------------------------------------------
 
 pub fn install(d: &Arc<Dispatcher>, m: &Module, store: &Store, rt: &Arc<Runtime>) {
+    for cmd in [
+        "connect",
+        "disconnect",
+        "status",
+        "gmail_search",
+        "gmail_read",
+        "calendar_events",
+    ] {
+        let r = rt.clone();
+        let id = format!("personal_google.{cmd}");
+        d.register_with_actor(
+            m,
+            "personal_google",
+            cmd,
+            Box::new(move |input| {
+                let actor = obop_commands::Actor::from_input(input);
+                r.personal_google(&actor.id, cmd, &input.to_json())
+                    .map(|v| Value::from_json(&v))
+            }),
+        );
+        if matches!(cmd, "connect" | "disconnect" | "status") {
+            d.person_only(&id);
+        } else {
+            d.add_guard("connectors",&id,false,Box::new(|p,_|{
+                if p.is_person() || (p.kind==PrincipalKind::Agent && p.id.ends_with(obop_commands::ASSISTANT_OF)){
+                    Ok(obop_commands::Verdict::default())
+                }else{Err("Only your signed-in account and its in-app assistant may read Google data.".into())}
+            }));
+        }
+    }
     // Generic CRUD where people write records; read-only everywhere else.
     let mut writable = m.clone();
     writable

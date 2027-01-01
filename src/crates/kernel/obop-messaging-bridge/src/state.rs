@@ -41,6 +41,7 @@ impl Ledger {
         Ok(())
     }
     pub fn claim(&self, id: &str, digest: &str, now: u64) -> rusqlite::Result<String> {
+        let now = sqlite_time(now)?;
         let mut c = self.open()?;
         let tx = c.transaction_with_behavior(TransactionBehavior::Immediate)?;
         let row = tx
@@ -51,8 +52,8 @@ impl Ledger {
                     Ok((
                         r.get::<_, String>(0)?,
                         r.get::<_, String>(1)?,
-                        r.get::<_, u64>(2)?,
-                        r.get::<_, u64>(3)?,
+                        r.get::<_, i64>(2)?,
+                        r.get::<_, i64>(3)?,
                     ))
                 },
             )
@@ -66,7 +67,7 @@ impl Ledger {
                 "send"
             }
             Some((d, _, _, _)) if d != digest => "conflict",
-            Some((_, s, t, a)) if s == "retry" && a < 6 && t <= now => {
+            Some((_, s, t, a)) if s == "retry" && (1..6).contains(&a) && t >= 0 && t <= now => {
                 tx.execute(
                     "UPDATE deliveries SET state='sending',attempts=attempts+1 WHERE id=?1",
                     [id],
@@ -86,7 +87,7 @@ impl Ledger {
     pub fn finish(&self, id: &str, state: &str, retry_at: u64) -> rusqlite::Result<()> {
         self.open()?.execute(
             "UPDATE deliveries SET state=?1,retry_at=?2 WHERE id=?3 AND state='sending'",
-            params![state, retry_at, id],
+            params![state, sqlite_time(retry_at)?, id],
         )?;
         Ok(())
     }
@@ -131,18 +132,19 @@ impl Ledger {
     }
     pub fn window(&self, peer: &str, at: u64, clock: u64) -> rusqlite::Result<()> {
         if at <= clock && clock - at < 86400 {
-            self.open()?.execute("INSERT INTO windows VALUES(?1,?2) ON CONFLICT(peer) DO UPDATE SET last_at=max(last_at,excluded.last_at)",params![peer,at])?;
+            self.open()?.execute("INSERT INTO windows VALUES(?1,?2) ON CONFLICT(peer) DO UPDATE SET last_at=max(last_at,excluded.last_at)",params![peer,sqlite_time(at)?])?;
         }
         Ok(())
     }
     pub fn reply(&self, peer: &str, clock: u64) -> rusqlite::Result<bool> {
+        let clock = sqlite_time(clock)?;
         Ok(self
             .open()?
             .query_row("SELECT last_at FROM windows WHERE peer=?1", [peer], |r| {
-                r.get::<_, u64>(0)
+                r.get::<_, i64>(0)
             })
             .optional()?
-            .is_some_and(|at| at <= clock && clock - at < 86400))
+            .is_some_and(|at| at >= 0 && at <= clock && clock - at < 86400))
     }
     pub fn cursor(&self, peer: &str, initial: &str) -> rusqlite::Result<String> {
         Ok(self
@@ -207,4 +209,9 @@ impl Ledger {
         self.open()?.execute("UPDATE handoffs SET state=?1,target_record=?2,target_reference=?3 WHERE id=?4 AND state='creating'",params![state,record,reference,id])?;
         Ok(())
     }
+}
+
+// SQLite INTEGER is signed. Reject times outside that domain rather than truncating.
+fn sqlite_time(t: u64) -> rusqlite::Result<i64> {
+    i64::try_from(t).map_err(|_| rusqlite::Error::InvalidQuery)
 }

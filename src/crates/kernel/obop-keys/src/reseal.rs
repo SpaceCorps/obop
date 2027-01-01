@@ -78,6 +78,11 @@ pub const FIELDS: &[SealedField] = &[
         purpose: Purpose::VaultConnection,
     },
     SealedField {
+        model: "connector_personal_google",
+        field: "tokens",
+        purpose: Purpose::WithId(""),
+    },
+    SealedField {
         model: "connector_oauth_state",
         field: "verifier",
         purpose: Purpose::WithId("oauth-state:"),
@@ -108,6 +113,12 @@ pub const FIELDS: &[SealedField] = &[
         model: "auth_sso_provider",
         field: "client_secret",
         purpose: Purpose::Fixed("sso-client-secret"),
+    },
+    // The key of the AI service that an administrator connected (D110).
+    SealedField {
+        model: "obop_setting",
+        field: "api_key",
+        purpose: Purpose::Fixed("ai-provider-key"),
     },
     // The mask vault of a chat of the in-app agent (D110): the values behind its tokens.
     SealedField {

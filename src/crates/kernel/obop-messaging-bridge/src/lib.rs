@@ -74,7 +74,10 @@ pub fn text(s: &str, n: usize) -> bool {
 }
 pub fn hash(parts: &[&str]) -> String {
     let raw = serde_json::to_vec(parts).unwrap_or_default();
-    format!("{:x}", Sha256::digest(raw))
+    Sha256::digest(raw)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 fn constant(a: &str, b: &str) -> bool {
     if a.len() != b.len() {

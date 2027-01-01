@@ -178,6 +178,14 @@ description = "Täyttääkö käynnissä oleva ydin requires_core-vaatimuksen"
 label = "Riippuvuudet"
 description = "Riippuvuudet vaatimuksineen ja nykytilanteineen (luettelo)"
 
+[labels.fi.model.module.field.supported_modules]
+label = "Valinnaiset integraatiot"
+description = "Valinnaiset integraatiot versiovaatimuksineen ja yhteensopivuustietoineen (luettelo)"
+
+[labels.fi.model.module.field.launcher]
+label = "Erillinen sovellus"
+description = "Onko moduulilla erillinen sovellus sovelluskäynnistimessä"
+
 [labels.fi.model.module.field.dependents]
 label = "Tätä tarvitsevat"
 description = "Niiden asennettujen moduulien tunnukset, jotka tarvitsevat tätä (luettelo)"
@@ -273,6 +281,14 @@ description = "Täyttääkö käynnissä oleva ydin requires_core-vaatimuksen"
 [labels.fi.model.marketplace_listing.field.dependencies]
 label = "Riippuvuudet"
 description = "Riippuvuudet vaatimuksineen ja nykytilanteineen (luettelo)"
+
+[labels.fi.model.marketplace_listing.field.supported_modules]
+label = "Valinnaiset integraatiot"
+description = "Valinnaiset integraatiot versiovaatimuksineen ja yhteensopivuustietoineen (luettelo)"
+
+[labels.fi.model.marketplace_listing.field.launcher]
+label = "Erillinen sovellus"
+description = "Onko moduulilla erillinen sovellus sovelluskäynnistimessä"
 
 [labels.fi.model.marketplace_listing.field.dependents]
 label = "Tätä tarvitsevat"

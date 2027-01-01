@@ -3,7 +3,7 @@
  *
  * Three tiers: primitives (OKLCH ramps, scales), semantic (--bg, --surface, --text, --border...),
  * and component tokens (--control-h, --row-pad-y). The root element carries data-theme
- * (light|dark; absent = follow the system), data-density (comfortable|compact) and data-radius.
+ * (light|dark; absent = follow the system), data-density and data-radius.
  * Switching any of them is an attribute change, never a second bundle.
  *
  * The values below are mirrored in colors.ts (contrast maths); tokens.test.ts keeps them in step.
@@ -147,9 +147,9 @@
   --radius: 12px;
   --radius-xs: 3px;
   --radius-sm: max(4px, calc(var(--radius) * 0.5));
-  --radius-md: max(5px, calc(var(--radius) * 0.7));
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.5);
+  --radius-md: var(--palette-field, calc(var(--radius) * 0.7));
+  --radius-lg: var(--palette-box, var(--radius));
+  --radius-xl: calc(var(--radius-lg) * 1.5);
   --radius-pill: 999px;
 
   /* Motion */
@@ -342,12 +342,36 @@
   --row-pad-y: 0.32rem;
   --card-pad: var(--space-4);
 }
+:root[data-density="snug"] {
+  --text-base: 0.875rem;
+  --control-h: 2.0625rem;
+  --control-h-sm: 1.6875rem;
+  --control-h-lg: 2.5rem;
+  --row-pad-y: 0.44rem;
+  --card-pad: 1.125rem;
+}
+:root[data-density="relaxed"] {
+  --text-base: 1rem;
+  --control-h: 2.5rem;
+  --control-h-sm: 2.125rem;
+  --control-h-lg: 3rem;
+  --row-pad-y: 0.7rem;
+  --card-pad: var(--space-6);
+}
+:root[data-density="sparse"] {
+  --text-base: 1.0625rem;
+  --control-h: 2.75rem;
+  --control-h-sm: 2.375rem;
+  --control-h-lg: 3.25rem;
+  --row-pad-y: 0.875rem;
+  --card-pad: var(--space-8);
+}
 /* A finger needs 44 px (Apple) and never less than 24 (WCAG 2.2): phones and touch screens keep these
    whatever density is chosen, the small controls too (a card action, "Add a line", a toast's
-   Dismiss). It comes after the compact block so it wins over it. */
+   Dismiss). Keep the spacing and text size chosen above. */
 @media (max-width: 40rem), (pointer: coarse) {
   :root,
-  :root[data-density="compact"] {
+  :root[data-density] {
     --control-h: 2.75rem;
     --control-h-sm: 2.75rem;
     --control-h-lg: 3rem;
@@ -356,11 +380,18 @@
 :root[data-radius="sharp"] {
   --radius: 4px;
 }
+:root[data-radius="slight"] {
+  --radius: 8px;
+}
 :root[data-radius="soft"] {
   --radius: 12px;
 }
+:root[data-radius="rounded"] {
+  --radius: 16px;
+}
 :root[data-radius="round"] {
   --radius: 20px;
+  --radius-md: var(--palette-field, var(--radius));
 }
 
 /* ---- Reduced motion: the durations collapse, so nothing animates but state still changes ---- */

@@ -58,6 +58,7 @@ export const pl: Messages = {
     prev: "Poprzednia",
     next: "Następna",
     copy: "Kopiuj",
+    copyMarkdown: "Kopiuj jako Markdown",
     copied: "Skopiowano",
     markdownVersion: "Wersja tej strony w formacie Markdown",
     notTranslatedTitle: "Ta strona nie jest jeszcze przetłumaczona.",

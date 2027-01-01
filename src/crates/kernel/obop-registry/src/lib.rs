@@ -711,7 +711,7 @@ pub const RESERVED_MODELS: [&str; 5] = [
 /// some of these tables. Neither sees a name built at run time, and N17 lists the other gaps.
 /// (`obop_record` and `obop_record_change` are the SQL tables of the SQLite and PostgreSQL stores:
 /// not models, listed because the name is the program's.)
-pub const INTERNAL_TABLES: [&str; 69] = [
+pub const INTERNAL_TABLES: [&str; 70] = [
     "auth_external",
     "auth_mfa_token",
     "auth_passkey",
@@ -737,6 +737,7 @@ pub const INTERNAL_TABLES: [&str; 69] = [
     "connector_key",
     "connector_oauth_state",
     "connector_origin",
+    "connector_personal_google",
     "connector_pseudonym",
     "connector_pseudonym_key",
     "connector_seen",
@@ -915,6 +916,8 @@ pub struct ModuleMeta {
     pub maturity: String,
     /// Module id and semver requirement, in declaration order.
     pub dependencies: Vec<(String, String)>,
+    /// Optional interoperability, informative only: module id and semver range.
+    pub supported_modules: Vec<(String, String)>,
     /// `[module] home` and `launcher` (D95).
     pub ui: ModuleUi,
     /// Who wrote a module that is compiled into the binary (D98); not declared for a package.
@@ -978,6 +981,7 @@ impl ModuleMeta {
                 .iter()
                 .map(|d| (d.to_string(), format!("^{major}.{minor}")))
                 .collect(),
+            supported_modules: Vec::new(),
             ui: ModuleUi::default(),
             origin: Origin::FirstParty,
         }

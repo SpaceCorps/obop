@@ -254,6 +254,25 @@ The file is TOML, at most **256 KiB**, with at most **50 models** and **200 fiel
 
 Since D63 `requires_core` and a range for every dependency are required; the other keys of D55 stay optional. Unknown keys are still errors.
 
+#### `[module.supported_modules]`: optional integrations
+
+An extension may declare which other modules and versions it interoperates with, without needing them to be installed. For example:
+
+```toml
+[module]
+# ... id, version, name, description, license, requires_core ...
+launcher = false
+
+[module.dependencies]
+base = "^0.2"
+
+[module.supported_modules]
+helpdesk = "^0.2"
+crm = "^0.2"
+```
+
+These ranges are informational catalogue metadata, not dependency-resolution constraints: no optional module is installed, required, granted permissions or allowed as a reference target by this table. It cannot list the package itself or a required dependency, and accepts at most 20 distinct module ids with valid semantic version ranges. Catalogue entries require bounded ranges. An unavailable or incompatible optional integration never blocks installing, updating or uninstalling a package. `launcher = false` identifies an extension without a standalone launcher app. A model-free declarative extension is permitted, but cannot run provider code or reach the network. A provider adapter or a native capability must implement each advertised integration; metadata alone does not establish a working integration. Only advertise versions actually supported. Older cores that do not recognise the key reject it; set `requires_core` to a core release that implements this field.
+
 #### `[module.dependencies]`: other modules, with versions
 
 ```toml
@@ -1157,7 +1176,7 @@ index.json                 [{"id":"assets","name":"Assets","version":"0.1.0","de
 packages/assets.toml       the obop.toml of each package listed
 ```
 
-`index.json` is an array of objects with `id`, `name`, `version`, `description` and optional `author`. Since D55 a listing may also carry the catalogue metadata of the manifest, so the Modules page can show cards, badges, compatibility and dependencies without fetching every manifest: `summary`, `authors` (array), `license`, `homepage`, `repository`, `documentation`, `support`, `keywords` (array), `categories` (array), `icon`, `requires_core`, `maturity` and `dependencies` (an object, module id to requirement). Every key after `author` is optional and unknown keys are ignored, so an index written before D55 keeps working (its modules show without badges). An entry whose `id`, `version` or any requirement does not parse is left out rather than failing the whole catalogue. The manifest remains the authority: an install fetches it and checks it exactly as an upload, and for a marketplace package `license` and `requires_core` must be declared in the manifest itself. Package ids may contain only lowercase letters, digits and `_` (anything else is refused before a request is made). Point an instance at it with the environment variable `OBOP_MARKETPLACE_URL=https://host/path` (no trailing slash needed). The instance shows the bundled catalogue first and your host after it; if the same id exists in both, the bundled one wins. Every download is validated exactly like an upload, and responses are limited to 1 MiB. The bundled catalogue itself is `packages/*.toml`, compiled into the binary by `crates/kernel/obop-pkg-catalog/src/marketplace.rs`. Package signing is not built (D45); there are no paid listings (OR-3, D81).
+`index.json` is an array of objects with `id`, `name`, `version`, `description` and optional `author`. Since D55 a listing may also carry the catalogue metadata of the manifest, so the Modules page can show cards, badges, compatibility and dependencies without fetching every manifest: `summary`, `authors` (array), `license`, `homepage`, `repository`, `documentation`, `support`, `keywords` (array), `categories` (array), `icon`, `requires_core`, `maturity`, `dependencies` and `supported_modules` (objects, module id to requirement), and `launcher` (boolean). `dependencies` are required for installation; `supported_modules` and `launcher` describe optional interoperability and app visibility only. Every key after `author` is optional and unknown keys are ignored, so an index written before D55 keeps working (its modules show without badges). An entry whose `id`, `version` or any requirement does not parse is left out rather than failing the whole catalogue. The manifest remains the authority: an install fetches it and checks it exactly as an upload, and for a marketplace package `license` and `requires_core` must be declared in the manifest itself. Package ids may contain only lowercase letters, digits and `_` (anything else is refused before a request is made). Point an instance at it with the environment variable `OBOP_MARKETPLACE_URL=https://host/path` (no trailing slash needed). The instance shows the bundled catalogue first and your host after it; if the same id exists in both, the bundled one wins. Every download is validated exactly like an upload, and responses are limited to 1 MiB. The bundled catalogue itself is `packages/*.toml`, compiled into the binary by `crates/kernel/obop-pkg-catalog/src/marketplace.rs`. Package signing is not built (D45); there are no paid listings (OR-3, D81).
 
 ## 9. Packages as data: the dashboards widget schema
 

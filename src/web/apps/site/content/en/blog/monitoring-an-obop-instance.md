@@ -1,6 +1,7 @@
 ---
 title: "Monitoring an obop instance: health, readiness and metrics"
 description: "Monitor a self-hosted obop instance with /healthz, /readyz and Prometheus metrics: what each route answers, how to open metrics safely and what to alert on."
+screenshot: "/blog/monitoring-an-obop-instance/observability.png"
 date: "2026-12-31"
 author: "obop"
 ---
