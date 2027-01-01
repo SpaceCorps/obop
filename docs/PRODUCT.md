@@ -737,7 +737,7 @@ Which answers block which gate ([ROADMAP.md s2.3](ROADMAP.md#23-gates)): the G0 
 |---|---|
 | [README.md](../README.md) | Root pitch and navigation |
 | [CLAUDE.md](../CLAUDE.md) | Hard constraints: Rust; Vite+ through `vp`; pnpm only; Apache-2.0 and free; agentic-first parity |
-| [LICENSE](../LICENSE), [NOTICE](../NOTICE) | The Apache-2.0 licence text and the attribution ("Copyright 2026 SpaceCorps contributors") for the whole project |
+| [LICENSE](../LICENSE), [NOTICE](../NOTICE) | The Apache-2.0 licence text and the attribution ("Copyright 2027 SpaceCorps contributors") for the whole project |
 | [PRODUCT.md](PRODUCT.md) | This document |
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Reconciled architecture and stack; the CLI, API and MCP surface |
 | [DECISIONS.md](DECISIONS.md) | Binding register: the owner rulings OR-1 to OR-38, OR-40 to OR-52, decisions D1 to D105, vocabulary, waves, the W1 cut and slip order, the open boundary (everything is free), open questions |
