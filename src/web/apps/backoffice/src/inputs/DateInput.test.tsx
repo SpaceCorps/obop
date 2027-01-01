@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { provideCatalogue, setLanguage } from "@obop/ui";
 import type { FieldMeta } from "../api.ts";
 import { setTime } from "../api.ts";
+import { FollowsValue } from "./common.ts";
 import { DatetimeInput } from "./DateInput.tsx";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -60,6 +61,34 @@ describe("the time box of a date and time's calendar", () => {
       box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
     });
     expect(onChange).toHaveBeenLastCalledWith("2026-11-20 14:30");
+  });
+
+  it("keeps what is being typed in a list cell when someone else changes the value, which it shows otherwise", async () => {
+    const onChange = vi.fn();
+    const draw = (value: string) =>
+      act(async () =>
+        root.render(
+          <FollowsValue.Provider value={true}>
+            <DatetimeInput field={field} value={value} onChange={onChange} common={{}} />
+          </FollowsValue.Provider>,
+        ),
+      );
+    await draw("2026-11-20 09:00");
+    await act(async () => container.querySelector<HTMLButtonElement>("button.calbtn")!.click());
+    const box = container.querySelector<HTMLInputElement>(".caltime input")!;
+    await draw("2026-11-20 10:00");
+    expect(box.value).toBe("10:00");
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      set.call(box, "12:15");
+      box.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await draw("2026-11-21 11:00");
+    expect(box.value).toBe("12:15");
+    await act(async () => {
+      box.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    });
+    expect(onChange).toHaveBeenLastCalledWith("2026-11-21 12:15");
   });
 });
 
