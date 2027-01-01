@@ -2,8 +2,8 @@
 // last ordered from, up to the reorder level. When that vendor already has an open draft for the
 // same place, the line is added to it. Nothing is sent to the vendor: the order is a draft, made
 // with the commands an agent runs (`purchase_order.create`, `purchase_order_line.create`).
-import { useEffect, useState } from "react";
-import { fmt, t, useWorded } from "@obop/ui";
+import { useEffect, useMemo, useState } from "react";
+import { fmt, getCurrency, t, useWorded } from "@obop/ui";
 import { search, type FieldMeta, type Row } from "../../api.ts";
 import type { RecordExtProps } from "../../extensions.ts";
 import { useData } from "../../data.tsx";
@@ -11,11 +11,13 @@ import { fromEdit, toEdit, type Edit } from "../../edit.ts";
 import { FieldInput } from "../../fields.tsx";
 import { fieldTitle } from "../../labels.ts";
 import { serverMessage } from "../../serverMessage.ts";
-import { Button, Dialog, Input } from "../../ui.tsx";
+import { Button, Dialog, Input, Notice } from "../../ui.tsx";
 import "../supply.css";
 
 const ORDER = "purchase_order";
 const LINE = "purchase_order_line";
+/** The most drafts one answer holds. */
+const DRAFTS = 20;
 
 export function OrderMoreAction({ row, busy }: RecordExtProps) {
   const d = useData();
@@ -68,10 +70,14 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
   const onHand = Number(item.quantity ?? 0);
   const level = Number(item.reorder_level ?? 0);
   const [quantity, setQuantity] = useState(String(Math.max(1, level - onHand)));
-  const [last, setLast] = useState<Last | null>(null);
+  // Undefined until it is known.
+  const [last, setLast] = useState<Last | null>();
   const [vendorEdit, setVendor] = useState<Edit | null>(null);
   const [placeEdit, setPlace] = useState<Edit | null>(null);
-  const [draft, setDraft] = useState<Row | null>(null);
+  const [found, setFound] = useState<{ ask: object; rows?: Row[]; error?: string } | null>(null);
+  // The orders made here, as the server last showed them: a refused line must not leave one more
+  // with each try.
+  const [own, setOwn] = useState<Row[]>([]);
   // The order whose line the server refused: the dialog links to it.
   const [refused, setRefused] = useState<Row | null>(null);
   // The server's answer stays until the next try; what is wrong with a field, until it changes.
@@ -99,10 +105,11 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
   const vendorId = String(vendor ?? "");
   const placeId = String(place ?? "");
 
-  // The vendor's open draft for the same place (or one without a place yet) takes the line.
+  useEffect(() => setRefused(null), [vendorId, placeId]);
+  // The vendor's open drafts, asked for again with the records: others may send or delete one. A
+  // new `ask` each time, so that an earlier answer never counts again.
+  const ask = useMemo(() => ({}), [vendorId, placeId, d.mutations]);
   useEffect(() => {
-    setDraft(null);
-    setRefused(null);
     if (!vendorId) return;
     let live = true;
     void search(d.token, ORDER, {
@@ -111,18 +118,35 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
         { field: "state", op: "eq", value: "draft" },
       ],
       order: [{ field: "number", dir: "desc" }],
-      limit: 20,
+      limit: DRAFTS,
     }).then((r) => {
-      if (!live || "error" in r) return;
-      const here = (o: Row) => !o.receive_location_id || o.receive_location_id === placeId;
-      setDraft(r.rows.find(here) ?? null);
+      if (!live) return;
+      if ("error" in r) return setFound({ ask, error: r.error });
+      setFound({ ask, rows: r.rows });
+      // What is no longer this vendor's draft is not used again, also when a later read fails. Only
+      // an answer with all of them tells, and only about an order made before it was asked for.
+      const gone = (o: Row) =>
+        own.includes(o) && o.vendor_id === vendorId && r.rows.length < DRAFTS;
+      setOwn((all) =>
+        all.flatMap((o) => r.rows.find((now) => now.id === o.id) ?? (gone(o) ? [] : o)),
+      );
     });
     return () => {
       live = false;
     };
-  }, [d.token, vendorId, placeId]);
+  }, [d.token, vendorId, ask]);
+  const answer = vendorId && found?.ask === ask ? found : null;
+  const reading = last === undefined || (!!vendorId && !answer);
+  // The one for the same place (or without a place yet) takes the line: first the one made here,
+  // which is also known when they can't be read.
+  const drafts = answer?.rows ?? own.filter((o) => o.vendor_id === vendorId);
+  const here = drafts.filter((o) => (o.receive_location_id || placeId) === placeId);
+  const draft = reading
+    ? undefined
+    : (here.find((o) => own.some((mine) => mine.id === o.id)) ?? here[0]);
 
   async function submit() {
+    if (busy || reading) return;
     setFailed("");
     setInvalid(null);
     const need = (f: FieldMeta | undefined, v: Edit) =>
@@ -143,6 +167,8 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
     const fail = (m: string) => {
       setBusy(false);
       setFailed(() => serverMessage(m));
+      // The draft may be gone: it is looked for again before the next try.
+      void d.changed(ORDER);
     };
     let order = draft;
     if (!order) {
@@ -157,11 +183,12 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
         return onClose();
       }
       order = made.value as Row;
-      // A refused line must not leave one more empty order behind with each try.
-      setDraft(order);
+      const first = order;
+      setOwn((all) => [first, ...all]);
     }
     // The last price holds for the same vendor and currency; else the server fills the cost.
-    const sameMoney = !order.currency || !known?.currency || order.currency === known.currency;
+    const money = (currency: unknown) => currency || getCurrency();
+    const sameMoney = money(order.currency) === money(known?.currency);
     const line = await d.run(`${LINE}.create`, {
       order_id: order.id,
       product_id: product,
@@ -170,6 +197,9 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
     });
     if (line.kind === "error") {
       setRefused(order);
+      // A refusal that names the order is about the order: it is gone, or takes no more lines.
+      const { id } = order;
+      if (line.message.includes(String(id))) setOwn((all) => all.filter((o) => o.id !== id));
       return fail(line.message);
     }
     const number = String(order.number ?? "");
@@ -193,12 +223,19 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
     <Dialog
       title={t("Order more")}
       size="sm"
-      onClose={onClose}
+      onClose={busy ? () => {} : onClose}
       className="sup-dialog"
       footer={
         <>
-          <Button onClick={onClose}>{t("Cancel")}</Button>
-          <Button variant="primary" loading={busy} onClick={() => void submit()}>
+          <Button disabled={busy} onClick={onClose}>
+            {t("Cancel")}
+          </Button>
+          <Button
+            variant="primary"
+            loading={busy}
+            aria-disabled={reading || undefined}
+            onClick={() => void submit()}
+          >
             {draft ? t("Add to draft order") : t("Create draft order")}
           </Button>
         </>
@@ -257,12 +294,19 @@ function OrderDialog({ item, onClose }: { item: Row; onClose: () => void }) {
             <FieldInput field={placeField} id="om-place" value={place} onChange={setPlace} />
           </div>
         )}
+        {answer?.error !== undefined && (
+          <Notice tone="warning" title={t("Could not load records")}>
+            {serverMessage(answer.error)}
+          </Notice>
+        )}
         <p className="hint">
-          {draft
-            ? t("The line is added to the open draft {order}.", {
-                order: String(draft.number ?? ""),
-              })
-            : t("A new draft order is made. Nothing is sent to the vendor.")}
+          {reading
+            ? t("Loading…")
+            : draft
+              ? t("The line is added to the open draft {order}.", {
+                  order: String(draft.number ?? ""),
+                })
+              : t("A new draft order is made. Nothing is sent to the vendor.")}
         </p>
         {error && (
           <p role="alert" className="error">
