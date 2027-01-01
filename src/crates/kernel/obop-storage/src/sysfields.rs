@@ -697,11 +697,6 @@ impl<'a> Stage<'a> {
                 };
                 let mut data = stripped(live);
                 data.extend(stripped(patch));
-                if legacy {
-                    // Only the renamed business value belongs in the new record.
-                    // Never use a package's old timestamps, version or author as stamps.
-                    self.recs[i].live = Some(stripped(live));
-                }
                 self.write(tx, i, data)
             }
             Op::Patch {
@@ -745,6 +740,11 @@ impl<'a> Stage<'a> {
                 }
                 let mut data = stripped(live);
                 data.extend(stripped(patch));
+                if legacy {
+                    // Only the renamed business value belongs in the new record.
+                    // Never use a package's old timestamps, version or author as stamps.
+                    self.recs[i].live = Some(stripped(live));
+                }
                 self.write(tx, i, data)
             }
             Op::Add {
