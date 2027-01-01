@@ -51,6 +51,10 @@ async function clean(api: Api, ...ids: string[]) {
 }
 
 test.describe("Customize > Modules", () => {
+  test("Equipment and HR are installed by default", async ({ api }) => {
+    expect(await installed(api)).toEqual(expect.arrayContaining(["equipment", "hr"]));
+  });
+
   test("cards show version, author, licence, maturity, core compatibility, source and dependencies", async ({
     page,
     signIn,
@@ -362,7 +366,7 @@ test.describe("Customize > Modules", () => {
       await expect(hrPanel).toHaveCount(0);
       await expect(page).not.toHaveURL(/id=hr/);
     } finally {
-      await clean(api, "field_service", "hr");
+      await clean(api, "field_service");
     }
   });
 
