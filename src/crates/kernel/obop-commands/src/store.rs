@@ -397,7 +397,18 @@ impl Dispatcher {
         crate::paging::prepare_counted(&eng, def, &mut q, input, &actor, false, &|| Ok(n))?;
         let db = crate::pushdown::oracle_rules(&eng);
         let (page, _) = q.apply_rules(rows, db.as_ref())?;
-        Ok(page.iter().map(|(id, f)| crud::to_row(id, f)).collect())
+        // Computed lists can read the stored documents directly. Keep system
+        // metadata private here too, without hiding an older package's own field.
+        Ok(page
+            .into_iter()
+            .map(|(id, mut f)| {
+                f.retain(|name, _| {
+                    !obop_registry::is_system_name(name)
+                        || def.fields.iter().any(|field| field.name == name)
+                });
+                crud::to_row(&id, &f)
+            })
+            .collect())
     }
 
     /// Register `get`, `list` and `search` of one model (the reads of the model engine).
@@ -482,6 +493,7 @@ impl Dispatcher {
                     def.name,
                     obop_storage::Track {
                         history: def.history_on(),
+                        preserve_nulls: true,
                         retention_days: def.ext.history.retention_days,
                         ..Default::default()
                     },

@@ -234,6 +234,40 @@ fn a_user_reads_items_but_only_a_manager_adds_one() {
 }
 
 #[test]
+fn restricting_an_item_restricts_its_handovers_and_actions() {
+    let (app, id, ann) = laptop_and_ann();
+    let share = |members: &str| {
+        ok(
+            &app,
+            &manager(),
+            "equipment_item.update",
+            json!({"id": id, "members":members}),
+        );
+    };
+    let handovers = || ok(&app, &user(), "equipment_assignment.list", json!({}));
+    share("uma2");
+    let assign = || {
+        run(
+            &app,
+            &user(),
+            "equipment_item.assign",
+            json!({"id": id, "holder_id":ann}),
+        )
+    };
+    assert!(assign().unwrap_err().contains("record_not_found"));
+    share("uma,uma2");
+    assign().unwrap();
+    assert_eq!(handovers().as_array().unwrap().len(), 1);
+    share("uma2");
+    assert_eq!(handovers(), json!([]));
+    assert!(run(&app, &user(), "equipment_item.take_back", json!({"id":id})).is_err());
+    ok(&app, &approver(), "equipment_item.get", json!({"id":id}));
+    share("");
+    ok(&app, &user(), "equipment_item.take_back", json!({"id":id}));
+    assert_eq!(handovers().as_array().unwrap().len(), 1);
+}
+
+#[test]
 fn a_user_assigns_an_item_and_takes_it_back() {
     let (app, id, ann) = laptop_and_ann();
     let refused = run(&app, &user(), "equipment_item.assign", json!({"id": id}));

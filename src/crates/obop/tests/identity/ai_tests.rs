@@ -347,7 +347,7 @@ async fn a_read_only_agent_is_offered_no_write_and_runs_none() {
     for name in &offered {
         let ok = name == "obop__meta"
             || name == "ask_user"
-            || ["__get", "__list", "__search"]
+            || ["__get", "__list", "__search", "__history"]
                 .iter()
                 .any(|x| name.ends_with(x))
             || matches!(
@@ -645,7 +645,7 @@ async fn in_two_step_mode_a_status_moves_only_through_the_same_rule() {
     for (level, want) in [(1u8, "refused"), (3, "proposed")] {
         let w = world();
         w.level(level);
-        w.lead("l1", "Acme renewal", "Erika Example");
+        w.lead_for("root", "l1", "Acme renewal", "Erika Example");
         let llm = FakeLlm::replies(vec![
             LlmReply::tools(&[(
                 "c1",
@@ -1250,12 +1250,12 @@ async fn a_token_means_one_value_for_the_whole_chat() {
     w.level(1);
     w.lead("l1", "Acme renewal", "Erika Example");
     let llm = FakeLlm::replies(vec![
-        // Turn 1: the first masked value of the chat.
+        // Turn 1 masks the contact as CONTACT_NAME_1 and the salesperson as SALESPERSON_2.
         LlmReply::tools(&[("c1", "lead__list", json!({}))]),
         LlmReply::text("CONTACT_NAME_1 is the contact."),
         // Turn 2, after that lead is gone and another one exists: a new value, a new number.
         LlmReply::tools(&[("c2", "lead__list", json!({}))]),
-        LlmReply::text("Now it is CONTACT_NAME_2."),
+        LlmReply::text("Now it is CONTACT_NAME_3."),
         // Turn 3: the token of turn 1 as a whole value, then a token inside a longer text.
         LlmReply::tools(&[
             (
@@ -1266,7 +1266,7 @@ async fn a_token_means_one_value_for_the_whole_chat() {
             (
                 "c4",
                 "lead__update",
-                json!({"id": "l2", "title": "Call CONTACT_NAME_2 on Monday"}),
+                json!({"id": "l2", "title": "Call CONTACT_NAME_3 on Monday"}),
             ),
         ]),
         LlmReply::text("Done."),
@@ -1281,7 +1281,12 @@ async fn a_token_means_one_value_for_the_whole_chat() {
     // The second turn's tool result has the new number, not the first person's.
     let reqs = llm.requests();
     let read2 = read_by_model(&reqs[3]);
-    assert!(read2.contains("CONTACT_NAME_2"), "{read2}");
+    assert!(read2.contains("CONTACT_NAME_3"), "{read2}");
+    assert!(read2.contains("SALESPERSON_2"), "{read2}");
+    assert!(
+        !read2.contains("Anna Schmidt") && !read2.contains("\"ada\""),
+        "{read2}"
+    );
     assert!(!read2.contains("CONTACT_NAME_1"), "{read2}");
     // Both answers read right for the owner, each with its own person.
     let texts: Vec<String> = read_chat(&w, "ada", &session)
@@ -1305,7 +1310,7 @@ async fn a_token_means_one_value_for_the_whole_chat() {
     // The token inside a longer text was not written, and the model is told how to say it.
     assert_eq!(w.field("lead", "l2", "title"), "Berg offer");
     let told = read_by_model(&llm.requests()[5]);
-    assert!(told.contains("CONTACT_NAME_2 is a placeholder"), "{told}");
+    assert!(told.contains("CONTACT_NAME_3 is a placeholder"), "{told}");
     assert!(!told.contains("Anna") && !told.contains("Erika"), "{told}");
     // The person's view of the calls shows the values, never the placeholders.
     let calls = b3["value"]["tool_calls"].as_array().unwrap();
@@ -1894,9 +1899,16 @@ async fn a_very_long_page_is_held_to_two_hundred_records() {
         "ada",
     )
     .unwrap()
-    .to_json()
-    .to_string();
-    assert!(table.contains("CONTACT_NAME_200") && !table.contains("CONTACT_NAME_201"));
+    .to_json();
+    // Token numbers are shared across fields. The 200 names and one repeated owner are masked.
+    let entries = table["entries"].as_array().unwrap();
+    let count = |label: &str| entries.iter().filter(|e| e["label"] == label).count();
+    assert_eq!(count("CONTACT_NAME"), 200);
+    assert_eq!(count("SALESPERSON"), 1);
+    assert!(
+        !told.contains("Person 0") && !told.contains("\"ada\""),
+        "{told}"
+    );
     // What is no page size is the command's to refuse, in its own words.
     assert_eq!(statuses(&answer)[1], "error", "{answer}");
 }
@@ -4971,30 +4983,30 @@ async fn the_chat_commands_answer_as_nothing_to_every_caller_but_a_person() {
 /// -- --nocapture` and pasted here.
 const OFFERED_BASE_USER: &str = "\
     party__bulk_create party__bulk_delete party__bulk_upsert party__create party__delete
-    party__get party__list party__search party__update personal_google__calendar_events personal_google__gmail_read
+    party__get party__history party__list party__search party__update personal_google__calendar_events personal_google__gmail_read
     personal_google__gmail_search plan__get setting__get
 ";
 const OFFERED_CRM_USER: &str = "\
-    lead__bulk_create lead__bulk_delete lead__bulk_upsert lead__create lead__delete lead__get
+    lead__bulk_create lead__bulk_delete lead__bulk_upsert lead__create lead__delete lead__get lead__history
     lead__list lead__mark_lost lead__mark_won lead__qualify lead__reopen lead__search
     lead__update party__bulk_create party__bulk_delete party__bulk_upsert party__create
-    party__delete party__get party__list party__search party__update personal_google__calendar_events personal_google__gmail_read
+    party__delete party__get party__history party__list party__search party__update personal_google__calendar_events personal_google__gmail_read
     personal_google__gmail_search plan__get setting__get
 ";
 const OFFERED_SALES_AND_INVOICING: &str = "\
     invoice__bulk_create invoice__bulk_delete invoice__bulk_upsert invoice__cancel
-    invoice__create invoice__delete invoice__get invoice__list invoice__search invoice__update
+    invoice__create invoice__delete invoice__get invoice__history invoice__list invoice__search invoice__update
     invoice_credit__create invoice_line__bulk_create invoice_line__bulk_delete
-    invoice_line__bulk_upsert invoice_line__create invoice_line__delete invoice_line__get
+    invoice_line__bulk_upsert invoice_line__create invoice_line__delete invoice_line__get invoice_line__history
     invoice_line__list invoice_line__search invoice_line__update party__bulk_create
-    party__bulk_delete party__bulk_upsert party__create party__delete party__get party__list
+    party__bulk_delete party__bulk_upsert party__create party__delete party__get party__history party__list
     party__search party__update personal_google__calendar_events personal_google__gmail_read
     personal_google__gmail_search plan__get sale_order__bulk_create sale_order__bulk_delete
     sale_order__bulk_upsert sale_order__cancel sale_order__confirm sale_order__create
-    sale_order__delete sale_order__get sale_order__list sale_order__reset_to_draft
+    sale_order__delete sale_order__get sale_order__history sale_order__list sale_order__reset_to_draft
     sale_order__search sale_order__update sale_order_line__bulk_create
     sale_order_line__bulk_delete sale_order_line__bulk_upsert sale_order_line__create
-    sale_order_line__delete sale_order_line__get sale_order_line__list sale_order_line__search
+    sale_order_line__delete sale_order_line__get sale_order_line__history sale_order_line__list sale_order_line__search
     sale_order_line__update setting__get time_billing__create_invoice time_billing__get
 ";
 

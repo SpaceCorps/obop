@@ -1366,8 +1366,13 @@ async fn only_a_manager_or_an_administrator_sets_the_switch() {
     let f = fixture().await;
     // `sam` and `dan` hold sign.user and no more.
     for who in ["sam", "dan"] {
+        // Use a visible draft to exercise the field guard. The original request is about
+        // a restricted document that sam may not even look up.
+        let (s, v) = create_as(&f, who, json!({})).await;
+        assert_eq!(s, 200, "{who}: {v}");
+        let draft = v["value"]["id"].as_str().unwrap();
         for value in [json!(true), json!(false), J::Null] {
-            for (i, (s, v)) in write_with_the_switch(&f, who, &f.req, &value)
+            for (i, (s, v)) in write_with_the_switch(&f, who, draft, &value)
                 .await
                 .iter()
                 .enumerate()
@@ -1381,9 +1386,11 @@ async fn only_a_manager_or_an_administrator_sets_the_switch() {
                 );
             }
         }
-        // The same person makes requests that do not name the switch.
-        let (s, v) = create_as(&f, who, json!({})).await;
-        assert_eq!(s, 200, "{who}: {v}");
+        assert!(
+            f.record("sign_request", draft)
+                .get("show_history")
+                .is_none_or(J::is_null)
+        );
     }
     assert_eq!(
         f.app.store.backend().count("sign_request").unwrap(),
@@ -1473,8 +1480,12 @@ async fn only_a_manager_or_an_administrator_sets_the_switch() {
 }
 
 #[tokio::test]
-async fn an_agent_token_sets_the_switch_only_with_the_manager_group_in_its_scopes() {
+async fn an_agent_token_cannot_set_the_switch_even_with_the_manager_group_in_its_scopes() {
     let mut f = fixture().await;
+    // Keep the row visible to every token holding sign.user, even without documents.user.
+    let (s, v) = create_as(&f, "mia", json!({})).await;
+    assert_eq!(s, 200, "{v}");
+    let draft = v["value"]["id"].as_str().unwrap();
     let tokens: [(&str, &'static str, &[&str]); 5] = [
         // The owner holds both groups; the token only the user group.
         ("mia", "agent_user", &["sign.user", "documents.user"]),
@@ -1507,7 +1518,7 @@ async fn an_agent_token_sets_the_switch_only_with_the_manager_group_in_its_scope
     // switch by the wrapper, whatever the value.
     for key in ["agent_user", "agent_admin_user", "agent_sam"] {
         for value in [json!(true), json!(false)] {
-            for (i, (s, v)) in write_with_the_switch(&f, key, &f.req, &value)
+            for (i, (s, v)) in write_with_the_switch(&f, key, draft, &value)
                 .await
                 .iter()
                 .enumerate()
@@ -1520,7 +1531,7 @@ async fn an_agent_token_sets_the_switch_only_with_the_manager_group_in_its_scope
     }
     // The administrator group alone, as a scope, reaches none of the commands (an agent token is
     // never an administrator here): not found, before the wrapper is asked.
-    for (i, (s, v)) in write_with_the_switch(&f, "agent_admin_only", &f.req, &json!(true))
+    for (i, (s, v)) in write_with_the_switch(&f, "agent_admin_only", draft, &json!(true))
         .await
         .iter()
         .enumerate()
@@ -1529,7 +1540,7 @@ async fn an_agent_token_sets_the_switch_only_with_the_manager_group_in_its_scope
         assert_eq!(*s, 404, "agent_admin_only {way}: {v}");
     }
     assert!(
-        f.record("sign_request", &f.req)
+        f.record("sign_request", draft)
             .get("show_history")
             .is_none_or(J::is_null)
     );
@@ -1537,7 +1548,7 @@ async fn an_agent_token_sets_the_switch_only_with_the_manager_group_in_its_scope
     // people, so it is a person's to set, as a link is (owner default of 2026-11-17,
     // docs/ISSUES.md O47; it was allowed before).
     for value in [json!(true), json!(false)] {
-        for (i, (s, v)) in write_with_the_switch(&f, "agent_manager", &f.req, &value)
+        for (i, (s, v)) in write_with_the_switch(&f, "agent_manager", draft, &value)
             .await
             .iter()
             .enumerate()
@@ -1551,7 +1562,7 @@ async fn an_agent_token_sets_the_switch_only_with_the_manager_group_in_its_scope
         }
     }
     assert!(
-        f.record("sign_request", &f.req)
+        f.record("sign_request", draft)
             .get("show_history")
             .is_none_or(J::is_null)
     );

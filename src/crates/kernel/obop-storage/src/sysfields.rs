@@ -53,6 +53,30 @@ pub const SYSTEM_KEYS: [&str; 6] = [
     "sys_backfilled",
 ];
 
+/// Build the physical layout for a native migration of a tracked document
+/// model. Keep the system fields as nullable columns so the migration also
+/// accepts records from before tracking began. The logical model continues
+/// to expose only business fields. A colliding declaration fails validation.
+pub fn tracked_layout(spec: crate::typed::TypedSpec) -> crate::Result<crate::typed::TypedSpec> {
+    use crate::typed::{PgType, TypedField, TypedSpec};
+    let mut fields = spec.fields;
+    for name in SYSTEM_KEYS {
+        let ty = match name {
+            "row_version" => PgType::BigInt,
+            "sys_backfilled" => PgType::Boolean,
+            _ => PgType::Text,
+        };
+        fields.push(TypedField::new(name, ty));
+    }
+    TypedSpec::new(
+        &spec.model,
+        spec.id_type,
+        spec.id_default,
+        fields,
+        spec.enums,
+    )
+}
+
 /// Whether `k` is one of the [`SYSTEM_KEYS`].
 pub fn is_system_key(k: &str) -> bool {
     SYSTEM_KEYS.contains(&k)
@@ -66,8 +90,12 @@ pub fn strip_system(f: &mut Fields) {
 /// `f` without system keys and without nulls (a null counts as an absent key), in key order: what
 /// "the record did not change" is compared on.
 pub fn canon(f: &Fields) -> BTreeMap<&str, &J> {
+    canonical(f, false)
+}
+
+fn canonical(f: &Fields, preserve_nulls: bool) -> BTreeMap<&str, &J> {
     f.iter()
-        .filter(|(k, v)| !is_system_key(k) && !v.is_null())
+        .filter(|(k, v)| !is_system_key(k) && (preserve_nulls || !v.is_null()))
         .map(|(k, v)| (k.as_str(), v))
         .collect()
 }
@@ -790,7 +818,9 @@ impl<'a> Stage<'a> {
     ) -> std::result::Result<(), ApplyError> {
         let by = self.ctx.by.as_str();
         let rec = &mut self.recs[i];
-        if rec.live.as_ref().is_some_and(|l| canon(l) == canon(&data)) {
+        if rec.live.as_ref().is_some_and(|l| {
+            canonical(l, rec.track.preserve_nulls) == canonical(&data, rec.track.preserve_nulls)
+        }) {
             return Ok(());
         }
         let mut out = data;
@@ -851,7 +881,9 @@ impl<'a> Stage<'a> {
                         finals.insert(key, row_version(before).unwrap_or(1));
                         continue;
                     }
-                    if canon(before) == canon(live) {
+                    if canonical(before, rec.track.preserve_nulls)
+                        == canonical(live, rec.track.preserve_nulls)
+                    {
                         // A to B to A: the record goes back to what it was, stamps and all.
                         tx.tx_put(&rec.model, &rec.id, before).map_err(st)?;
                         finals.insert(key, row_version(before).unwrap_or(1));
@@ -871,7 +903,9 @@ impl<'a> Stage<'a> {
                 }
                 (Some(before), None, Some(gone)) => {
                     let last = &gone.last;
-                    let net = rec.stamped && canon(before) != canon(last);
+                    let net = rec.stamped
+                        && canonical(before, rec.track.preserve_nulls)
+                            != canonical(last, rec.track.preserve_nulls);
                     if net && rec.track.history {
                         let (at, version) = stamp_of(last)?;
                         rows.push(self.entry(rec, "update", at, version, Some(before), Some(last)));
@@ -971,7 +1005,7 @@ impl<'a> Stage<'a> {
     ) -> (Fields, bool) {
         let side = |f: Option<&'_ Fields>| -> BTreeMap<String, J> {
             f.map(|f| {
-                canon(f)
+                canonical(f, rec.track.preserve_nulls)
                     .into_iter()
                     .map(|(k, v)| (k.to_string(), v.clone()))
                     .collect()

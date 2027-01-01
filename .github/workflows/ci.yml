@@ -62,7 +62,7 @@ jobs:
           key: e-invoice-samples-${{ hashFiles('src/testdata/e-invoices/fetch.txt') }}
       - name: Fetch the e-invoice samples obop does not commit (pinned commits, SHA-256 checked)
         run: deploy/fetch-einvoice-samples.sh
-      - run: cargo test --locked --no-fail-fast
+      - run: cargo test --locked
       - name: Install gate over every linked module
         run: cargo run --locked -q -- modules check
       # D98 C4: the test kit is a feature of the library that only dev-dependencies turn on. The
@@ -177,20 +177,6 @@ jobs:
       - run: vp install --frozen-lockfile
       - name: Build the binary under test
         run: cargo build --locked
-      - name: Generate the instance API from the binary under test
-        id: instance-api
-        run: |
-          target/debug/obop openapi --out "$RUNNER_TEMP/instance.openapi.json"
-          if ! cmp "$RUNNER_TEMP/instance.openapi.json" web/packages/client/openapi.json; then
-            echo "changed=true" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Attach the generated API for review when the client needs updating
-        if: steps.instance-api.outputs.changed == 'true'
-        uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
-        with:
-          name: instance-openapi
-          path: ${{ runner.temp }}/instance.openapi.json
-          retention-days: 1
       - name: Build the customer binary in miniature (an instance with an optional module, modules-not-loaded.spec.ts)
         run: cargo build --locked -p obop --example customer_probe
       - name: Build the scripted model of the AI assistant's panel (a stand-in for the model behind OBOP_AI_BASE_URL, ai-panel.spec.ts)

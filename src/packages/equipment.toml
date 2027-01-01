@@ -13,7 +13,7 @@ categories = ["productivity"]
 maturity = "beta"
 requires_core = "^0.2.2"
 home = "equipment_item"
-changelog = "0.2.2: the report of the items (Pivot) opens on what the devices of each person cost, per category; one filter shows only the items a person has, another the items without a price. 0.2.1: the filter and the message of an assigned item say Assigned, the word of the status, and the refusals of the actions are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.2.0: in the catalogue, with names in seven languages. 0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected; software tools with their seats and what they cost per month. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost. 0.2.3: Managers can see all records. Assign owner logins to existing records before ordinary users can see them."
+changelog = "0.2.2: the report of the items (Pivot) opens on what the devices of each person cost, per category; one filter shows only the items a person has, another the items without a price. 0.2.1: the filter and the message of an assigned item say Assigned, the word of the status, and the refusals of the actions are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.2.0: in the catalogue, with names in seven languages. 0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected; software tools with their seats and what they cost per month. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost. 0.2.3: Items and software tools remain shared with equipment users until a manager lists the logins in members. Handovers and seats follow their item or tool."
 
 [module.dependencies]
 hr = ">=0.2, <1"
@@ -130,7 +130,8 @@ read_group = "equipment.user"
 write_group = "equipment.manager"
 
   [model.access]
-  own = "owner"
+  shared_with = "members"
+  public_field = "open_to_all"
   see_all_group = ["equipment.manager", "equipment.approver"]
 
   [model.ui]
@@ -194,11 +195,20 @@ write_group = "equipment.manager"
   where = "price = null"
 
   [[model.field]]
-  name = "owner"
-  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  name = "members"
+  description = "Logins of people working on this record, separated by commas"
   class = "internal"
   personal_data = true
-  default = "$user"
+
+  [[model.field]]
+  name = "open_to_all"
+  description = "Whether everyone with the app role may access this record"
+  class = "internal"
+  personal_data = true
+  kind = "bool"
+  computed = '!is_set(members)'
+  [model.field.ui]
+  hidden = true
 
   [[model.field]]
   name = "number"
@@ -1102,7 +1112,8 @@ read_group = "equipment.user"
 write_group = "equipment.manager"
 
   [model.access]
-  own = "owner"
+  shared_with = "members"
+  public_field = "open_to_all"
   see_all_group = "equipment.manager"
 
   [model.ui]
@@ -1145,11 +1156,20 @@ write_group = "equipment.manager"
   where = "price_difference != 0"
 
   [[model.field]]
-  name = "owner"
-  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  name = "members"
+  description = "Logins of people working on this record, separated by commas"
   class = "internal"
   personal_data = true
-  default = "$user"
+
+  [[model.field]]
+  name = "open_to_all"
+  description = "Whether everyone with the app role may access this record"
+  class = "internal"
+  personal_data = true
+  kind = "bool"
+  computed = '!is_set(members)'
+  [model.field.ui]
+  hidden = true
 
   [[model.field]]
   name = "name"

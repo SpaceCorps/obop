@@ -1300,7 +1300,12 @@ async fn a_guess_at_the_evidence_is_refused_the_same_whether_it_is_right_or_wron
                 "{who} {op}: the Document still holds the file"
             );
             assert_eq!(right.0, 400, "{who} {op}: {:?}", right.1);
-            // A bulk row meets the door's refusal of the key before the check of the file.
+            // An update cannot reveal that a hidden request exists. New requests still
+            // exercise the file guard, and bulk input meets the refusal of the key first.
+            if op == "update" {
+                assert_eq!(right.1["code"], "record_not_found", "{who}: {:?}", right.1);
+                continue;
+            }
             let said = if op == "bulk" {
                 "cannot be set by hand"
             } else {
@@ -1361,6 +1366,7 @@ async fn a_guess_at_the_evidence_is_refused_the_same_whether_it_is_right_or_wron
             "sign.user",
             "sign.manager",
             "documents.user",
+            "documents.manager",
         ],
         "admin_bot",
     )

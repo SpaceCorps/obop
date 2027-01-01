@@ -384,7 +384,7 @@ Not built: the `storage_index` model with REST and MCP commands, the Customize p
 
 ## Change history and system fields on PostgreSQL (D75)
 
-The command layer enables tracking for compatible document models. The first tracked write adds `created_at`, `updated_at`, `created_by`, `updated_by`, `row_version` and `sys_backfilled`. Models with history enabled append a change entry in the same transaction, including on deletion. Existing databases have no retrospective log. Plan for schema creation on first use and monitor partition growth. No automatic history expiry runs.
+The command layer enables tracking for compatible document models. The first tracked write adds `created_at`, `updated_at`, `created_by`, `updated_by`, `row_version` and `sys_backfilled`. Models with history enabled append a change entry in the same transaction, including on deletion. Existing databases have no retrospective log. Plan for schema creation on first use and monitor partition growth. No automatic history expiry runs. For a native PostgreSQL conversion of a tracked model, wrap the physical declaration in `obop_storage::sysfields::tracked_layout` before calling `layout_set`. It adds six nullable columns to preserve existing stamps. Keep the tracking registration and check the plan before applying it. A conflicting column declaration is refused.
 
 **When the history is made.** The objects below (the schema part `history`) are not made at start. They are made, inside the `obop-schema` advisory lock and with `IF NOT EXISTS` and `CREATE OR REPLACE`, so that processes doing it together all succeed, by the first of these:
 

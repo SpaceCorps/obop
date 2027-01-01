@@ -2195,7 +2195,11 @@ impl Dispatcher {
         let mut ctx = obop_storage::ctx::current()
             .unwrap_or_else(|| obop_storage::WriteCtx::new(account_of(&p.id), channel, id));
         ctx.by = account_of(&p.id).to_owned();
-        ctx.via.surface = channel.into();
+        // A worker or connector can dispatch through REST internally. Keep the
+        // originating route and request id of the enclosing write context.
+        if ctx.via.surface.is_empty() {
+            ctx.via.surface = channel.into();
+        }
         ctx.via.command = id.into();
         ctx.via.agent = p.kind == PrincipalKind::Agent;
         if id.ends_with(".bulk_create") {
