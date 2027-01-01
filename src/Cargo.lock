@@ -2265,6 +2265,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-outward-facts-tests"
+version = "0.2.7"
+dependencies = [
+ "obop",
+ "obop-auth",
+ "obop-commands",
+ "obop-native",
+ "obop-registry",
+ "obop-types",
+ "serde_json",
+]
+
+[[package]]
 name = "obop-payments"
 version = "0.2.7"
 dependencies = [
