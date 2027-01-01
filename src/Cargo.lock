@@ -2230,6 +2230,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-operation"
+version = "0.2.7"
+dependencies = [
+ "obop-types",
+ "serde_json",
+ "sha2",
+]
+
+[[package]]
+name = "obop-operation-tests"
+version = "0.2.7"
+dependencies = [
+ "obop-operation",
+ "obop-types",
+ "serde_json",
+]
+
+[[package]]
 name = "obop-ops"
 version = "0.2.7"
 dependencies = [
