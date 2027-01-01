@@ -23,6 +23,8 @@ let last: Record<string, number | null>;
 let failing: boolean;
 /** While true, the proposals wait in `waiting`, each with its till. */
 let hold: boolean;
+/** While true, the lists (of tills, sessions) are not answered at all. */
+let listsHang: boolean;
 let waiting: { till: string; go: () => void }[];
 /** The tills a proposal was asked for, in order. */
 let asked: string[];
@@ -53,6 +55,7 @@ async function serve(url: unknown, init?: RequestInit): Promise<Response> {
     return reply;
   }
   if (!command.endsWith(".search")) sent.push([command, body]);
+  else if (listsHang) await new Promise(() => undefined);
   switch (command) {
     case "pos_session.search":
       return page(opened);
@@ -136,6 +139,14 @@ async function open() {
 
 const COUNTER = { id: "c1", name: "Counter", currency: "EUR", default_opening_cash: 10000 };
 const KIOSK = { id: "c2", name: "Kiosk", currency: "EUR", default_opening_cash: 5000 };
+const TERRACE = { id: "c3", name: "Terrace", currency: "EUR", default_opening_cash: 3000 };
+/** The box waits for an answer: no figure, no reason of an earlier failure, and no opening. */
+const expectWaiting = () => {
+  expect(box().value).toBe("");
+  expect(box().placeholder).toBe("Loading…");
+  expect(alert()).toBe("");
+  expect(canOpen()).toBe(false);
+};
 
 beforeEach(async () => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
@@ -147,6 +158,7 @@ beforeEach(async () => {
   last = { c1: 12345, c2: 6789 };
   failing = false;
   hold = false;
+  listsHang = false;
   waiting = [];
   asked = [];
   sent = [];
@@ -335,6 +347,102 @@ describe("two answers", () => {
   });
 });
 
+describe("an answer from before", () => {
+  beforeEach(() => {
+    tills = [COUNTER, KIOSK, TERRACE];
+    last = { c1: 15000, c2: 6789, c3: 3333 };
+  });
+
+  it("does not count on coming back to a till before the other till answered", async () => {
+    await open();
+    expect(box().value).toBe("150.00");
+    last.c1 = 22200;
+    hold = true;
+    await press("Kiosk");
+    expectWaiting();
+    await press("Counter");
+    expectWaiting();
+    await press("Open register");
+    expect(sent).toEqual([]);
+    await release("c1");
+    expect(box().value).toBe("222.00");
+    await release("c2");
+    expect(box().value).toBe("222.00");
+    await press("Open register");
+    expect(sent).toEqual([create("c1", 22200)]);
+  });
+
+  it("does not count after a round over three tills, and a typed amount opens", async () => {
+    await open();
+    hold = true;
+    for (const name of ["Kiosk", "Terrace", "Counter"]) {
+      await press(name);
+      expectWaiting();
+    }
+    await release("c3");
+    await release("c2");
+    expectWaiting();
+    await type("31.30");
+    expect(canOpen()).toBe(true);
+    await release("c1");
+    expect(box().value).toBe("31.30");
+    await press("Open register");
+    expect(sent).toEqual([create("c1", 3130)]);
+  });
+
+  it("does not count when it was a failure", async () => {
+    failing = true;
+    await open();
+    expect(alert()).toContain(REASON);
+    failing = false;
+    hold = true;
+    await press("Kiosk");
+    await press("Counter");
+    expectWaiting();
+    await release("c1");
+    expect(box().value).toBe("150.00");
+  });
+
+  it("does not count when Try again brought it", async () => {
+    failing = true;
+    await open();
+    failing = false;
+    await press("Try again");
+    expect(box().value).toBe("150.00");
+    hold = true;
+    await press("Kiosk");
+    await press("Counter");
+    expectWaiting();
+  });
+
+  it("does not count when it comes late, after quick switches there and back", async () => {
+    hold = true;
+    await open();
+    for (const name of ["Kiosk", "Counter", "Kiosk", "Counter"]) await press(name);
+    const [first, , second, , newest] = waiting;
+    expect(asked).toEqual(["c1", "c2", "c1", "c2", "c1"]);
+    first!.go();
+    second!.go();
+    await release("c2");
+    expectWaiting();
+    newest!.go();
+    await settle();
+    expect(box().value).toBe("150.00");
+  });
+
+  it("does not count while everything is read again, before the tills are there", async () => {
+    await open();
+    last.c1 = 22200;
+    hold = true;
+    listsHang = true;
+    await readAgain();
+    expectWaiting();
+    await release("c1");
+    expect(box().value).toBe("222.00");
+    expect(asked).toEqual(["c1", "c1"]);
+  });
+});
+
 describe("a normal opening", () => {
   it("asks once and sends the till with the proposed amount, as shown", async () => {
     await open();
@@ -360,9 +468,8 @@ describe("a normal opening", () => {
     last = { c1: 20000 };
     hold = true;
     await readAgain();
-    // What is shown stays until the answer is there, so a press on the way back is not lost.
-    expect(box().value).toBe("123.45");
-    expect(canOpen()).toBe(true);
+    // The older count can't be confirmed meanwhile.
+    expectWaiting();
     await release();
     expect(box().value).toBe("200.00");
   });

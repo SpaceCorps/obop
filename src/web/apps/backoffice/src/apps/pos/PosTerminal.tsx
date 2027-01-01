@@ -209,20 +209,23 @@ function OpenRegister(p: {
   // too). Until it answered, and when it can't, the box is empty: the usual amount would pass for
   // the last count.
   const [read, setRead] = useState<{ of: string; reply: Reply } | null>(null);
+  // Counts the till changes and the presses of "Try again", so that an earlier answer does not count
+  // again when the person comes back to its till. Nor does it once the records are read again
+  // (d.mutations): the till may have been closed with another count since.
   const [reload, setReload] = useState(0);
-  const wanted = `${till} ${reload}`;
+  const wanted = `${till} ${reload} ${d.mutations}`;
   const reply = read?.of === wanted ? read.reply : null;
-  // `chosen` is a new object when the tills are read again, and the last count may be newer then.
+  const config = chosen?.id;
   useEffect(() => {
-    if (!chosen) return;
+    if (!config) return;
     let live = true;
-    void call(d.token, "pos_opening.propose", { config: chosen.id }).then((r) => {
+    void call(d.token, "pos_opening.propose", { config }).then((r) => {
       if (live) setRead({ of: wanted, reply: r });
     });
     return () => {
       live = false;
     };
-  }, [chosen, d.token, wanted]);
+  }, [config, d.token, wanted]);
   const proposed = reply && rowOf(reply);
   const cash = typed ?? (proposed ? majorString(num(proposed.opening_cash), cur) : "");
   const loading = !!chosen && !reply;
@@ -305,6 +308,7 @@ function OpenRegister(p: {
                       if (c.id === till) return;
                       setTill(c.id);
                       setTyped(null);
+                      setReload((n) => n + 1);
                     }}
                   >
                     <span className="pos-choice-main">
