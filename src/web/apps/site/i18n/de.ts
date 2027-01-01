@@ -294,7 +294,7 @@ export const de: Messages = {
     allPosts: "Alle Beiträge",
   },
   pricing: {
-    title: "Preise",
+    title: "CRM und Rechnungen auf dem eigenen Server ohne Nutzergebühren",
     description:
       "Betreibe obop kostenlos auf deinem eigenen Server oder vergleiche die geplanten Hosting-Angebote.",
     lead: "Betreibe obop kostenlos auf deinem eigenen Server oder vergleiche die geplanten Hosting-Angebote.",

@@ -290,7 +290,7 @@ export const fr: Messages = {
     allPosts: "Tous les articles",
   },
   pricing: {
-    title: "Tarifs",
+    title: "CRM et facturation sur votre serveur sans frais par utilisateur",
     description:
       "Hébergez obop gratuitement sur votre serveur ou comparez nos futures offres d’hébergement.",
     lead: "Hébergez obop gratuitement sur votre serveur ou comparez nos futures offres d’hébergement.",

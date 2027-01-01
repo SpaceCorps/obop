@@ -291,7 +291,7 @@ export const fi: Messages = {
     allPosts: "Kaikki kirjoitukset",
   },
   pricing: {
-    title: "Hinnoittelu",
+    title: "CRM ja laskutus omalla palvelimella ilman käyttäjämaksuja",
     description:
       "Käytä obopia maksutta omalla palvelimellasi tai vertaile suunnittelemiamme hosting-vaihtoehtoja.",
     lead: "Käytä obopia maksutta omalla palvelimellasi tai vertaile suunnittelemiamme hosting-vaihtoehtoja.",
@@ -558,7 +558,7 @@ export const fi: Messages = {
       projects: "Projektit ja tehtävät",
       helpdesk: "Asiakastuen tiketit",
       fleet: "Ajoneuvot ja kuljettajat",
-      inventory: "Varastosaldot ja varastot",
+      inventory: "Varastokirjanpito ja saldot varastoittain",
       purchase: "Toimittajat ja ostotilaukset",
       manufacturing: "Osaluettelot",
       hr: "Työntekijät ja poissaolot",

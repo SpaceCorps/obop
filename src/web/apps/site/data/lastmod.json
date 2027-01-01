@@ -616,8 +616,8 @@
     "date": "2026-12-25"
   },
   "/de/pricing/": {
-    "hash": "ee52734279df9144",
-    "date": "2026-12-30"
+    "hash": "303c842d6e187b23",
+    "date": "2027-01-01"
   },
   "/de/search/": {
     "hash": "88f38b5a4c5629f3",
@@ -940,8 +940,8 @@
     "date": "2026-12-25"
   },
   "/es/pricing/": {
-    "hash": "c35bda57d8e4d12c",
-    "date": "2026-12-30"
+    "hash": "9b197d28bb19e0ae",
+    "date": "2027-01-01"
   },
   "/es/search/": {
     "hash": "c7ecfd1936e8cdd1",
@@ -956,8 +956,8 @@
     "date": "2026-12-25"
   },
   "/fi/apps/": {
-    "hash": "b5d5be7717c7cbe4",
-    "date": "2026-12-29"
+    "hash": "3bab9c465030ed85",
+    "date": "2027-01-01"
   },
   "/fi/apps/accounting/": {
     "hash": "cfdcf58799bfe43d",
@@ -1016,8 +1016,8 @@
     "date": "2026-12-29"
   },
   "/fi/apps/inventory/": {
-    "hash": "370be4bbb4f9fd26",
-    "date": "2026-12-29"
+    "hash": "a40c30aa7f8f647f",
+    "date": "2027-01-01"
   },
   "/fi/apps/invoicing/": {
     "hash": "61b4f8e7700c4040",
@@ -1144,8 +1144,8 @@
     "date": "2026-12-25"
   },
   "/fi/pricing/": {
-    "hash": "80272642ed6cf0c1",
-    "date": "2026-12-30"
+    "hash": "6a3aeba0556353b9",
+    "date": "2027-01-01"
   },
   "/fi/search/": {
     "hash": "114a37a321e7cbdd",
@@ -1348,8 +1348,8 @@
     "date": "2026-12-25"
   },
   "/fr/pricing/": {
-    "hash": "562d65f00642e4ff",
-    "date": "2026-12-30"
+    "hash": "9353817330f7c5b2",
+    "date": "2027-01-01"
   },
   "/fr/search/": {
     "hash": "14c8d65d1d91dd86",
@@ -1976,8 +1976,8 @@
     "date": "2026-12-25"
   },
   "/pl/pricing/": {
-    "hash": "c93a40d966c71c92",
-    "date": "2026-12-30"
+    "hash": "50f3c44bb5018747",
+    "date": "2027-01-01"
   },
   "/pl/search/": {
     "hash": "abf8dd68c6aead1b",
@@ -1988,7 +1988,7 @@
     "date": "2026-12-22"
   },
   "/pricing/": {
-    "hash": "879466bd1536dd95",
+    "hash": "38e98a0d740a03a3",
     "date": "2027-01-01"
   },
   "/privacy/": {
@@ -2016,8 +2016,8 @@
     "date": "2026-12-24"
   },
   "/sv/apps/": {
-    "hash": "ec6575f940d045f3",
-    "date": "2026-12-29"
+    "hash": "802391de31146489",
+    "date": "2027-01-01"
   },
   "/sv/apps/accounting/": {
     "hash": "1032a50cbef137a6",
@@ -2100,8 +2100,8 @@
     "date": "2026-12-29"
   },
   "/sv/apps/pos/": {
-    "hash": "1c6c24008aa54a48",
-    "date": "2026-12-29"
+    "hash": "b5abfb1d29cf1963",
+    "date": "2027-01-01"
   },
   "/sv/apps/products/": {
     "hash": "645b9b1d4d83866d",
@@ -2204,8 +2204,8 @@
     "date": "2026-12-24"
   },
   "/sv/pricing/": {
-    "hash": "ece1e986e1461af6",
-    "date": "2026-12-30"
+    "hash": "6f020ef7d4d85809",
+    "date": "2027-01-01"
   },
   "/sv/search/": {
     "hash": "1c306f165ecaedf0",

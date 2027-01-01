@@ -1756,6 +1756,10 @@ test.describe("website without JavaScript", () => {
     for (const [lang, m] of Object.entries(messages)) {
       await page.goto(base() + (lang === "en" ? "" : "/" + lang) + "/pricing/");
       await expect(page.locator(".pricing .pricing-status")).toContainText(m.pricing.plannedBadge);
+      const prefix = lang === "en" ? "" : "/" + lang;
+      await expect(
+        page.locator(".own").getByRole("link", { name: m.discovery.question }),
+      ).toHaveAttribute("href", `${prefix}/apps/crm/#lead-to-invoice`);
       await expect(page.locator(".servers tbody tr")).toHaveCount(6);
       await expect(page.locator(".servers .selected input")).toBeChecked();
       await expect(page.locator(".packs .pack")).toHaveCount(4);

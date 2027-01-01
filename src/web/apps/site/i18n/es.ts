@@ -293,7 +293,7 @@ export const es: Messages = {
     allPosts: "Todos los artículos",
   },
   pricing: {
-    title: "Precios",
+    title: "CRM y facturación en tu servidor sin coste por usuario",
     description:
       "Ejecuta obop gratis en tu servidor o compara nuestras opciones de alojamiento previstas.",
     lead: "Ejecuta obop gratis en tu servidor o compara nuestras opciones de alojamiento previstas.",
