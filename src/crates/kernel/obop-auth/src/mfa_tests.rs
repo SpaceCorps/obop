@@ -88,6 +88,22 @@ pub(crate) fn user_with(a: &Auth, name: &str, g: &[&str]) {
 }
 
 #[test]
+fn account_status_only_offers_business_export_to_its_direct_owner() {
+    let r = rig();
+    for (name, group, expected) in [
+        ("reader", "base.user", false),
+        ("admin", ADMIN_GROUP, false),
+        ("owner", "api.export_owner", true),
+    ] {
+        user_with(&r.a, name, &[group]);
+        let (_, p) = session(&r.a, name);
+        let status = r.a.status(&p).unwrap();
+        assert_eq!(status["is_admin"], group == ADMIN_GROUP);
+        assert_eq!(status["can_export_business"], expected);
+    }
+}
+
+#[test]
 fn enrolment_is_two_steps_and_nothing_is_active_until_confirmed() {
     let r = rig();
     user_with(&r.a, "ada", &["base.user"]);

@@ -90,7 +90,7 @@ export function SecurityTab({
       <PersonalGoogle token={token} />
       <ConnectedAppsSection token={token} notify={notify} />
       <AgentTokensSection token={token} notify={notify} />
-      <BusinessExport key={token} token={token} />
+      {policy?.can_export_business === true && <BusinessExport key={token} token={token} />}
       <DevicesSection token={token} notify={notify} isAdmin={isAdmin} me={me} />
       {isAdmin && (
         <>

@@ -18,6 +18,8 @@ export type TwoFactorStatus = {
   /** The session may only set this up (an administrator policy). */
   limited: boolean;
   is_admin?: boolean;
+  /** A direct grant on the signed-in account. Absent on older instances. */
+  can_export_business?: boolean;
   require_admins?: boolean;
   require_all?: boolean;
   /** Passkeys (D65): how many, and whether any second factor is on (an app or a passkey). */
