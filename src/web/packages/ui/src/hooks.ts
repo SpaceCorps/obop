@@ -92,13 +92,12 @@ function tabStops(root: HTMLElement, from: Element | null) {
 }
 
 /**
- * Where the person last was in a modal: the element, and what Tab stopped on before and after it,
- * nearest first. Kept as the neighbours, not as a number: a whole row can go with its button.
+ * Where the person last was in a modal: the element, and what Tab stopped on before it, nearest
+ * first. Kept as those controls, not as a number: a whole row can go with its button.
  */
 interface Place {
   el: Element;
   before: HTMLElement[];
-  after: HTMLElement[];
 }
 
 /**
@@ -125,13 +124,10 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
     let last: Place | null = null;
     const remember = (el: Element | null | undefined) => {
       if (!el || el === root || topModal() !== root || !root.contains(el)) return;
-      const others = tabStops(root, el).filter((s) => s !== el);
-      const side = (way: number) => others.filter((s) => el.compareDocumentPosition(s) & way);
-      last = {
-        el,
-        before: side(root.DOCUMENT_POSITION_PRECEDING).reverse(),
-        after: side(root.DOCUMENT_POSITION_FOLLOWING),
-      };
+      const before = tabStops(root, el).filter(
+        (s) => el.compareDocumentPosition(s) & root.DOCUMENT_POSITION_PRECEDING,
+      );
+      last = { el, before: before.reverse() };
     };
     const enter = (e: FocusEvent) => remember(e.target as Element);
     root.addEventListener("focusin", enter);
@@ -170,20 +166,25 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
         pressed !== root && root.contains(pressed) && (!inside || inside.contains(pressed))
           ? pressed
           : null;
+      const on = inside && stops.includes(inside) ? inside : null;
+      // They are on no control, and the one they were on is gone, turned off or hidden.
+      const lost = !on && !!last && (!root.contains(last.el) || !canFocus(last.el));
       // With what the person was on gone, focus on the modal itself does not say where to go on.
-      const gone =
-        (!!pressed && !pressed.isConnected) ||
-        (!!last && (!root.contains(last.el) || !canFocus(last.el)));
+      const gone = lost || (!!pressed && !pressed.isConnected);
       pressed = null;
-      const from =
-        inside && stops.includes(inside)
-          ? inside
-          : (spot ?? (inside === root && gone ? null : inside));
+      const from = on ?? spot ?? (inside === root && gone ? null : inside);
       const order = back ? [...stops].reverse() : stops;
-      // Only a few browsers know where a control that has gone was, so it is not left to them.
-      const next = from
-        ? order.find((el) => from.compareDocumentPosition(el) & way && canFocus(el))
-        : (back ? last?.before : last?.after)?.find((el) => stops.includes(el) && canFocus(el));
+      // Only a few browsers know where a control that has gone was, so it is not left to them. Tab
+      // goes on from the control before it, not to what followed it: what is now drawn in its place
+      // (the files of a folder just opened) is then not passed by. Shift+Tab goes to that control.
+      const alive = (el: HTMLElement) => stops.includes(el) && canFocus(el);
+      const start =
+        from ?? (back || !last ? null : root.contains(last.el) ? last.el : last.before.find(alive));
+      const next = start
+        ? order.find((el) => start.compareDocumentPosition(el) & way && canFocus(el))
+        : back
+          ? last?.before.find(alive)
+          : undefined;
       // From one stop to the next the browser moves by itself (the radios of a group, the parts of a
       // date). In every other case focus is moved here: from the last stop, and from what is no stop
       // (the modal itself, a toast, the page behind), from where a browser could lead out of the
@@ -200,7 +201,9 @@ export function useFocusTrap(ref: RefObject<HTMLElement | null>, active: boolean
       e.preventDefault();
       // Past an end it goes round. From a place that is lost it does not: with nothing that way it
       // starts at the first control, never at the last, which may well be Delete.
-      (next ?? (from ? order : stops).find(canFocus) ?? root).focus({ focusVisible: true });
+      (next ?? (from && !lost ? order : stops).find(canFocus) ?? root).focus({
+        focusVisible: true,
+      });
     };
     // On the window, not on the modal: focus can be outside it (a button that turns disabled leaves
     // it on the body), where the modal hears no key.

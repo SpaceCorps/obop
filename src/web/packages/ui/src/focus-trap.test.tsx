@@ -334,6 +334,89 @@ describe("Tab in a dialog", () => {
     }
   });
 
+  it.each<[string, string, string, (done: boolean, go: () => void) => ReactNode]>([
+    [
+      "a folder's files",
+      "Contracts",
+      "Add",
+      (open, go) =>
+        open ? (
+          <button key="file">Add</button>
+        ) : (
+          <button key="folder" onClick={go}>
+            Contracts
+          </button>
+        ),
+    ],
+    [
+      "more rows",
+      "Show more",
+      "Add two",
+      (more, go) => [
+        <button key="one">Add one</button>,
+        more ? (
+          <button key="two">Add two</button>
+        ) : (
+          <button key="more" onClick={go}>
+            Show more
+          </button>
+        ),
+      ],
+    ],
+    [
+      "the next line, drawn anew",
+      "Remove A",
+      "Remove B",
+      (removed, go) =>
+        removed ? (
+          <button key="B-0">Remove B</button>
+        ) : (
+          [
+            <button key="A-0" onClick={go}>
+              Remove A
+            </button>,
+            <button key="B-1">Remove B</button>,
+          ]
+        ),
+    ],
+  ])("goes on to %s, drawn where the control was", async (_, press, to, part) => {
+    function Part() {
+      const [done, set] = useState(false);
+      return (
+        <Dialog bare title="Drive" onClose={noop}>
+          <input aria-label="Search" />
+          {part(done, () => set(true))}
+          <button>Cancel</button>
+        </Dialog>
+      );
+    }
+    await render(<Part />);
+    await focus(el(press));
+    await run(() => el(press).click());
+    await tab();
+    expect(focused()).toBe(to);
+  });
+
+  it("does not go round to the last control from one that turned itself off", async () => {
+    function Test() {
+      const [sent, set] = useState(false);
+      return (
+        <Dialog bare title="Test" onClose={noop}>
+          <button disabled={sent} onClick={() => set(true)}>
+            Send test
+          </button>
+          <input aria-label="Name" />
+          <button>Delete</button>
+        </Dialog>
+      );
+    }
+    await render(<Test />);
+    await pressOn(el("Send test"), dialog("Test"));
+    await run(() => el("Send test").click());
+    await tab(true);
+    expect(focused()).toBe("Name");
+  });
+
   it("starts at the first control, not the last, when nothing is left that way", async () => {
     function First() {
       const [there, setThere] = useState(true);
@@ -350,6 +433,32 @@ describe("Tab in a dialog", () => {
     await remove();
     await tab(true);
     expect(focused()).toBe("Product");
+  });
+
+  it("wraps as usual from a control a script focused under another dialog", async () => {
+    let set: (s: { row: boolean; upper: boolean }) => void = noop;
+    function Lines() {
+      const [s, setState] = useState({ row: true, upper: false });
+      set = setState;
+      return (
+        <>
+          <Dialog bare title="Lines" onClose={noop}>
+            <input aria-label="Product" />
+            {s.row && <button>Row</button>}
+            <button>Save</button>
+          </Dialog>
+          {s.upper && <Dialog title="Line" onClose={noop} />}
+        </>
+      );
+    }
+    await render(<Lines />);
+    await focus(el("Row"));
+    await run(() => set({ row: true, upper: true }));
+    await focus(el("Product")); // while the other dialog is open, so it is not seen below
+    await run(() => set({ row: false, upper: true }));
+    await run(() => set({ row: false, upper: false }));
+    await tab(true);
+    expect(focused()).toBe("Save");
   });
 
   it("goes on from where the person was after a press outside, as on a toast", async () => {
