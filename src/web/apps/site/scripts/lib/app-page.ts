@@ -189,6 +189,7 @@ export function developerBody(
   }
 
   out.push(`${h2} ${a.h.install}`, "");
+  if (app.id === "hr" || app.id === "equipment") out.push(s.included, "");
   if (app.builtin) out.push(a.installBuiltin, "");
   else {
     out.push(

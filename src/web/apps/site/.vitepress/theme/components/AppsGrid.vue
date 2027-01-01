@@ -26,7 +26,7 @@ const samples = examples.map((example) => {
     info,
   };
 });
-const included = apps.filter((a) => a.builtin).length;
+const included = samples.filter((a) => a.group === "included").length;
 </script>
 <template>
   <!-- The example picker owns these clicks, including in the VitePress preview. -->
@@ -61,7 +61,9 @@ const included = apps.filter((a) => a.builtin).length;
           <a
             v-for="sample in samples.filter((item) => item.group === group)"
             :key="sample.id"
-            :class="sample.info ? ['app', sample.info.builtin ? 'live' : 'market'] : 'build-app'"
+            :class="
+              sample.info ? ['app', sample.group === 'included' ? 'live' : 'market'] : 'build-app'
+            "
             :href="href(sample.to)"
             :data-sample="sample.id"
           >
@@ -115,7 +117,7 @@ const included = apps.filter((a) => a.builtin).length;
             {{
               !item.info
                 ? "Add it from Customize"
-                : item.info.builtin
+                : item.group === "included"
                   ? "Comes with obop"
                   : "Add it from the marketplace"
             }}
