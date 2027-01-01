@@ -344,7 +344,7 @@ test.describe("Customize > Modules", () => {
       await expect(panel.getByText("you run 0.2.7").first()).toBeVisible();
       const tree = panel.getByRole("list", { name: "Dependencies of Field Service" }).first();
       const hr = tree.getByRole("listitem").filter({ hasText: "Human Resources" }).first();
-      await expect(hr).toContainText("≥0.2, <1");
+      await expect(hr).toContainText("≥0.4.1, <1");
       await expect(hr).toContainText("installed 0.7.0");
       await expect(hr).toContainText("Satisfied");
       const base = tree.getByRole("listitem").filter({ hasText: "Contacts" }).first();
