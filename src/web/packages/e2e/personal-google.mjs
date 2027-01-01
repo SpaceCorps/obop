@@ -58,6 +58,7 @@ const fake = createServer(async (req, res) => {
       expires_in: renewing ? 3600 : 1,
     });
   }
+  if (path === "/key/info") return json({ info: { spend: 0, max_budget: 100 } });
   if (path.endsWith("/messages") && req.method === "POST") {
     const request = JSON.parse(body);
     const tool = (name, args) => ({
