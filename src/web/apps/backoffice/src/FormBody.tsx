@@ -50,9 +50,9 @@ export type LinesSlotProps = {
   /**
    * Save the parent form as Save does (a new parent is created first, as the first "Add a line"
    * needs); the id of the saved record, or null when it was not saved (a check failed, an approval
-   * is pending, the server refused).
+   * is pending, the server refused). `made` is told the id before the record's own form is drawn.
    */
-  save: () => Promise<string | null>;
+  save: (made: (id: string) => void) => Promise<string | null>;
   /** Where each lines section says whether it holds unsaved lines and saves them on request. */
   lines?: LinesRegistry;
   /** The record a new one is a copy of: the lines that come with it are said (U195). */
@@ -156,7 +156,7 @@ export type FormBodyProps = {
   onSubmit: () => void;
   /** Discard the draft (a new record with nothing typed closes). */
   onDiscard: () => void;
-  save: () => Promise<string | null>;
+  save: (made: (id: string) => void) => Promise<string | null>;
 };
 
 /** Bring a field (or the box around it) into view and give its input the focus. */

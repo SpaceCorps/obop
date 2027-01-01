@@ -319,6 +319,18 @@ export function RecordPanel({
         (!!row && f.kind === "bool" && !sameAsStored(f, row[f.name], draft[f.name]!))));
   // The save that is on its way: leaving waits for it instead of asking about it (`nav.saving`).
   const saving = useRef<Promise<void> | null>(null);
+  // A save and the one that follows it with what was typed meanwhile: a way out waits for both, or
+  // its question would offer to discard what is sent next.
+  const chain = useRef<Promise<void> | null>(null);
+  const wholly = <T,>(work: Promise<T>): Promise<T> => {
+    // Not for a new record: its one save ends by going to the record, which must not wait for it.
+    if (creating) return work;
+    const all = Promise.allSettled([chain.current, work]).then(() => {
+      if (chain.current === all) chain.current = null;
+    });
+    chain.current = all;
+    return work;
+  };
   // While it is, a box put back as it was differs from what is about to be stored.
   const dirty = fields.some(changed) || Object.keys(held).length > 0 || !!saving.current;
   // Unsaved line edits count as unsaved changes: leaving asks first, and Save saves them too.
@@ -431,7 +443,7 @@ export function RecordPanel({
     const mine = () => unsaved() || !!below?.();
     nav.dirty = mine;
     const belowSaving = nav.saving;
-    const mineSaving = () => saving.current ?? belowSaving?.() ?? null;
+    const mineSaving = () => chain.current ?? saving.current ?? belowSaving?.() ?? null;
     nav.saving = mineSaving;
     // Leaving may save first (U106). Not with a panel below: a picker's dialog is over it, and the
     // record made there would still have to be picked and saved with that one.
@@ -439,8 +451,12 @@ export function RecordPanel({
     const mineSave = below ? null : () => saveAll.current();
     nav.save = mineSave;
     const belowMade = nav.made;
-    const mineMade = () =>
-      unfinished.current ? { id: unfinished.current, unsaved: unsaved() } : null;
+    const mineMade = () => ({
+      id: gone.current ? "" : unfinished.current,
+      unsaved: unsaved(),
+      saving: !!(chain.current ?? saving.current),
+      gone: gone.current,
+    });
     nav.made = mineMade;
     const before = (e: BeforeUnloadEvent) => {
       if (unsaved()) e.preventDefault();
@@ -515,7 +531,7 @@ export function RecordPanel({
     differs(latest.current.held, last.current.held);
   /** Save, and once more what was typed meanwhile. What is typed after that stays, not saved:
    * saving until nothing is left has no end while somebody types on. */
-  const saveTyped = async () => {
+  const saveBoth = async () => {
     if (!dirtyRef.current) return true;
     // Only what was typed in a locked field is left: that stays, and keeps no action from running.
     if (!creating && !saving.current && !latest.current.sendable) return true;
@@ -523,13 +539,15 @@ export function RecordPanel({
     const { sendable, save: again } = latest.current;
     return !(typedSince() && sendable) || (await again()) !== null;
   };
-  saveAll.current = async () => {
+  const saveTyped = () => wholly(saveBoth());
+  const saveEverything = async () => {
     if (linesDirty(lines) && !(await flushLines(lines))) return false;
-    if (!(await saveTyped())) return !unsaved();
+    if (!(await saveBoth())) return !unsaved();
     if (!dirtyRef.current || !(typedSince() || latest.current.locked.length)) return true;
     d.notify(t("You have unsaved changes. Save or discard them first."), "info");
     return false;
   };
+  saveAll.current = () => wholly(saveEverything());
   useEffect(() => {
     const me = {};
     openPanels.push(me);
@@ -620,17 +638,21 @@ export function RecordPanel({
 
   /**
    * Save or create; the id of the saved record, or null when nothing was saved. `more`: a line is
-   * added next, so a panel that closes on a save (a picker's dialog) stays open (`onKept`).
+   * added next, so a panel that closes on a save (a picker's dialog) stays open (`onKept`). It is
+   * called before the record's own form is there, which then opens the line.
    */
-  async function save(more = false): Promise<string | null> {
+  async function save(more?: (id: string) => void): Promise<string | null> {
     // A second Ctrl+S or Create while a new record is on its way makes no second record.
     if (creating && (saving.current || last.current.id !== null)) return null;
     if (row && saving.current) {
       // One save at a time, so that nothing older is stored last. This one goes when the other is
       // answered, with the form as it is then, if that has something the other did not send.
-      while (saving.current) await saving.current;
-      const { sendable, save: again } = latest.current;
-      return typedSince() && sendable ? again(more) : last.current.id;
+      const next = async () => {
+        while (saving.current) await saving.current;
+        const { sendable, save: again } = latest.current;
+        return typedSince() && sendable ? again(more) : last.current.id;
+      };
+      return wholly(next());
     }
     setError(null);
     const editable = fields.filter(writable);
@@ -735,6 +757,7 @@ export function RecordPanel({
         return null;
       }
       if (id !== null) {
+        more?.(id);
         if (more && onKept) onKept(id);
         else onSaved(id);
       } else if (r.kind === "approval") {
@@ -1072,15 +1095,18 @@ export function RecordPanel({
           onSubmit={() => void save()}
           onDiscard={() => {
             if (dirty) {
-              setDraft({});
-              setHeld({});
-              setInvalid({});
-              setRefused({});
-              setError(null);
-              if (unfinished.current) onSaved(unfinished.current);
+              flushSync(() => {
+                setDraft({});
+                setHeld({});
+                setInvalid({});
+                setRefused({});
+                setError(null);
+              });
+              // Over a picker: that takes the record which was made, if it is still there.
+              if (unfinished.current) onClose();
             } else onClose();
           }}
-          save={() => save(true)}
+          save={save}
         />
         {asking && (
           <ActionDialog

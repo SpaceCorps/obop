@@ -114,7 +114,10 @@ const visit = model(
   ],
   { actions: [{ id: "visit.ping", description: "Ping", needs_approval: false }] },
 );
-const module: ModuleMeta = { id: "m", name: "M", models: [lead, order, line, person, visit] };
+/** Its picker makes a quote, which has lines. */
+const task = model("task", [field("quote_id", { kind: "ref", to: "quote" })]);
+const models = [lead, order, line, person, visit, task];
+const module: ModuleMeta = { id: "m", name: "M", models };
 const app = { id: "m", name: "M", color: "#000000", module } as unknown as App;
 let question: string | null = null;
 registerRecordExtension("lead", { confirmSave: [() => question] });
@@ -166,6 +169,7 @@ beforeEach(async () => {
     person: ["Alpha", "Beta", "Gamma"].map((name, i) => ({ id: `p${i + 1}`, name })),
     quote: [{ id: "q1", name: "Quote", memo: "" }],
     quote_line: [{ id: "l1", name: "Nail", quote_id: "q1", quantity: 3 }],
+    task: [{ id: "t1", name: "Task", quote_id: "q1" }],
     visit: [{ id: "v1", name: "Visit", state: "open", memo: "", note: "", owner_id: "p1" }],
   };
   sent = [];
@@ -202,8 +206,8 @@ beforeEach(async () => {
       sent.push([`${name}.${verb}`, body]);
       // A form that sends without end would keep the test from ending.
       if (sent.length >= 30) return new Promise<Response>(() => {});
-      const error = refuse;
       const old = rows.find((r) => r.id === body.id);
+      const error = refuse || (body.id && !old ? "no such record" : "");
       const next = { ...old, ...body, id: old?.id ?? `made${rows.length}` } as Row;
       const row = keeps?.(next) ?? next;
       const proposes = !!plan && proposed.includes(verb);
@@ -213,7 +217,9 @@ beforeEach(async () => {
         !proposes &&
         !(verb === "update" && down === "before")
       )
-        tables[name] = old ? rows.map((r) => (r === old ? row : r)) : [...rows, row];
+        tables[name] = old
+          ? rows.flatMap((r) => (r !== old ? r : verb === "delete" ? [] : row))
+          : [...rows, row];
       if (held) await new Promise<void>((go) => held!.push(go));
       if (error) return Response.json({ error }, { status: 400 });
       if (down && verb === "update") throw new TypeError("Failed to fetch");
@@ -1665,5 +1671,386 @@ describe("what was sent for approval is not sent again while it waits", () => {
     await press("Escape");
     expect([asked, document.querySelector(".rp-stack")]).toEqual([[], null]);
     expect(box("owner_id").value).toBe("Delta");
+  });
+});
+
+/** Back, the browser's own: it answers a while later, by the real clock. */
+const back = async () => {
+  await act(async () => {
+    const there = new Promise((done) => addEventListener("popstate", done, { once: true }));
+    history.back();
+    await there;
+  });
+  await settle();
+};
+/** Each way out of a record. */
+const exits: [string, () => Promise<void>][] = [
+  ["Escape", () => press("Escape")],
+  [
+    "a link",
+    async () => {
+      await act(async () => void (location.hash = "#/m/person?view=list"));
+      await settle();
+    },
+  ],
+  ["Back", back],
+  [
+    "the pager",
+    async () => {
+      const next = container.querySelector<HTMLElement>('[aria-label^="Next record"]')!;
+      await act(async () => next.click());
+      await settle();
+    },
+  ],
+];
+
+describe.each(exits)("Discard changes discards, on the way out by %s", (_way, leave) => {
+  /** How many requests were sent when the question was asked. */
+  let before: number;
+  const start = async () => {
+    tables.lead!.push({ ...tables.lead![0]!, id: "r2", name: "Next" });
+    history.replaceState(null, "", "#/m/lead?view=list");
+    history.pushState(null, "", "#/m/lead?view=list&id=r1");
+    await open(lead, "r1");
+    before = -1;
+    reply = true;
+    const ask = nav.ask!;
+    nav.ask = (...question) => {
+      before = updates().length;
+      return ask(...question);
+    };
+    await type("memo", "called");
+    held = [];
+  };
+  const gone = () => expect(onPage()).toBe(false);
+  const updates = () =>
+    sent.filter(([c]) => c === "lead.update").map(([, x]) => ({ ...x, id: undefined }));
+
+  it.each<[string, () => Promise<unknown>]>([
+    ["an action", () => click("Ping")],
+    [
+      "Save and continue",
+      async () => {
+        void nav.save!();
+        await settle();
+      },
+    ],
+  ])("after %s: it is asked only once nothing is on its way", async (_what, begin) => {
+    await start();
+    await begin();
+    await type("note", "two");
+    await leave();
+    await answer(true);
+    // The second save is on its way: that text can't be called back, so nobody is asked about it.
+    expect([updates(), asked, onPage()]).toEqual([[{ memo: "called" }, { note: "two" }], [], true]);
+    await type("note", "three");
+    await answer();
+    expect([updates().length, asked.length, before]).toEqual([2, 1, 2]);
+    gone();
+  });
+
+  it("after an action: nothing is asked when all of it is saved", async () => {
+    await start();
+    await click("Ping");
+    await type("note", "two");
+    await leave();
+    await answer(true);
+    await answer();
+    expect([updates(), asked]).toEqual([[{ memo: "called" }, { note: "two" }], []]);
+    expect(sent.at(-1)).toEqual(["lead.ping", { id: "r1" }]);
+    gone();
+  });
+
+  it("after an action: what the second save could not store is discarded", async () => {
+    await start();
+    await click("Ping");
+    await type("note", "two");
+    await leave();
+    refuse = "lead.note is too long";
+    await answer(true);
+    await answer();
+    refuse = "";
+    // The action does not run, and nothing is sent after the question.
+    expect([sent.length, updates().length, asked.length, before]).toEqual([2, 2, 1, 2]);
+    gone();
+  });
+
+  it("after an action: nor is it sent when Discard is pressed in the form", async () => {
+    await start();
+    await click("Ping");
+    await type("note", "two");
+    await click("Discard");
+    await leave();
+    await answer();
+    expect([updates(), asked]).toEqual([[{ memo: "called" }], []]);
+    gone();
+  });
+
+  it("with Ctrl+S pressed again on the way out", async () => {
+    await start();
+    await ctrlS();
+    await type("note", "two");
+    await leave();
+    await act(async () => box("note").focus());
+    await ctrlS();
+    await answer(true);
+    expect([updates().length, asked]).toEqual([2, []]);
+    await answer();
+    expect([updates().length, asked]).toEqual([2, []]);
+    gone();
+  });
+});
+
+it.each([
+  ["before", ["quote_line.update", "quote.update"]],
+  ["after", ["quote.update", "quote_line.update"]],
+])("Discard changes discards, also with a line that was sent %s the record", async (when, both) => {
+  await open(order, "q1");
+  held = [];
+  // The memo is saved, and Ctrl+S is pressed once more; what is typed then waits for the line.
+  const memo = async () => {
+    await type("memo", "one");
+    await ctrlS();
+    await ctrlS();
+  };
+  if (when === "after") await memo();
+  const quantity = container.querySelector<HTMLInputElement>('[id="ln-quote_line-l1-quantity"]')!;
+  await act(async () => quantity.focus());
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(quantity, "4");
+    quantity.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  void nav.save!();
+  await settle();
+  if (when === "before") await memo();
+  expect(sent.map(([command]) => command)).toEqual(both);
+  await act(async () => held!.splice(both.indexOf("quote.update"), 1)[0]!());
+  await settle();
+  await type("memo", "two");
+  reply = true;
+  await press("Escape");
+  expect(asked).toEqual([]);
+  await answer();
+  expect(sent.flatMap(([, body]) => body.memo ?? [])).toEqual(["one", "two"]);
+  expect([asked, location.hash.includes("id=")]).toEqual([[], false]);
+});
+
+it("Save and continue on a new record goes on to where the person wanted to go", async () => {
+  await open(lead, "new");
+  await type("name", "Roof");
+  reply = "save";
+  await press("Escape");
+  expect(sent.map(([command]) => command)).toEqual(["lead.create"]);
+  expect([asked.length, location.hash.includes("id=")]).toEqual([1, false]);
+});
+
+describe("Add a line on a new record, with something typed during its save", () => {
+  const lines = () => document.querySelectorAll('.lines-sheet, [id^="ln-quote_line-new-"]').length;
+  const go = async (to: string) => {
+    await act(async () => void (location.hash = `#/m/quote?view=list${to}`));
+    await settle();
+  };
+  const add = async () => {
+    await open(order, "new");
+    await type("name", "Offer");
+    held = [];
+    await click("Add a line");
+    await type("memo", "second");
+  };
+  const commands = ["quote.create", "quote.update"];
+
+  it("opens the line once, when all of it is saved", async () => {
+    await add();
+    await answer(true);
+    expect(lines()).toBe(0);
+    await answer();
+    expect(sent.map(([command]) => command)).toEqual(commands);
+    expect(location.hash).toContain("id=made1");
+    expect(lines()).toBeGreaterThan(0);
+    reply = true;
+    await go("");
+    await go("&id=made1&full=1");
+    expect([box("memo").value, lines()]).toEqual(["second", 0]);
+  });
+
+  it.each([
+    ["at once", false],
+    ["only later", true],
+  ])("opens none later when the person leaves, the record read %s", async (_when, slow) => {
+    await add();
+    await press("Escape");
+    if (slow) unread = [];
+    await answer(true);
+    await answer();
+    const reads = unread ?? [];
+    unread = null;
+    await act(async () => reads.forEach((done) => done()));
+    await settle();
+    expect(sent.map(([command]) => command)).toEqual(commands);
+    expect([asked, location.hash.includes("id=")]).toEqual([[], false]);
+    await go("&id=made1&full=1");
+    expect([box("memo").value, lines()]).toEqual(["second", 0]);
+  });
+
+  it("opens none later when a part of it could not be saved", async () => {
+    await add();
+    refuse = "quote.memo is too short";
+    await answer();
+    refuse = "";
+    await ctrlS();
+    await go("");
+    await go("&id=made1&full=1");
+    expect([box("memo").value, lines()]).toEqual(["second", 0]);
+  });
+});
+
+/** Opens the form of a new record from the picker that is on the screen. */
+async function createFrom(input: HTMLInputElement) {
+  await act(async () => input.focus());
+  await act(async () => input.click());
+  await act(async () => {
+    const create = [...document.querySelectorAll('.rp-pop [role="option"]')].at(-1)!;
+    create.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true }));
+  });
+  await settle();
+  expect(document.querySelector(".rp-stack")).not.toBeNull();
+}
+const dialogOpen = () => !!document.querySelector(".rp-stack");
+/** Deletes the record of the form on top, by its More menu. */
+async function deleteIt() {
+  await act(async () =>
+    top().querySelector<HTMLElement>('.record [aria-label="More actions"]')!.click(),
+  );
+  await act(async () =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((x) => x.textContent!.includes("Delete"))!
+      .click(),
+  );
+  await act(async () =>
+    [...document.querySelectorAll<HTMLElement>('[role="alertdialog"] button')]
+      .find((x) => x.textContent === "Delete")!
+      .click(),
+  );
+  await settle();
+}
+
+describe("a record that was made in a picker's dialog and deleted again is not picked", () => {
+  const input = (name: string) =>
+    container.querySelector<HTMLInputElement>(`.record [id$="-${name}"]`)!;
+  /** Delta is made in the dialog; the code typed meanwhile is refused, so the form stays. */
+  const half = async () => {
+    await open(lead, "r1");
+    await createFrom(input("owner_id"));
+    await type("name", "Delta");
+    held = [];
+    await ctrlS();
+    await type("code", "7");
+    refuse = "person.code is taken";
+    await answer();
+    refuse = "";
+    expect(tables.person!.at(-1)).toMatchObject({ id: "made3", name: "Delta" });
+  };
+
+  it("by its own More menu", async () => {
+    await half();
+    await deleteIt();
+    expect([dialogOpen(), asked, input("owner_id").value]).toEqual([false, [], "Alpha"]);
+    expect(sent.at(-1)).toEqual(["person.delete", { id: "made3" }]);
+    expect(said.at(-1)).toBe("Person deleted");
+  });
+
+  it.each(["Escape", "Discard"])("by somebody else, then %s", async (end) => {
+    await half();
+    tables.person = tables.person!.filter((r) => r.id !== "made3");
+    reply = true;
+    if (end === "Discard") await click("Discard");
+    else await press("Escape");
+    expect([dialogOpen(), input("owner_id").value]).toEqual([false, "Alpha"]);
+    expect(said.at(-1)).toBe("This record no longer exists, or you may not see it");
+  });
+
+  it("but is when the server does not say that it is gone", async () => {
+    await half();
+    const server = fetch;
+    vi.stubGlobal("fetch", (url: string, init?: RequestInit) =>
+      String(url).includes("person/get")
+        ? Promise.resolve(Response.json({ error: "forbidden" }, { status: 403 }))
+        : server(url, init),
+    );
+    await click("Discard");
+    expect([dialogOpen(), input("owner_id").value]).toEqual([false, "Delta"]);
+  });
+
+  it("but is while its delete waits for approval", async () => {
+    await half();
+    plan = "plan1";
+    proposed = ["delete"];
+    reply = true;
+    await deleteIt();
+    expect([dialogOpen(), input("owner_id").value]).toEqual([false, "Delta"]);
+  });
+
+  it("after a line was added to it: the field holds again what it held before", async () => {
+    await open(task, "t1");
+    await createFrom(input("quote_id"));
+    await type("name", "Offer");
+    await click("Add a line");
+    expect([dialogOpen(), input("quote_id").value]).toEqual([true, "Offer"]);
+    reply = true;
+    await deleteIt();
+    if (dialogOpen()) await press("Escape");
+    expect([dialogOpen(), input("quote_id").value]).toEqual([false, "Quote"]);
+  });
+});
+
+describe("a picker's dialog while the form behind it is being saved", () => {
+  const ways: [string, () => Promise<void>][] = [
+    ["Escape", () => press("Escape")],
+    [
+      "Close",
+      async () => {
+        await act(async () =>
+          document.querySelector<HTMLElement>('.rp-stack [aria-label^="Close"]')!.click(),
+        );
+        await settle();
+      },
+    ],
+    [
+      "the backdrop",
+      async () => {
+        const around = document.querySelector(".rp-stack")!.closest(".overlay")!;
+        await act(async () => around.dispatchEvent(new MouseEvent("mousedown", { bubbles: true })));
+        await settle();
+      },
+    ],
+  ];
+  const behind = async (id: string) => {
+    await open(lead, id);
+    await type(id === "new" ? "name" : "memo", "Roof");
+    held = [];
+    await ctrlS();
+    await createFrom(box("owner_id"));
+  };
+
+  it.each(ways.flatMap(([way, close]) => ["r1", "new"].map((id) => [way, id, close] as const)))(
+    "closes by %s (%s)",
+    async (_way, id, close) => {
+      await behind(id);
+      await type("name", "Delta");
+      await close();
+      expect([dialogOpen(), asked]).toEqual([false, []]);
+      await answer();
+      expect(sent).toHaveLength(1);
+    },
+  );
+
+  it.each(ways)("waits for its own save, and %s does not close it", async (_way, close) => {
+    await behind("r1");
+    await type("name", "Delta");
+    await ctrlS();
+    await close();
+    expect(dialogOpen()).toBe(true);
+    await answer();
+    expect([dialogOpen(), box("owner_id").value]).toEqual([false, "Delta"]);
   });
 });
