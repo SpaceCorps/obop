@@ -1685,6 +1685,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-blob-read-tests"
+version = "0.2.7"
+dependencies = [
+ "obop-commands",
+ "obop-registry",
+ "obop-storage",
+ "obop-types",
+]
+
+[[package]]
 name = "obop-blob-route"
 version = "0.2.7"
 dependencies = [

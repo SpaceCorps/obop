@@ -6,6 +6,7 @@
 
 use super::*;
 use crate::Value;
+use crate::blobs::Unread;
 use crate::engine::Actor;
 use crate::engine::access::Gate;
 use crate::engine::unit::Plain;
@@ -137,13 +138,11 @@ impl SignService {
         if info.size > MAX_PDF {
             return Err("the PDF is larger than 25 MiB".into());
         }
-        let bytes = blobs
-            .read_all(blob, MAX_PDF)?
-            .ok_or_else(|| "the file is not in the store".to_string())?;
-        if token::sha256_hex(&bytes) != blob {
-            return Err("the stored file does not match its hash".into());
-        }
-        Ok(bytes)
+        crate::blobs::read_verified(&**blobs, blob, MAX_PDF).map_err(|e| match e {
+            Unread::Missing => "the file is not in the store".to_string(),
+            Unread::Mismatch => "the stored file does not match its hash".to_string(),
+            Unread::Storage(e) => e,
+        })
     }
 
     /// `send` keeps the contract it had: a request made from a template, with a signer address.

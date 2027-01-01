@@ -2961,7 +2961,9 @@ pub mod route_owner;
 pub mod sign;
 pub mod store;
 
-pub use blobs::{BlobError, BlobService, Served, clean_filename, disposition};
+pub use blobs::{
+    BlobError, BlobService, SendFile, SendFileError, Served, clean_filename, disposition,
+};
 pub use brand::{DEFAULT_TITLE as DEFAULT_SITE_TITLE, FAVICON_KEY as SITE_FAVICON_KEY, SiteRead};
 pub use engine::bulk::has_stored_answer;
 /// For a module's own guard or wrapper of a write: whether the call sent `model.field` as a value

@@ -25,6 +25,8 @@
 //!   granted on purpose).
 //! - **Public read** (`PublicApi::public_blob`): only blobs held by a *published* record through
 //!   a field the package declared public, see `public.rs`.
+//! - **Send** (`BlobService::file_for_sending`): the server reads the file a record holds to send
+//!   it out, with the checks of a read of that record and of the field's data class.
 
 use crate::engine::Actor;
 use crate::engine::Models as ModelsMap;
@@ -39,6 +41,10 @@ use obop_storage::blob::{self, BlobInfo, NewBlob, Owner, THUMB_WIDTHS};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+
+mod send;
+pub use send::{SendFile, SendFileError};
+pub(crate) use send::{Unread, read_verified};
 
 /// Why a blob request was refused. Each variant maps to one HTTP status in `obop-http`.
 #[derive(Debug, Clone, PartialEq, Eq)]
