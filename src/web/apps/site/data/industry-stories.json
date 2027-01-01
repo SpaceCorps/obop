@@ -262,8 +262,8 @@
         "text": "Log the unit, access instructions and leak as a service job. Assign a plumber and check the visit in the day view."
       },
       {
-        "app": "inventory",
-        "text": "Record a replacement cartridge leaving the maintenance cupboard. Check how many remain for the rest of the building."
+        "app": "equipment",
+        "text": "Check which technician has the pipe wrench before dispatching the plumber."
       },
       {
         "app": "expenses",
@@ -283,8 +283,8 @@
         "text": "Put gate access and pruning instructions on the visit. Record the finished work with the customer before leaving."
       },
       {
-        "app": "purchase",
-        "text": "Order mulch for the next round and check the bags against the delivery before receiving them into stock."
+        "app": "equipment",
+        "text": "Review the hedge trimmers and mowers assigned to the garden crew."
       }
     ]
   },
@@ -619,8 +619,8 @@
         "text": "Put the sticking door, loose rail and broken latch on the visit brief. Check the day’s jobs before setting out."
       },
       {
-        "app": "inventory",
-        "text": "Take a replacement latch from the van stock and record the move. Check the balance before the next call."
+        "app": "equipment",
+        "text": "Check the cordless drill assigned to the technician before the visit."
       },
       {
         "app": "expenses",
@@ -691,8 +691,8 @@
         "text": "Assign the floor and kitchen checks to the site visit. Record completion with the building contact."
       },
       {
-        "app": "inventory",
-        "text": "Check the supply cupboard after the visit and record detergent taken from the depot."
+        "app": "equipment",
+        "text": "Check who has the floor polisher and whether it is available for the next shift."
       }
     ]
   },
@@ -1057,12 +1057,12 @@
     "title": "A new reading room",
     "steps": [
       {
-        "app": "purchase",
-        "text": "Order the opening collection by title. Check each carton against the supplier order."
+        "app": "equipment",
+        "text": "Check the reading room scanners and their assigned staff members."
       },
       {
-        "app": "inventory",
-        "text": "Count copies by shelf location before moving them to the new room."
+        "app": "planning",
+        "text": "Schedule staff for the first week in the new reading room."
       },
       {
         "app": "appointments",
@@ -1112,12 +1112,12 @@
         "text": "Reserve the workshop benches for the afternoon session."
       },
       {
-        "app": "manufacturing",
-        "text": "List pre-cut panels, screws and dowels for each kit. Prepare the required number of sets."
+        "app": "equipment",
+        "text": "Check the drills and clamps issued to the instructor."
       },
       {
-        "app": "inventory",
-        "text": "Count spare components before the class and record the quantities issued."
+        "app": "planning",
+        "text": "Plan staff cover for cutting and assembly."
       }
     ]
   },
@@ -1248,8 +1248,8 @@
         "text": "Assign leaders to activity groups and check evening coverage."
       },
       {
-        "app": "inventory",
-        "text": "Count life jackets before issuing equipment to each group."
+        "app": "equipment",
+        "text": "Check which instructor holds each life jacket before the group heads to the lake."
       },
       {
         "app": "expenses",
@@ -1350,12 +1350,12 @@
         "text": "Allow a longer grooming slot for a large dog and agree a pickup time."
       },
       {
-        "app": "inventory",
-        "text": "Check the shampoo supply before the morning appointments."
+        "app": "equipment",
+        "text": "Check which grooming station has the clippers ready for use."
       },
       {
-        "app": "pos",
-        "text": "Ring up the wash and trim together when the owner returns."
+        "app": "planning",
+        "text": "Schedule a groomer for the wash and trim before confirming pickup."
       }
     ]
   },
@@ -1371,8 +1371,8 @@
         "text": "Confirm practitioner coverage for the afternoon timetable."
       },
       {
-        "app": "inventory",
-        "text": "Check resistance bands and mats before the first appointment."
+        "app": "equipment",
+        "text": "Check the exercise bikes in the studio and flag any that need repair."
       }
     ]
   },
@@ -1388,8 +1388,8 @@
         "text": "Schedule reception and nursing coverage around the morning appointments."
       },
       {
-        "app": "purchase",
-        "text": "Restock disposable supplies and check quantities at delivery."
+        "app": "equipment",
+        "text": "Check the scales and monitors assigned to the morning team."
       }
     ]
   },
@@ -1473,8 +1473,8 @@
         "text": "Schedule cleaning and a key check before the next arrival."
       },
       {
-        "app": "inventory",
-        "text": "Count spare linen and record replacements taken from the store."
+        "app": "equipment",
+        "text": "Check the vacuum cleaners assigned to the housekeeping crew."
       }
     ]
   },
@@ -1503,8 +1503,8 @@
         "text": "Reserve the equipment collection slot for the group."
       },
       {
-        "app": "inventory",
-        "text": "Count paddles and buoyancy aids before issuing them to the guide."
+        "app": "equipment",
+        "text": "Review the paddles and buoyancy aids issued to the instructors."
       },
       {
         "app": "field_service",
@@ -1643,8 +1643,8 @@
         "text": "Book a showroom visit so the client can compare finishes."
       },
       {
-        "app": "purchase",
-        "text": "Order the selected fabric and verify the colour on arrival."
+        "app": "equipment",
+        "text": "Check which designer has the laser distance meter for the visit."
       }
     ]
   },
@@ -1660,8 +1660,8 @@
         "text": "Record the blade check and handover with the hirer."
       },
       {
-        "app": "inventory",
-        "text": "Count spare blades before releasing the kit and record replacements."
+        "app": "equipment",
+        "text": "Review the saw by serial number and check its repair history before handover."
       }
     ]
   },

@@ -14,7 +14,7 @@ The whole package is one file, [equipment.toml](https://github.com/SpaceCorps/ob
 It depends on the [Human Resources package](https://github.com/SpaceCorps/obop/blob/main/src/packages/hr.toml), because a holder is an employee record, and vendors come from your [contacts](/blog/contacts-and-products-base/). Installing Equipment brings HR along, and HR stays while Equipment is installed. To see how one file becomes a working app, read [writing an obop module manifest](/blog/writing-an-obop-module-manifest/) or the [module manifest reference](/docs/reference/module-manifest/).
 
 <figure>
-<img src="/blog/obop-equipment-register/items-list.png" alt="Real screenshot of the obop back office on a local build: five made-up devices with category, holder and state, and a menu with purchases, software tools and reports." width="1200" height="706" style="max-width:100%;height:auto">
+<img src="/blog/obop-equipment-register/items-list.png" alt="Real screenshot of the obop back office on a local build: five made-up devices with category, holder and state, and a menu with purchases, software tools and reports." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a local instance with invented devices and people.</figcaption>
 </figure>
 
@@ -42,7 +42,7 @@ An item is `in_stock`, `assigned`, `in_repair`, `retired` or `lost`. It starts i
 Each action has a source state, so an item cannot jump from stock to lost, and a held item must be taken back before it is retired.
 
 <figure>
-<img src="/blog/obop-equipment-register/item-assigned.png" alt="Real screenshot of an assigned item panel on a local build, showing its state steps and the Take back, Take back damaged and Pick up for repair buttons." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/obop-equipment-register/item-assigned.png" alt="Real screenshot of an assigned item panel on a local build, showing its state steps and the Take back, Take back damaged and Pick up for repair buttons." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of one assigned item. The actions shown depend on its state.</figcaption>
 </figure>
 
@@ -59,7 +59,7 @@ A manager enters a receipt with the vendor, the day and one line per device, and
 A software tool has a total price, billed monthly or yearly, and a number of seats. A manager gives each person a seat and ends it when they no longer need it. obop then shows the cost per month, the price of one seat and what the empty seats cost. It only keeps the record: ending a seat does not remove the person from the tool itself.
 
 <figure>
-<img src="/blog/obop-equipment-register/software-tool.png" alt="Real screenshot of a software tool on a local build: ten seats for 1,000 SEK a month, eight in use, 200 SEK of unused cost and a warning that the seats exceed the total." width="1200" height="760" style="max-width:100%;height:auto">
+<img src="/blog/obop-equipment-register/software-tool.png" alt="Real screenshot of a software tool on a local build: ten seats for 1,000 SEK a month, eight in use, 200 SEK of unused cost and a warning that the seats exceed the total." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Ten seats paid for and eight used. The warning shows because one person's seat has a higher price of its own.</figcaption>
 </figure>
 
@@ -78,7 +78,7 @@ Small purchases are often booked as a cost at once, and larger ones as a fixed a
 The package stores the number. It does not compare it with a purchase price or create bookkeeping entries. A category can also carry a yearly loss in percent, and its new items then show what they lose in their first year. For the accounting side, the general idea is described by the [IAS 16 standard on property, plant and equipment](https://www.ifrs.org/issued-standards/list-of-standards/ias-16-property-plant-and-equipment/), but the right threshold depends on your country and your accountant.
 
 <figure>
-<img src="/blog/obop-equipment-register/categories.png" alt="Real screenshot of the categories list on a local build: a subscription category and two device categories, with useful life in months for laptops." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/obop-equipment-register/categories.png" alt="Real screenshot of the categories list on a local build: a subscription category and two device categories, with useful life in months for laptops." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the categories. Design tools is a subscription category.</figcaption>
 </figure>
 

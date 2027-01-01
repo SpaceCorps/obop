@@ -559,6 +559,7 @@ export const pl: Messages = {
       projects: "Projekty i zadania",
       helpdesk: "Zgłoszenia pomocy technicznej",
       fleet: "Pojazdy i kierowcy",
+      equipment: "Sprzęt firmy i jego użytkownicy",
       inventory: "Zapasy i magazyny",
       purchase: "Dostawcy i zamówienia zakupu",
       manufacturing: "Zestawienia materiałowe",

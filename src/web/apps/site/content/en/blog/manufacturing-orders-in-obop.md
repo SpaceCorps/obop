@@ -20,7 +20,7 @@ obop modules install-from manufacturing
 That installs the package and its dependencies, with the groups `manufacturing.user` and `manufacturing.manager`. Only managers can change recipes. See [apps and modules](/docs/concepts/apps-and-modules/).
 
 <figure>
-<img src="/blog/manufacturing-orders-in-obop/bom.png" alt="Real screenshot of a bill of materials on a local build with sample data: product, name, quantity per run, assembly instructions and an active switch." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/manufacturing-orders-in-obop/bom.png" alt="Real screenshot of a bill of materials on a local build with sample data: product, name, quantity per run, assembly instructions and an active switch." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of an invented bill of materials for a gift box.</figcaption>
 </figure>
 
@@ -31,7 +31,7 @@ You choose an active bill of materials, a quantity and a production location. Th
 The component lines are not created with the order. On the screen, an order without lines shows one button, "Add components from the bill of materials". It copies the recipe's lines, scaled to the order quantity and rounded up. Pressing it again adds nothing. Through the API or CLI you create the lines yourself, for example with `manufacturing_order_line.bulk_create`, the same call the button makes.
 
 <figure>
-<img src="/blog/manufacturing-orders-in-obop/new-order.png" alt="Real screenshot of a draft manufacturing order on a local build, with a message that there are no components and a button to add them from the bill of materials." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/manufacturing-orders-in-obop/new-order.png" alt="Real screenshot of a draft manufacturing order on a local build, with a message that there are no components and a button to add them from the bill of materials." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a new order before its components are added.</figcaption>
 </figure>
 
@@ -55,7 +55,7 @@ Finishing creates one draft move for each component, out of the production locat
 The screen compares the components with the stock at the production location and marks what is short. This is a warning, not a block. Stock can go negative when a move is validated, as the workflow test in [finance_supply_tests.rs](https://github.com/SpaceCorps/obop/blob/main/src/crates/obop/tests/workflows/finance_supply_tests.rs) shows on purpose: it finishes an order with a part that was never received and checks the negative balance.
 
 <figure>
-<img src="/blog/manufacturing-orders-in-obop/short.png" alt="Real screenshot of a manufacturing order in progress on a local build, warning that three of three components are short at the production location, with needed and available units." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/manufacturing-orders-in-obop/short.png" alt="Real screenshot of a manufacturing order in progress on a local build, warning that three of three components are short at the production location, with needed and available units." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the shortage warning on an order in progress.</figcaption>
 </figure>
 

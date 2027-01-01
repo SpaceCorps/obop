@@ -18,7 +18,7 @@ obops back office har en AI-assistent. Den ingår i den kostnadsfria AGPL-3.0-on
 Öppna den med knappen _AI-assistent_ i den övre raden, eller med Ctrl+J (Cmd+J på en Mac), och skriv vad du vill veta eller vad som ska hända.
 
 <figure class="shot">
-<img src="/pictures/assistant/chat.sv.png" alt="Assistenten i back office. En person frågar vilka leads som fortfarande är öppna och får en lista med fyra leads och deras summa. Sedan ber personen om ett nytt lead för ett kafé, och ett kort säger att ändringen väntar på godkännande." width="640" height="760" loading="lazy">
+<img src="/pictures/assistant/chat.sv.png" alt="Assistenten i back office. En person frågar vilka leads som fortfarande är öppna och får en lista med fyra leads och deras summa. Sedan ber personen om ett nytt lead för ett kafé, och ett kort säger att ändringen väntar på godkännande." width="640" height="880" loading="lazy">
 <figcaption>Det riktiga back office med exempeldata. Svaren i bilden kommer från ett skript, inte från en AI-modell.</figcaption>
 </figure>
 
@@ -43,7 +43,7 @@ En administratör väljer en av fyra nivåer för hela instansen under _Anpassa,
 </div>
 
 <figure class="shot">
-<img src="/pictures/assistant/levels.sv.png" alt="AI-sidan i Anpassa: en brytare som slår på assistenten och ett reglage med de fyra lägena Endast läsa, Läsa och skissa, Assistent och Full. Det står på Assistent." width="688" height="442" loading="lazy">
+<img src="/pictures/assistant/levels.sv.png" alt="AI-sidan i Anpassa: en brytare som slår på assistenten och ett reglage med de fyra lägena Endast läsa, Läsa och skissa, Assistent och Full. Det står på Assistent." width="672" height="256" loading="lazy">
 <figcaption>De fyra nivåerna i Anpassa.</figcaption>
 </figure>
 

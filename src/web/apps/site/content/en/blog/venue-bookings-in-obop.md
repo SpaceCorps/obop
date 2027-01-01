@@ -22,7 +22,7 @@ Two permission groups come with it. A booker reads stages and creates and change
 The design is written down in the [venue bookings specification](https://github.com/SpaceCorps/obop/blob/main/docs/spec/venue-bookings.md). It is marked proposed, and it says plainly that the need behind it is an assumption not yet tested with a real venue. Read it with the package file beside it, because the package has moved on since parts of the text were written.
 
 <figure>
-<img src="/blog/venue-bookings-in-obop/stages.png" alt="Real screenshot of the stage list on a local build with sample data: two stages, Main room and Terrace." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/venue-bookings-in-obop/stages.png" alt="Real screenshot of the stage list on a local build with sample data: two stages, Main room and Terrace." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of two invented stages. An inactive stage cannot be picked for a new booking.</figcaption>
 </figure>
 
@@ -41,7 +41,7 @@ The package declares a no-overlap rule keyed on stage and day. Two bookings on t
 In a local test with invented data, a second booking on Main room from 20:00 to 21:40, while another act had 19:00 to 21:00, was refused with "The stage is already booked at that time: pick another time or another stage". A booking that ended before it started was refused too. Both refusals came from the server over the [REST API](/docs/reference/rest-api/), so the same answer reaches a script, an assistant or a person.
 
 <figure>
-<img src="/blog/venue-bookings-in-obop/calendar.png" alt="Real screenshot of the weekly booking calendar on a local build with sample data, coloured by stage." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/venue-bookings-in-obop/calendar.png" alt="Real screenshot of the weekly booking calendar on a local build with sample data, coloured by stage." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the calendar view, coloured by stage. All names are invented.</figcaption>
 </figure>
 
@@ -52,7 +52,7 @@ The check-then-book race is the usual reason booking systems fail, and the video
 The app opens on a calendar, coloured by stage. A list, a board, a pivot and a graph show the same records. Three quick filters matter most. Today shows the day's bookings. Coming up shows everything from today on that is not cancelled. Requested shows what still needs an answer. A report groups bookings by stage and status.
 
 <figure>
-<img src="/blog/venue-bookings-in-obop/coming-up.png" alt="Real screenshot of the Coming up list on a local build with sample data: four bookings with stage, day, start time and status." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/venue-bookings-in-obop/coming-up.png" alt="Real screenshot of the Coming up list on a local build with sample data: four bookings with stage, day, start time and status." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the Coming up filter. The cancelled booking is left out.</figcaption>
 </figure>
 

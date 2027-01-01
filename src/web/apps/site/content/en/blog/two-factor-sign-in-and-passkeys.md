@@ -14,7 +14,7 @@ obop uses the time-based one-time password standard, TOTP ([RFC 6238](https://ww
 The full walk-through is on the [two-factor authentication page](/docs/concepts/two-factor-authentication/). SMS codes are deliberately not offered.
 
 <figure>
-<img src="/blog/two-factor-sign-in-and-passkeys/docs-two-factor-page.png" alt="Real screenshot of the obop documentation page on two-factor authentication, from a local build of the site." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/two-factor-sign-in-and-passkeys/docs-two-factor-page.png" alt="Real screenshot of the obop documentation page on two-factor authentication, from a local build of the site." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the two-factor page of the documentation, from a local build of this site.</figcaption>
 </figure>
 
@@ -65,7 +65,7 @@ The authenticator secret is stored encrypted with ChaCha20-Poly1305 ([RFC 8439](
 Every setup step, wrong code, passkey change, recovery-code use, reset and lockout goes into an append-only log that only administrators can read. It holds who and what and when, and never a code or a key. It is the `security_event` model, so administrators can also read it over REST and MCP, and nobody can write to it through any surface. The code lives in [obop-auth](https://github.com/SpaceCorps/obop/tree/main/src/crates/kernel/obop-auth), including [mfa.rs](https://github.com/SpaceCorps/obop/blob/main/src/crates/kernel/obop-auth/src/mfa.rs) and [passkey.rs](https://github.com/SpaceCorps/obop/blob/main/src/crates/kernel/obop-auth/src/passkey.rs).
 
 <figure>
-<img src="/blog/two-factor-sign-in-and-passkeys/docs-security-reference.png" alt="Real screenshot of the obop security reference page of the documentation, from a local build of the site." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/two-factor-sign-in-and-passkeys/docs-security-reference.png" alt="Real screenshot of the obop security reference page of the documentation, from a local build of the site." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the security reference from a local build of this site.</figcaption>
 </figure>
 

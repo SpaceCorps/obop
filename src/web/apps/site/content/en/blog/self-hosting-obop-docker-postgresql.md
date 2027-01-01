@@ -49,7 +49,7 @@ cargo run -- serve --static web/apps/backoffice/dist
 We used a database file of our own and another port, signed in as the new administrator and got the back office with sample data. The data lives in `obop.db` in the current directory unless you pass `--db sqlite:///path/to/file.db`. The docs also say `--dev-auth`, which swaps real sign-in for fixed tokens, refuses to bind to anything but localhost, and must never be exposed.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/self-hosting-obop-docker-postgresql/back-office-home-local-build.png" alt="Screenshot of the obop back office from a local SQLite build with sample data: the page Your apps with a Set up your workspace checklist and the first app tiles Contacts, CRM, Products and Sales." width="1200" height="640" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/self-hosting-obop-docker-postgresql/back-office-home-local-build.png" alt="Screenshot of the obop back office from a local SQLite build with sample data: the page Your apps with a Set up your workspace checklist and the first app tiles Contacts, CRM, Products and Sales." width="1920" height="1140" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The back office after the first sign-in on a local build, with sample data. A real screenshot.</figcaption>
 </figure>
 
@@ -68,7 +68,7 @@ Three notes from the same page. The published image is built for linux/amd64 onl
 A `postgres://` address connects without TLS unless you ask. Add `?sslmode=require` to encrypt, or `sslmode=verify-full` with `sslrootcert` to also check who answers. The docs say this was tried against the stock PostgreSQL 17 image with a self-signed certificate only, not against managed services or poolers. Behind [PgBouncer](https://www.pgbouncer.org/) in transaction mode you set `OBOP_DB_POOLER=transaction` and a direct `OBOP_LOCK_DATABASE_URL`; that was tried against PgBouncer 1.26.1 only. Every setting is in the [environment variables](/docs/reference/environment/) reference.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/self-hosting-obop-docker-postgresql/docs-self-hosting-page.png" alt="Screenshot of the Self-hosting and operations page of the obop documentation, captured from a local build of the website: the section One instance with Docker and PostgreSQL with the command docker compose up --build." width="1100" height="640" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/self-hosting-obop-docker-postgresql/docs-self-hosting-page.png" alt="Screenshot of the Self-hosting and operations page of the obop documentation, captured from a local build of the website: the section One instance with Docker and PostgreSQL with the command docker compose up --build." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The self-hosting page in the docs, captured from a local build of this site. A real page.</figcaption>
 </figure>
 
@@ -98,7 +98,7 @@ The self-hosting page has a "known limits" list, and we repeat its main points:
 If you want a short video on running PostgreSQL in a container before you start, Caleb Curry has [Run Postgres in a Docker Container (Easiest PostgreSQL Setup)](https://www.youtube.com/watch?v=Hs9Fh1fr5s8). It is a third-party video about Docker and PostgreSQL in general, not about obop, and we have not checked every step in it.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/self-hosting-obop-docker-postgresql/docs-getting-started-page.png" alt="Screenshot of the Getting started page of the obop documentation, captured from a local build of the website: the heading, the note that SpaceCorps does not host obop for other people yet, and the start of Option 1: self-host with Docker and PostgreSQL." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/self-hosting-obop-docker-postgresql/docs-getting-started-page.png" alt="Screenshot of the Getting started page of the obop documentation, captured from a local build of the website: the heading, the note that SpaceCorps does not host obop for other people yet, and the start of Option 1: self-host with Docker and PostgreSQL." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The Getting started page in the docs. A real page, captured locally.</figcaption>
 </figure>
 

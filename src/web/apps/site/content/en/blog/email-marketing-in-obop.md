@@ -18,7 +18,7 @@ obop modules install-from email_marketing
 A list has a name, a description and a flag saying whether visitors can subscribe themselves. That flag is stored, but the package gives you no sign-up form for it. The website package has a [contact form](/blog/obop-website-package/), which is a different thing: it does not add anyone to a list.
 
 <figure>
-<img src="/blog/email-marketing-in-obop/lists.png" alt="Real screenshot of the mailing list overview on a local build with sample data: a newsletter list and a course alumni list." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/email-marketing-in-obop/lists.png" alt="Real screenshot of the mailing list overview on a local build with sample data: a newsletter list and a course alumni list." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of two invented lists.</figcaption>
 </figure>
 
@@ -27,7 +27,7 @@ A list has a name, a description and a flag saying whether visitors can subscrib
 Each contact has a consent status: pending, opted in, opted out or bounced. A new contact starts as pending. There is also a consent date and a consent source, such as a sign-up sheet. A quick filter called "May be mailed" shows only contacts that are opted in.
 
 <figure>
-<img src="/blog/email-marketing-in-obop/contacts.png" alt="Real screenshot of the contact list on a local build with sample data: opted in, pending, opted out and bounced contacts." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/email-marketing-in-obop/contacts.png" alt="Real screenshot of the contact list on a local build with sample data: opted in, pending, opted out and bounced contacts." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of invented contacts. The same address can be on two lists, once on each.</figcaption>
 </figure>
 
@@ -42,7 +42,7 @@ In practice, write down the source at the moment you add someone. "Sign-up sheet
 A campaign has a name, a subject, preview text, a sender, a list, a body and a day. It goes from draft to scheduled, then sent or cancelled. Scheduling needs a day, a sender address and content, and the server refuses it otherwise.
 
 <figure>
-<img src="/blog/email-marketing-in-obop/campaigns.png" alt="Real screenshot of the campaign board on a local build with sample data: one draft, one scheduled and one sent campaign." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/email-marketing-in-obop/campaigns.png" alt="Real screenshot of the campaign board on a local build with sample data: one draft, one scheduled and one sent campaign." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the board. The button reads Mark as sent, not Send.</figcaption>
 </figure>
 
@@ -57,7 +57,7 @@ A sensible habit is to keep the body in obop even though another tool sends it. 
 Marking a campaign as sent needs the manager group and an approval. An assistant that calls it gets a plan, and nothing changes until a person approves. In a local test, an [agent token](/docs/agents/tokens/) asked to mark the spring campaign as sent, and it appeared on the Approvals page beside a request to publish a web page.
 
 <figure>
-<img src="/blog/email-marketing-in-obop/approvals.png" alt="Real screenshot of the Approvals page on a local build: two requests from an agent waiting, one to publish a page and one to mark a campaign as sent." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/email-marketing-in-obop/approvals.png" alt="Real screenshot of the Approvals page on a local build: two requests from an agent waiting, one to publish a page and one to mark a campaign as sent." width="1920" height="1200" style="max-width:100%;height:auto">
 <figcaption>Screenshot of two waiting requests made by a test agent.</figcaption>
 </figure>
 

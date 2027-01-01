@@ -14,7 +14,7 @@ Many small firms need a record of business trips: who drove, when, how far and f
 The server side is a built-in Rust module in [crates/modules/mileage](https://github.com/SpaceCorps/obop/tree/main/src/crates/modules/mileage). It has two models, a trip and a GPS point, three permission groups (driver, reviewer and administrator) and seven actions: end, submit, confirm, reject, reopen, discard and discard_stuck. Because it is an ordinary obop module, the same commands are reachable from the [REST API](/docs/agents/rest/), [MCP](/docs/agents/mcp/) and the [command line](/docs/agents/cli/).
 
 <figure>
-<img src="/blog/obop-mileage-app-gps-trip-tracking/back-office-trips-to-review.png" alt="Real screenshot of the obop back office on a local build, the Mileage trips list filtered to one synthetic business trip of 7.9 km in review." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/obop-mileage-app-gps-trip-tracking/back-office-trips-to-review.png" alt="Real screenshot of the obop back office on a local build, the Mileage trips list filtered to one synthetic business trip of 7.9 km in review." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a local instance with made-up data: one trip waiting for review.</figcaption>
 </figure>
 
@@ -45,7 +45,7 @@ Each anomaly leaves a flag, such as `seq_gap` or `speed_jump`, that the reviewer
 The review panel in the back office draws the accepted route with a start and end marker, shows the date, time, duration and purpose, and offers Confirm and Reject. A reviewer cannot confirm or reject their own trip. The server enforces that rule, including when an AI agent proposed the action and a person approves it. In the screenshot below the signed-in user is also the driver, so the buttons are visible but the server would refuse them. The repository tracks buttons that the guards refuse as an open [issue note](https://github.com/SpaceCorps/obop/blob/main/docs/ISSUES.md).
 
 <figure>
-<img src="/blog/obop-mileage-app-gps-trip-tracking/back-office-trip-review.png" alt="Real screenshot of the trip review panel on a local build: a synthetic 7.9 km route with start and end markers and Confirm and Reject buttons." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/obop-mileage-app-gps-trip-tracking/back-office-trip-review.png" alt="Real screenshot of the trip review panel on a local build: a synthetic 7.9 km route with start and end markers and Confirm and Reject buttons." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the review panel. The route is synthetic test data.</figcaption>
 </figure>
 

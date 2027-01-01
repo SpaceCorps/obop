@@ -18,7 +18,7 @@ obopin hallintanäkymässä on tekoälyavustaja. Se kuuluu maksuttomaan AGPL-3.0
 Avaa se yläpalkin painikkeesta _Tekoälyavustaja_ tai näppäimillä Ctrl+J (Macilla Cmd+J) ja kirjoita, mitä haluat tietää tai mitä pitää tapahtua.
 
 <figure class="shot">
-<img src="/pictures/assistant/chat.fi.png" alt="Avustaja hallintanäkymässä. Henkilö kysyy, mitkä liidit ovat vielä avoinna, ja saa neljän liidin luettelon ja niiden summan. Sitten hän pyytää uutta liidiä kahvilalle, ja kortti kertoo, että muutos odottaa hyväksyntää." width="640" height="760" loading="lazy">
+<img src="/pictures/assistant/chat.fi.png" alt="Avustaja hallintanäkymässä. Henkilö kysyy, mitkä liidit ovat vielä avoinna, ja saa neljän liidin luettelon ja niiden summan. Sitten hän pyytää uutta liidiä kahvilalle, ja kortti kertoo, että muutos odottaa hyväksyntää." width="640" height="880" loading="lazy">
 <figcaption>Oikea hallintanäkymä esimerkkitiedoilla. Kuvan vastaukset tulevat skriptistä, eivät tekoälymallista.</figcaption>
 </figure>
 
@@ -43,7 +43,7 @@ Ylläpitäjä valitsee yhden neljästä tasosta koko instanssille kohdassa _Muka
 </div>
 
 <figure class="shot">
-<img src="/pictures/assistant/levels.fi.png" alt="Mukauta-sovelluksen tekoälysivu: kytkin, joka ottaa avustajan käyttöön, ja liukusäädin, jossa on neljä kohtaa: Vain luku, Lue ja luonnostele, Avustaja ja Täysi. Se on kohdassa Avustaja." width="688" height="442" loading="lazy">
+<img src="/pictures/assistant/levels.fi.png" alt="Mukauta-sovelluksen tekoälysivu: kytkin, joka ottaa avustajan käyttöön, ja liukusäädin, jossa on neljä kohtaa: Vain luku, Lue ja luonnostele, Avustaja ja Täysi. Se on kohdassa Avustaja." width="672" height="256" loading="lazy">
 <figcaption>Neljä tasoa Mukauta-sovelluksessa.</figcaption>
 </figure>
 

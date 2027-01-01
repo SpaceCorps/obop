@@ -22,7 +22,7 @@ obop modules install-from expenses
 That command installs the package from the catalogue with three groups: `expenses.user`, `expenses.manager` and `expenses.finance`. See [apps and modules](/docs/concepts/apps-and-modules/) and the [CLI reference](/docs/reference/cli/).
 
 <figure>
-<img src="/blog/expense-claims-in-obop/board.png" alt="Real screenshot of the Expenses board on a local build with sample data, with claims in draft, submitted, approved and paid columns and a total for each column." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/expense-claims-in-obop/board.png" alt="Real screenshot of the Expenses board on a local build with sample data, with claims in draft, submitted, approved and paid columns and a total for each column." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a local instance with invented claims.</figcaption>
 </figure>
 
@@ -41,7 +41,7 @@ Once a claim is submitted, its amount, date, category and description are fixed.
 The pay action does not move money. It marks the claim paid and writes today as the paid date unless you gave one. You make the bank transfer yourself and can record its reference on the claim.
 
 <figure>
-<img src="/blog/expense-claims-in-obop/claim.png" alt="Real screenshot of a submitted claim on a local build, showing the state steps, a note that submitted claims cannot be changed, and Approve and Withdraw buttons." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/expense-claims-in-obop/claim.png" alt="Real screenshot of a submitted claim on a local build, showing the state steps, a note that submitted claims cannot be changed, and Approve and Withdraw buttons." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a submitted claim waiting for a manager.</figcaption>
 </figure>
 
@@ -70,7 +70,7 @@ Workflow tests check this path for approve and refuse, in [model_tests.rs](https
 The app opens on a board grouped by state. Claims that were refused are left out by default, so the totals do not include money that is not owed. Quick filters show My claims, To approve and To pay. There are also list, calendar, pivot and graph views, and the report sets employees against categories with the amount as the measure. The list can be exported to CSV.
 
 <figure>
-<img src="/blog/expense-claims-in-obop/list.png" alt="Real screenshot of the expense claim list on a local build, with claim numbers, dates, employees, amounts, states and a total row." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/expense-claims-in-obop/list.png" alt="Real screenshot of the expense claim list on a local build, with claim numbers, dates, employees, amounts, states and a total row." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the list view with yearly claim numbers and a total.</figcaption>
 </figure>
 

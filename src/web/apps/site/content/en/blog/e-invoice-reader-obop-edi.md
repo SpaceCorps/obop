@@ -70,7 +70,7 @@ Another file, [read_official.rs](https://github.com/SpaceCorps/obop/blob/main/sr
 A third test, `same_terms.rs`, takes a CII file and a UBL file with the same content and asserts that the two records are equal apart from the `format` field. That is the point of one record for both syntaxes.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/e-invoice-reader-obop-edi/blog-e-invoicing-post.png" alt="Screenshot of the earlier obop blog post on e-invoicing for Germany and Sweden, captured from a local build of the site." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/e-invoice-reader-obop-edi/blog-e-invoicing-post.png" alt="Screenshot of the earlier obop blog post on e-invoicing for Germany and Sweden, captured from a local build of the site." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The earlier post on e-invoicing, captured from a local build of the site. It sets out the plan that this crate is the first part of. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -89,7 +89,7 @@ The doc test reads `01-valid-cii-one-line.xml` and asserts that the invoice numb
 For an overview of how the formats fit together, see the video [XRechnung, ZUGFeRD, Factur X and Peppol Explained](https://www.youtube.com/watch?v=7MY9PhL6zV0) from the Supedio | PEDIF channel. It is about the formats in general and not about obop.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/e-invoice-reader-obop-edi/roadmap-page.png" alt="Screenshot of the obop roadmap page, captured from a local build of the site." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/e-invoice-reader-obop-edi/roadmap-page.png" alt="Screenshot of the obop roadmap page, captured from a local build of the site." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The roadmap page, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 

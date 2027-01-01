@@ -558,6 +558,7 @@ export const de: Messages = {
       projects: "Projekte und Aufgaben",
       helpdesk: "Support-Tickets",
       fleet: "Fahrzeuge und Fahrer",
+      equipment: "Firmengeräte und ihre Nutzer",
       inventory: "Bestand und Lager",
       purchase: "Lieferanten und Bestellungen",
       manufacturing: "Stücklisten",

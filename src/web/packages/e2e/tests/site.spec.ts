@@ -285,7 +285,7 @@ test.describe("website without JavaScript", () => {
     }
   });
 
-  test("the home page is real HTML: headline, 29 apps, FAQ, pricing, no framework script", async ({
+  test("the home page is real HTML: headline, 30 apps, FAQ, pricing, no framework script", async ({
     page,
     request,
   }) => {
@@ -295,9 +295,9 @@ test.describe("website without JavaScript", () => {
 
     await page.goto(`${base()}/`);
     await expect(page.getByRole("heading", { level: 1 })).toContainText("One platform.");
-    await expect(page.locator("#apps .app")).toHaveCount(29);
-    await expect(page.locator("#apps .app.live")).toHaveCount(7);
-    await expect(page.locator("#apps .app.market")).toHaveCount(22);
+    await expect(page.locator("#apps .app")).toHaveCount(30);
+    await expect(page.locator("#apps .app.live")).toHaveCount(9);
+    await expect(page.locator("#apps .app.market")).toHaveCount(21);
     await expect(
       page.getByText(
         "Planned prices per server and month, excluding VAT. Hosting is not offered or charged yet.",
@@ -329,7 +329,7 @@ test.describe("website without JavaScript", () => {
     );
   });
 
-  test("the apps index is a simple store: seven tiles, 22 rows, no filters, no jargon", async ({
+  test("the apps index is a simple store: seven tiles, 23 rows, no filters, no jargon", async ({
     page,
   }) => {
     const s = messages.en.apps.store;
@@ -348,8 +348,8 @@ test.describe("website without JavaScript", () => {
       s.more,
     ]);
     await expect(page.locator("main .store-tile")).toHaveCount(7);
-    await expect(page.locator("main .store-row")).toHaveCount(22);
-    await expect(page.locator("main a[href^='/apps/']")).toHaveCount(29);
+    await expect(page.locator("main .store-row")).toHaveCount(23);
+    await expect(page.locator("main a[href^='/apps/']")).toHaveCount(30);
     await expect(page.locator("main .store-tile").first()).toHaveAttribute("href", "/apps/crm/");
     // The seven tile taglines are plain words, not a list of nouns from the manifests.
     await expect(page.locator("main .store-tile .store-tag")).toHaveText([
@@ -362,7 +362,7 @@ test.describe("website without JavaScript", () => {
       messages.en.apps.taglines["connectors"]!,
     ]);
     // A row opens a page, so it ends in a chevron, not in a "Get" pill that would promise an install.
-    await expect(page.locator("main .store-row .store-chev")).toHaveCount(22);
+    await expect(page.locator("main .store-row .store-chev")).toHaveCount(23);
     await expect(page.locator("main .store-get")).toHaveCount(0);
     expect(await page.locator("main h3").allTextContents()).toEqual(
       Object.values(messages.en.apps.categories).filter((c) => c !== "Foundation"),
@@ -382,13 +382,17 @@ test.describe("website without JavaScript", () => {
     await page.goto(`${base()}/`);
     await expect(page.locator("#apps .picker-group h3")).toHaveCount(7);
     await page.locator('#apps label[for="st-live"]').click();
-    await expect(page.locator("#apps .app:visible")).toHaveCount(7);
+    await expect(page.locator("#apps .app:visible")).toHaveCount(9);
+    await expect(page.locator('#apps [data-sample="equipment"]')).toBeVisible();
+    await expect(page.locator('#apps [data-sample="inventory"]')).toBeHidden();
     await expect(page.locator("#apps .picker-group:visible")).toHaveCount(1);
     await page.locator('#apps label[for="st-market"]').click();
-    await expect(page.locator("#apps .app:visible")).toHaveCount(22);
+    await expect(page.locator("#apps .app:visible")).toHaveCount(21);
+    await expect(page.locator('#apps [data-sample="equipment"]')).toBeHidden();
+    await expect(page.locator('#apps [data-sample="inventory"]')).toBeVisible();
     await expect(page.locator("#apps .picker-group:visible")).toHaveCount(5);
     await page.locator('#apps label[for="st-all"]').click();
-    await expect(page.locator("#apps .app:visible")).toHaveCount(29);
+    await expect(page.locator("#apps .app:visible")).toHaveCount(30);
     await expect(page.locator("#apps .picker-group:visible")).toHaveCount(7);
   });
 
@@ -1209,7 +1213,7 @@ test.describe("website without JavaScript", () => {
     expect("Nombre del asistente").not.toMatch(assistant);
   });
 
-  // One test for each language (29 pages each), so that none runs past the 30 seconds a test has.
+  // One test for each language (30 pages each), so that none runs past the 30 seconds a test has.
   for (const locale of Object.keys(messages) as (keyof typeof messages)[]) {
     test(`${locale}: every app page explains what an AI agent is once, right under the heading, in the language's own word, and says assistant nowhere`, async ({
       page,
@@ -1217,7 +1221,7 @@ test.describe("website without JavaScript", () => {
     }) => {
       const s = messages[locale].apps.store;
       const urls = (await pagesOf(request, locale)).filter((u) => /\/apps\/.+\/$/.test(u));
-      expect(urls, locale).toHaveLength(29);
+      expect(urls, locale).toHaveLength(30);
       for (const url of urls) {
         const where = `${locale} ${url}`;
         await page.goto(`${base()}${url}`, { waitUntil: "domcontentloaded" });
@@ -1661,15 +1665,15 @@ test.describe("website without JavaScript", () => {
       string,
     ][];
     const apps = index.filter(([url]) => /^\/apps\/[^/]+\/$/.test(url));
-    expect(apps).toHaveLength(29);
+    expect(apps).toHaveLength(30);
     const having = (word: string) =>
       apps.filter(([, , text]) => text.toLowerCase().includes(word.toLowerCase())).length;
     // Keep licence and publisher details searchable for all apps.
     expect(having("website.user")).toBeGreaterThanOrEqual(1);
     expect(having("refunded")).toBeGreaterThanOrEqual(1);
     expect(having("gapless")).toBeGreaterThanOrEqual(3);
-    expect(having("AGPL-3.0-only")).toBe(29);
-    expect(having("SpaceCorps")).toBe(29);
+    expect(having("AGPL-3.0-only")).toBe(30);
+    expect(having("SpaceCorps")).toBe(30);
   });
 
   test("docs: sidebar, breadcrumb, previous and next, edit link, table of contents", async ({
@@ -1707,9 +1711,9 @@ test.describe("website without JavaScript", () => {
     await expect(page.getByText('class = "none"').first()).toBeVisible();
   });
 
-  test("the marketplace lists the 22 bundled packages and how to publish", async ({ page }) => {
+  test("the marketplace lists the 23 bundled packages and how to publish", async ({ page }) => {
     await page.goto(`${base()}/marketplace/`);
-    await expect(page.locator("table tbody tr")).toHaveCount(22);
+    await expect(page.locator("table tbody tr")).toHaveCount(23);
     await expect(page.getByText("index.json").first()).toBeVisible();
   });
 
@@ -1884,7 +1888,7 @@ test.describe("website without JavaScript", () => {
       "href",
       new RegExp(`${base().replace(/\./g, "\\.")}|https?://`),
     );
-    await expect(page.locator("#apps .app")).toHaveCount(29);
+    await expect(page.locator("#apps .app")).toHaveCount(30);
   });
 
   test("an untranslated page falls back to English with a visible notice and no alternates", async ({
@@ -2325,7 +2329,7 @@ test.describe("crawlers and agents", () => {
     expect(index).toContain(messages.en.apps.lead);
     expect(index).toContain(`## ${s.ready}`);
     expect(index).toContain(`## ${s.more}`);
-    expect(index.match(/^- \[/gm)).toHaveLength(29);
+    expect(index.match(/^- \[/gm)).toHaveLength(30);
     expect(index).not.toContain(`(${messages.en.apps.status.marketplace})`); // no status labels
 
     const app = await (await request.get(`${base()}/apps/helpdesk.md`)).text();
@@ -2371,7 +2375,7 @@ test.describe("crawlers and agents", () => {
     // (The product's own translations of the module are not looked at: they say the old words, which is
     // why a card that corrects one is English.)
     const urls = (await pagesOf(request, "en")).filter((u) => /^\/apps\/.+\/$/.test(u));
-    expect(urls).toHaveLength(29);
+    expect(urls).toHaveLength(30);
     // The list is pinned, and every row can fail: it catches the sentence it was written for and
     // leaves alone the true sentences that stand where it was (claims.ts).
     expect(CLAIMS).toHaveLength(57);
@@ -2398,7 +2402,7 @@ test.describe("crawlers and agents", () => {
     const full = (await (await request.get(`${base()}/llms-full.txt`)).text())
       .split("\n\n---\n\n")
       .filter((section) => section.includes("\n## What it is for\n"));
-    expect(full.length, "app sections in llms-full.txt").toBeGreaterThanOrEqual(29);
+    expect(full.length, "app sections in llms-full.txt").toBeGreaterThanOrEqual(30);
     full.forEach((section, i) => texts.push([`/llms-full.txt (app section ${i + 1})`, section]));
     for (const [url, text] of texts)
       for (const { re, why } of CLAIMS) expect(text, `${url} ${re}: ${why}`).not.toMatch(re);
@@ -2694,9 +2698,9 @@ test.describe("crawlers and agents", () => {
       const s = messages[locale].apps.store;
       const prefix = locale === "en" ? "" : `/${locale}`;
       const start = `${prefix}/docs/getting-started/`;
-      // The sitemap of the language lists the 29 app pages: the loop below cannot be an empty one.
+      // The sitemap of the language lists the 30 app pages: the loop below cannot be an empty one.
       const listed = (await pagesOf(request, locale)).filter((u) => /\/apps\/[^/]+\/$/.test(u));
-      expect(listed.length, `${locale}: app pages in the sitemap`).toBe(29);
+      expect(listed.length, `${locale}: app pages in the sitemap`).toBe(30);
       for (const app of APP_COPY) {
         // The page's address: the two built-in apps with a plain name are Contacts and Products.
         const slug =
@@ -2723,9 +2727,9 @@ test.describe("crawlers and agents", () => {
         checked++;
       }
     }
-    // 29 apps (7 built in, 22 from the marketplace) in 7 languages: 203 pages, and a Get pill on 154.
-    expect(checked, "app pages in all languages").toBe(29 * 7);
-    expect(pills, "pills of the Get box").toBe(22 * 7);
+    // 30 apps (7 built in, 23 from the marketplace) in 7 languages: 210 pages, and a Get pill on 161.
+    expect(checked, "app pages in all languages").toBe(30 * 7);
+    expect(pills, "pills of the Get box").toBe(23 * 7);
   });
 
   test("security.txt and humans.txt", async ({ request }) => {
@@ -2906,7 +2910,7 @@ test.describe("accessibility", () => {
       let checked = 0;
       for (const locale of Object.keys(messages) as (keyof typeof messages)[]) {
         const urls = (await pagesOf(request, locale)).filter((u) => /\/apps\/(.+\/)?$/.test(u));
-        expect(urls.length, `${locale} apps pages`).toBe(30);
+        expect(urls.length, `${locale} apps pages`).toBe(31);
         for (const url of urls) {
           await page.goto(`${base()}${url}`, { waitUntil: "domcontentloaded" });
           const problems = await page.evaluate((htmlLang) => {
@@ -2973,7 +2977,7 @@ test.describe("accessibility", () => {
           checked++;
         }
       }
-      expect(checked).toBe(7 * 30);
+      expect(checked).toBe(7 * 31);
     });
 
     test("the apps pages show a focus ring on every stop of a Tab walk, forward and back, and the focused control is never under the header", async ({
@@ -2991,7 +2995,7 @@ test.describe("accessibility", () => {
         // The second number of each pass is the number of controls of main that are drawn on it (the
         // same at both widths): the walk must make at least that many stops.
         for (const [path, atLeast, reach] of [
-          ["/apps/", 29, null],
+          ["/apps/", 30, null],
           ["/apps/helpdesk/", 10, null],
           ["/apps/accounting/", 11, null],
           // A second pass with everything outside the technical part opened (the "Information" row,
@@ -4135,7 +4139,7 @@ test.describe("accessibility", () => {
                 squeezed,
               };
             });
-            expect(m, where).toEqual({ page: 0, clipped: 0, items: 29, squeezed: [] });
+            expect(m, where).toEqual({ page: 0, clipped: 0, items: 30, squeezed: [] });
             const names = await brokenWords(page, ".store-name, .store-tag", true);
             expect(names.cut, `${where}: a word that fits its column is cut`).toEqual([]);
             expect(
@@ -4305,7 +4309,7 @@ test.describe("accessibility", () => {
       let checked = 0;
       for (const locale of Object.keys(messages)) {
         const urls = (await pagesOf(request, locale)).filter((u) => /\/apps\/.+\/$/.test(u));
-        expect(urls.length, `${locale} app pages`).toBe(29);
+        expect(urls.length, `${locale} app pages`).toBe(30);
         for (const url of urls) {
           await page.goto(`${base()}${url}`, { waitUntil: "domcontentloaded" });
           // The information labels are in a closed row: it is opened, or they have no box to measure
@@ -4337,7 +4341,7 @@ test.describe("accessibility", () => {
           checked++;
         }
       }
-      expect(checked).toBe(7 * 29);
+      expect(checked).toBe(7 * 30);
     });
 
     test("at any text size the page name is larger than every section heading, and no card title, technical heading, tagline or large sentence is larger than what it sits under", async ({
@@ -4563,7 +4567,7 @@ test.describe("accessibility", () => {
             pages++;
           }
         }
-        expect(pages).toBe(7 * 29);
+        expect(pages).toBe(7 * 30);
         for (const [key, allowed] of Object.entries(widest)) {
           const extra = [...seen[key]!].filter((w) => !allowed.includes(w));
           expect(extra, `${key}: words wider than the column that are not on the list`).toEqual([]);
@@ -4945,7 +4949,7 @@ test.describe("accessibility", () => {
           checked++;
         }
       }
-      expect(checked).toBe(7 * 29);
+      expect(checked).toBe(7 * 30);
     });
   });
 

@@ -25,6 +25,9 @@ const example = computed(() =>
 const s = computed(() => m.value.apps.store);
 const view = computed(() => fm.value["view"] as AppView);
 const builtin = computed(() => fm.value["builtin"] === true);
+const included = computed(
+  () => builtin.value || ["hr", "equipment"].includes(String(fm.value["appId"])),
+);
 // The purpose text comes from data/apps.ts, in English: say so on translated pages.
 const en = computed(() => (locale.value === "en" ? undefined : "en"));
 // A long name (a word of 16 letters or more: Rechnungsstellung, Sähköpostimarkkinointi) breaks at the
@@ -68,7 +71,7 @@ const pathParts = (path: string) => path.split(new RegExp("(?<=/)|(?=\\.toml$)")
     </div>
     <p v-if="view.experimental" class="app-experimental">{{ s.experimentalNote }}</p>
     <!-- A built-in app has no Get box: this is where the page says it needs no install. -->
-    <p v-if="builtin" class="app-included">{{ s.included }}</p>
+    <p v-if="included" class="app-included">{{ s.included }}</p>
 
     <section class="app-sec">
       <!-- One sentence needs no heading above it: the heading stays for screen readers and for old links to its id. -->

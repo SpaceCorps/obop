@@ -18,7 +18,7 @@ obop modules install-from subscriptions
 A plan has a name, a code, an interval (monthly, quarterly or yearly), a price, a number of trial days and an active flag. The flag is only a label: nothing checks it when you pick a plan. Trial days are stored on the plan, but the trial end date on a subscription is a field you fill in.
 
 <figure>
-<img src="/blog/subscriptions-in-obop/plans.png" alt="Real screenshot of the plan list on a local build with sample data: yearly, quarterly and monthly plans with code, price and trial days." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/subscriptions-in-obop/plans.png" alt="Real screenshot of the plan list on a local build with sample data: yearly, quarterly and monthly plans with code, price and trial days." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of three invented plans.</figcaption>
 </figure>
 
@@ -31,7 +31,7 @@ The quick filters follow the same ideas. Trial ends this week shows trials that 
 A subscription is in trial, active, past due or cancelled. Every new one starts in trial, and the server refuses to create one in another state. Activate moves it to active. Mark past due flags a failed payment, and recover brings it back. Each of those is a person or script saying so: obop does not collect money or notice a failed payment in this package.
 
 <figure>
-<img src="/blog/subscriptions-in-obop/board.png" alt="Real screenshot of the subscription board on a local build with sample data: trial, active, past due and cancelled columns with monthly totals." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/subscriptions-in-obop/board.png" alt="Real screenshot of the subscription board on a local build with sample data: trial, active, past due and cancelled columns with monthly totals." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the board. The total above each column is in monthly amounts.</figcaption>
 </figure>
 
@@ -56,7 +56,7 @@ The Invoice due filter helps. It lists subscriptions that are not cancelled and 
 3. Set the next invoice date to the following period.
 
 <figure>
-<img src="/blog/subscriptions-in-obop/past-due.png" alt="Real screenshot of one past due subscription open on a local build with sample data, with a recover button and the monthly amount." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/subscriptions-in-obop/past-due.png" alt="Real screenshot of one past due subscription open on a local build with sample data, with a recover button and the monthly amount." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a past due subscription. A person marked it, and a person recovers it.</figcaption>
 </figure>
 

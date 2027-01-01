@@ -41,7 +41,7 @@ In a local test on a loopback address, a plain request returned the metrics and 
 In Prometheus, put the token in the `authorization` block of the [scrape configuration](https://prometheus.io/docs/prometheus/latest/configuration/configuration/), and scrape every 15 to 60 seconds.
 
 <figure>
-<img src="/blog/monitoring-an-obop-instance/metrics.png" alt="Real screenshot of the /metrics route of a local obop build in a browser: build info, uptime, request counts, duration histogram, database up and storage faults." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/monitoring-an-obop-instance/metrics.png" alt="Real screenshot of the /metrics route of a local obop build in a browser: build info, uptime, request counts, duration histogram, database up and storage faults." width="2160" height="1515" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a local instance on SQLite. The numbers come from a short test session.</figcaption>
 </figure>
 
@@ -80,7 +80,7 @@ A first scrape setup can be very small. Point a liveness check at `/healthz`, a 
 No. The routes above watch obop itself. The built-in [Observability module](/docs/observability/) collects events, counters, gauges and logs from your websites and servers and draws them on dashboards. It sends nothing until you connect a source.
 
 <figure>
-<img src="/blog/monitoring-an-obop-instance/observability.png" alt="Real screenshot of the Observability app on a local build before any source is connected, with a button to add the first source." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/monitoring-an-obop-instance/observability.png" alt="Real screenshot of the Observability app on a local build before any source is connected, with a button to add the first source." width="2160" height="1515" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the empty Observability app.</figcaption>
 </figure>
 

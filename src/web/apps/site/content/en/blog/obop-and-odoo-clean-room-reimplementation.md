@@ -62,12 +62,12 @@ So by the project's own count, about one point in twenty was fully built on that
 You can see the same picture in the public app pages. The [Inventory app](/apps/inventory/) is a beta that moves stock between places, and its page says plainly that nothing checks the source holds enough, so stock can go below zero. The [CRM app](/apps/crm/) is marked stable at version 0.2.3 and keeps leads in four stages. The [Accounting app](/apps/accounting/) is a beta in which tax amounts are typed in by hand.
 
 <figure>
-<img src="/blog/obop-and-odoo-clean-room-reimplementation/apps-crm-page.png" alt="Real screenshot of the obop site built locally: the CRM app page, showing maturity Stable, version 0.2.3 and licence Apache-2.0." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/obop-and-odoo-clean-room-reimplementation/apps-crm-page.png" alt="Real screenshot of the obop site built locally: the CRM app page, showing maturity Stable, version 0.2.3 and licence Apache-2.0." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the CRM app page from a local build of this site.</figcaption>
 </figure>
 
 <figure>
-<img src="/blog/obop-and-odoo-clean-room-reimplementation/apps-inventory-page.png" alt="Real screenshot of the obop site built locally: the Inventory app page, showing maturity Beta, version 0.6.2 and licence Apache-2.0." width="1200" height="800" style="max-width:100%;height:auto">
+<img src="/blog/obop-and-odoo-clean-room-reimplementation/apps-inventory-page.png" alt="Real screenshot of the obop site built locally: the Inventory app page, showing maturity Beta, version 0.6.2 and licence Apache-2.0." width="1376" height="880" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the Inventory app page from a local build of this site.</figcaption>
 </figure>
 

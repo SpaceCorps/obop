@@ -19,7 +19,7 @@ The whole package is one readable file, [inventory.toml](https://github.com/Spac
 Products come from the base apps described in [Contacts and Products](/blog/contacts-and-products-base/). The product record holds the name and the [SKU](https://en.wikipedia.org/wiki/Stock_keeping_unit), and every other app points at the same record, as explained in [one shared data model](/blog/obop-data-model-one-shared-model/).
 
 <figure>
-<img src="/blog/inventory-and-stock-moves-in-obop/stock-levels.png" alt="Real screenshot of the stock list on a local build with sample data: four items with location, quantity on hand, reorder level and a low stock flag." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/inventory-and-stock-moves-in-obop/stock-levels.png" alt="Real screenshot of the stock list on a local build with sample data: four items with location, quantity on hand, reorder level and a low stock flag." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a local instance with invented products and quantities.</figcaption>
 </figure>
 
@@ -40,7 +40,7 @@ A move names a product, a quantity and up to two locations. A receipt has no sou
 A new move is a draft and changes nothing. When a stock manager validates it, the quantity leaves the source item and arrives at the destination item in one step. An item that does not exist yet is created. Moves are numbered MV-00001 and onward, and each can carry a type and an origin, such as a purchase order number.
 
 <figure>
-<img src="/blog/inventory-and-stock-moves-in-obop/stock-moves.png" alt="Real screenshot of the stock moves list on a local build: numbered moves with product, source location, quantity and a draft or done state." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/inventory-and-stock-moves-in-obop/stock-moves.png" alt="Real screenshot of the stock moves list on a local build: numbered moves with product, source location, quantity and a draft or done state." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the moves behind the sample stock levels.</figcaption>
 </figure>
 
@@ -51,7 +51,7 @@ A done or cancelled move cannot be changed. If it was wrong, you make a new move
 A user with `inventory.user` can create a move. Validating it needs `inventory.manager`, and it is an approval action. An agent with both groups and matching token scopes can prepare a move and ask to validate it, but it only gets a plan. Nothing moves until a person approves it, and a test in the repository checks exactly that in the [model tests](https://github.com/SpaceCorps/obop/blob/main/src/crates/obop/tests/workflows/model_tests.rs).
 
 <figure>
-<img src="/blog/inventory-and-stock-moves-in-obop/draft-move.png" alt="Real screenshot of a draft delivery move on a local build, open beside the list, with its Validate button, product, source location and quantity." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/inventory-and-stock-moves-in-obop/draft-move.png" alt="Real screenshot of a draft delivery move on a local build, open beside the list, with its Validate button, product, source location and quantity." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a draft move. The stock has not changed yet.</figcaption>
 </figure>
 

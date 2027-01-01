@@ -20,7 +20,7 @@ curl -s -X POST http://127.0.0.1:8080/api/lead/search \
 The only calls that do not need a token are sign-in, `POST /api/auth/login` and its two-factor step. Sign-in returns a session token valid for 12 hours. A person can also create a scoped agent token with `POST /api/auth/agent-token`, and the token is shown once. The post on [agent tokens, scopes and revocation](/blog/obop-agent-tokens-scopes-and-revocation/) covers that part, and the guide [Use the REST API](/docs/agents/rest/) has worked examples.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/obop-rest-api-and-openapi/docs-agents-rest-page.png" alt="Screenshot of the Use the REST API page of the obop documentation, captured from a local build of the site." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/obop-rest-api-and-openapi/docs-agents-rest-page.png" alt="Screenshot of the Use the REST API page of the obop documentation, captured from a local build of the site." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The "Use the REST API" guide, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -65,7 +65,7 @@ Each instance serves `GET /api/openapi.json`, an [OpenAPI 3.1](https://spec.open
 The website publishes a copy at `/openapi/instance.json`. The build copies the committed file [web/packages/client/openapi.json](https://github.com/SpaceCorps/obop/blob/main/src/web/packages/client/openapi.json) byte for byte, and a Rust test holds that file to what `obop openapi` writes, as the comments in [openapi.ts](https://github.com/SpaceCorps/obop/blob/main/src/web/apps/site/scripts/lib/openapi.ts) explain. So the published copy is the output of the real generator for a default instance, not a hand-written file. The [integrations specification](https://github.com/SpaceCorps/obop/blob/main/docs/spec/integrations.md) has the longer plan for this area.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/obop-rest-api-and-openapi/docs-rest-api-page.png" alt="Screenshot of the REST API reference page of the obop documentation, captured from a local build of the site." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/obop-rest-api-and-openapi/docs-rest-api-page.png" alt="Screenshot of the REST API reference page of the obop documentation, captured from a local build of the site." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The REST API reference, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 

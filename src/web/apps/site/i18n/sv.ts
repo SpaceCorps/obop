@@ -544,6 +544,7 @@ export const sv: Messages = {
       projects: "Projekt och uppgifter",
       helpdesk: "Supportärenden",
       fleet: "Fordon och förare",
+      equipment: "Företagets utrustning och innehavare",
       inventory: "Lager och lagerställen",
       purchase: "Leverantörer och inköpsordrar",
       manufacturing: "Stycklistor",

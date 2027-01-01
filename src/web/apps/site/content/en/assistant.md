@@ -18,7 +18,7 @@ The back office of obop has an AI assistant. It is part of the free AGPL-3.0-onl
 Open it with the _AI assistant_ button in the top bar, or with Ctrl+J (Cmd+J on a Mac), and write what you want to know or what should happen.
 
 <figure class="shot">
-<img src="/pictures/assistant/chat.en.png" alt="The assistant in the back office. A person asks which leads are still open and gets a list of four with their total. Then the person asks for a new lead for a café, and a card says that this change is waiting for approval." width="640" height="760" loading="lazy">
+<img src="/pictures/assistant/chat.en.png" alt="The assistant in the back office. A person asks which leads are still open and gets a list of four with their total. Then the person asks for a new lead for a café, and a card says that this change is waiting for approval." width="640" height="880" loading="lazy">
 <figcaption>The real back office with sample data. The answers in this picture come from a script, not from an AI model.</figcaption>
 </figure>
 
@@ -43,7 +43,7 @@ An administrator picks one of four levels for the whole instance, under _Customi
 </div>
 
 <figure class="shot">
-<img src="/pictures/assistant/levels.en.png" alt="The AI page in Customize: a switch that turns the assistant on, and a slider with the four stops Read only, Read and draft, Assistant and Full. It stands on Assistant." width="688" height="442" loading="lazy">
+<img src="/pictures/assistant/levels.en.png" alt="The AI page in Customize: a switch that turns the assistant on, and a slider with the four stops Read only, Read and draft, Assistant and Full. It stands on Assistant." width="672" height="256" loading="lazy">
 <figcaption>The four levels in Customize.</figcaption>
 </figure>
 

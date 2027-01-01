@@ -12,7 +12,7 @@ The obop Sales app writes quotations for customers and turns them into confirmed
 The [Sales app page](/apps/sales/) describes it as writing quotes for customers and turning them into confirmed orders. The module is built in and written in Rust, in [crates/modules/sales/src/lib.rs](https://github.com/SpaceCorps/obop/blob/main/src/crates/modules/sales/src/lib.rs). It has two models: `sale_order`, which is both a quotation and an order, and `sale_order_line`. It depends on the base, product and CRM modules, so it reuses contacts, products and leads instead of keeping its own copies. The post on [the shared data model](/blog/obop-data-model-one-shared-model/) explains why that works.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/sales-quotations-to-orders/apps-sales-page.png" alt="Screenshot of the Sales app page on the obop website, captured from a local build: the app name, tagline Quotations and orders, its maturity, version and licence." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/sales-quotations-to-orders/apps-sales-page.png" alt="Screenshot of the Sales app page on the obop website, captured from a local build: the app name, tagline Quotations and orders, its maturity, version and licence." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The Sales app page, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -59,7 +59,7 @@ An agent can create and change quotations within its token's limits. None of the
 The commands are the same on the command line, in the REST API and over MCP. The [REST API reference](/docs/reference/rest-api/) shows the call shape, `POST /api/{model}/{command}`, and the [OpenAPI specification](https://spec.openapis.org/oas/latest.html) is the standard behind the machine-readable description. For the three doors side by side, read [one command, three doors](/blog/one-command-three-doors-cli-rest-mcp/).
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/sales-quotations-to-orders/docs-rest-api-page.png" alt="Screenshot of the REST API reference page of the obop documentation, captured from a local build of the site." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/sales-quotations-to-orders/docs-rest-api-page.png" alt="Screenshot of the REST API reference page of the obop documentation, captured from a local build of the site." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The REST API reference, captured from a local build of the site. A real page, not a design preview.</figcaption>
 </figure>
 

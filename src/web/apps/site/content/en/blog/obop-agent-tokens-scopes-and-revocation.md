@@ -54,7 +54,7 @@ obop agent-token alice --scopes base.user,crm.user --label triage-bot
 The login that gives the session token lasts 12 hours. If two-factor sign-in is on for the account, the login first answers with an `mfa_required` challenge; see the [two-factor page](/docs/concepts/two-factor-authentication/). The [REST reference](/docs/reference/rest-api/) and the [CLI reference](/docs/reference/cli/) cover the rest. The earlier post on [one command through three doors](/blog/one-command-three-doors-cli-rest-mcp/) shows how all three reach the same commands.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/obop-agent-tokens-scopes-and-revocation/docs-create-agent-token-page.png" alt="Screenshot of the Create an agent token page of the obop documentation, captured from a local build of the website: the heading, the list of what a token is and the start of the section on choosing scopes." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/obop-agent-tokens-scopes-and-revocation/docs-create-agent-token-page.png" alt="Screenshot of the Create an agent token page of the obop documentation, captured from a local build of the website: the heading, the list of what a token is and the start of the section on choosing scopes." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The create an agent token page in the docs, captured from a local build. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -82,7 +82,7 @@ The [safety page](/docs/agents/safety/) gives the order. The owner revokes the t
 Then review what the token did. The docs are honest here: records changed by an agent are not yet marked as such in the interface, so you compare against backups and the approvals you granted. The security log shows when a token was created and revoked, with its label and groups. An audit view of what an agent did is on the [roadmap](/roadmap/), not built. Prevention is cheaper: keep the token in an environment variable or secret store, never in a repository or a prompt, make one token per agent and per task, and give each only the scopes it needs. The principle is old and general; Wikipedia describes the [principle of least privilege](https://en.wikipedia.org/wiki/Principle_of_least_privilege), and obop builds its token rules around it.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/obop-agent-tokens-scopes-and-revocation/docs-safety-best-practices-page.png" alt="Screenshot of the Safety best practices page of the obop documentation, captured from a local build of the website: the heading, the advice to give the least that works and the start of the section on one token per agent." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/obop-agent-tokens-scopes-and-revocation/docs-safety-best-practices-page.png" alt="Screenshot of the Safety best practices page of the obop documentation, captured from a local build of the website: the heading, the advice to give the least that works and the start of the section on one token per agent." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The safety best practices page in the docs, captured locally. A real page, not a design preview.</figcaption>
 </figure>
 

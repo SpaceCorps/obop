@@ -18,7 +18,7 @@ Das Backoffice von obop hat einen KI-Assistenten. Er gehört wie alles andere in
 Öffnen Sie ihn mit der Schaltfläche _KI-Assistent_ in der oberen Leiste oder mit Strg+J (Cmd+J auf einem Mac), und schreiben Sie, was Sie wissen möchten oder was geschehen soll.
 
 <figure class="shot">
-<img src="/pictures/assistant/chat.de.png" alt="Der Assistent im Backoffice. Eine Person fragt, welche Leads noch offen sind, und bekommt eine Liste mit vier Leads und ihrer Summe. Dann bittet sie um einen neuen Lead für ein Café, und eine Karte sagt, dass diese Änderung auf Genehmigung wartet." width="640" height="760" loading="lazy">
+<img src="/pictures/assistant/chat.de.png" alt="Der Assistent im Backoffice. Eine Person fragt, welche Leads noch offen sind, und bekommt eine Liste mit vier Leads und ihrer Summe. Dann bittet sie um einen neuen Lead für ein Café, und eine Karte sagt, dass diese Änderung auf Genehmigung wartet." width="640" height="880" loading="lazy">
 <figcaption>Das echte Backoffice mit Beispieldaten. Die Antworten in diesem Bild stammen aus einem Skript, nicht von einem KI-Modell.</figcaption>
 </figure>
 
@@ -43,7 +43,7 @@ Ein Administrator wählt unter _Anpassen, KI_ eine von vier Stufen für die ganz
 </div>
 
 <figure class="shot">
-<img src="/pictures/assistant/levels.de.png" alt="Die KI-Seite unter Anpassen: ein Schalter, der den Assistenten einschaltet, und ein Schieberegler mit den vier Stufen Nur lesen, Lesen und entwerfen, Assistent und Voll. Er steht auf Assistent." width="688" height="442" loading="lazy">
+<img src="/pictures/assistant/levels.de.png" alt="Die KI-Seite unter Anpassen: ein Schalter, der den Assistenten einschaltet, und ein Schieberegler mit den vier Stufen Nur lesen, Lesen und entwerfen, Assistent und Voll. Er steht auf Assistent." width="672" height="256" loading="lazy">
 <figcaption>Die vier Stufen unter Anpassen.</figcaption>
 </figure>
 

@@ -118,8 +118,9 @@ function startModel(talk: Talk) {
       };
       const last = body.messages?.at(-1)?.content;
       const asked = JSON.stringify(body.messages ?? []);
+      const answered = Array.isArray(last) && last.some((b) => b.type === "tool_result");
       let content: object[];
-      if (Array.isArray(last)) {
+      if (answered) {
         // The tool has answered, and every open lead must be in what it said. The words are those of
         // `TALK`, with the sum of the sample leads.
         const said = last.map((b: { content?: unknown }) => String(b.content ?? "")).join("");
@@ -130,7 +131,7 @@ function startModel(talk: Talk) {
           for (const l of LEADS.filter((x) => !x.moves.includes("mark_won")))
             if (!said.includes(l.title)) throw new Error(`the tool did not list ${l.title}`);
       } else {
-        const [name, input] = String(last).includes(talk.order)
+        const [name, input] = JSON.stringify(last ?? "").includes(talk.order)
           ? ["lead__create", { title: talk.title, expected_revenue_minor: 480_000 }]
           : ["lead__list", {}];
         // With many tools the assistant is given only `call_tool` to reach one.
@@ -150,7 +151,7 @@ function startModel(talk: Talk) {
       res.end(
         JSON.stringify({
           content,
-          stop_reason: Array.isArray(last) ? "end_turn" : "tool_use",
+          stop_reason: answered ? "end_turn" : "tool_use",
           usage: { input_tokens: 40, output_tokens: 12 },
         }),
       );
@@ -297,7 +298,7 @@ async function take(lang: string, talk: Talk) {
     await page.getByText("Fleet telematics").first().waitFor();
 
     // The chat: a question that reads, and a change that waits.
-    await page.keyboard.press("ControlOrMeta+j");
+    await page.locator("button.ai-entry").click();
     const sheet = page.locator("[role=dialog].ai-sheet");
     const composer = sheet.locator("textarea");
     const sum = new Intl.NumberFormat(lang, { maximumFractionDigits: 0 }).format(OPEN_EUR);
@@ -311,8 +312,21 @@ async function take(lang: string, talk: Talk) {
     await card.waitFor();
     await sheet.getByText(talk.proposed).waitFor();
     await composer.blur();
-    await fit(page, sheet, 760, sheet.locator(".ai-msg").last(), sheet.locator(".ai-composer"));
+    await fit(page, sheet, 880, sheet.locator(".ai-msg").last(), sheet.locator(".ai-composer"));
     await shoot(page, sheet, "chat", lang);
+
+    if (lang === "en") {
+      const full = await context.newPage();
+      await full.goto("/#/ai");
+      await full.locator(".ai-page textarea").waitFor();
+      await full.getByText(talk.ask.slice(0, 20), { exact: false }).first().click();
+      await full.locator(".ai-page a.ai-proposal").waitFor();
+      await atRest(full);
+      await full.screenshot({
+        path: join(out, "../../blog/the-ai-agent-inside-obop/ai-panel-chat-and-proposal.png"),
+      });
+      await full.close();
+    }
 
     // The request in the approvals inbox, where only a person decides.
     await card.click();
@@ -320,13 +334,19 @@ async function take(lang: string, talk: Talk) {
     await request.getByRole("button", { name: tr(lang, "Approve and create") }).waitFor();
     await fit(page, request, 420, request.locator(".appr-who"), request.locator(".appr-foot"));
     await shoot(page, request, "approval", lang);
+    if (lang === "en") {
+      await page.screenshot({
+        path: join(out, "../../blog/the-ai-agent-inside-obop/approvals-inbox-agent-request.png"),
+      });
+    }
 
     // The four levels, in Customize.
     await page.setViewportSize(WINDOW);
     await page.goto("/#/customize/ai?tab=ai");
-    const levels = page.locator(".ai-settings");
+    const levels = page.locator(".ai-settings .ai-step");
     await levels.getByRole("slider").waitFor();
-    await shoot(page, levels, "levels", lang, 24);
+    await levels.evaluate((e) => e.scrollIntoView({ block: "center" }));
+    await shoot(page, levels, "levels", lang, 16);
   } finally {
     await browser.close();
     server.kill();

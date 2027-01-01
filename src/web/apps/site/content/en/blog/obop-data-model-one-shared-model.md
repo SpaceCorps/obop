@@ -29,7 +29,7 @@ group = "assets.manager"
 Two rules are worth noting. First, the description and the class are not optional: the install check refuses a field without them, and `class = "none"` has to be written out to say that a field is neither personal nor sensitive. Second, `group` decides who sees the field. A person who holds only `assets.user` does not see `purchase_price` at all; it is absent from `/api/meta` and from reads. The default group of a field is the model's `read_group`. The [permission groups page](/docs/concepts/permission-groups/) explains the model-level groups.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/obop-data-model-one-shared-model/docs-module-manifest-page.png" alt="Screenshot of the Module manifest reference page of the obop documentation, captured from a local build of the website: the heading and the first tables describing the keys of a module file." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/obop-data-model-one-shared-model/docs-module-manifest-page.png" alt="Screenshot of the Module manifest reference page of the obop documentation, captured from a local build of the website: the heading and the first tables describing the keys of a module file." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The module manifest reference in the docs, captured from a local build. A real page, not a design preview.</figcaption>
 </figure>
 
@@ -71,7 +71,7 @@ Three limits come straight from the docs.
 The architecture notes in [docs/ARCHITECTURE.md](https://github.com/SpaceCorps/obop/blob/main/docs/ARCHITECTURE.md) explain how the kernel crates fit around this registry, and the [README](https://github.com/SpaceCorps/obop/blob/main/README.md) gives the project's own summary. A third-party video on the general idea of primary and foreign keys is [What is a Foreign Key Constraint? Understanding Primary & Foreign Keys](https://www.youtube.com/watch?v=5kiMg7GXAsY) from CockroachDB. It is about relational databases in general, not about obop.
 
 <figure style="margin:1.5rem 0">
-<img src="/blog/obop-data-model-one-shared-model/docs-apps-and-modules-page.png" alt="Screenshot of the Apps and modules page of the obop documentation, captured from a local build of the website: the heading, what a module declares and the list of generated commands." width="1100" height="800" loading="lazy" style="max-width:100%;height:auto">
+<img src="/blog/obop-data-model-one-shared-model/docs-apps-and-modules-page.png" alt="Screenshot of the Apps and modules page of the obop documentation, captured from a local build of the website: the heading, what a module declares and the list of generated commands." width="1376" height="880" loading="lazy" style="max-width:100%;height:auto">
 <figcaption>The apps and modules page in the docs, captured locally. A real page, not a design preview.</figcaption>
 </figure>
 

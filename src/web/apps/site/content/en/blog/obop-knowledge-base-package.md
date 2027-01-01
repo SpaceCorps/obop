@@ -28,7 +28,7 @@ It adds the groups `knowledge.user` and `knowledge.manager`. You can also pick i
 An article is draft, published or archived. A manager publishes a draft, and obop stamps the publish date the first time. Only the server sets that date. A manager can unpublish an article back to draft, or archive one that is out of date. No step brings an archived article back, so the screen asks before it does that.
 
 <figure>
-<img src="/blog/obop-knowledge-base-package/kanban.png" alt="Real screenshot of the articles board on a local build with sample data: draft, published and archived columns, with a Publish button on the drafts." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/obop-knowledge-base-package/kanban.png" alt="Real screenshot of the articles board on a local build with sample data: draft, published and archived columns, with a Publish button on the drafts." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of sample articles grouped by state.</figcaption>
 </figure>
 
@@ -39,14 +39,14 @@ The board groups articles by state, and there are quick filters for published an
 Keep the top level short. A handbook, a set of service procedures and a page per team is a good start. Put each child under its parent, and use the order number to control the sequence of siblings.
 
 <figure>
-<img src="/blog/obop-knowledge-base-package/list.png" alt="Real screenshot of the article list on a local build with sample data: titles shown with their parent path, parent article, visibility and state columns." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/obop-knowledge-base-package/list.png" alt="Real screenshot of the article list on a local build with sample data: titles shown with their parent path, parent article, visibility and state columns." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the list, which shows each article's path.</figcaption>
 </figure>
 
 Tags are one text field, not a separate list, so agree on spellings early. Use the search box and filters to find articles. The list can be exported as CSV, and the same data is in the [REST API](/blog/obop-rest-api-and-openapi/).
 
 <figure>
-<img src="/blog/obop-knowledge-base-package/article.png" alt="Real screenshot of an article open beside the list on a local build: its state, parent article and a Markdown preview of the body." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/obop-knowledge-base-package/article.png" alt="Real screenshot of an article open beside the list on a local build: its state, parent article and a Markdown preview of the body." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a sample procedure with its Markdown preview.</figcaption>
 </figure>
 

@@ -148,8 +148,8 @@
     "apps": [
       "hr",
       "field_service",
-      "inventory",
-      "expenses"
+      "expenses",
+      "equipment"
     ]
   },
   "gardening": {
@@ -159,8 +159,7 @@
       "hr",
       "planning",
       "field_service",
-      "inventory",
-      "purchase"
+      "equipment"
     ]
   },
   "property-owner-association": {
@@ -346,8 +345,8 @@
     "apps": [
       "hr",
       "field_service",
-      "inventory",
-      "expenses"
+      "expenses",
+      "equipment"
     ]
   },
   "it-hardware-and-support": {
@@ -387,7 +386,7 @@
       "hr",
       "planning",
       "field_service",
-      "inventory"
+      "equipment"
     ]
   },
   "hvac-services": {
@@ -598,9 +597,10 @@
     "name": "Library",
     "group": "Arts & Culture",
     "apps": [
-      "inventory",
-      "purchase",
-      "appointments"
+      "appointments",
+      "hr",
+      "equipment",
+      "planning"
     ]
   },
   "museum": {
@@ -628,8 +628,9 @@
     "group": "Arts & Culture",
     "apps": [
       "appointments",
-      "inventory",
-      "manufacturing"
+      "hr",
+      "equipment",
+      "planning"
     ]
   },
   "driving-school": {
@@ -705,8 +706,8 @@
     "apps": [
       "hr",
       "planning",
-      "inventory",
-      "expenses"
+      "expenses",
+      "equipment"
     ]
   },
   "team-sports-club": {
@@ -766,8 +767,9 @@
     "group": "Health & Fitness",
     "apps": [
       "appointments",
-      "inventory",
-      "pos"
+      "hr",
+      "equipment",
+      "planning"
     ]
   },
   "physical-therapy": {
@@ -777,7 +779,7 @@
       "appointments",
       "hr",
       "planning",
-      "inventory"
+      "equipment"
     ]
   },
   "veterinary-clinic": {
@@ -787,8 +789,7 @@
       "appointments",
       "hr",
       "planning",
-      "inventory",
-      "purchase"
+      "equipment"
     ]
   },
   "bowling-alley": {
@@ -839,7 +840,7 @@
       "appointments",
       "hr",
       "field_service",
-      "inventory"
+      "equipment"
     ]
   },
   "nightclub": {
@@ -857,9 +858,9 @@
     "group": "Leisure & Travel",
     "apps": [
       "appointments",
-      "inventory",
       "hr",
-      "field_service"
+      "field_service",
+      "equipment"
     ]
   },
   "spa-resort": {
@@ -939,8 +940,8 @@
     "apps": [
       "projects",
       "appointments",
-      "inventory",
-      "purchase"
+      "hr",
+      "equipment"
     ]
   },
   "machine-tool-rental": {
@@ -950,7 +951,7 @@
       "appointments",
       "hr",
       "field_service",
-      "inventory"
+      "equipment"
     ]
   },
   "car-dealership": {

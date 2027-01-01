@@ -24,14 +24,14 @@ A shift with no employee is an open shift. That makes an unfilled slot something
 The Shifts page opens on a week plan: a row for open shifts, a row for each employee and a column for each day. A click on an empty cell starts a shift for that person and day.
 
 <figure>
-<img src="/blog/shift-planning-in-obop/week.png" alt="Real screenshot of the week plan on a local build with sample data: an open shift on Saturday and shifts for two invented employees, marked confirmed, published or not published." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/shift-planning-in-obop/week.png" alt="Real screenshot of the week plan on a local build with sample data: an open shift on Saturday and shifts for two invented employees, marked confirmed, published or not published." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the week plan for one invented week.</figcaption>
 </figure>
 
 The colour and label show the state. The header counts the shifts, the open ones and the ones not yet published. There is also a list view and a calendar, with quick filters for open shifts, not published and coming up.
 
 <figure>
-<img src="/blog/shift-planning-in-obop/list.png" alt="Real screenshot of the shift list on a local build with sample data: five shifts with day, start, end and state." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/shift-planning-in-obop/list.png" alt="Real screenshot of the shift list on a local build with sample data: five shifts with day, start, end and state." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of the same shifts as a list.</figcaption>
 </figure>
 
@@ -60,7 +60,7 @@ Confirmation also needs care. The description says the employee confirms, but th
 A template stores a name, an optional role and start and end times. No action creates a shift from it. Use templates as a written list of your usual patterns, and type the shifts.
 
 <figure>
-<img src="/blog/shift-planning-in-obop/templates.png" alt="Real screenshot of the shift template list on a local build with sample data: one morning template for the front desk from 08:00 to 12:00." width="1200" height="750" style="max-width:100%;height:auto">
+<img src="/blog/shift-planning-in-obop/templates.png" alt="Real screenshot of the shift template list on a local build with sample data: one morning template for the front desk from 08:00 to 12:00." width="1920" height="1140" style="max-width:100%;height:auto">
 <figcaption>Screenshot of a shift template. It does not create shifts.</figcaption>
 </figure>
 
