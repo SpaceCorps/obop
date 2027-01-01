@@ -1,0 +1,15 @@
+[package]
+name = "obop-outbound-limit-tests"
+description = "Tests of the request limit of obop-outbound: 20 MiB for mail, 1 MiB for the rest"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dev-dependencies]
+obop-outbound = { path = "../obop-outbound" }
+
+[lints]
+workspace = true

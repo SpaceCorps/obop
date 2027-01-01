@@ -267,6 +267,9 @@ pub const CALL_TIMEOUT_CEILING: Duration = Duration::from_secs(60);
 /// The largest response a call may be given room for when its caller asks for more than the
 /// client's own cap.
 pub const CALL_RESPONSE_CEILING: usize = 16 * 1024 * 1024;
+/// The largest request body of [`Client::send_mail`]: a mail message with its attached files, as it
+/// is encoded for the provider. Every other call keeps the client's own `max_request`.
+pub const MAIL_REQUEST_CEILING: usize = 20 * 1024 * 1024;
 
 /// Limits for one call, opt in: `None` keeps the client's own (see [`Client::send_with`]).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -605,14 +608,37 @@ impl Client {
         self.send_timed(req, limit.min(self.cfg.timeout), self.cfg.max_response)
     }
 
+    /// Send a mail message to a provider. Only this call takes a request body of up to
+    /// [`MAIL_REQUEST_CEILING`] (20 MiB) and has [`CALL_TIMEOUT_CEILING`] (a minute) to move it; the
+    /// response cap and every rule about the address are those of [`Client::send`]. It is for mail
+    /// alone: a caller with another kind of request uses [`Client::send`].
+    pub fn send_mail(&self, req: Request) -> Result<Response, NetError> {
+        self.send_capped(
+            req,
+            CALL_TIMEOUT_CEILING,
+            MAIL_REQUEST_CEILING,
+            self.cfg.max_response,
+        )
+    }
+
     fn send_timed(
         &self,
         req: Request,
         timeout: Duration,
         max_response: usize,
     ) -> Result<Response, NetError> {
+        self.send_capped(req, timeout, self.cfg.max_request, max_response)
+    }
+
+    fn send_capped(
+        &self,
+        req: Request,
+        timeout: Duration,
+        max_request: usize,
+        max_response: usize,
+    ) -> Result<Response, NetError> {
         use std::io::Read as _;
-        let (mut resp, status, headers) = self.open_call(req, timeout)?;
+        let (mut resp, status, headers) = self.open_call(req, timeout, max_request)?;
         // ureq's limit counts the bytes that arrive. A compressed body unpacks to more, so what
         // is read from it is counted too.
         let mut body = Vec::new();
@@ -651,7 +677,7 @@ impl Client {
     ) -> Result<Streamed, NetError> {
         use std::io::Read as _;
         let (timeout, max_response) = self.effective(limits);
-        let (mut resp, status, headers) = self.open_call(req, timeout)?;
+        let (mut resp, status, headers) = self.open_call(req, timeout, self.cfg.max_request)?;
         let mut out = Streamed {
             status,
             headers,
@@ -704,12 +730,13 @@ impl Client {
 
     /// Everything of a call up to the first byte of the body: the vetting of the URL and the
     /// host, the one pinned connection, the status and the headers. A redirect is an error.
-    fn open_call(&self, req: Request, timeout: Duration) -> Result<Opened, NetError> {
-        if req
-            .body
-            .as_ref()
-            .is_some_and(|b| b.len() > self.cfg.max_request)
-        {
+    fn open_call(
+        &self,
+        req: Request,
+        timeout: Duration,
+        max_request: usize,
+    ) -> Result<Opened, NetError> {
+        if req.body.as_ref().is_some_and(|b| b.len() > max_request) {
             return Err(NetError::TooLarge("the request body"));
         }
         let v = self.vet(req.url, req.allowed_hosts)?;

@@ -2298,6 +2298,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-outbound-limit-tests"
+version = "0.2.7"
+dependencies = [
+ "obop-outbound",
+]
+
+[[package]]
 name = "obop-payments"
 version = "0.2.7"
 dependencies = [
