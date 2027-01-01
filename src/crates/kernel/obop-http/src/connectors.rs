@@ -164,32 +164,22 @@ fn page(title: &str, text: &str, back: Option<&str>, name: &str) -> Response {
         .into_response()
 }
 
-/// Bind the grant to the browser that started it as well as the account in PKCE state.
-/// A forwarded authorization link must never connect a different person's mailbox.
-pub async fn personal_google(
-    State(s): State<Arc<HttpState>>,
-    Query(q): Query<HashMap<String, String>>,
-    headers: HeaderMap,
-) -> Response {
-    blocking(move ||{
-        let brand=read_brand(&s);
-        let name=brand.brand().name();
-        let base=s.back_office.get().map_or("/",String::as_str).trim_end_matches('/');
-        let back=format!("{base}/#/customize/security");
-        let ok=if let (Some(rt),Some(state),Some(code))=(s.connectors.get(),q.get("state"),q.get("code")) {
-            let bound=headers.get(header::COOKIE).and_then(|v|v.to_str().ok()).is_some_and(|cookies|
-                cookies.split(';').any(|kv|kv.trim().strip_prefix("personal_google_state=")==Some(state.as_str())));
-            bound && !q.contains_key("error") && rt.personal_callback(state,code).is_ok()
-        }else{false};
-        if ok{page("Connected",&taking_you_back(name),Some(&back),name)}
-        else{page("Not connected","Start again from Security in the same browser and grant access to Gmail or Calendar.",Some(&back),name)}
-    }).await
+fn same_browser(headers: &HeaderMap, state: &str) -> bool {
+    headers.get_all(header::COOKIE).iter().any(|value| {
+        value.to_str().is_ok_and(|cookies| {
+            cookies
+                .split(';')
+                .any(|kv| kv.trim().strip_prefix("personal_google_state=") == Some(state))
+        })
+    })
 }
 
-/// `GET /oauth/callback?state=..&code=..`.
+/// Shared return page for connector and personal Google OAuth.
 pub async fn oauth_callback(
     State(s): State<Arc<HttpState>>,
     Query(q): Query<HashMap<String, String>>,
+    uri: axum::http::Uri,
+    headers: HeaderMap,
 ) -> Response {
     blocking(move || {
         // The brand this page shows, asked once and first: the callback writes (the state is
@@ -201,6 +191,24 @@ pub async fn oauth_callback(
             return json_response(StatusCode::NOT_FOUND, json!({"error": "not found"}));
         };
         let base = s.back_office.get().map_or("/", String::as_str).trim_end_matches('/');
+        if uri.path() == "/oauth/personal-google" {
+            // A forwarded consent link must not connect another person's mailbox.
+            // Check the initiating browser before consuming the single-use PKCE state.
+            let back = format!("{base}/#/customize/security");
+            if let (Some(state), Some(code)) = (q.get("state"), q.get("code"))
+                && !q.contains_key("error")
+                && same_browser(&headers, state)
+                && rt.personal_callback(state, code).is_ok()
+            {
+                return page("Connected", &taking_you_back(name), Some(&back), name);
+            }
+            return page(
+                "Not connected",
+                "Start again from Security in the same browser and grant access to Gmail or Calendar.",
+                Some(&back),
+                name,
+            );
+        }
         let back_page = |app: &str| format!("{base}/#/connectors/{app}");
         if q.contains_key("error") {
             // The person said no, or the provider failed. Say so without echoing its text.

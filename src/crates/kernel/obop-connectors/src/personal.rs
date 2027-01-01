@@ -90,13 +90,16 @@ fn credentials(rt: &Runtime, k: &str, f: &Fields) -> Result<Tokens, String> {
     Tokens::from_json(&serde_json::from_str(&raw).map_err(|_| RECONNECT)?)
         .ok_or_else(|| RECONNECT.into())
 }
-fn save(rt: &Runtime, k: &str, t: &Tokens) -> Result<(), String> {
+fn save(rt: &Runtime, k: &str, t: &Tokens, completing_consent: bool) -> Result<(), String> {
     let mut f = Fields::new();
     f.insert(
         "tokens".into(),
         rt.secrets.seal(k, &t.to_json().to_string()).into(),
     );
-    f.insert("pending".into(), J::Null);
+    // A background refresh must not cancel an in-progress reconnect.
+    if completing_consent {
+        f.insert("pending".into(), J::Null);
+    }
     if !rt.backend.update(TABLE, k, &f)? {
         return Err(RECONNECT.into());
     }
@@ -126,7 +129,7 @@ impl Runtime {
         {
             return Err(RECONNECT.into());
         }
-        save(self, &k, &t)?;
+        save(self, &k, &t, true)?;
         audit(self, &p.actor, "personal_google_connected");
         Ok(())
     }
@@ -187,7 +190,7 @@ impl Runtime {
             if fresh.scope.is_empty() {
                 fresh.scope = t.scope
             }
-            save(self, &k, &fresh)?;
+            save(self, &k, &fresh, false)?;
             if !granted(&fresh, scope) {
                 return Err(RECONNECT.into());
             }

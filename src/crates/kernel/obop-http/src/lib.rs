@@ -526,7 +526,7 @@ pub(crate) fn api_routes(state: Arc<HttpState>, not_found: brand::NotFound) -> R
             )),
         )
         .route("/oauth/callback", get(connectors::oauth_callback))
-        .route("/oauth/personal-google", get(connectors::personal_google))
+        .route("/oauth/personal-google", get(connectors::oauth_callback))
         .route("/hooks/observe.js", get(observations::script))
         .route("/hooks/observe/{source}", post(observations::receive).layer(axum::extract::DefaultBodyLimit::max(4096)))
         .route(
