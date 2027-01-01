@@ -1,6 +1,6 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { OPENAPI_PATH, OPENAPI_SOURCE, publishOpenApi } from "./openapi.ts";
 
@@ -22,7 +22,7 @@ afterEach(() => {
 describe("the published OpenAPI document", () => {
   test("is valid JSON and the same bytes as the committed document", () => {
     const file = publishOpenApi(scratch());
-    expect(file.endsWith(OPENAPI_PATH)).toBe(true);
+    expect(file.split(sep).join("/").endsWith(OPENAPI_PATH)).toBe(true);
     const published = readFileSync(file);
     expect(published.equals(readFileSync(OPENAPI_SOURCE))).toBe(true);
     const doc = JSON.parse(published.toString("utf8"));
