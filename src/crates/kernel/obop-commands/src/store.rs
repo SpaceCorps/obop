@@ -20,6 +20,41 @@ pub struct Store {
     routes: Arc<Routed>,
 }
 
+// Only constrained, unclassified business fields can be retained as values.
+// In particular, never keep an extra copy of free text, files or references.
+fn keeps_history_values(field: &FieldDef) -> bool {
+    field.class == Some(obop_types::DataClass::None)
+        && !field.personal_data
+        && field.computed.is_none()
+        && matches!(
+            field.kind,
+            FieldKind::Select(_) | FieldKind::Bool | FieldKind::Number
+        )
+}
+
+/// Recheck the current definition before returning a stored change to a reader
+/// or the business export. A field may have changed kind or classification.
+/// The caller must first check the reader's access to the record and field.
+pub fn visible_history_values(field: &FieldDef, change: &serde_json::Value) -> bool {
+    let Some(sides) = change.as_object() else {
+        return false;
+    };
+    keeps_history_values(field)
+        && !sides.is_empty()
+        && sides.iter().all(|(key, value)| {
+            matches!(key.as_str(), "a" | "b")
+                && (value.is_null()
+                    || match &field.kind {
+                        FieldKind::Select(options) => {
+                            value.as_str().is_some_and(|s| options.contains(&s))
+                        }
+                        FieldKind::Number => value.is_i64(),
+                        FieldKind::Bool => value.is_boolean(),
+                        _ => false,
+                    })
+        })
+}
+
 impl Default for Store {
     fn default() -> Self {
         Self::new()
@@ -487,12 +522,17 @@ impl Dispatcher {
                 && def.is_generated_command("history");
             def.ext.history.enabled = compatible && def.ext.history.off_reason.is_none();
             if compatible {
-                // Keep system fields internal. Keep only the fact of a field change so
-                // erasing a record leaves no second copy of its contents.
+                // Storage redacts everything outside this allowlist by default.
                 store.backend.track(
                     def.name,
                     obop_storage::Track {
                         history: def.history_on(),
+                        fields: def
+                            .fields
+                            .iter()
+                            .filter(|f| keeps_history_values(f))
+                            .map(|f| (f.name.to_owned(), obop_storage::Treat::Plain))
+                            .collect(),
                         preserve_nulls: true,
                         retention_days: def.ext.history.retention_days,
                         ..Default::default()
@@ -737,7 +777,57 @@ mod tests {
     }
 
     #[test]
-    fn record_history_uses_the_caller_and_only_stores_changed_field_names() {
+    fn history_exposes_only_permitted_structured_business_values() {
+        let (d, store, u) = setup();
+        let made = deal(
+            &d,
+            &u,
+            vec![("stage", Value::text("new")), ("qty", Value::Int(0))],
+        )
+        .unwrap();
+        let id = id_of(&made).unwrap();
+        let by_id = || vec![("id", Value::text(&id))];
+        let mut edit = by_id();
+        edit.extend([
+            ("title", Value::text("private")),
+            ("stage", Value::text("won")),
+            ("qty", Value::Int(1)),
+            ("won", Value::Bool(false)),
+        ]);
+        call(&d, &u, "deal.update", edit).unwrap();
+        let history = call(&d, &u, "deal.history", by_id()).unwrap().to_json();
+        assert_eq!(
+            history[0]["values"],
+            serde_json::json!({
+                "stage": {"before":"new", "after":"won"},
+                "qty": {"before":0, "after":1},
+                "won": {"after":false}
+            })
+        );
+        let agent = Principal::agent("u/agent", &["t.user"], &["t.user"]);
+        let masked = call(&d, &agent, "deal.history", by_id()).unwrap().to_json();
+        assert_eq!(masked[0]["values"], serde_json::json!({}));
+        let rows = store
+            .backend
+            .history(&obop_storage::HistoryQuery::of("deal", &id, 1))
+            .unwrap();
+        assert_eq!(
+            rows[0].changed["title"],
+            serde_json::json!({"t":"redacted"})
+        );
+        let change = &rows[0].changed["stage"];
+        let mut field = f("stage").select(&["new", "won"]);
+        assert!(visible_history_values(&field, change));
+        field.personal_data = true;
+        assert!(!visible_history_values(&field, change));
+        assert!(!visible_history_values(
+            &f("stage").select(&["unknown"]),
+            change
+        ));
+    }
+
+    #[test]
+    fn record_history_uses_the_caller_and_redacts_private_values() {
         let (d, store, u) = setup_with_notes(FieldDef::new(
             "notes",
             "Private notes",

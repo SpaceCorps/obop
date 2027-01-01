@@ -66,3 +66,64 @@ it("loads changes on demand, retries the same cursor and clears the previous rec
   expect(box.textContent).toContain("No changes recorded yet.");
   act(() => root.unmount());
 });
+
+it("shows localized changes including zero, false and a cleared value, and keeps private fields name-only", async () => {
+  const box = document.createElement("div");
+  const root = createRoot(box);
+  const model = {
+    name: "lead",
+    fields: [
+      {
+        name: "stage",
+        kind: "select",
+        option_labels: { pending: { en: "Awaiting review" }, closed: { en: "Won" } },
+      },
+      { name: "active", kind: "bool" },
+      { name: "quantity", kind: "number" },
+      { name: "priority", kind: "number" },
+      { name: "score", kind: "number" },
+      { name: "name", kind: "text" },
+      { name: "category", kind: "select", personal_data: true },
+      { name: "flag", kind: "bool", masked: true },
+    ],
+  } as unknown as ModelMeta;
+  const value = [
+    {
+      seq: 1,
+      at: "2027-01-01T10:00:00Z",
+      op: "update",
+      actor: "Alice",
+      agent: false,
+      changed: [
+        "stage",
+        "active",
+        "quantity",
+        "priority",
+        "score",
+        "name",
+        "category",
+        "flag",
+        "removed",
+      ],
+      values: {
+        stage: { before: "pending", after: "closed" },
+        active: { before: false, after: true },
+        quantity: { before: 0, after: 12 },
+        priority: { before: 3, after: null },
+        score: { after: 0 },
+        name: { after: "sensitive" },
+        category: { before: "sensitive" },
+        flag: { after: false },
+        removed: { after: "sensitive" },
+        unlisted: { after: "sensitive" },
+      },
+    },
+  ];
+  vi.stubGlobal("fetch", async () => Response.json({ value, denied: [] }));
+  await act(async () => root.render(<RecordHistory model={model} row={{ id: "one" }} />));
+  await act(async () => box.querySelector("button")?.click());
+  expect(box.querySelector(".fvalue")?.textContent).toBe(
+    "Updated · Stage (Awaiting review → Won), Active (No → Yes), Quantity (0 → 12), Priority (3 → —), Score (— → 0), Name, Category, Flag, Removed",
+  );
+  act(() => root.unmount());
+});

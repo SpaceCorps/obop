@@ -73,12 +73,6 @@ impl Schema {
         }
     }
 
-    fn accepts(&self, model: &str, field: &str) -> bool {
-        self.models
-            .get(model)
-            .is_some_and(|def| def.fields.iter().any(|f| f.name == field && allowed(f)))
-    }
-
     // Only registered data fields survive, even when a package upgrade changed a
     // classification. Never carry an envelope that a later restore might unseal.
     fn change(&self, rec: &Fields) -> Fields {
@@ -101,11 +95,17 @@ impl Schema {
         let mut changed = Fields::new();
         if let Some(values) = rec.get("changed").and_then(J::as_object) {
             for (name, value) in values {
-                if self.accepts(model, name) {
-                    let safe = if sealed(value) || value["t"] == "sealed" {
-                        json!({"t":"redacted"})
-                    } else {
+                if let Some(field) = self
+                    .models
+                    .get(model)
+                    .and_then(|def| def.fields.iter().find(|f| f.name == name && allowed(f)))
+                {
+                    let safe = if !sealed(value)
+                        && obop_commands::store::visible_history_values(field, value)
+                    {
                         value.clone()
+                    } else {
+                        json!({"t":"redacted"})
                     };
                     changed.insert(name.clone(), safe);
                 }

@@ -450,6 +450,7 @@ pub(crate) fn history(eng: &Engine, def: &ModelDef, input: &Value) -> R<Value> {
         entries
             .into_iter()
             .map(|row| {
+                let mut values = BTreeMap::new();
                 let changed: Vec<_> = def
                     .fields
                     .iter()
@@ -463,9 +464,22 @@ pub(crate) fn history(eng: &Engine, def: &ModelDef, input: &Value) -> R<Value> {
                             })
                             && row.changed.contains_key(f.name)
                     })
-                    .map(|f| f.name)
+                    .map(|f| {
+                        let change = &row.changed[f.name];
+                        if !actor.agent && crate::store::visible_history_values(f, change) {
+                            let mut pair = BTreeMap::new();
+                            for (key, name) in [("b", "before"), ("a", "after")] {
+                                if let Some(value) = change.get(key) {
+                                    pair.insert(name, value);
+                                }
+                            }
+                            values.insert(f.name, pair);
+                        }
+                        f.name
+                    })
                     .collect();
                 Value::from_json(&serde_json::json!({
+                    "values": values,
                     "seq": row.seq, "at": row.at, "actor": row.actor, "op": row.op,
                     "changed": changed, "row_version": row.row_version,
                     "agent": row.via.get("agent"), "surface": row.via.get("surface"),

@@ -2487,7 +2487,7 @@ impl Dispatcher {
         }
         let mut denied = Vec::new();
         let value = match out {
-            // History projects only permitted changed field names, never stored values.
+            // The history handler filters fields and typed changes. Agents receive names only.
             Value::List(mut entries) if c.generated && c.id.ends_with(".history") => {
                 if p.kind == PrincipalKind::Agent {
                     for entry in &mut entries {

@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 import { t, useI18n } from "@obop/ui";
-import { call, type ModelMeta, type Row } from "./api.ts";
+import { call, type FieldMeta, type ModelMeta, type Row } from "./api.ts";
 import { useData } from "./data.tsx";
-import { fieldTitleByName } from "./labels.ts";
+import { integer, optionLabel } from "./format.ts";
+import { fieldTitle, fieldTitleByName } from "./labels.ts";
 import { Button, Icon } from "./ui.tsx";
 
+type Scalar = string | boolean | number | null;
 type Entry = {
   seq: number;
   at: string;
@@ -12,7 +14,27 @@ type Entry = {
   actor: string;
   agent: boolean;
   changed: string[];
+  values?: Record<string, { before?: Scalar; after?: Scalar }>;
 };
+
+function valueText(field: FieldMeta, value: Scalar | undefined): string | undefined {
+  if (field.kind === "select" && typeof value === "string") return optionLabel(value, field);
+  if (field.kind === "bool" && typeof value === "boolean") return value ? t("Yes") : t("No");
+  if (field.kind === "number" && Number.isSafeInteger(value)) return integer(value);
+  return undefined;
+}
+
+function changedField(name: string, entry: Entry, fields: FieldMeta[]) {
+  const field = fields.find((f) => f.name === name);
+  if (!field) return fieldTitleByName(name);
+  const title = fieldTitle(field);
+  const pair = entry.values?.[name];
+  if (!pair || field.personal_data || field.masked || field.class === "secret") return title;
+  const before = valueText(field, pair.before);
+  const after = valueText(field, pair.after);
+  if (before === undefined && after === undefined) return title;
+  return `${title} (${before ?? "—"} → ${after ?? "—"})`;
+}
 
 function change(op: string) {
   switch (op) {
@@ -84,7 +106,7 @@ function Changes({ model, row }: Props) {
     };
   }, [row, token, model.name, after, attempt]);
   return (
-    <div aria-busy={busy}>
+    <div className="stack" aria-busy={busy}>
       {entries.map((entry) => (
         <div className="field ro" key={entry.seq}>
           <div className="flabel">
@@ -96,7 +118,8 @@ function Changes({ model, row }: Props) {
           <div className="fvalue">
             {change(entry.op)}
             {entry.changed.length > 0 &&
-              " · " + entry.changed.map((name) => fieldTitleByName(name, model.fields)).join(", ")}
+              " · " +
+                entry.changed.map((name) => changedField(name, entry, model.fields)).join(", ")}
           </div>
         </div>
       ))}
