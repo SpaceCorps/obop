@@ -28,6 +28,7 @@ export const fr: Messages = {
     setup: "Montage",
     total: "Total",
     trial: "Essayer avec des données de démonstration",
+    cost: "Combien coûte l’auto-hébergement ?",
     mcp: "Connectez votre CRM via MCP",
   },
   tagline: "Une entreprise. Une plateforme.",

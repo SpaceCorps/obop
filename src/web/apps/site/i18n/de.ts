@@ -29,6 +29,7 @@ export const de: Messages = {
     setup: "Montage",
     total: "Summe",
     trial: "Mit Beispieldaten testen",
+    cost: "Was kostet der Betrieb auf dem eigenen Server?",
     mcp: "CRM über MCP verbinden",
   },
   tagline: "Ein Unternehmen. Eine Plattform.",

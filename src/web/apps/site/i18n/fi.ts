@@ -28,6 +28,7 @@ export const fi: Messages = {
     setup: "Asennus",
     total: "Yhteensä",
     trial: "Kokeile esimerkkitiedoilla",
+    cost: "Mitä käyttö omalla palvelimella maksaa?",
     mcp: "Yhdistä CRM MCP:n kautta",
   },
   tagline: "Yksi yritys. Yksi alusta.",

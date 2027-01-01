@@ -44,6 +44,7 @@ export interface Messages {
     setup: string;
     total: string;
     trial: string;
+    cost: string;
     mcp: string;
   };
   description: string;

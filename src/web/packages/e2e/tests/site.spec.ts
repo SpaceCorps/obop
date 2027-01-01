@@ -271,6 +271,10 @@ test.describe("website without JavaScript", () => {
       const trial = example.getByRole("link", { name: m.discovery.trial, exact: true });
       await expect(trial).toHaveAttribute("href", "/app/");
       await expect(trial).toHaveAttribute("target", "_self");
+      await expect(example.getByRole("link", { name: m.discovery.cost })).toHaveAttribute(
+        "href",
+        `${prefix}/pricing/`,
+      );
       await expect(example.locator(".crm-links a").last()).toHaveAttribute("href", guide);
       await page.goto(`${base()}${guide}`);
       await expect(page.locator("main")).toContainText("invoice__post");

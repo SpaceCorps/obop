@@ -32,6 +32,7 @@ export const en: Messages = {
     setup: "Assembly",
     total: "Total",
     trial: "Try with sample data",
+    cost: "What does self-hosting cost?",
     mcp: "Connect your CRM over MCP",
   },
   tagline: "One business. One platform.",

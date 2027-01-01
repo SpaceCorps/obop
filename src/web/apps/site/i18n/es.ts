@@ -28,6 +28,7 @@ export const es: Messages = {
     setup: "Montaje",
     total: "Total",
     trial: "Probar con datos de ejemplo",
+    cost: "¿Cuánto cuesta alojar obop en mi servidor?",
     mcp: "Conecta tu CRM por MCP",
   },
   tagline: "Una empresa. Una plataforma.",

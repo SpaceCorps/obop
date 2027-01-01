@@ -28,6 +28,7 @@ export const sv: Messages = {
     setup: "Montering",
     total: "Totalt",
     trial: "Prova med exempeldata",
+    cost: "Vad kostar det att köra obop på egen server?",
     mcp: "Anslut ditt CRM via MCP",
   },
   tagline: "Ett företag. En plattform.",
