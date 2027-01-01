@@ -26,6 +26,14 @@ pub enum Effect {
 /// The effect of the command `id` (`model.command`). A command that is not known to be a read or
 /// a draft is a commit: the safe reading.
 pub fn effect_of(id: &str, needs_approval: bool) -> Effect {
+    if matches!(
+        id,
+        "personal_google.gmail_search"
+            | "personal_google.gmail_read"
+            | "personal_google.calendar_events"
+    ) {
+        return Effect::Read;
+    }
     let cmd = id.split_once('.').map_or("", |(_, c)| c);
     match cmd {
         "get" | "list" | "search" | "history" => Effect::Read,

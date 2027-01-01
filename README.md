@@ -119,6 +119,8 @@ Specifications include proposals. The [decision register](docs/DECISIONS.md) tak
 
 ## Licence and contributing
 
+A small team at SpaceCorps and [community contributors](https://github.com/SpaceCorps/obop/graphs/contributors) build obop with help from AI agents. The project is self-funded.
+
 obop is free to self-host under the [GNU Affero General Public License, version 3 only](LICENSE) (`AGPL-3.0-only`). There are no per-user fees or paid software editions. Odoo is a functional reference for this independent, clean-room implementation.
 
 When distributing binaries, provide corresponding source as required by section 6. If people use your modified version over a network, prominently offer them the corresponding source for that version at no charge under section 13.

@@ -1,4 +1,4 @@
-import type { Locator, Page } from "@playwright/test";
+import { errors, type Locator, type Page } from "@playwright/test";
 import { platformUrl } from "../support/env.ts";
 import { expect, test } from "../support/fixtures.ts";
 
@@ -13,10 +13,25 @@ const CAP = 1920;
 const WIDE = { width: 3440, height: 1440 };
 
 async function box(l: Locator) {
-  await expect(l).toBeVisible();
-  const b = await l.boundingBox();
-  expect(b).not.toBeNull();
-  return b!;
+  // Responsive shell rendering can replace a visible locator between the visibility
+  // check and its geometry read. Retry the fresh locator, not a stale ElementHandle.
+  const found: { box: Awaited<ReturnType<Locator["boundingBox"]>> } = { box: null };
+  await expect
+    .poll(
+      async () => {
+        found.box = null;
+        if (!(await l.isVisible())) return null;
+        try {
+          found.box = await l.boundingBox({ timeout: 250 });
+        } catch (error) {
+          if (!(error instanceof errors.TimeoutError)) throw error;
+        }
+        return found.box;
+      },
+      { timeout: 7000 },
+    )
+    .not.toBeNull();
+  return found.box!;
 }
 
 /** Every box is inside the centred column of `CAP` px of a window `width` wide. */

@@ -2674,7 +2674,15 @@ impl Installer {
                         .iter()
                         .map(|(a, b)| (a.clone(), b.clone()))
                         .collect(),
-                    ui: Default::default(),
+                    supported_modules: l
+                        .supported_modules
+                        .iter()
+                        .map(|(a, b)| (a.clone(), b.clone()))
+                        .collect(),
+                    ui: obop_registry::ModuleUi {
+                        home: None,
+                        launcher: l.launcher,
+                    },
                     origin: Default::default(),
                 };
                 // For a listing, "update available" compares the installed version to the
@@ -2893,6 +2901,15 @@ pub fn admin_module() -> Module {
                 "dependencies",
                 "Dependencies with their requirement and how each stands (a list)",
             ),
+            list(
+                "supported_modules",
+                "Optional integrations with their version requirements and compatibility (a list)",
+            ),
+            f(
+                "launcher",
+                "Whether the module has a standalone launcher app",
+            )
+            .kind(FieldKind::Bool),
             list(
                 "dependents",
                 "Ids of the installed modules that need this one (a list)",

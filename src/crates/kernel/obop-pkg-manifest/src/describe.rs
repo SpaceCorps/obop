@@ -8,6 +8,7 @@
 //! { "schema_version": 1,
 //!   "packages": [ { "id", "name", "version", "requires_core", "description",
 //!                   "dependencies": [ { "id", "requires" } ],
+//!                   "supported_modules": [ { "id", "requires" } ], "launcher": boolean|null,
 //!                   "models": [ { "name", "description", "read_group", "write_group",
 //!                                 "state_field": string|null,
 //!                                 "actions": [ { "name", "permission_group", "needs_approval",
@@ -45,6 +46,8 @@ pub struct PackageD {
     pub requires_core: String,
     pub description: String,
     pub dependencies: Vec<DependencyD>,
+    pub supported_modules: Vec<DependencyD>,
+    pub launcher: Option<bool>,
     pub models: Vec<ModelD>,
 }
 
@@ -137,6 +140,16 @@ fn package(m: &Module) -> PackageD {
                 requires: req.clone(),
             })
             .collect(),
+        supported_modules: m
+            .meta
+            .supported_modules
+            .iter()
+            .map(|(id, req)| DependencyD {
+                id: id.clone(),
+                requires: req.clone(),
+            })
+            .collect(),
+        launcher: m.meta.ui.launcher,
         models: m.models.iter().map(model).collect(),
     }
 }

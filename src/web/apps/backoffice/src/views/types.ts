@@ -40,6 +40,8 @@ export type ViewProps = {
   moveState: (id: string, field: string, to: string) => Promise<Wording | null | "unsaved">;
   /** The server's total for the current search (the length of `rows` when the page is everything). */
   total: number;
+  /** `rows` and `total` are still those of the search before this one, which is being loaded. */
+  stale?: boolean;
   /** Paging of the list: present only where the list pages. */
   pager?: {
     offset: number;

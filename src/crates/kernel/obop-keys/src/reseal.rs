@@ -78,6 +78,11 @@ pub const FIELDS: &[SealedField] = &[
         purpose: Purpose::VaultConnection,
     },
     SealedField {
+        model: "connector_personal_google",
+        field: "tokens",
+        purpose: Purpose::WithId(""),
+    },
+    SealedField {
         model: "connector_oauth_state",
         field: "verifier",
         purpose: Purpose::WithId("oauth-state:"),

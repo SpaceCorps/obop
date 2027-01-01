@@ -1,4 +1,14 @@
 {
+  "Gmail and Google Calendar": "Gmail y Google Calendar",
+  "Connect Google": "Conectar Google",
+  "Reconnect Google": "Volver a conectar Google",
+  "Disconnect Google": "Desconectar Google",
+  "Connect your own Google account to search invoices and check your schedule in chat.": "Conecta tu cuenta de Google para buscar facturas y consultar tu agenda en el chat.",
+  "Read-only access. The assistant sends requested emails, attachment text and event details to the configured AI service. Answers can remain in chat history.": "Solo lectura. El asistente envía los correos solicitados, el texto de los adjuntos y los datos de los eventos al servicio de IA configurado. Las respuestas pueden quedar en el historial del chat.",
+  "Gmail connected": "Gmail conectado",
+  "Primary calendar connected": "Calendario principal conectado",
+  "Remove access at Google": "Revocar el acceso en Google",
+  "Could not start Google consent. Try again.": "No se pudo iniciar la autorización de Google. Vuelve a intentarlo.",
   " Show records.": " Mostrar registros.",
   "Payment details": "Datos de pago",
   "Total excluding VAT": "Total sin IVA",
@@ -3747,6 +3757,7 @@
   "Change Microsoft sign-in": "Cambiar el inicio de sesión con Microsoft",
   "Change settings": "Cambiar ajustes",
   "Client secret": "Secreto de cliente",
+  "Copy key": "Copiar clave",
   "Copy redirect address": "Copiar la dirección de redirección",
   "Copy the API key into the field below. On your own DocuSeal server, find it under “Settings”, then “API”.": "Copia la clave de API en el campo de abajo. En tu propio servidor de DocuSeal la encontrarás en «Settings» y luego «API».",
   "Could not bind the account.": "No se pudo vincular la cuenta.",
@@ -4170,5 +4181,9 @@
   "Connect a model service below and switch a model on.": "Conecte abajo un servicio de modelos y active un modelo.",
   "Attach files": "Adjuntar archivos",
   "Attached files, saved in Documents:": "Archivos adjuntos, guardados en Documentos:",
-  "Remove {name}": "Quitar {name}"
+  "Remove {name}": "Quitar {name}",
+  "Extension": "Extensión",
+  "Optional integrations": "Integraciones opcionales",
+  "Optional integrations do not install or require another module.": "Las integraciones opcionales no instalan ni requieren otro módulo.",
+  "Works with {modules}": "Funciona con {modules}"
 }

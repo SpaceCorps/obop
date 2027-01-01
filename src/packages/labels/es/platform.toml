@@ -178,6 +178,14 @@ description = "Indica si el núcleo en ejecución cumple el requisito de núcleo
 label = "Dependencias"
 description = "Dependencias con su requisito y cómo está cada una (una lista)"
 
+[labels.es.model.module.field.supported_modules]
+label = "Integraciones opcionales"
+description = "Integraciones opcionales con sus requisitos de versión y compatibilidad (una lista)"
+
+[labels.es.model.module.field.launcher]
+label = "Aplicación independiente"
+description = "Si el módulo tiene una aplicación independiente en el iniciador"
+
 [labels.es.model.module.field.dependents]
 label = "Requerido por"
 description = "ID de los módulos instalados que necesitan este (una lista)"
@@ -273,6 +281,14 @@ description = "Indica si el núcleo en ejecución cumple el requisito de núcleo
 [labels.es.model.marketplace_listing.field.dependencies]
 label = "Dependencias"
 description = "Dependencias con su requisito y cómo está cada una (una lista)"
+
+[labels.es.model.marketplace_listing.field.supported_modules]
+label = "Integraciones opcionales"
+description = "Integraciones opcionales con sus requisitos de versión y compatibilidad (una lista)"
+
+[labels.es.model.marketplace_listing.field.launcher]
+label = "Aplicación independiente"
+description = "Si el módulo tiene una aplicación independiente en el iniciador"
 
 [labels.es.model.marketplace_listing.field.dependents]
 label = "Requerido por"

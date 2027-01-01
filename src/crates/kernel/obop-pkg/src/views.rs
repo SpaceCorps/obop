@@ -46,8 +46,10 @@ impl Ctx<'_> {
     }
 
     /// How one dependency stands today. The interface derives the chip from these facts.
-    fn dependency(&self, id: &str, requirement: &str) -> Value {
-        let req = Req::parse(requirement).unwrap_or_else(|_| Req::any());
+    fn dependency(&self, id: &str, requirement: &str, optional: bool) -> Value {
+        let parsed = Req::parse(requirement);
+        let valid = parsed.is_ok() || !optional;
+        let req = parsed.unwrap_or_else(|_| Req::any());
         let builtin = self.builtin.iter().any(|m| m.id == id);
         let installed = if builtin {
             Some(self.core.clone())
@@ -80,7 +82,7 @@ impl Ctx<'_> {
             ),
             (
                 "satisfied",
-                Value::Bool(installed.as_ref().is_some_and(|v| req.matches(v))),
+                Value::Bool(valid && installed.as_ref().is_some_and(|v| req.matches(v))),
             ),
             (
                 "available_version",
@@ -90,9 +92,9 @@ impl Ctx<'_> {
             ),
             (
                 "available_satisfies",
-                Value::Bool(available.as_ref().is_some_and(|v| req.matches(v))),
+                Value::Bool(valid && available.as_ref().is_some_and(|v| req.matches(v))),
             ),
-            ("optional", Value::Bool(false)),
+            ("optional", Value::Bool(optional)),
         ])
     }
 
@@ -169,10 +171,20 @@ pub fn put_meta(
         Value::List(
             meta.dependencies
                 .iter()
-                .map(|(d, r)| ctx.dependency(d, r))
+                .map(|(d, r)| ctx.dependency(d, r, false))
                 .collect(),
         ),
     );
+    put(
+        "supported_modules",
+        Value::List(
+            meta.supported_modules
+                .iter()
+                .map(|(d, r)| ctx.dependency(d, r, true))
+                .collect(),
+        ),
+    );
+    put("launcher", Value::Bool(meta.ui.launcher.unwrap_or(true)));
     put("dependents", texts(&ctx.dependents(id)));
     let newer = ctx.offered.get(id).and_then(|l| {
         let offered = Version::parse(&l.version).ok()?;
@@ -382,7 +394,7 @@ pub fn plan_value(plan: &Plan, root: &str, ctx: &Ctx<'_>, manifest_warnings: &[S
                             s.manifest
                                 .requirements()
                                 .iter()
-                                .map(|r| ctx.dependency(&r.id, r.req.as_str()))
+                                .map(|r| ctx.dependency(&r.id, r.req.as_str(), false))
                                 .collect(),
                         ),
                     ),

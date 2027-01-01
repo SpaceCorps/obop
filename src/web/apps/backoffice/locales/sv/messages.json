@@ -1,4 +1,14 @@
 {
+  "Gmail and Google Calendar": "Gmail och Google Kalender",
+  "Connect Google": "Anslut Google",
+  "Reconnect Google": "Anslut Google igen",
+  "Disconnect Google": "Koppla från Google",
+  "Connect your own Google account to search invoices and check your schedule in chat.": "Anslut ditt Google-konto för att söka efter fakturor och kolla kalendern i chatten.",
+  "Read-only access. The assistant sends requested emails, attachment text and event details to the configured AI service. Answers can remain in chat history.": "Endast läsåtkomst. Assistenten skickar efterfrågade mejl, text i bilagor och uppgifter om händelser till den valda AI-tjänsten. Svar kan finnas kvar i chatthistoriken.",
+  "Gmail connected": "Gmail anslutet",
+  "Primary calendar connected": "Primär kalender ansluten",
+  "Remove access at Google": "Ta bort åtkomst hos Google",
+  "Could not start Google consent. Try again.": "Det gick inte att starta Googles godkännande. Försök igen.",
   " Show records.": " Visa poster.",
   "Payment details": "Betalningsuppgifter",
   "Total excluding VAT": "Summa exklusive moms",
@@ -3747,6 +3757,7 @@
   "Change Microsoft sign-in": "Ändra Microsoft-inloggning",
   "Change settings": "Ändra inställningar",
   "Client secret": "Klienthemlighet",
+  "Copy key": "Kopiera nyckel",
   "Copy redirect address": "Kopiera omdirigeringsadressen",
   "Copy the API key into the field below. On your own DocuSeal server, find it under “Settings”, then “API”.": "Kopiera API-nyckeln till fältet nedan. På din egen DocuSeal-server hittar du den under ”Settings” och sedan ”API”.",
   "Could not bind the account.": "Kontot kunde inte kopplas.",
@@ -4170,5 +4181,9 @@
   "Connect a model service below and switch a model on.": "Anslut en modelltjänst nedan och slå på en modell.",
   "Attach files": "Bifoga filer",
   "Attached files, saved in Documents:": "Bifogade filer, sparade i Dokument:",
-  "Remove {name}": "Ta bort {name}"
+  "Remove {name}": "Ta bort {name}",
+  "Extension": "Tillägg",
+  "Optional integrations": "Valfria integrationer",
+  "Optional integrations do not install or require another module.": "Valfria integrationer installerar eller kräver inte någon annan modul.",
+  "Works with {modules}": "Fungerar med {modules}"
 }

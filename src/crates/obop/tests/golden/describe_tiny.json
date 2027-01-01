@@ -13,6 +13,8 @@
           "requires": "^0.2"
         }
       ],
+      "supported_modules": [],
+      "launcher": null,
       "models": [
         {
           "name": "tiny_item",

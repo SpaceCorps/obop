@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button, Dialog, Input, Notice, Select, Textarea, t } from "@obop/ui";
+import { Button, CopyButton, Dialog, Input, Notice, Select, Textarea, t } from "@obop/ui";
 import type { Source } from "./model.ts";
 import { useData } from "../data.tsx";
 import { call } from "../api.ts";
@@ -169,7 +169,17 @@ export function Connect({
                 </>
               )}
             </div>
-            {secret && <Input readOnly label={t("Write key · shown once")} value={secret} />}
+            {secret && (
+              <div className="obs-row">
+                <Input
+                  className="grow"
+                  readOnly
+                  label={t("Write key · shown once")}
+                  value={secret}
+                />
+                <CopyButton text={secret} label={t("Copy key")} />
+              </div>
+            )}
             <Textarea
               label={t("Record a sample (JSON)")}
               value={sample}

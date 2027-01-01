@@ -32,6 +32,7 @@ pub mod ingress;
 pub use obop_assistant_flow as assistant;
 pub use obop_connector_core::{model, oauth, policy, queue, secretbox, util, webhook};
 pub use obop_outbound::net;
+pub mod personal;
 pub mod pull;
 pub mod register;
 pub mod runtime;

@@ -212,6 +212,10 @@ struct Registered {
 
 impl Registered {
     fn visible_to(&self, p: &Principal) -> bool {
+        let assistant = p.kind == PrincipalKind::Agent && p.id.ends_with(ASSISTANT_OF);
+        if self.model == "personal_google" && !(p.is_person() || assistant) {
+            return false;
+        }
         (!p.chat_only() && !self.person_only.load(std::sync::atomic::Ordering::Relaxed))
             || p.is_person()
             || p.delegated_chat(&self.id)
@@ -2778,6 +2782,31 @@ impl Dispatcher {
                     let class = def.class.unwrap_or(obop_types::DataClass::Secret);
                     match mode_for(p.kind, class, def.personal_data) {
                         MaskMode::Allow => {
+                            shaped.insert(k, v);
+                        }
+                        // The person explicitly granted their in-app assistant access to
+                        // these Google results. Never expose them to delegated agents.
+                        MaskMode::Mask
+                            if model == "personal_google"
+                                && p.kind == PrincipalKind::Agent
+                                && p.id.ends_with(ASSISTANT_OF)
+                                && matches!(
+                                    command.id.as_str(),
+                                    "personal_google.gmail_search"
+                                        | "personal_google.gmail_read"
+                                        | "personal_google.calendar_events"
+                                )
+                                && matches!(
+                                    k.as_str(),
+                                    "rows"
+                                        | "next"
+                                        | "subject"
+                                        | "date"
+                                        | "from"
+                                        | "parts"
+                                        | "events"
+                                ) =>
+                        {
                             shaped.insert(k, v);
                         }
                         // Delegated chat handlers return the stored transcript, never values

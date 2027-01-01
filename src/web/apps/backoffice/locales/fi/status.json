@@ -1,4 +1,14 @@
 {
+  "Gmail and Google Calendar": "machine-drafted",
+  "Connect Google": "machine-drafted",
+  "Reconnect Google": "machine-drafted",
+  "Disconnect Google": "machine-drafted",
+  "Connect your own Google account to search invoices and check your schedule in chat.": "machine-drafted",
+  "Read-only access. The assistant sends requested emails, attachment text and event details to the configured AI service. Answers can remain in chat history.": "machine-drafted",
+  "Gmail connected": "machine-drafted",
+  "Primary calendar connected": "machine-drafted",
+  "Remove access at Google": "machine-drafted",
+  "Could not start Google consent. Try again.": "machine-drafted",
   " Show records.": "machine-drafted",
   "Payment details": "machine-drafted",
   "Total excluding VAT": "machine-drafted",
@@ -3747,6 +3757,7 @@
   "Change Microsoft sign-in": "machine-drafted",
   "Change settings": "machine-drafted",
   "Client secret": "machine-drafted",
+  "Copy key": "machine-drafted",
   "Copy redirect address": "machine-drafted",
   "Copy the API key into the field below. On your own DocuSeal server, find it under “Settings”, then “API”.": "machine-drafted",
   "Could not bind the account.": "machine-drafted",
@@ -4170,5 +4181,9 @@
   "Connect a model service below and switch a model on.": "machine-drafted",
   "Attach files": "machine-drafted",
   "Attached files, saved in Documents:": "machine-drafted",
-  "Remove {name}": "machine-drafted"
+  "Remove {name}": "machine-drafted",
+  "Extension": "machine-drafted",
+  "Optional integrations": "machine-drafted",
+  "Optional integrations do not install or require another module.": "machine-drafted",
+  "Works with {modules}": "machine-drafted"
 }
