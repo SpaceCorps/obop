@@ -191,10 +191,10 @@ const ownership = [
             }}
           </p>
           <dl>
-            <div v-for="(server, i) in servers(m).slice(0, 3)" :key="server.team">
+            <div v-for="(server, i) in servers(m)" :key="server.team">
               <dt>
-                <span>{{ m.pricing.team }} · {{ server.team }}</span>
-                <small>{{ m.pricing.traffic }} · {{ server.traffic }}</small>
+                <span>{{ server.name }}</span>
+                <small>{{ server.credits }} {{ m.pricing.tokens }}</small>
               </dt>
               <dd>{{ server.price }}{{ m.pricing.plans[i + 1]?.period }}</dd>
             </div>

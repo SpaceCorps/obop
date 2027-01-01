@@ -21,7 +21,7 @@ export function hostedPlans(w: HostingWords): Plan[] {
   return [
     w.selfHost,
     ...HOSTING.servers.map((s) => ({
-      name: `${s.vcpu} vCPU · ${s.ramGb} ${w.unit} RAM`,
+      name: s.name,
       price: w.eur(s.eur),
       period: w.period,
       blurb: w.serverBlurb,

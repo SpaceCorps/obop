@@ -108,20 +108,19 @@ export function pricingMirror(m: Messages): string {
     "",
     `### ${p.serverTitle}`,
     "",
-    p.guidance,
     p.basis,
     p.usage,
     "",
   ];
   servers(m).forEach((s) =>
     out.push(
-      `- **${p.team} ${s.team}** · ${p.traffic} ${s.traffic} · ${p.perPerson} ${s.perPerson} · ${p.coverage} ≈ ${Math.floor(s.tokens / rates.regular)} · ${s.vcpu} vCPU · ${s.ram} RAM · ${s.storage} NVMe · ${s.tokens} ${p.tokens} · ${s.price}${period}`,
+      `- **${s.name}** · ${p.team} ${s.team} · ${p.traffic} ${s.traffic} · ${p.perPerson} ${s.perPerson} · ${p.coverage} ≈ ${Math.floor(s.credits / rates.regular)} · ${s.vcpu} vCPU · ${s.ram} RAM · ${s.storage} NVMe · ${s.credits} ${p.tokens} · ${s.price}${period}`,
     ),
   );
   out.push("", p.note, "", `### ${p.aiTitle} (${p.optional})`, "", p.aiLead, "");
   for (const a of additions)
     out.push(
-      `- ≈ ${Math.floor(a.tokens / rates.regular)} ${p.more} · +${a.tokens} ${p.tokens} · $${a.usd}${period}`,
+      `- ≈ ${Math.floor(a.credits / rates.regular)} ${p.more} · +${a.credits} ${p.tokens} · $${a.usd} (${p.oneTime})${a.discount ? ` · −${a.discount}%` : ""}`,
     );
   out.push(
     "",

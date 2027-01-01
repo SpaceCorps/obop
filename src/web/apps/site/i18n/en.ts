@@ -295,9 +295,10 @@ export const en: Messages = {
     ownGuide: "Set up your AI connection",
     hosted: "Managed hosting",
     hostedLead:
-      "One server for your team, with no per-user fees. Each plan includes AI tokens every month at no extra charge.",
+      "Each server includes monthly credits for the whole team. No per-user fees. Prices exclude VAT.",
     serverTitle: "Compare monthly prices",
-    guidance: "One monthly price for your whole team, with shared AI included. No per-user fees.",
+    guidance:
+      "Each server includes monthly credits for the whole team. No per-user fees. Prices exclude VAT.",
     staff: "Team members",
     clients: "Clients or visitors per month",
     visitorsHint: "Count people who use your portal or website. Skip contacts you only store.",
@@ -311,9 +312,9 @@ export const en: Messages = {
     regular: "Regular",
     daily: "Daily",
     usage:
-      "Monthly estimates assume 1 obop token per occasional AI user, 2 for regular use and 5 for daily use. Actual use varies by task.",
+      "Monthly estimates use 1 credit per person for occasional use, 2 for regular use and 5 for daily use. Actual costs depend on the model and task.",
     more: "more AI users",
-    details: "Server details and AI tokens",
+    details: "Server details and AI credits",
     basis:
       "Each average uses the example team in that row. Team sizes and traffic are estimates for steady usage. Peaks may need more capacity.",
     invalid: "Enter whole numbers with at least one team member and zero or more visitors.",
@@ -324,17 +325,19 @@ export const en: Messages = {
     enough: "Enough for the whole team at this pace.",
     shortfall: "Additional people to cover if everyone uses AI",
     recommended: "Recommended",
-    tokens: "AI tokens",
-    includedTokens: "AI tokens included",
+    tokens: "AI credits",
+    includedTokens: "Included credits",
     monthly: "Monthly",
-    aiTitle: "Need more AI?",
+    aiTitle: "AI credit packs",
     optional: "Optional",
-    aiLead: "Add more shared AI each month. These estimates follow the usage level you selected.",
+    aiLead: "Select packs to estimate a one-time top-up in USD. Prices exclude VAT.",
     estimate: "Monthly estimate",
-    extra: "Extra tokens",
-    total: "Total AI tokens",
-    enterprise: "Enterprise",
-    custom: "Custom pricing for teams that need more capacity or a tailored token allowance.",
+    extra: "Extra credits",
+    total: "Total AI credits",
+    enterprise: "Business",
+    oneTime: "One-time purchase",
+    custom:
+      "Add a custom agreement to any Team plan. Get help with setup, troubleshooting and custom modules for $200 per hour plus VAT.",
     selfHostTitle: "Free self-hosting",
     unit: "GB",
     plans: hostedPlans({
@@ -370,11 +373,11 @@ export const en: Messages = {
     faq: [
       {
         q: "What does each server include?",
-        a: `A dedicated server runs obop and PostgreSQL for your team. All sizes include ${HOSTING.servers[0].storageGb} GB of NVMe storage, all apps and a monthly token allowance. There are no per-user fees.`,
+        a: `A dedicated server runs obop and PostgreSQL for your team. All sizes include ${HOSTING.servers[0].storageGb} GB of NVMe storage, all apps and a monthly AI credit allowance. There are no per-user fees.`,
       },
       {
-        q: "How do AI tokens work?",
-        a: "Your team shares the tokens included with your server. An optional subscription adds tokens each month. The allowances shown here are estimates and may change before launch.",
+        q: "How do AI credits work?",
+        a: "Every $1 of model API usage costs 2 credits. Your team shares the monthly allowance. Included credits reset at renewal. Purchased credits carry over.",
       },
     ],
     cta: "Run it yourself",
