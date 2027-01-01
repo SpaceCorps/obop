@@ -37,7 +37,7 @@ Yes, as one text file. A package can declare computed totals, numbered fields an
 
 ### Can my app calculate totals?
 
-Yes, simple ones. A field can be computed from the record's own fields and its lines, for example `sum(lines.amount)` or `quantity * unit_price`, and cannot then be edited. Packages are declarative on purpose, so administrators can install them safely: the expression language is deliberately small and cannot call anything. CEL expressions and WebAssembly extensions are planned.
+Yes, simple ones. A field can be computed from the record's own fields and its lines, for example `sum(lines.amount)` or `quantity * unit_price`, and cannot then be edited. Computed fields use a small expression language without external calls. A WebAssembly check runs as a separate command with an explicit operator grant.
 
 ### What happens to my data if I uninstall an app?
 

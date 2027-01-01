@@ -655,6 +655,10 @@ mod tests {
     }
 
     fn setup() -> (Dispatcher, Store, Principal) {
+        setup_with_notes(f("notes"))
+    }
+
+    fn setup_with_notes(notes: FieldDef) -> (Dispatcher, Store, Principal) {
         let model = |name, fields| ModelDef {
             name,
             description: "d",
@@ -674,7 +678,7 @@ mod tests {
                     "deal",
                     vec![
                         f("title").required(),
-                        f("notes").kind(FieldKind::LongText),
+                        notes.kind(FieldKind::LongText),
                         f("qty").kind(FieldKind::Number),
                         f("price").kind(FieldKind::Money),
                         f("due").kind(FieldKind::Date),
@@ -722,7 +726,13 @@ mod tests {
 
     #[test]
     fn record_history_uses_the_caller_and_only_stores_changed_field_names() {
-        let (d, store, u) = setup();
+        let (d, store, u) = setup_with_notes(FieldDef::new(
+            "notes",
+            "Private notes",
+            DataClass::ConfidentialHr,
+            true,
+            "t.user",
+        ));
         let made = deal(&d, &u, vec![]).unwrap();
         let id = id_of(&made).unwrap();
         let by_id = || vec![("id", Value::text(&id))];
@@ -752,6 +762,7 @@ mod tests {
         let agent = Principal::agent("u/agent", &["t.user"], &["t.user"]);
         let masked = call(&d, &agent, "deal.history", by_id()).unwrap().to_json();
         assert_ne!(masked[0]["actor"], "u");
+        assert_eq!(masked[0]["changed"], serde_json::json!([]));
         assert!(call(&d, &Principal::user("v", &[]), "deal.history", by_id()).is_err());
         assert!(
             call(

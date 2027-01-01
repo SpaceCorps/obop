@@ -441,6 +441,11 @@ pub(crate) fn history(eng: &Engine, def: &ModelDef, input: &Value) -> R<Value> {
         _ => return Err(missing()),
     }
     let entries = eng.backend().history(&q)?;
+    let kind = if actor.agent {
+        crate::PrincipalKind::Agent
+    } else {
+        crate::PrincipalKind::User
+    };
     Ok(Value::List(
         entries
             .into_iter()
@@ -450,8 +455,12 @@ pub(crate) fn history(eng: &Engine, def: &ModelDef, input: &Value) -> R<Value> {
                     .iter()
                     .filter(|f| {
                         actor.holds(f.permission_group)
-                            && f.class
-                                .is_some_and(|class| class != obop_types::DataClass::Secret)
+                            && f.class.is_some_and(|class| {
+                                !matches!(
+                                    crate::mode_for(kind, class, f.personal_data),
+                                    obop_types::MaskMode::Deny
+                                )
+                            })
                             && row.changed.contains_key(f.name)
                     })
                     .map(|f| f.name)

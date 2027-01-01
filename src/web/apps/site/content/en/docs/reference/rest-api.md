@@ -62,6 +62,14 @@ Every model gets these. For model `lead`:
 | `lead.bulk_upsert` | `rows` or `csv`, `key`, see below             | A report: how many were created, updated and unchanged, and the ids.                  |
 | `lead.bulk_delete` | `ids` or `rows`, `key`, see below             | A report: how many were deleted and how many were missing. Agents only propose it.    |
 
+## Read a record’s change history
+
+For a tracked model use `POST /api/lead/history` with `{"id":"…","limit":20}`. Entries come newest first. For the next page, send the last `seq` as `after`. The maximum page size is 200. You need read access to that record. Each entry describes who changed it and when, with the names of visible fields that changed. It omits their values.
+
+## Export a business
+
+The owner needs a personal session less than five minutes old and a direct `api.export_owner` grant. Call `POST /api/business/export` with `{}`. Poll `/api/business/status` with the returned `id`. Once ready, use `/api/business/download` with that `id` and `part` from zero through `chunks - 1`. Decode the base64 `data` of each response separately and concatenate the bytes in order. Check the archive against the returned SHA-256 digest. Use the same session throughout. The downloaded TAR contains sensitive data across roles and is unencrypted.
+
 ## Create many records
 
 `POST /api/{model}/bulk_create` creates up to 1,000 records in one call (an agent token needs the same scope as for `create`, and approval exactly where `create` would). Give `rows` or `csv`:

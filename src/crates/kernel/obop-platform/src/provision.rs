@@ -468,12 +468,21 @@ impl Local {
 
     // A name can be reused after deletion. Use a fresh directory and recovery key
     // per instance, independent of the control plane's secrets and copy targets.
-    fn backup_settings(&self) -> Result<Vec<(String, String)>, String> {
+    fn backup_settings(&self, instance: &str) -> Result<Vec<(String, String)>, String> {
         use std::io::Write;
         let Some((root, every)) = &self.backups else {
             return Ok(vec![]);
         };
-        let id = uuid::Uuid::now_v7().to_string();
+        // Preserve the link to the control plane record for a restore, and give
+        // a reprovisioning a fresh key without overwriting an earlier archive.
+        if instance.is_empty()
+            || !instance
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        {
+            return Err("invalid instance id for backups".into());
+        }
+        let id = format!("{instance}-{}", uuid::Uuid::now_v7());
         let dir = root.join(&id);
         std::fs::create_dir_all(root)
             .map_err(|e| format!("cannot prepare instance backups: {e}"))?;
@@ -600,7 +609,7 @@ impl Provisioner for Local {
             .map_err(|e| e.to_string())?
             .port();
         let addr = format!("127.0.0.1:{port}");
-        let mut env = self.backup_settings()?;
+        let mut env = self.backup_settings(&spec.id)?;
         if !spec.update_token.is_empty() && !spec.control_url.is_empty() {
             env.push(("OBOP_UPDATE_TOKEN".to_string(), spec.update_token.clone()));
             env.push(("OBOP_UPDATE_URL".to_string(), spec.control_url.clone()));
@@ -666,17 +675,19 @@ fn local_backup_keys_and_destinations_are_per_instance() {
     let data = std::env::temp_dir().join(format!("obop-instance-backup-{}", uuid::Uuid::now_v7()));
     std::fs::create_dir(&data).unwrap();
     let local = Local::new("obop".into(), data.clone(), None);
-    assert!(local.backup_settings().unwrap().is_empty());
+    assert!(local.backup_settings("a").unwrap().is_empty());
     let local = local.with_backups(data.join("archives"), "24h".into());
-    let instance = || {
+    let instance = |id| {
         local
-            .backup_settings()
+            .backup_settings(id)
             .unwrap()
             .into_iter()
             .collect::<BTreeMap<_, _>>()
     };
-    let a = instance();
-    let b = instance();
+    let a = instance("tenant-a");
+    let b = instance("tenant-b");
+    assert!(a["OBOP_BACKUP_DIR"].contains("tenant-a-"));
+    assert!(local.backup_settings("../other").is_err());
     assert!(a["OBOP_BACKUP_KEY"] != b["OBOP_BACKUP_KEY"]);
     assert_ne!(a["OBOP_BACKUP_DIR"], b["OBOP_BACKUP_DIR"]);
     for env in [a, b] {
