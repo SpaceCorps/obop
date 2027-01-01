@@ -21,6 +21,9 @@
   overflow: auto;
   overflow-wrap: anywhere;
 }
+.tc-side > * {
+  flex-shrink: 0;
+}
 .tc-settings {
   max-inline-size: 33rem;
 }

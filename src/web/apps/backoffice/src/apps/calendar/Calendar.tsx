@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Notice, t } from "@obop/ui";
+import { Button, Notice, t, tx } from "@obop/ui";
 import { call } from "../../api.ts";
 import { useData } from "../../data.tsx";
 import { fromZonedInput, toZonedInput, epochToInstant } from "../../instants.ts";
@@ -63,7 +63,7 @@ export default function Calendar({ page }: { page: string }) {
     };
   }, [token, refresh]);
   return (
-    <section className="main panel team-calendar" aria-label={t("Calendar")}>
+    <section className="main panel team-calendar" aria-label={tx("app", "Calendar")}>
       {error && (
         <Notice tone="danger">
           {error}
@@ -367,7 +367,13 @@ function Schedule({ team, settings }: { team: boolean; settings: Settings }) {
                 <Button
                   disabled={busy}
                   onClick={async () => {
-                    if (await confirm(t("Cancel this meeting for everyone?"), t("Cancel meeting")))
+                    if (
+                      await confirm(
+                        t("Cancel this meeting for everyone?"),
+                        t("Cancel meeting"),
+                        t("Back"),
+                      )
+                    )
                       void write("cancel", { id: chosen.details?.id });
                   }}
                 >

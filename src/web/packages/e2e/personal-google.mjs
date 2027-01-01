@@ -292,7 +292,11 @@ try {
   await page.getByLabel("First day", { exact: true }).fill(day);
   await page.locator(".tc-entry").filter({ hasText: "Design review" }).click();
   await page.getByRole("button", { name: "Cancel meeting" }).click();
-  await page.getByRole("dialog").getByRole("button", { name: "Cancel meeting" }).click();
+  const cancelled = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/calendar/cancel" && response.ok(),
+  );
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel meeting" }).click();
+  await cancelled;
   await page.locator(".tc-entry").filter({ hasText: "Equipment check" }).waitFor();
   assert.equal((await calendar(bob, "week", { day, duration: 30 })).value.agenda.length, 0);
   await page.goto(origin + "/#/customize/security");
