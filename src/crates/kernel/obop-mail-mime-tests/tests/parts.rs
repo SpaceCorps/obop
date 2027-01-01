@@ -152,10 +152,13 @@ fn boundaries_are_new_in_every_message_and_in_no_content() {
     assert!(first.iter().all(|b| !second.contains(b)));
 }
 
+/// One value of a message changed.
+type Change = Box<dyn Fn(&mut Message)>;
+
 #[test]
 fn a_line_break_in_any_given_value_is_refused() {
     let bad = "x\r\nBcc: someone@example.net";
-    let cases: [(&str, Box<dyn Fn(&mut Message)>); 14] = [
+    let cases: [(&str, Change); 14] = [
         ("from name", Box::new(|m| m.from_name = bad.into())),
         ("from", Box::new(|m| m.from = bad.into())),
         ("to", Box::new(|m| m.to.push(bad.into()))),
