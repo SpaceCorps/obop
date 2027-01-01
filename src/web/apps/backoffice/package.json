@@ -8,6 +8,7 @@
     "@obop/host-bridge": "workspace:*",
     "@obop/trip-core": "workspace:*",
     "@obop/ui": "workspace:*",
+    "@zumer/snapdom": "3.10.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

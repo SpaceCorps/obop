@@ -22,6 +22,7 @@ import { MailTab } from "./mail/MailTab.tsx";
 import { BuildTab } from "./ModuleBuilder.tsx";
 import { SecurityTab } from "./Security.tsx";
 import { AiSettings } from "./ai/AiSettings.tsx";
+import { About } from "./about/About.tsx";
 import { UpdatesPage } from "./updates/UpdatesPage.tsx";
 import {
   PRODUCT_DOC_TABS,
@@ -196,6 +197,7 @@ export function Customize(p: Props) {
           {tab === "modules" && (
             <ModulesPage view={view} guideHref={GUIDE_LINK} goBuild={() => p.go("build")} />
           )}
+          {tab === "about" && <About {...p} />}
           {tab === "updates" && <UpdatesPage token={p.token} notify={p.notify} />}
           {tab === "build" && <BuildTab {...p} />}
           {tab === "security" && <SecurityTab {...p} />}

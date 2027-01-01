@@ -58,6 +58,21 @@ const ADMIN =
 
 const ALLOWED: Allowed[] = [
   {
+    file: `${BO}/about/releases.ts`,
+    text: "SpaceCorps/obop",
+    why: "The public repository where the reporter explicitly chooses to share a report.",
+  },
+  {
+    file: `${BO}/about/releases.ts`,
+    text: "spacecorps-obop.sliplane.app",
+    why: "Exact host of the SpaceCorps installation where the reporting shortcut defaults on.",
+  },
+  {
+    file: `${BO}/about/About.tsx`,
+    text: "obop",
+    why: "The About page identifies the underlying software and its licence.",
+  },
+  {
     file: `${BO}/Customize.tsx`,
     text: "obop.dev",
     why: "Identifies the optional website palette. Instances hiding the product documentation show its colour name instead.",

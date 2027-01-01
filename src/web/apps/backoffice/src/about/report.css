@@ -1,0 +1,69 @@
+.dialog.bug-report {
+  inline-size: min(66rem, 96vw);
+  max-inline-size: 96vw;
+}
+.bug-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+}
+.bug-tools > :last-child:not(:only-child) {
+  margin-inline-start: auto;
+}
+.bug-tools > .hint {
+  flex: 1 1 16rem;
+}
+.bug-preview {
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  max-block-size: 38dvh;
+  overflow: auto;
+  padding: var(--space-2);
+}
+.bug-preview canvas {
+  display: block;
+  max-inline-size: 100%;
+  margin-inline: auto;
+  cursor: crosshair;
+  touch-action: none;
+  box-shadow: 0 0 0 1px var(--border);
+}
+.bug-warning {
+  flex: 1 1 100%;
+  font-size: var(--text-sm);
+  background: var(--warning-soft);
+  color: var(--warning-ink);
+  padding: var(--space-3);
+  border-radius: var(--radius-md);
+  line-height: 1.45;
+}
+.bug-preview.zoom canvas {
+  max-block-size: none;
+  max-inline-size: none;
+}
+@media (max-width: 36rem) {
+  .bug-report .dialog-foot .btn {
+    white-space: normal;
+    block-size: auto;
+    min-block-size: var(--control-h);
+  }
+}
+
+.bug-report .dialog-foot {
+  flex-wrap: wrap;
+  max-block-size: 50dvh;
+  overflow: auto;
+}
+@media (min-width: 42rem) {
+  .bug-preview canvas {
+    max-block-size: 35dvh;
+  }
+}
+@media (max-width: 40rem) {
+  .dialog.bug-report {
+    inline-size: 100%;
+    max-inline-size: 100%;
+  }
+}

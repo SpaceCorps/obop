@@ -1,0 +1,86 @@
+.about-page {
+  max-inline-size: 64rem;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.about-product,
+.about-release {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-5);
+  justify-content: space-between;
+}
+.about-page summary {
+  font-weight: var(--weight-medium);
+  cursor: pointer;
+  padding-block: var(--space-3);
+}
+.about-page a {
+  color: var(--accent-ink);
+}
+.about-debug {
+  max-inline-size: 26rem;
+}
+.about-debug .hint,
+.about-product .hint {
+  margin-block-start: var(--space-2);
+}
+.about-version {
+  margin-inline-start: var(--space-2);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.about-release {
+  padding: var(--space-5);
+  background: var(--surface-2);
+  border-radius: var(--radius-lg);
+}
+.about-release > :first-child {
+  flex: 1 1 17rem;
+  min-inline-size: 0;
+}
+.about-release p {
+  line-height: 1.55;
+}
+.about-module {
+  border-block-start: 1px solid var(--border);
+}
+.about-notes {
+  white-space: pre-line;
+}
+.about-demo {
+  position: relative;
+  flex: 1 1 20rem;
+  padding: 0;
+  min-inline-size: 0;
+  border: 1px solid var(--border);
+  overflow: hidden;
+  border-radius: var(--radius-md);
+  cursor: zoom-in;
+}
+.about-demo .ico {
+  position: absolute;
+  inset-block-end: var(--space-2);
+  inset-inline-end: var(--space-2);
+  background: var(--surface);
+  color: var(--text);
+  border-radius: var(--radius-sm);
+}
+.about-demo img,
+.about-picture img {
+  display: block;
+  inline-size: 100%;
+}
+.dialog.about-picture {
+  inline-size: min(72rem, 96vw);
+  max-inline-size: 96vw;
+}
+
+.about-release .overline {
+  text-transform: none;
+}
+.about-release + .about-release {
+  margin-block-start: var(--space-3);
+}
