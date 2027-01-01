@@ -948,6 +948,7 @@ impl Installer {
         // on: a module of the program can no longer register under it (K57).
         let public = d.as_package(&module.id, || {
             d.register_crud(module, &self.store);
+            crate::extensions::register(&d, module, m, &self.store);
             self.ours
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -1062,6 +1063,7 @@ impl Installer {
             if s.action == StepAction::Skip {
                 continue;
             }
+            plan.warnings.extend(crate::extensions::review(&s.manifest, &*self.backend)?);
             match self.id_conflict(dispatcher.as_deref(), &s.id) {
                 Some(IdConflict::Program) => plan.blockers.push(resolve::Blocker {
                     module: s.id.clone(),
@@ -4719,10 +4721,25 @@ write_group = "gadget.manager"
             .install(&package("0.1.1", "created_at"), "upload", "root")
             .unwrap_err();
         assert!(e.contains("`created_at`"), "{e}");
+        let db = store.backend();
+        db.insert(
+            "gadget_item",
+            "one",
+            &[("created_at".to_owned(), J::from("legacy"))].into(),
+        )
+        .unwrap();
+        let upgrade = package("0.1.1", "recorded_at");
+        let advice = inst2.install(&upgrade, "upload", "root").unwrap_err();
+        let (_, step) = advice.split_once("[[migration]]").expect(&advice);
         let renamed = inst2
-            .install(&package("0.1.1", "recorded_at"), "upload", "root")
+            .install(&format!("{upgrade}\n[[migration]]{step}"), "upload", "root")
             .unwrap();
         assert_eq!(renamed.version, "0.1.1");
+        assert_eq!(
+            db.get("gadget_item", "one").unwrap().unwrap()["recorded_at"],
+            "legacy"
+        );
+        assert!(d2.only_reads("gadget_item.history"));
     }
 
     /// `history` became a generated command name (D75). A package that was installed with an

@@ -9,6 +9,8 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+base64 = "0.22"
+url = "2.5.8"
 obop-command-api.workspace = true
 obop-registry.workspace = true
 obop-storage.workspace = true

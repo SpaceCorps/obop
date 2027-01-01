@@ -650,6 +650,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "filetime"
+version = "0.2.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
+dependencies = [
+ "cfg-if",
+ "libc",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.14"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1485,6 +1495,7 @@ name = "obop"
 version = "0.2.7"
 dependencies = [
  "base",
+ "base64 0.22.1",
  "connectors",
  "crm",
  "invoicing",
@@ -1530,6 +1541,7 @@ dependencies = [
  "sales",
  "serde_json",
  "sha2",
+ "tar",
  "tokio",
  "ureq",
 ]
@@ -2194,12 +2206,15 @@ name = "obop-pkg"
 version = "0.2.7"
 dependencies = [
  "obop-commands",
+ "obop-connector-core",
  "obop-migrate",
+ "obop-outbound",
  "obop-pkg-catalog",
  "obop-pkg-manifest",
  "obop-registry",
  "obop-storage",
  "obop-types",
+ "serde",
  "serde_json",
  "toml",
 ]
@@ -2221,6 +2236,7 @@ dependencies = [
 name = "obop-pkg-manifest"
 version = "0.2.7"
 dependencies = [
+ "base64 0.22.1",
  "obop-command-api",
  "obop-registry",
  "obop-storage",
@@ -2229,6 +2245,7 @@ dependencies = [
  "serde",
  "serde_json",
  "toml",
+ "url",
 ]
 
 [[package]]
@@ -3160,6 +3177,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.9",
+]
+
+[[package]]
+name = "tar"
+version = "0.4.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
+dependencies = [
+ "filetime",
+ "libc",
 ]
 
 [[package]]

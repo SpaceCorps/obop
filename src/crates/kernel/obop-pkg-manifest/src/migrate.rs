@@ -883,6 +883,30 @@ pub fn plan_data(old: &Manifest, new: &Manifest, count: &dyn Fn(&str) -> usize) 
             c.resolved_by = Some(format!("no {} records exist yet", c.model));
             continue;
         }
+        if c.kind == "field_removed" && obop_registry::RESERVED_FIELDS.contains(&field.as_str()) {
+            // These names become system fields on the first write after upgrade.
+            // A confirmed drop would discard the package's original value.
+            let rename = steps
+                .iter()
+                .find(|s| s.model == c.model && s.field == field && s.op == "rename_field");
+            if let Some(step) = rename {
+                c.resolved_by = Some(step.summary());
+            } else {
+                let base = obop_registry::rename_hint(&field);
+                let mut to = base.to_owned();
+                for i in 2.. {
+                    if field_of(old, &c.model, &to).is_none() {
+                        break;
+                    }
+                    to = format!("{base}_{i}");
+                }
+                blockers.push(format!(
+                    "Rename {}.{field} to `{to}` in the model and its references. Preserve the existing values with this step:\n[[migration]]\nfrom = \"={}\"\nop = \"rename_field\"\nmodel = \"{}\"\nfield = \"{field}\"\nto = \"{to}\"",
+                    c.model, old.module.version, c.model
+                ));
+            }
+            continue;
+        }
         let resolver: Option<&Step> = match c.kind {
             "field_removed" => steps.iter().find(|s| {
                 s.model == c.model
@@ -944,6 +968,10 @@ pub fn plan_data(old: &Manifest, new: &Manifest, count: &dyn Fn(&str) -> usize) 
     // Steps that do not match anything in the old version are harmless but worth a word.
     for s in &steps {
         let old_has = field_of(old, &s.model, &s.field).is_some();
+        if !old_has && obop_registry::RESERVED_FIELDS.contains(&s.field.as_str()) {
+            blockers.push(format!("migration: {}.{} belongs to the platform in version {}. Restrict the migration to the old versions that declared this field", s.model, s.field, old.module.version));
+            continue;
+        }
         match s.op.as_str() {
             "rename_field" | "drop_field" if !old_has => warnings.push(format!(
                 "migration: {} has no field {} in version {}; the step does nothing",

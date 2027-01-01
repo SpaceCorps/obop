@@ -1,0 +1,18 @@
+[package]
+name = "obop-wasm-host"
+description = "Single-use Wasmtime host for obop extension components"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dependencies]
+wasmtime.workspace = true
+
+[dev-dependencies]
+wat = "1.254.2"
+
+[lints]
+workspace = true
