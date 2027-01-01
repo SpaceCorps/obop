@@ -344,6 +344,12 @@ async fn a_read_only_agent_is_offered_no_write_and_runs_none() {
             || ["__get", "__list", "__search"]
                 .iter()
                 .any(|x| name.ends_with(x))
+            || matches!(
+                name.as_str(),
+                "personal_google__gmail_read"
+                    | "personal_google__gmail_search"
+                    | "personal_google__calendar_events"
+            )
             || name == "plan__get";
         assert!(ok, "a read-only agent was offered {name}");
     }
@@ -5491,8 +5497,15 @@ fn a_short_definition_names_every_field_that_the_full_one_does() {
     let w = world();
     let root = Principal::user("root", &["platform.admin"]);
     let cat = catalogue::build(&w.app.dispatcher, &root, 2, &[]);
+    // Include the same proposal-only definitions without changing the execution principal.
+    let mut schemas = cat.agent.clone();
+    schemas
+        .scopes
+        .as_mut()
+        .unwrap()
+        .extend(["product.manager", "inventory.manager", "equipment.manager"].map(String::from));
     let full: std::collections::BTreeMap<String, J> =
-        obop_mcp::schema::tools(&w.app.dispatcher, &cat.agent)
+        obop_mcp::schema::tools(&w.app.dispatcher, &schemas)
             .into_iter()
             .map(|t| (t["name"].as_str().unwrap().to_string(), t))
             .collect();
