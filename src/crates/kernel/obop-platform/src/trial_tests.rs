@@ -380,7 +380,15 @@ fn a_trial_may_not_call_out_and_a_paid_instance_may_from_its_next_settings_on() 
     *r.fake.image.lock().unwrap() = Some("img:1".into());
     let tok = account(&r, "ada@example.test");
     let i = start(&r, &tok, "acme");
-    let switch = |v: &str| vec![("OBOP_CONNECTORS_OUTBOUND", v.to_string())];
+    let switch = |v: &str| {
+        vec![
+            ("OBOP_CONNECTORS_OUTBOUND", v.to_string()),
+            (
+                "OBOP_REQUIRE_MFA_FOR_ADMINS",
+                if v == "trial" { "0".into() } else { "1".into() },
+            ),
+        ]
+    };
     assert_eq!(
         r.fake.created.lock().unwrap()[0].state_env,
         switch("trial"),

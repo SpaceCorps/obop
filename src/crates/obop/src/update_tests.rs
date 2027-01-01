@@ -241,6 +241,33 @@ fn status_shows_the_last_check_and_asks_the_release_feed_nothing() {
 }
 
 #[test]
+fn automatic_updates_require_management_and_backup_and_only_take_patches() {
+    let p = plane();
+    let me = instance(&p, Some(&p.token), true);
+    let patch = bump(me.up.core_version(), false);
+    let minor = bump(me.up.core_version(), true);
+    p.platform
+        .publish_release(&minor, "img:minor", "", "")
+        .unwrap();
+    assert!(me.up.auto_update().unwrap().is_none());
+    p.platform
+        .publish_release(&patch, "img:patch", "", "")
+        .unwrap();
+    assert!(instance(&p, None, true).up.auto_update().unwrap().is_none());
+    assert!(
+        instance(&p, Some(&p.token), false)
+            .up
+            .auto_update()
+            .unwrap()
+            .is_none()
+    );
+    let started = me.up.auto_update().unwrap().unwrap();
+    assert_eq!(started.target, patch);
+    assert_eq!(me.backups.lock().unwrap().len(), 1);
+    assert!(me.up.auto_update().unwrap().is_none());
+}
+
+#[test]
 fn a_managed_instance_checks_backs_up_asks_the_control_plane_and_follows_the_result() {
     let p = plane();
     let me = instance(&p, Some(&p.token.clone()), true);

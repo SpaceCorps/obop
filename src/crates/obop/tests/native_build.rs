@@ -571,6 +571,37 @@ fn run_in(dir: &std::path::Path, args: &[&str], env: &[(&str, &str)], stdin: &st
     run_bin(&probe_bin(), dir, args, env, stdin)
 }
 
+/// A standard install spans more than one tools/list page. Follow the returned
+/// cursor with the same handshake, without replaying any tool calls.
+fn probe_tools(dir: &std::path::Path, db: &str, env: &[(&str, &str)], input: &str) -> Ran {
+    let args = ["mcp", "--dev-auth", "--db", db];
+    let mut result = run_in(dir, &args, env, input);
+    let mut seen = std::collections::BTreeSet::new();
+    let mut page = result.out.clone();
+    loop {
+        let reply = page
+            .lines()
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+            .find(|v| v["id"] == 2)
+            .expect("tools/list response");
+        assert!(
+            reply["result"]["tools"].is_array(),
+            "invalid tools/list response"
+        );
+        let Some(cursor) = reply["result"]["nextCursor"].as_str() else {
+            break;
+        };
+        assert!(seen.insert(cursor.to_owned()), "repeated MCP cursor");
+        let request = serde_json::json!({"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"cursor":cursor}});
+        let init = input.lines().take(2).collect::<Vec<_>>().join("\n");
+        let next = run_in(dir, &args, env, &format!("{init}\n{request}\n"));
+        assert_eq!(next.code, 0, "{}", next.err);
+        page = next.out;
+        result.out.push_str(&page);
+    }
+    result
+}
+
 /// The same for any binary: the customer's example, or the stock `obop` of this package.
 fn run_bin(
     bin: &std::path::Path,
@@ -811,7 +842,7 @@ write_group = "probe.user"
     ]
     .join("\n")
         + "\n";
-    let r = run_in(&dir, &["mcp", "--dev-auth", "--db", db], &[], &mcp);
+    let r = probe_tools(&dir, db, &[], &mcp);
     assert_eq!(r.code, 0, "{}{}", r.out, r.err);
     assert!(
         r.out.contains("probe_note__shout") && r.out.contains("probe_note__list"),
@@ -2847,7 +2878,7 @@ fn an_unlisted_module_is_absent_on_every_surface() {
             r.err
         );
 
-        let r = run_in(&dir, &["mcp", "--dev-auth", "--db", db], &env, &mcp);
+        let r = probe_tools(&dir, db, &env, &mcp);
         assert_eq!(r.code, 0, "{list:?}: {}{}", r.out, r.err);
         assert_eq!(
             r.out.contains("probe_note__shout"),

@@ -778,7 +778,7 @@ function SignedIn({
     const to = goTo.current && document.getElementById(headingOf(goTo.current));
     if (to) {
       goTo.current = null;
-      if (free || now.closest("form.create")) to.focus();
+      if (free || now.matches("form.create button[type=submit]")) to.focus({ preventScroll: true });
     } else if (free && known && inRow.current && !known.some((i) => i.id === inRow.current)) {
       inRow.current = null;
       // The row goes when the server is done with it, which is not a moment the person chose.
@@ -809,15 +809,21 @@ function SignedIn({
   const {
     list: planList,
     billing: payFirst,
-    trial,
+    trial: offer,
     plansOpen,
     failed: plansFailed,
     retry: retryPlans,
   } = usePlans();
+  // Mirror the control plane's live trial rule, including failed deletions.
+  const hasTrial = instances.some((i) => i.plan === "trial" && (i.status !== "failed" || !!i.url));
+  const trial = hasTrial ? null : offer;
+  const submitting = useRef(false);
+  const [awaitingList, setAwaitingList] = useState(false);
+  const request = useRef(0);
   // Until they pick: the trial when there is one to start, else the first plan that is offered.
   const buyable = planList?.filter(isOffered).map((p) => p.id);
   const plan: PlanChoice =
-    picked && (picked === "trial" || !buyable || buyable.includes(picked))
+    picked && (picked === "trial" ? !!trial : !buyable || buyable.includes(picked))
       ? picked
       : trial && (trial.open || !plansOpen)
         ? "trial"
@@ -865,13 +871,15 @@ function SignedIn({
   const [adminAgainSeen, setAdminAgainSeen] = useState(false);
 
   const refresh = useCallback(async () => {
+    const sequence = ++request.current;
     const r = await list(token);
-    if (r.ok) {
+    if (r.ok && sequence === request.current) {
       setInstances(r.value.instances);
+      setAwaitingList(false);
     }
     // Only an ended session signs the person out. A lost request or a server that is
     // restarting leaves the list as it was; the next poll asks again.
-    else if (r.status === 401) setToken("");
+    else if (!r.ok && r.status === 401) setToken("");
   }, [token, setToken]);
 
   useEffect(() => {
@@ -885,6 +893,7 @@ function SignedIn({
 
   // Poll while anything is still being set up, and until the first list has come.
   const busy =
+    awaitingList ||
     known === null ||
     known.some(
       (i) =>
@@ -1011,6 +1020,7 @@ function SignedIn({
             </div>
           </div>
         )}
+        {(known === null || awaitingList) && <p role="status">{t("Checking your instances…")}</p>}
         <ul className="instances" hidden={instances.length === 0}>
           {instances.map((i) => {
             const [tone, text] = STATUS[i.status];
@@ -1064,6 +1074,13 @@ function SignedIn({
                               { plan: nextPlan },
                             )}
                       </div>
+                    )}
+                    {i.plan === "trial" && i.status === "running" && (
+                      <p className="hint">
+                        {t(
+                          "For extra protection, we recommend adding a passkey or an authenticator in the Security settings of your trial. You can do this later.",
+                        )}
+                      </p>
                     )}
                     {i.plan === "trial" &&
                       !!i.trial_ends_at &&
@@ -1168,198 +1185,211 @@ function SignedIn({
             );
           })}
         </ul>
-        <form
-          className="create panel"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!verdict.ok) {
-              const { problem } = verdict;
-              setNameSeen(true);
-              document.getElementById("new-name")?.focus();
-              say(() => nameProblem(problem));
-              return;
-            }
-            // Read from the form, as on the sign-up form: a password manager may fill both boxes
-            // without the page hearing a keystroke.
-            const f = new FormData(e.currentTarget);
-            const chosen = String(f.get("admin_password") ?? "");
-            if (askPassword && String(f.get("admin_confirm") ?? "") !== chosen) {
-              setAdminAgainSeen(true);
-              document.getElementById("admin-confirm")?.focus();
-              say(() => t("The passwords do not match."));
-              return;
-            }
-            const at = document.activeElement;
-            setPaying(true);
-            try {
-              const r = await create(
-                token,
-                name,
-                plan,
-                autonomy,
-                askPassword ? chosen : undefined,
-                plan === "trial" ? industry : undefined,
-              );
-              if (r.ok && r.value.checkout_url) {
-                // Stripe takes the payment and sends the person back here.
-                window.location.assign(r.value.checkout_url);
+        {hasTrial && (
+          <p className="hint" role="status">
+            {t("You already have a free trial. Open it above when it is ready.")}
+          </p>
+        )}
+        {known !== null && !awaitingList && (!hasTrial || (plansOpen && !!buyable?.length)) && (
+          <form
+            className="create panel"
+            aria-busy={paying}
+            inert={paying}
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (submitting.current || planList === null || trialFull || nothingToBuy) return;
+              if (!verdict.ok) {
+                const { problem } = verdict;
+                setNameSeen(true);
+                document.getElementById("new-name")?.focus();
+                say(() => nameProblem(problem));
                 return;
               }
-              if (r.ok) {
-                clearIndustry();
-                goTo.current = r.value.id;
-                setCreateError(null);
-                setName("");
-                setNameSeen(false);
-                setDirectLogin(false);
-                setAdminPassword("");
-                setAdminAgain("");
-                setAdminAgainSeen(false);
-              } else if (r.code === NETWORK) {
-                // No answer: the server may or may not have made the instance.
-                setCreateError(() =>
-                  t("Could not tell whether the instance was created. Check the list above."),
-                );
-              } else {
-                // Sent before it was known that the account has no password: now there are boxes.
-                if (needsInstancePassword(r.error))
-                  setAccount((a) => ({
-                    ...a,
-                    email: a?.email ?? "",
-                    password: false,
-                    owner_login: false,
-                  }));
-                setCreateError(() => serverMessage(r.error, r.code));
+              // Read from the form, as on the sign-up form: a password manager may fill both boxes
+              // without the page hearing a keystroke.
+              const f = new FormData(e.currentTarget);
+              const chosen = String(f.get("admin_password") ?? "");
+              if (askPassword && String(f.get("admin_confirm") ?? "") !== chosen) {
+                setAdminAgainSeen(true);
+                document.getElementById("admin-confirm")?.focus();
+                say(() => t("The passwords do not match."));
+                return;
               }
-              await refresh();
-            } finally {
-              // However the call ended, the button is usable again (D110, audit SGN12).
-              setPaying(false);
-              keepFocus(at);
-            }
-          }}
-        >
-          <h3>{t("New instance")}</h3>
-          {plan === "trial" && <Industry slug={industry} />}
-          <PlanPicker
-            preset={!!industry}
-            list={planList}
-            failed={plansFailed}
-            onRetry={retryPlans}
-            value={plan}
-            onChange={setPicked}
-            trial={trial}
-            plansOpen={plansOpen}
-          />
-          <Input
-            id="new-name"
-            ref={nameField}
-            label={t("Name")}
-            name="name"
-            value={name}
-            onFocus={(event) => {
-              if (typedName === null) event.currentTarget.select();
-            }}
-            onChange={(e) => setName(e.target.value)}
-            onBlur={() => setNameSeen(true)}
-            placeholder={t("Acme Trading")}
-            autoComplete="off"
-            required
-            maxLength={NAME_MAX}
-            hint={
-              verdict.ok
-                ? t("Name in its address: {slug}", { slug: verdict.slug })
-                : t("3 to 30 characters. It becomes part of the address.")
-            }
-            error={
-              nameSeen && name.trim() !== "" && !verdict.ok
-                ? nameProblem(verdict.problem)
-                : undefined
-            }
-          />
-          {ownerLogin && (
-            <>
-              <p className="hint">
-                {t("Use {provider} to sign in here, then select “Open back office”.", {
-                  provider: providerName,
-                })}
-              </p>
-              <Checkbox
-                label={t("Add a password for direct sign-in (optional)")}
-                checked={directLogin}
-                onChange={(e) => {
-                  setDirectLogin(e.target.checked);
+              const at = document.activeElement;
+              submitting.current = true;
+              setPaying(true);
+              try {
+                const r = await create(
+                  token,
+                  name,
+                  plan,
+                  autonomy,
+                  askPassword ? chosen : undefined,
+                  plan === "trial" ? industry : undefined,
+                );
+                if (r.ok && r.value.checkout_url) {
+                  // Stripe takes the payment and sends the person back here.
+                  window.location.assign(r.value.checkout_url);
+                  return;
+                }
+                if (r.ok) {
+                  clearIndustry();
+                  goTo.current = r.value.id;
+                  setAwaitingList(true);
+                  setCreateError(null);
+                  setName("");
+                  setNameSeen(false);
+                  setDirectLogin(false);
                   setAdminPassword("");
                   setAdminAgain("");
                   setAdminAgainSeen(false);
-                }}
-              />
-            </>
-          )}
-          {askPassword && (
-            <>
-              {/* Says to a password manager whose password this is. */}
-              <input
-                type="text"
-                name="username"
-                autoComplete="username"
-                value={account?.email ?? ""}
-                readOnly
-                hidden
-              />
-              <Input
-                label={t("Password for the instance")}
-                name="admin_password"
-                type="password"
-                autoComplete="new-password"
-                minLength={12}
-                required
-                value={adminPassword}
-                onChange={(e) => setAdminPassword(e.target.value)}
-                hint={
-                  ownerLogin
-                    ? t("At least 12 characters.")
-                    : t(
-                        "Your account signs in with {provider} and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.",
-                        { provider: providerName },
-                      )
+                } else if (r.code === NETWORK) {
+                  // No answer: the server may or may not have made the instance.
+                  setCreateError(() =>
+                    t("Could not tell whether the instance was created. Check the list above."),
+                  );
+                } else {
+                  // Sent before it was known that the account has no password: now there are boxes.
+                  if (needsInstancePassword(r.error))
+                    setAccount((a) => ({
+                      ...a,
+                      email: a?.email ?? "",
+                      password: false,
+                      owner_login: false,
+                    }));
+                  setCreateError(() => serverMessage(r.error, r.code));
                 }
-              />
-              <Input
-                id="admin-confirm"
-                label={t("Confirm password")}
-                name="admin_confirm"
-                type="password"
-                autoComplete="new-password"
-                required
-                value={adminAgain}
-                onChange={(e) => setAdminAgain(e.target.value)}
-                onBlur={() => setAdminAgainSeen(true)}
-                error={
-                  adminAgainSeen && adminAgain !== "" && adminAgain !== adminPassword
-                    ? t("The passwords do not match.")
-                    : undefined
-                }
-              />
-            </>
-          )}
-          {/* A trial has no AI agent, so there is nothing to say how much it may do. */}
-          {plan !== "trial" && <AutonomySlider value={autonomy} onChange={setAutonomy} />}
-          {createError && <Notice tone="danger" title={createError} />}
-          <Button
-            type="submit"
-            variant="primary"
-            icon="plus"
-            loading={paying}
-            disabled={planList === null || trialFull || nothingToBuy}
+                await refresh();
+              } finally {
+                // However the call ended, the button is usable again (D110, audit SGN12).
+                submitting.current = false;
+                setPaying(false);
+                keepFocus(at);
+              }
+            }}
           >
-            {plan === "trial"
-              ? t("Start free trial")
-              : payFirst
-                ? t("Pay and create")
-                : t("Create")}
-          </Button>
-        </form>
+            <h3>{t("New instance")}</h3>
+            {plan === "trial" && <Industry slug={industry} />}
+            <PlanPicker
+              preset={!!industry}
+              list={planList}
+              failed={plansFailed}
+              onRetry={retryPlans}
+              value={plan}
+              onChange={setPicked}
+              trial={trial}
+              plansOpen={plansOpen}
+            />
+            <Input
+              id="new-name"
+              ref={nameField}
+              label={t("Name")}
+              name="name"
+              value={name}
+              onFocus={(event) => {
+                if (typedName === null) event.currentTarget.select();
+              }}
+              onChange={(e) => setName(e.target.value)}
+              onBlur={() => setNameSeen(true)}
+              placeholder={t("Acme Trading")}
+              autoComplete="off"
+              required
+              maxLength={NAME_MAX}
+              hint={
+                verdict.ok
+                  ? t("Name in its address: {slug}", { slug: verdict.slug })
+                  : t("3 to 30 characters. It becomes part of the address.")
+              }
+              error={
+                nameSeen && name.trim() !== "" && !verdict.ok
+                  ? nameProblem(verdict.problem)
+                  : undefined
+              }
+            />
+            {ownerLogin && (
+              <>
+                <p className="hint">
+                  {t("Use {provider} to sign in here, then select “Open back office”.", {
+                    provider: providerName,
+                  })}
+                </p>
+                <Checkbox
+                  label={t("Add a password for direct sign-in (optional)")}
+                  checked={directLogin}
+                  onChange={(e) => {
+                    setDirectLogin(e.target.checked);
+                    setAdminPassword("");
+                    setAdminAgain("");
+                    setAdminAgainSeen(false);
+                  }}
+                />
+              </>
+            )}
+            {askPassword && (
+              <>
+                {/* Says to a password manager whose password this is. */}
+                <input
+                  type="text"
+                  name="username"
+                  autoComplete="username"
+                  value={account?.email ?? ""}
+                  readOnly
+                  hidden
+                />
+                <Input
+                  label={t("Password for the instance")}
+                  name="admin_password"
+                  type="password"
+                  autoComplete="new-password"
+                  minLength={12}
+                  required
+                  value={adminPassword}
+                  onChange={(e) => setAdminPassword(e.target.value)}
+                  hint={
+                    ownerLogin
+                      ? t("At least 12 characters.")
+                      : t(
+                          "Your account signs in with {provider} and has no password. This is the password you sign in to the instance with, together with your email. At least 12 characters.",
+                          { provider: providerName },
+                        )
+                  }
+                />
+                <Input
+                  id="admin-confirm"
+                  label={t("Confirm password")}
+                  name="admin_confirm"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  value={adminAgain}
+                  onChange={(e) => setAdminAgain(e.target.value)}
+                  onBlur={() => setAdminAgainSeen(true)}
+                  error={
+                    adminAgainSeen && adminAgain !== "" && adminAgain !== adminPassword
+                      ? t("The passwords do not match.")
+                      : undefined
+                  }
+                />
+              </>
+            )}
+            {/* A trial has no AI agent, so there is nothing to say how much it may do. */}
+            {plan !== "trial" && <AutonomySlider value={autonomy} onChange={setAutonomy} />}
+            {createError && <Notice tone="danger" title={createError} />}
+            <Button
+              type="submit"
+              variant="primary"
+              icon="plus"
+              loading={paying}
+              disabled={planList === null || trialFull || nothingToBuy}
+            >
+              {plan === "trial"
+                ? t("Start free trial")
+                : payFirst
+                  ? t("Pay and create")
+                  : t("Create")}
+            </Button>
+          </form>
+        )}
       </main>
       {security && (
         <Dialog title={t("Account security")} onClose={() => setSecurity(false)} size="lg">

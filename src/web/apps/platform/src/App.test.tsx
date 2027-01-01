@@ -1120,7 +1120,7 @@ describe("signing in with Google", () => {
       expect(text()).toContain("Signed in as bob@example.test.");
       expect(text()).not.toContain("Adas Shop");
       expect(text()).not.toContain("reserved");
-      expect(field("name").value).toBe("");
+      expect(container.querySelector("form.create")).toBeNull();
     });
   });
 

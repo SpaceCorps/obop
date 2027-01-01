@@ -14,4 +14,6 @@
 # provisioner are settings of the service (OBOP_TRIAL_DAYS, OBOP_IMAGE, ...); the database is on
 # the service's volume.
 FROM ghcr.io/spacecorps/obop:main
+# Pin each new service to this deployed build, even after :main moves.
+ENV OBOP_USE_CONTROL_IMAGE=1
 CMD ["obop", "platform", "serve", "--addr", "0.0.0.0:8080", "--static", "/srv/site", "--provisioner", "sliplane", "--db", "sqlite:///data/control.db", "--trust-proxy"]

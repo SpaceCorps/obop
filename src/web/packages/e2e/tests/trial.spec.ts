@@ -143,12 +143,10 @@ test.describe("a stranger starts a trial", () => {
     await expect(page.locator("ul.instances li")).toHaveCount(0);
   });
 
-  test("a second trial for the same account is refused in words, and the first stays", async ({
+  test("an account with a trial sees its existing instance instead of a second form", async ({
     page,
     uid,
-    allowHttpErrors,
   }) => {
-    allowHttpErrors(400);
     await signUp(page, emailFor(uid));
     const first = nameFor(uid);
     await page.getByRole("textbox", { name: "Name", exact: true }).fill(first);
@@ -156,11 +154,9 @@ test.describe("a stranger starts a trial", () => {
     const item = page.locator("ul.instances li", { hasText: first });
     await expect(item.getByRole("link", { name: /\.fake\.test$/ })).toBeVisible();
 
-    await page.getByRole("textbox", { name: "Name", exact: true }).fill(`${first}2`.slice(0, 30));
-    await page.getByRole("button", { name: "Start free trial" }).click();
-    await expect(
-      page.getByText("you already have a free trial; delete it to start another"),
-    ).toBeVisible();
+    await expect(page.getByText("You already have a free trial.", { exact: false })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Start free trial" })).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveCount(0);
     await expect(page.locator("ul.instances li")).toHaveCount(1);
 
     await item.getByRole("button", { name: /Delete/ }).click();

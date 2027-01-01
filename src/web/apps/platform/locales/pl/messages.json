@@ -1,4 +1,7 @@
 {
+  "Checking your instances…": "Sprawdzanie instancji…",
+  "For extra protection, we recommend adding a passkey or an authenticator in the Security settings of your trial. You can do this later.": "Zalecamy dodanie klucza dostępu lub aplikacji uwierzytelniającej w ustawieniach bezpieczeństwa wersji próbnej. Możesz to zrobić później.",
+  "You already have a free trial. Open it above when it is ready.": "Masz już bezpłatną wersję próbną. Otwórz ją powyżej, gdy będzie gotowa.",
   "{days, plural, one {Free for # day} other {Free for # days}}": "{days, plural, one {Za darmo przez # dzień} few {Za darmo przez # dni} many {Za darmo przez # dni} other {Za darmo przez # dnia}}",
   "{days, plural, one {The instance and everything in it is deleted after # day} other {The instance and everything in it is deleted after # days}}": "{days, plural, one {Po # dniu instancja zostanie usunięta razem z całą zawartością} few {Po # dniach instancja zostanie usunięta razem z całą zawartością} many {Po # dniach instancja zostanie usunięta razem z całą zawartością} other {Po # dnia instancja zostanie usunięta razem z całą zawartością}}",
   "{days, plural, one {Try it free for # day. No card needed.} other {Try it free for # days. No card needed.}}": "{days, plural, one {Wypróbuj za darmo przez # dzień. Nie trzeba podawać karty.} few {Wypróbuj za darmo przez # dni. Nie trzeba podawać karty.} many {Wypróbuj za darmo przez # dni. Nie trzeba podawać karty.} other {Wypróbuj za darmo przez # dnia. Nie trzeba podawać karty.}}",

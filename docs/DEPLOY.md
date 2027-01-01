@@ -706,7 +706,11 @@ That website has no "Try it free" and no "Sign in" buttons (`src/deploy/site.Doc
 
 ### Automatic deployment from main
 
-Every push to `main` starts the release process for obop.dev, including changes without new blog posts (owner decision, 2026-12-29). Trial instances still use the separately managed `OBOP_IMAGE`.
+Every push to `main` starts the release process for obop.dev, including changes without new blog posts (owner decision, 2026-12-29). The public control image sets `OBOP_USE_CONTROL_IMAGE=1`. Every new hosted instance starts on that deployed build's immutable commit tag. Other operators can leave it unset to keep using `OBOP_IMAGE` or `OBOP_REPO`. A trial starts with optional administrator MFA. An explicit security setting wins, and converting to a paid plan restores the normal default.
+
+Equipment and its HR dependency are installed once per database. Inventory is optional and is included in sales and fulfilment presets. Existing installations and stock records are preserved.
+
+Managed operators can opt into automatic core patch updates with `OBOP_AUTO_UPDATE=1` and a durable `OBOP_BACKUP_DIR`. The server checks its control plane's release feed after five minutes and daily thereafter. It only requests compatible patches after a successful backup. Failed upgrades and rollbacks suspend automatic requests until a successful manual update. Publish verified versions with `obop platform release publish` as described above.
 
 1. **Check the latest commit.** Whenever `ci` or `image` finishes on `main`, `.github/workflows/deploy.yml` runs `src/deploy/deploy-obop-dev.sh`. Both the required `ci` job (`all`) and the image build must pass for the current tip of `main`. Runs are serialized. They skip superseded commits and avoid restarting a version already live. The following conditions require operator review.
     - The control plane Dockerfile pins an older image.
@@ -2340,6 +2344,26 @@ Before the change all turns ran at once, so the last of the fifty had its answer
 - **Migrations** of the core exist for the two steps above, each with a ledger row and a checksum (D73); a newer version of a package migrates its records only through the `[[migration]]` steps it declares (D63), each with a ledger row. The DDL component, the live-catalogue comparison of `migrate verify`, the check that binary N-1 serves schema N, and the history/freeze/chain/guard checks of the drill wait for D75 to D77.
 - **Updating from inside** has run against the fake provisioner and a loopback control plane, not against live Sliplane; the release feed is not checked against a signature yet: the signing and the check are built, no release key is pinned (H7).
 - **The published image** has not been built by GitHub from this history yet, and `upgrade-instances` against live Sliplane has not been run; both are covered by tests against stand-ins (the Docker build, the runner fakes), not against the real services.
+
+## Multiple model services
+
+In **Customize → AI agents → Model service**, choose **Add proxy**, give it a name such as `studio`, enter its address and key, and connect. Choose a connection to **Fetch models** again or inspect **All models**. Each key gets its own catalogue. OBOP accepts up to 16 additional proxies, 1,000 model IDs per service and ten pages of results. An incomplete refresh leaves the previous catalogue intact. Use a lowercase name starting with a letter, up to 32 letters, digits or hyphens. The name `primary` is reserved.
+
+Under **Models**, switch on the chat models you want to offer. **AI model** chooses the default when several are on. Each chat can pick an enabled model. The same model from two proxies has separate access rules. **Live transcription** selects the audio service independently for dictation, meetings and voice chats. A proxy needs the realtime WebSocket API for live speech. The choices include supported live IDs advertised by a connected service. The full list can also include models without a matching OBOP task, such as image or embedding models.
+
+For the API, pass `proxy` to `ai.connect`, `ai.refresh_models` or `ai.disconnect`. Omitting it targets the original service. Inspect `ai.status` as an administrator for `provider.proxies`. Each service has `available` (all valid IDs) and `catalogue` (chat IDs). A named model uses `proxy#model` in settings, per-chat choices, group permissions and app restrictions. Only the original model ID is sent upstream. Named credentials are sealed in separate `obop_setting` rows and follow the existing key rotation procedure.
+
+For example, after connecting a proxy named `studio`, this `ai.configure` payload enables two chat models and routes meeting audio through that proxy. Both lists replace their respective settings.
+
+```json
+{
+  "enabled_models": ["claude-sonnet-5-6", "studio#gpt-6-luna"],
+  "model": "studio#gpt-6-luna",
+  "transcription": {"meeting": "studio#gpt-live-transcribe"}
+}
+```
+
+Bare speech IDs use the operator's separate transcription key. Use `primary#` for speech with the primary service connected in settings. Disconnecting a named service turns off its assigned speech tasks and removes its enabled chat models. Change the address of a named service by disconnecting it first.
 
 ## Live transcription
 
