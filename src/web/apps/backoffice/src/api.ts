@@ -303,6 +303,7 @@ export type ModelMeta = {
   can_create: boolean;
   /** Whether this principal may create many records at once (bulk_create, D70). */
   can_bulk_create?: boolean;
+  can_history?: boolean;
   /**
    * Set by the back office, not by the server: the person may create records of this model, but
    * only through the button of another screen (`ACTION_ONLY_MODELS`), so `can_create` and

@@ -38,6 +38,7 @@ export interface ObopModelMeta {
   read_only?: boolean;
   can_create?: boolean;
   can_bulk_create?: boolean;
+  can_history?: boolean;
   can_bulk_upsert?: boolean;
   can_bulk_delete?: boolean;
   can_update?: boolean;

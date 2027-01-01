@@ -478,6 +478,7 @@ pub fn meta_json(d: &Dispatcher, surface: Surface, p: &Principal) -> J {
                         "can_bulk_create": x.can_bulk_create,
                         "can_bulk_upsert": x.can_bulk_upsert,
                         "can_bulk_delete": x.can_bulk_delete,
+                        "can_history": x.can_history,
                         "can_update": x.can_update,
                         "can_delete": x.can_delete,
                         "fields": x.fields.iter().map(|f| {

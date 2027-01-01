@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import { rich, t } from "@obop/ui";
 import type { FieldMeta, ModelMeta, Row } from "./api.ts";
+import { RecordHistory } from "./RecordHistory.tsx";
 import { FilePreview } from "./BlobFields.tsx";
 import { useData } from "./data.tsx";
 import { fromEdit, type Edit } from "./edit.ts";
@@ -457,6 +458,9 @@ export function FormBody(p: FormBodyProps) {
           busy={busy}
         />
       </FieldFormProvider>
+      {row && model.can_history && (
+        <RecordHistory key={model.name + ":" + row.id} model={model} row={row} />
+      )}
       {p.withheld.length > 0 && (
         <p
           className="hint withheld"

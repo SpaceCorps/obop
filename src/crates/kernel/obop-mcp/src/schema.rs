@@ -264,6 +264,10 @@ pub fn input_schema(model: &ModelInfo, cmd: &str) -> J {
         .filter_map(|a| a.transition.map(|t| t.field))
         .collect();
     match cmd {
+        "history" if model.can_history => object(
+            json!({"id": id_property(&model.name), "limit":{"type":"integer","minimum":1,"maximum":200},"after":{"type":"integer","minimum":1}}),
+            &["id".to_string()],
+        ),
         "get" | "delete" => object(json!({"id": id_property(&model.name)}), &["id".to_string()]),
         "list" => object(query_properties(), &[]),
         "search" => {
@@ -788,6 +792,7 @@ mod tests {
             can_bulk_create: true,
             can_bulk_upsert: true,
             can_bulk_delete: true,
+            can_history: true,
             can_update: true,
             can_delete: true,
             labels: Default::default(),

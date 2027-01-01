@@ -406,6 +406,67 @@ pub(crate) fn get(eng: &Engine, def: &Arc<ModelDef>, input: &Value) -> R<Value> 
     Ok(to_row(&id, &f))
 }
 
+/// Require the live row and field permissions even when an entry predates a rule.
+pub(crate) fn history(eng: &Engine, def: &ModelDef, input: &Value) -> R<Value> {
+    let id = id_of(input)?;
+    let actor = Actor::from_input(input);
+    let Value::Map(args) = input else {
+        return Err("expected an object".into());
+    };
+    let limit = match args.get("limit") {
+        None => 50,
+        Some(Value::Int(n @ 1..=200)) => *n as usize,
+        _ => return Err("limit must be an integer from 1 to 200".into()),
+    };
+    let mut q = obop_storage::HistoryQuery::of(def.name, &id, limit);
+    q.before_seq = match args.get("after") {
+        None => None,
+        Some(Value::Int(n)) if *n > 0 => Some(*n),
+        _ => return Err("after must be a positive entry number".into()),
+    };
+    let reads = Plain(eng.backend());
+    let look = lookup_fn(eng);
+    let gate = Gate::new(&reads, &look, &actor);
+    let missing = || crate::errors::no_record(def.name, &id);
+    match reads.get(def.name, &id)? {
+        Some(row) if gate.visible(def, &row) => (),
+        None if actor.admin => {
+            let last = eng
+                .backend()
+                .history(&obop_storage::HistoryQuery::of(def.name, &id, 1))?;
+            if !last.first().is_some_and(|x| x.op == "delete") {
+                return Err(missing());
+            }
+        }
+        _ => return Err(missing()),
+    }
+    let entries = eng.backend().history(&q)?;
+    Ok(Value::List(
+        entries
+            .into_iter()
+            .map(|row| {
+                let changed: Vec<_> = def
+                    .fields
+                    .iter()
+                    .filter(|f| {
+                        actor.holds(f.permission_group)
+                            && f.class
+                                .is_some_and(|class| class != obop_types::DataClass::Secret)
+                            && row.changed.contains_key(f.name)
+                    })
+                    .map(|f| f.name)
+                    .collect();
+                Value::from_json(&serde_json::json!({
+                    "seq": row.seq, "at": row.at, "actor": row.actor, "op": row.op,
+                    "changed": changed, "row_version": row.row_version,
+                    "agent": row.via.get("agent"), "surface": row.via.get("surface"),
+                    "batch_id": row.batch_id
+                }))
+            })
+            .collect(),
+    ))
+}
+
 /// Parse the input of `list` or `search`. The dispatcher's guard has already refused the fields
 /// and the paths the caller cannot read; the handler only needs the structure, and the registry
 /// to follow a path (D105 Decision 6).

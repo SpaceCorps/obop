@@ -476,6 +476,48 @@ impl Dispatcher {
         for def in &module.models {
             let name = def.name;
             self.register_reads(module, def, &eng);
+            if def.ext.typed.is_none()
+                && !def
+                    .fields
+                    .iter()
+                    .any(|f| obop_registry::RESERVED_FIELDS.contains(&f.name))
+                && def.is_generated_command("history")
+            {
+                // Keep system fields internal. Keep only the fact of a field change so
+                // erasing a record leaves no second copy of its contents.
+                let enabled = def.ext.history.off_reason.is_none();
+                store.backend.track(
+                    name,
+                    obop_storage::Track {
+                        history: enabled,
+                        retention_days: def.ext.history.retention_days,
+                        ..Default::default()
+                    },
+                );
+                if enabled {
+                    let mut tracked = module.clone();
+                    tracked
+                        .models
+                        .iter_mut()
+                        .find(|m| m.name == name)
+                        .unwrap()
+                        .ext
+                        .history
+                        .enabled = true;
+                    let e = eng.clone();
+                    self.register_generic(
+                        &tracked,
+                        name,
+                        "history",
+                        Box::new(move |input| {
+                            let def = e.def(name).ok_or_else(|| format!("no model {name}"))?;
+                            crud::history(&e, &def, input)
+                        }),
+                    );
+                }
+            } else {
+                store.backend.untrack(name);
+            }
             let e = eng.clone();
             self.register_generic(
                 module,
@@ -688,6 +730,55 @@ mod tests {
         let mut v = vec![("title", Value::text("t"))];
         v.extend(extra);
         call(d, u, "deal.create", v)
+    }
+
+    #[test]
+    fn record_history_uses_the_caller_and_only_stores_changed_field_names() {
+        let (d, store, u) = setup();
+        let made = deal(&d, &u, vec![]).unwrap();
+        let id = id_of(&made).unwrap();
+        let by_id = || vec![("id", Value::text(&id))];
+        let mut edit = by_id();
+        edit.push(("notes", Value::text("private note")));
+        for _ in 0..2 {
+            call(&d, &u, "deal.update", edit.clone()).unwrap();
+        }
+        let answer = call(&d, &u, "deal.history", by_id()).unwrap().to_json();
+        assert_eq!(answer.as_array().unwrap().len(), 2);
+        assert_eq!(answer[0]["op"], "update");
+        assert_eq!(answer[0]["actor"], "u");
+        assert_eq!(answer[0]["surface"], "rest");
+        assert_eq!(answer[0]["changed"], serde_json::json!(["notes"]));
+        let stored = store
+            .backend
+            .history(&obop_storage::HistoryQuery::of("deal", &id, 20))
+            .unwrap();
+        assert_eq!(
+            stored[0].changed["notes"],
+            serde_json::json!({"t":"redacted"})
+        );
+        let mut next = by_id();
+        next.push(("after", Value::from_json(&answer[0]["seq"])));
+        let page = call(&d, &u, "deal.history", next).unwrap().to_json();
+        assert_eq!(page, serde_json::json!([answer[1]]));
+        let agent = Principal::agent("u/agent", &["t.user"], &["t.user"]);
+        let masked = call(&d, &agent, "deal.history", by_id()).unwrap().to_json();
+        assert_ne!(masked[0]["actor"], "u");
+        assert!(call(&d, &Principal::user("v", &[]), "deal.history", by_id()).is_err());
+        assert!(
+            call(
+                &d,
+                &u,
+                "deal.history",
+                vec![("id", Value::text(&id)), ("limit", Value::Int(201))]
+            )
+            .is_err()
+        );
+        call(&d, &u, "deal.delete", by_id()).unwrap();
+        assert!(call(&d, &u, "deal.history", by_id()).is_err());
+        let admin = Principal::user("root", &["platform.admin"]);
+        let deleted = call(&d, &admin, "deal.history", by_id()).unwrap().to_json();
+        assert_eq!(deleted[0]["op"], "delete");
     }
 
     fn rejects(r: Result<Value, String>, want: &str) {
