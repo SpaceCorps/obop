@@ -5967,7 +5967,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Give a sign-in address its groups (the complete list; an existing entry is replaced). Applies at once to the account the open sign-in governs under that address. platform.admin is given only while two administrators who sign in locally with a second factor remain. Give email and groups
+         * Give a sign-in address its groups (the complete list; an existing entry is replaced). Applies at once to the account the open sign-in governs under that address. platform.admin is given only while enough administrators who sign in locally with a second factor remain (two, unless the server's OBOP_SSO_BREAK_GLASS_MIN says another number; with 0 none is needed). Give email and groups
          * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
          */
         post: operations["sso_grant.add"];
@@ -5987,7 +5987,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Apply the grant list and the default groups to every account the open sign-in governs now (after a restore, or once two local administrators exist again)
+         * Apply the grant list and the default groups to every account the open sign-in governs now (after a restore, or once enough local administrators exist again)
          * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
          */
         post: operations["sso_grant.apply"];
@@ -6199,7 +6199,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Change the open sign-in: auto_create (true: a first Microsoft sign-in of the tenant makes a Microsoft-only account by itself; needs two administrators who sign in locally with a second factor), allowed_domains (the domains of the sign-in addresses it admits, separated by commas; empty admits nobody), default_groups (the groups every account it governs holds) and trust_idp_for_admins (true: a Microsoft sign-in is enough for an administrator the grant list made). What is not given keeps its value. Refused for agents */
+        /** Change the open sign-in: auto_create (true: a first Microsoft sign-in of the tenant makes a Microsoft-only account by itself; needs as many administrators who sign in locally with a second factor as the server's OBOP_SSO_BREAK_GLASS_MIN asks for: two unless it says another number), allowed_domains (the domains of the sign-in addresses it admits, separated by commas; empty admits nobody), default_groups (the groups every account it governs holds) and trust_idp_for_admins (true: a Microsoft sign-in is enough for an administrator the grant list made). What is not given keeps its value. Refused for agents */
         post: operations["sso_provider.set_open"];
         delete?: never;
         options?: never;
@@ -6510,7 +6510,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Make an account sign in with Microsoft only (it then refuses its password and its passkey on their own), or turn that off again. Give id and sso_only (true or false). Needs the account bound, to have signed in once with the button after it was bound (that proves the object id; the log line oidc_login says whether Microsoft reported a second factor, which is not checked here), and at least two other administrators who still sign in locally with a second factor. Ends the account's sessions
+         * Make an account sign in with Microsoft only (it then refuses its password and its passkey on their own), or turn that off again. Give id and sso_only (true or false). Needs the account bound, to have signed in once with the button after it was bound (that proves the object id; the log line oidc_login says whether Microsoft reported a second factor, which is not checked here), and other administrators who still sign in locally with a second factor: two, unless the server's OBOP_SSO_BREAK_GLASS_MIN says another number. Ends the account's sessions
          * @description Irreversible or money-moving: an agent token only proposes this and a human approves.
          */
         post: operations["user_account.set_sso_only"];
@@ -8109,8 +8109,10 @@ export interface components {
             auto_create?: boolean;
             /** @description The administrators who sign in locally with a password and a second factor (the way in when Microsoft cannot be reached), separated by commas */
             break_glass?: string;
-            /** @description Whether there are enough of them (at least two) to make an account sign in with Microsoft only */
+            /** @description Whether there are as many of them as are asked for, which making an account sign in with Microsoft only needs */
             break_glass_enough?: boolean;
+            /** @description How many of them are asked for: the server's OBOP_SSO_BREAK_GLASS_MIN, 2 unless it says another number, 0 for none */
+            break_glass_min?: number;
             /** @description The application (client) id of the app registration in that tenant */
             client_id?: string;
             /** @description Input of configure: the client secret of the app registration, kept sealed under the server secret. Never shown */
