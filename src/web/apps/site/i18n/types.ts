@@ -13,7 +13,7 @@ export interface Link {
 export interface Plan {
   name: string;
   price: string;
-  sharedPrice?: string;
+  dedicatedPrice?: string;
   period: string;
   blurb: string;
   features: string[];
@@ -149,7 +149,10 @@ export interface Messages {
     lead: string;
     plans: Plan[];
     plannedBadge: string;
-    sharedVm: string;
+    privateVm: string;
+    onPrem: string;
+    onPremBody: string;
+    onPremCta: string;
     dedicatedVm: string;
     vmGuide: string;
     serverTitle: string;

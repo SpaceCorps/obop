@@ -17,27 +17,29 @@ export const additions = [
 export function servers({ pricing: p, htmlLang }: Messages) {
   const money = new Intl.NumberFormat(htmlLang, { style: "currency", currency: "EUR" });
   return HOSTING.servers.map(
-    ({ name, credits, team, visitors, vcpu, ramGb, storageGb, sharedEur, eur }, i) => ({
+    ({ name, credits, team, visitors, storageGb, privateVm, dedicatedVm }, i) => ({
       name,
       credits,
       team,
       visitors,
       traffic: visitors.toLocaleString(htmlLang),
-      vcpu,
-      ram: ramGb + " " + p.unit,
       storage: storageGb + " " + p.unit,
       offers: [
         {
-          kind: "shared",
-          label: p.sharedVm,
-          price: p.plans[i + 1]!.sharedPrice!,
-          perPerson: money.format(sharedEur / team),
+          kind: "private",
+          label: p.privateVm,
+          vcpu: privateVm.vcpu,
+          ram: privateVm.ramGb + " " + p.unit,
+          price: p.plans[i + 1]!.price,
+          perPerson: money.format(privateVm.eur / team),
         },
         {
           kind: "dedicated",
           label: p.dedicatedVm,
-          price: p.plans[i + 1]!.price,
-          perPerson: money.format(eur / team),
+          vcpu: dedicatedVm.vcpu,
+          ram: dedicatedVm.ramGb + " " + p.unit,
+          price: p.plans[i + 1]!.dedicatedPrice!,
+          perPerson: money.format(dedicatedVm.eur / team),
         },
       ] as const,
     }),

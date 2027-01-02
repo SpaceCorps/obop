@@ -2,6 +2,10 @@ import { servers, rates, additions } from "../../data/pricing.ts";
 import type { Messages } from "../../i18n/types.ts";
 import { appName, type App } from "./apps.ts";
 
+function onPremises(p: Messages["pricing"]) {
+  return [`### ${p.onPrem}`, "", p.onPremBody, "", `[${p.onPremCta}](/contact/#on-premises)`, ""];
+}
+
 /** Plain Markdown equivalents of the pages that are drawn from data (home, apps index, pricing). */
 export function homeMirror(m: Messages, prefix: string, apps: App[], signUp: boolean): string {
   const h = m.home;
@@ -46,7 +50,7 @@ export function homeMirror(m: Messages, prefix: string, apps: App[], signUp: boo
       `- **${s.name}** · ${s.credits} ${m.pricing.tokens} · ${s.offers.map((o) => o.label + " " + o.price).join(" · ")}`,
     );
   out.push("", `*${h.pricingFine}*`, "", `[${h.pricingCta}](${prefix}/pricing/)`, "");
-  out.push(`## ${h.faqTitle}`, "");
+  out.push(...onPremises(m.pricing), `## ${h.faqTitle}`, "");
   for (const f of h.faq) out.push(`### ${f.q}`, "", f.a, "");
   out.push(
     `## ${h.ctaTitle}`,
@@ -122,11 +126,11 @@ export function pricingMirror(m: Messages): string {
       `- **${s.name}** · ${p.team} ${s.team} · ${p.traffic} ${s.traffic} · ${p.coverage} ≈ ${Math.floor(s.credits / rates.regular)} · ${s.storage} NVMe · ${s.credits} ${p.tokens}`,
     );
     for (const o of s.offers) {
-      const specs = o.kind === "dedicated" ? ` · ${s.vcpu} vCPU · ${s.ram} RAM` : "";
+      const specs = ` · ${o.vcpu} vCPU · ${o.ram} RAM`;
       out.push(`  - ${o.label} · ${o.price}${period} · ${p.perPerson} ${o.perPerson}${specs}`);
     }
   }
-  out.push("", p.note, "", `### ${p.aiTitle} (${p.optional})`, "", p.aiLead, "");
+  out.push("", p.note, "", ...onPremises(p), `### ${p.aiTitle} (${p.optional})`, "", p.aiLead, "");
   for (const a of additions)
     out.push(
       `- ≈ ${Math.floor(a.credits / rates.regular)} ${p.more} · +${a.credits} ${p.tokens} · $${a.usd} (${p.oneTime})${a.discount ? ` · −${a.discount}%` : ""}`,

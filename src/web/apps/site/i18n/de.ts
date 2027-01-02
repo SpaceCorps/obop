@@ -233,7 +233,7 @@ export const de: Messages = {
     openPoints: [
       {
         title: "Gehostet ausprobieren",
-        body: "Probieren Sie obop kostenlos und ohne Kreditkarte auf einem Server von SpaceCorps aus, mit einer Testinstanz, die am Ende der Testphase gelöscht wird. Sie ist zum Ausprobieren da, nicht für echte Daten. Kostenpflichtiges Hosting auf geteilten und dedizierten virtuellen Maschinen ist geplant und wird noch nicht angeboten.",
+        body: "Probieren Sie obop kostenlos und ohne Kreditkarte auf einem Server von SpaceCorps aus, mit einer Testinstanz, die am Ende der Testphase gelöscht wird. Sie ist zum Ausprobieren da, nicht für echte Daten. Kostenpflichtiges Hosting auf privaten und dedizierten virtuellen Maschinen ist geplant und wird noch nicht angeboten.",
       },
       {
         title: "Selbst gehostet",
@@ -245,7 +245,7 @@ export const de: Messages = {
       },
     ],
     pricingTitle: "Kostenlos nutzbar. Hosting geplant.",
-    pricingSub: `Geplant sind monatliche Preise ab ${eur(HOSTING.servers[0].sharedEur)} für eine geteilte und ab ${eur(HOSTING.servers[0].eur)} für eine dedizierte virtuelle Maschine.`,
+    pricingSub: `Die geplanten Monatspreise beginnen bei ${eur(HOSTING.servers[0].privateVm.eur)} für eine private VM und ${eur(HOSTING.servers[0].dedicatedVm.eur)} für eine dedizierte VM.`,
     pricingFine:
       "Geplante Preise pro Instanz und Monat, zzgl. MwSt. Hosting wird noch nicht angeboten oder berechnet.",
     pricingCta: "Geplante Hosting-Preise ansehen",
@@ -261,7 +261,7 @@ export const de: Messages = {
       },
       {
         q: "Was kostet obop?",
-        a: `Beide Varianten enthalten obop und PostgreSQL. Geplant sind monatliche Preise ab ${eur(HOSTING.servers[0].sharedEur)} für eine geteilte und ab ${eur(HOSTING.servers[0].eur)} für eine dedizierte virtuelle Maschine. Alle Tarife enthalten ${HOSTING.servers[0].storageGb} GB NVMe-Speicher. Je ${HOSTING.extraStorage.blockGb} GB zusätzlich kosten ${eur(HOSTING.extraStorage.eur)} pro Monat zzgl. MwSt.`,
+        a: `Selbsthosting ist kostenlos. Die geplanten Monatspreise beginnen bei ${eur(HOSTING.servers[0].privateVm.eur)} für eine private VM und ${eur(HOSTING.servers[0].dedicatedVm.eur)} für eine dedizierte VM. Alle Tarife enthalten ${HOSTING.servers[0].storageGb} GB NVMe-Speicher. Je ${HOSTING.extraStorage.blockGb} GB zusätzlich kosten ${eur(HOSTING.extraStorage.eur)} pro Monat zzgl. MwSt. Betreiben Sie obop und die Datenbank auf Ihrer eigenen Infrastruktur. Sprechen Sie mit uns über Installation, Support und ein individuelles Angebot.`,
       },
       {
         q: "Wo liegen meine Daten?",
@@ -305,10 +305,14 @@ export const de: Messages = {
     hosted: "Verwaltetes Hosting",
     hostedLead:
       "Alle im Team teilen sich die monatlichen KI-Credits des Servers. Keine Gebühren pro Person. Preise zzgl. MwSt.",
-    sharedVm: "Geteilte virtuelle Maschine",
-    dedicatedVm: "Dedizierte virtuelle Maschine",
+    privateVm: "Private VM",
+    dedicatedVm: "Dedizierte VM",
     vmGuide:
-      "Auf einer geteilten VM läuft Ihre obop-Instanz zusammen mit den Instanzen anderer Unternehmen. Eine dedizierte VM ist nur für Ihr Unternehmen vorgesehen.",
+      "Jedes Unternehmen erhält eine eigene virtuelle Maschine. Eine private VM teilt sich die CPU-Leistung mit anderen VMs. Bei einer dedizierten VM sind die CPU-Kerne für Ihr Unternehmen reserviert.",
+    onPrem: "Komplett vor Ort",
+    onPremBody:
+      "Betreiben Sie obop und die Datenbank auf Ihrer eigenen Infrastruktur. Sprechen Sie mit uns über Installation, Support und ein individuelles Angebot.",
+    onPremCta: "Kontakt aufnehmen",
     serverTitle: "Monatspreise vergleichen",
     guidance:
       "Alle im Team teilen sich die monatlichen KI-Credits des Servers. Keine Gebühren pro Person. Preise zzgl. MwSt.",
