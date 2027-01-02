@@ -5,7 +5,7 @@
 // `time_billing__create_invoice`): "Preview" is its dry run, "Create draft invoice" the real one,
 // after a dry run that still says what the preview on the screen says.
 // The customer and the rate are the project's unless changed here; the invoice stays a draft.
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fmt, getCurrency, t, useWorded } from "@obop/ui";
 import { search, type FieldMeta, type ModelMeta, type Reply } from "../../api.ts";
 import { companyDay, formatDate } from "../../format.ts";
@@ -43,8 +43,8 @@ type Refusal = Period & { raw: string; tasks: string[] };
 /** What a message can ask the person to put right, or to look at again. */
 type Asked = "customer" | "rate" | "period" | "preview";
 
-/** How long a preview that changed by itself is on the screen before a press counts for it: longer
- *  than the two presses of a double click are apart. */
+/** How long a preview is on the screen before a press counts for it: longer than the two presses of a
+ *  double click are apart. */
 const SEEN_MS = 1000;
 /** What a preview tells the person, to compare two of them. */
 const told = ({ net, hours, entries, lines, notes }: Planned) =>
@@ -118,6 +118,9 @@ function BillDialog({
   const [error, setError] = useWorded();
   const [refusal, setRefusal] = useState<Refusal | null>(null);
   const [working, setWorking] = useState(false);
+  /** The preview that has been on the screen for `SEEN_MS`. */
+  const [seen, setSeen] = useState<Planned | null>(null);
+  const message = useRef<HTMLParagraphElement>(null);
   /** Counts the changes, to tell an answer about what was asked before one. */
   const changes = useRef(0);
   /** The field `error` is about; null when it is the server's. */
@@ -126,6 +129,24 @@ function BillDialog({
     about.current = field;
     setError(say);
   };
+
+  useEffect(() => {
+    if (!plan) return;
+    // That it changed is said below it, often out of sight: the press would seem to do nothing.
+    message.current?.scrollIntoView?.({ block: "nearest" });
+    const timer = setTimeout(() => setSeen(plan), SEEN_MS);
+    return () => clearTimeout(timer);
+  }, [plan]);
+
+  // The page can be left while the server works, also by signing out: then nobody else is told.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const signedIn = () => here.current || sessionStorage.getItem("obop-token") === d.token;
 
   const minor = rate.trim() ? fmt.parseMoney(rate, cur)?.minor : undefined;
   const body = (dry: boolean, period: Period) => {
@@ -195,27 +216,28 @@ function BillDialog({
     // The server works the invoice out anew, and others may have approved or billed time since the
     // preview: only what the person has seen is made.
     if (!dry && r.kind === "ok") {
+      if (!signedIn()) return;
       const now = r.value as Planned;
       const edited = changes.current !== asked;
-      if (!edited && plan && told(now) === told(plan)) r = await send(false);
-      else {
-        if (!edited) {
-          setPlan(now);
-          wrong("preview", () =>
-            t("The preview has changed, so no invoice was created. Check it and try again."),
-          );
-          await new Promise((done) => setTimeout(done, SEEN_MS));
-        }
+      if (edited || !plan || told(now) !== told(plan)) {
+        const why = () =>
+          edited
+            ? t("You changed a field meanwhile, so no invoice was created.")
+            : t("The preview has changed, so no invoice was created. Check it and try again.");
         setWorking(false);
-        return;
+        // Not in the dialog, where it would move the field that is being typed in.
+        if (edited || !here.current) return d.notify(why(), "info");
+        setPlan(now);
+        return wrong("preview", why);
       }
+      r = await send(false);
     }
     if (r.kind !== "ok") {
       const tasks = r.kind === "error" && openTime(r.message) ? await projectTasks() : [];
       setWorking(false);
-      if (changes.current !== asked) {
+      if (changes.current !== asked || !here.current) {
         // Not beside the new values; but whoever pressed Create hears that it failed.
-        if (!dry) d.notify(failure(r), r.kind === "error" ? "error" : "info");
+        if (!dry && signedIn()) d.notify(failure(r), r.kind === "error" ? "error" : "info");
         return;
       }
       setPlan(null);
@@ -223,16 +245,21 @@ function BillDialog({
       if (r.kind === "error") setRefusal({ raw: r.message, ...period, tasks });
       return;
     }
-    setWorking(false);
     const p = r.value as Planned;
     if (dry) {
+      setWorking(false);
       if (changes.current === asked) setPlan(p);
       return;
     }
     await d.changed(INVOICE);
-    d.notify(t("Draft invoice created"), "ok");
-    onClose();
+    if (!signedIn()) return;
     const link = p.invoice_id ? d.linkTo(INVOICE, { id: p.invoice_id }) : null;
+    const made = t("Draft invoice created");
+    // Whoever went elsewhere is not taken away from there.
+    if (!here.current)
+      return d.notify(made, "ok", link ? { action: { label: t("Open"), href: link } } : undefined);
+    d.notify(made, "ok");
+    onClose();
     if (link) location.hash = link;
   }
 
@@ -248,6 +275,7 @@ function BillDialog({
       setRefusal(null);
     };
 
+  const ready = !plan || seen === plan;
   const waiting = refusal && openTime(refusal.raw);
   const links =
     refusal && waiting && refusal.tasks.length
@@ -277,12 +305,14 @@ function BillDialog({
             {t("Cancel")}
           </Button>
           {plan ? (
-            // One button for each preview: a press that began on the one before does not count.
+            // One button for each preview: a press that began on the one before does not count. Until
+            // it is ready it can have the focus, so that Tab finds it.
             <Button
               key={told(plan)}
               variant="primary"
               loading={working}
-              onClick={() => void go(false)}
+              aria-disabled={!ready || undefined}
+              onClick={() => ready && void go(false)}
             >
               {t("Create draft invoice")}
             </Button>
@@ -301,7 +331,7 @@ function BillDialog({
           e.preventDefault();
           // A customer made from the picker of this dialog submits its own form, not this one.
           if (e.target !== e.currentTarget) return;
-          if (!working) void go(!plan);
+          if (!working && ready) void go(!plan);
         }}
       >
         {customerField && (
@@ -383,7 +413,7 @@ function BillDialog({
           )}
         </p>
         {error && (
-          <p role="alert" className="error">
+          <p ref={message} role="alert" className="error">
             {error}
           </p>
         )}

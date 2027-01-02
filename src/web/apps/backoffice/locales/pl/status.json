@@ -3787,6 +3787,7 @@
   "You can close this and go on working. The answer will be here.": "machine-drafted",
   "You can withdraw this at any time. Withdrawing disconnects the service and removes the stored credentials.": "machine-drafted",
   "You cannot see the data this tile reads.": "machine-drafted",
+  "You changed a field meanwhile, so no invoice was created.": "machine-drafted",
   "You have no permission groups to give to a token.": "machine-drafted",
   "You have not copied the link. If you close this window now, the link is lost and you will have to make another one.": "machine-drafted",
   "You have unsaved changes, and the link to the signed copy is still being made. If you leave now, the changes are discarded and you will not see the link. Leave anyway?": "machine-drafted",

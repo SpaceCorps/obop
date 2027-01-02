@@ -93,6 +93,7 @@ const ALLOWED: Allowed[] = [
   { file: `${BO}/recent.ts`, text: "obop-recent-records", why: STORAGE },
   { file: `${BO}/Shortcuts.tsx`, text: "obop-shortcut-help-off", why: STORAGE },
   { file: `${BO}/ai/model.ts`, text: "obop-ai-model", why: STORAGE },
+  { file: `${BO}/apps/projects/BillTime.tsx`, text: "obop-token", why: STORAGE },
   { file: `${BO}/theme.ts`, text: "obop-theme", why: STORAGE },
   { file: `${BO}/views/GridView.tsx`, text: "obop-user", why: STORAGE },
   { file: `${BO}/views/KanbanView.tsx`, text: "obop-fold:", why: STORAGE },
