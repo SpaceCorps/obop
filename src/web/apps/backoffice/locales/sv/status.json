@@ -3329,6 +3329,7 @@
   "The permission group {group} must look like module.role": "machine-drafted",
   "The person's Google Workspace or Gmail address. They sign in with the Google button within 14 days; after that the connection is pinned to that Google account.": "machine-drafted",
   "The plan could not be made": "machine-drafted",
+  "The preview has changed, so no invoice was created. Check it and try again.": "machine-drafted",
   "The preview shows one real record as it would leave.": "machine-drafted",
   "The program or agent that will use the token. Up to {n} characters.": "machine-drafted",
   "The public address is not set": "machine-drafted",

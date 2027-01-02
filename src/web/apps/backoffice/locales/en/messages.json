@@ -3707,6 +3707,7 @@
   "The permission group {group} must look like module.role": "The permission group {group} must look like module.role",
   "The person's Google Workspace or Gmail address. They sign in with the Google button within 14 days; after that the connection is pinned to that Google account.": "The person's Google Workspace or Gmail address. They sign in with the Google button within 14 days; after that the connection is pinned to that Google account.",
   "The plan could not be made": "The plan could not be made",
+  "The preview has changed, so no invoice was created. Check it and try again.": "The preview has changed, so no invoice was created. Check it and try again.",
   "The preview shows one real record as it would leave.": "The preview shows one real record as it would leave.",
   "The price to copy is in {from}, but this record is in {to}. Enter the price in {to}.": "The price to copy is in {from}, but this record is in {to}. Enter the price in {to}.",
   "The program or agent that will use the token. Up to {n} characters.": "The program or agent that will use the token. Up to {n} characters.",

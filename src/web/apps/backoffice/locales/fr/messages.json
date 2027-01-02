@@ -3329,6 +3329,7 @@
   "The permission group {group} must look like module.role": "Le groupe de droits {group} doit avoir la forme module.role",
   "The person's Google Workspace or Gmail address. They sign in with the Google button within 14 days; after that the connection is pinned to that Google account.": "L’adresse Google Workspace ou Gmail de la personne. Elle se connecte avec le bouton Google dans les 14 jours ; ensuite, la liaison est fixée à ce compte Google.",
   "The plan could not be made": "Le plan n’a pas pu être établi",
+  "The preview has changed, so no invoice was created. Check it and try again.": "L’aperçu a changé, aucune facture n’a donc été créée. Vérifiez-le et réessayez.",
   "The preview shows one real record as it would leave.": "L’aperçu montre un enregistrement réel tel qu’il sortirait.",
   "The program or agent that will use the token. Up to {n} characters.": "Le programme ou l’agent qui utilisera le jeton. {n} caractères au maximum.",
   "The public address is not set": "L’adresse publique n’est pas définie",
