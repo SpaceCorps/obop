@@ -304,9 +304,10 @@ export const de: Messages = {
     ownGuide: "KI-Verbindung einrichten",
     hosted: "Verwaltetes Hosting",
     hostedLead:
-      "Ein Server für euer Team, ohne Gebühren pro Nutzer. In jedem Tarif bekommt ihr jeden Monat KI-Token ohne Aufpreis.",
+      "Alle im Team teilen sich die monatlichen KI-Credits des Servers. Keine Gebühren pro Person. Preise zzgl. MwSt.",
     serverTitle: "Monatspreise vergleichen",
-    guidance: "Ein Monatspreis für das ganze Team. Keine Gebühren pro Person oder Besucher.",
+    guidance:
+      "Alle im Team teilen sich die monatlichen KI-Credits des Servers. Keine Gebühren pro Person. Preise zzgl. MwSt.",
     staff: "Teammitglieder",
     clients: "Kunden oder Besucher pro Monat",
     visitorsHint:
@@ -321,9 +322,9 @@ export const de: Messages = {
     regular: "Regelmäßig",
     daily: "Täglich",
     usage:
-      "Wir rechnen pro Person monatlich mit 1 obop-Token bei gelegentlicher KI-Nutzung, 2 bei regelmäßiger und 5 bei täglicher Nutzung. Der Verbrauch hängt von der Aufgabe ab.",
+      "Wir rechnen bei gelegentlicher Nutzung mit 1 Credit pro Person im Monat, bei regelmäßiger mit 2 und bei täglicher mit 5. Der Verbrauch hängt von Modell und Aufgabe ab.",
     more: "weitere KI-Nutzer",
-    details: "Serverdetails und KI-Token",
+    details: "Serverdetails und KI-Credits",
     basis:
       "Der Durchschnitt gilt für das jeweilige Beispielteam. Teamgröße und Besucherzahl sind Schätzungen bei gleichmäßiger Nutzung. Spitzen können mehr Leistung erfordern.",
     invalid: "Geben Sie ganze Zahlen ein, mindestens ein Teammitglied und null oder mehr Besucher.",
@@ -334,19 +335,19 @@ export const de: Messages = {
     enough: "Bei dieser Nutzung reicht es für das ganze Team.",
     shortfall: "Zusätzlicher KI-Bedarf, wenn alle die KI so nutzen",
     recommended: "Empfohlen",
-    tokens: "KI-Token",
-    includedTokens: "KI-Token inklusive",
+    tokens: "KI-Credits",
+    includedTokens: "Enthaltene Credits",
     monthly: "Monatlich",
-    aiTitle: "Mehr KI nötig?",
+    aiTitle: "KI-Credit-Pakete",
     optional: "Optional",
-    aiLead:
-      "Optionale Pakete erhöhen das gemeinsame Monatskontingent. Die Beispiele richten sich nach der gewählten Nutzung.",
+    aiLead: "Wählt Pakete aus, um den einmaligen Preis in USD zu berechnen. Preise zzgl. MwSt.",
     estimate: "Monatliche Kosten",
-    extra: "Zusätzliche Token",
-    total: "KI-Token gesamt",
-    enterprise: "Enterprise",
+    extra: "Zusätzliche Credits",
+    total: "KI-Credits gesamt",
+    enterprise: "Business",
+    oneTime: "Einmalkauf",
     custom:
-      "Individuelle Preise für Teams mit höherem Kapazitätsbedarf oder eigenem Token-Kontingent.",
+      "Für jeden Team-Tarif könnt ihr einen eigenen Vertrag abschließen. Für Einrichtung, Fehlersuche und eigene Module berechnen wir 200 USD pro Stunde zzgl. MwSt.",
     selfHostTitle: "Kostenlos selbst hosten",
     unit: "GB",
     plans: hostedPlans({
@@ -382,11 +383,11 @@ export const de: Messages = {
     faq: [
       {
         q: "Was enthält jeder Server?",
-        a: `Auf einem eigenen Server laufen obop und PostgreSQL für euer Team. Alle Größen enthalten ${HOSTING.servers[0].storageGb} GB NVMe-Speicher, alle Apps und monatliche Token. Pro Person fallen keine Gebühren an.`,
+        a: `Auf einem eigenen Server laufen obop und PostgreSQL für euer Team. Alle Größen enthalten ${HOSTING.servers[0].storageGb} GB NVMe-Speicher, alle Apps und monatliche KI-Credits. Pro Person fallen keine Gebühren an.`,
       },
       {
-        q: "Wie funktionieren KI-Token?",
-        a: "Euer Team teilt sich die enthaltenen Token. Ein optionales Abo ergänzt sie jeden Monat. Die Mengen sind Schätzungen und können sich bis zum Start ändern.",
+        q: "Wie funktionieren KI-Credits?",
+        a: "Für jeden USD an API-Kosten des Modells werden 2 Credits abgezogen. Das gemeinsame Monatskontingent wird bei der Verlängerung zurückgesetzt. Gekaufte Credits bleiben erhalten.",
       },
     ],
     cta: "Selbst betreiben",

@@ -329,6 +329,9 @@ export type ModelMeta = {
   plural_labels?: Translations;
 };
 export type ModuleMeta = {
+  version?: string;
+  versioned_with_core?: boolean;
+  changelog?: string;
   id: string;
   name: string;
   labels?: Translations;
@@ -487,7 +490,7 @@ export async function meta(
   } | null;
   if (!body || !Array.isArray(body.modules)) return "failed";
   publicSite = body.public_site;
-  if (body.core_version) coreVersion = body.core_version;
+  coreVersion = body.core_version ?? "";
   if (body.currency) instanceCurrency = body.currency;
   setServerCurrencies(body.currencies);
   setTime(body.time?.zone, body.time?.tzdb_version);
@@ -1081,6 +1084,7 @@ export type AppLayout = {
   colors?: Record<string, string>;
 };
 export type Settings = {
+  bug_reports?: boolean;
   theme?: Theme;
   apps?: AppLayout;
   /** Instance default language (a person's own choice wins). */

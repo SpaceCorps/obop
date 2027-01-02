@@ -69,6 +69,7 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
                   <tr>
                     <th scope="col">{{ p.team }}</th>
                     <th scope="col">{{ p.traffic }}</th>
+                    <th scope="col">{{ p.tokens }}</th>
                     <th scope="col">{{ p.coverage }}</th>
                     <th scope="col">{{ p.monthly }}</th>
                     <th scope="col">{{ p.perPerson }}</th>
@@ -79,10 +80,11 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
                     v-for="s in choices"
                     :key="s.team"
                     :class="{ selected: s === selected }"
+                    :data-name="s.name"
                     :data-team="s.team"
                     :data-visitors="s.traffic"
                     :data-price="s.price"
-                    :data-tokens="s.tokens"
+                    :data-tokens="s.credits"
                   >
                     <th scope="row">
                       <label class="server-choice">
@@ -92,10 +94,11 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
                           :value="s.team"
                           :checked="s === selected"
                           disabled
-                          :aria-label="[p.team, s.team, p.traffic, s.traffic, s.price].join(' ')"
+                          :aria-label="
+                            [s.name, p.team, s.team, p.traffic, s.traffic, s.price].join(' ')
+                          "
                         />
-                        <small>{{ p.team }}</small
-                        >{{ s.team }}
+                        <span>{{ s.name }} · {{ s.team }}</span>
                       </label>
                     </th>
                     <td>
@@ -103,9 +106,15 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
                       >≈ {{ s.traffic }}
                     </td>
                     <td>
+                      <small>{{ p.tokens }}</small
+                      ><strong>{{ s.credits }}</strong>
+                    </td>
+                    <td>
                       <small>{{ p.coverage }}</small
                       >≈
-                      <span class="included-users">{{ Math.floor(s.tokens / rates.regular) }}</span>
+                      <span class="included-users">{{
+                        Math.floor(s.credits / rates.regular)
+                      }}</span>
                     </td>
                     <td>
                       <small>{{ p.monthly }}</small
@@ -123,8 +132,8 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
             <details class="technical">
               <summary>{{ p.details }}</summary>
               <p v-for="s in choices" :key="s.team">
-                <strong>{{ s.price }}</strong> · {{ s.vcpu }} vCPU · {{ s.ram }} RAM ·
-                {{ s.storage }} NVMe · {{ s.tokens }} {{ p.tokens }}
+                <strong>{{ s.name }}</strong> · {{ s.vcpu }} vCPU · {{ s.ram }} RAM ·
+                {{ s.storage }} NVMe · {{ s.credits }} {{ p.tokens }}
               </p>
               <p>{{ p.note }}</p>
             </details>
@@ -135,14 +144,15 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
             <div class="packs" role="group" aria-labelledby="tokens-title">
               <label class="pack" v-for="a in additions" :key="a.usd">
                 <span class="pack-top"
-                  ><strong
-                    >≈ <span>{{ Math.floor(a.tokens / rates.regular) }}</span></strong
-                  >
-                  <input type="checkbox" disabled :data-usd="a.usd" :data-tokens="a.tokens"
+                  ><strong>{{ a.credits }} {{ p.tokens }}</strong>
+                  <input type="checkbox" disabled :data-usd="a.usd" :data-tokens="a.credits"
                 /></span>
-                <span>{{ p.more }}</span>
+                <span class="pack-coverage"
+                  >≈ <span>{{ Math.floor(a.credits / rates.regular) }}</span> {{ p.more }}</span
+                >
                 <b
-                  >+${{ a.usd }}<span>{{ p.plans[1]!.period }}</span></b
+                  >+${{ a.usd }}
+                  <span v-if="a.discount" class="discount">−{{ a.discount }}%</span></b
                 >
               </label>
             </div>
@@ -154,13 +164,18 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
             <div class="estimate">
               <h3>{{ p.estimate }}</h3>
               <p class="amount">{{ selected.price }}</p>
+              <p class="line pack-price" hidden>
+                <span>{{ p.oneTime }}</span
+                ><strong></strong>
+              </p>
               <p class="reason">
-                {{ p.team }} <strong class="team-size">{{ selected.team }}</strong> ·
-                {{ p.traffic }} <strong class="traffic">{{ selected.traffic }}</strong>
+                <strong class="plan-name">{{ selected.name }}</strong> · {{ p.team }}
+                <strong class="team-size">{{ selected.team }}</strong> · {{ p.traffic }}
+                <strong class="traffic">{{ selected.traffic }}</strong>
               </p>
               <div class="line">
                 <span>{{ p.includedTokens }}</span
-                ><strong class="base-tokens">{{ selected.tokens }}</strong>
+                ><strong class="base-tokens">{{ selected.credits }}</strong>
               </div>
               <div class="line addon-cost" hidden>
                 <span>{{ p.extra }}</span
@@ -168,10 +183,16 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
               </div>
               <div class="line total">
                 <span>{{ p.covered }}</span
-                ><strong>≈ {{ Math.floor(selected.tokens / rates.regular) }}</strong>
+                ><strong>≈ {{ Math.floor(selected.credits / rates.regular) }}</strong>
               </div>
               <p class="fine balance" :data-enough="p.enough" :data-short="p.shortfall">
-                {{ p.shortfall }} · {{ example.team - Math.floor(selected.tokens / rates.regular) }}
+                {{
+                  selected.team <= Math.floor(selected.credits / rates.regular)
+                    ? p.enough
+                    : p.shortfall +
+                      " · " +
+                      (selected.team - Math.floor(selected.credits / rates.regular))
+                }}
               </p>
             </div>
             <div class="custom">
@@ -213,12 +234,6 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
 .builder {
   display: grid;
   margin-block-end: 1.6rem;
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1.2rem;
-  margin-block-end: 1.6rem;
-}
-.builder {
   grid-template-columns: minmax(0, 1fr) minmax(18rem, 28%);
   gap: clamp(1.25rem, 3vw, 3rem);
   align-items: start;
@@ -382,7 +397,7 @@ tbody tr {
 }
 .packs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 0.6rem;
   margin-block-start: 0.9rem;
 }
@@ -404,6 +419,13 @@ tbody tr {
   font-size: var(--text-md);
   margin-block-start: auto;
   padding-block-start: 0.45rem;
+}
+.pack b .discount {
+  color: var(--accent-ink);
+  background: var(--accent-soft);
+  border-radius: var(--radius-md);
+  padding: 0.1rem 0.35rem;
+  font-weight: 600;
 }
 .pack:has(:checked) {
   background: var(--accent-soft);
@@ -515,9 +537,7 @@ select:disabled {
   .builder {
     grid-template-columns: minmax(0, 1fr);
   }
-  aside {
-    grid-row: 1;
-  }
+
   .custom {
     margin-block-start: 1rem;
   }

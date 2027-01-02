@@ -2132,6 +2132,7 @@ impl Manifest {
     pub fn module_meta(&self) -> ModuleMeta {
         let m = &self.module;
         ModuleMeta {
+            changelog: m.changelog.clone(),
             version: m.version.clone(),
             summary: m.summary.clone(),
             author: m.author.clone(),

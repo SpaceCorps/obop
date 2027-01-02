@@ -301,9 +301,10 @@ export const fi: Messages = {
     ownGuide: "Määritä tekoäly-yhteys",
     hosted: "Ylläpidetty palvelin",
     hostedLead:
-      "Yksi palvelin tiimillesi ilman käyttäjäkohtaisia maksuja. Jokaiseen pakettiin sisältyy kuukausittain AI-tokeneita ilman lisämaksua.",
+      "Jokainen palvelin sisältää kuukausittaiset tekoälykrediitit koko tiimille. Ei käyttäjäkohtaisia maksuja. Hintoihin lisätään alv.",
     serverTitle: "Vertaa kuukausihintoja",
-    guidance: "Yksi kuukausihinta koko tiimille. Ei henkilö- tai kävijäkohtaisia maksuja.",
+    guidance:
+      "Jokainen palvelin sisältää kuukausittaiset tekoälykrediitit koko tiimille. Ei käyttäjäkohtaisia maksuja. Hintoihin lisätään alv.",
     staff: "Tiimin jäsenet",
     clients: "Asiakkaita tai kävijöitä kuukaudessa",
     visitorsHint:
@@ -318,9 +319,9 @@ export const fi: Messages = {
     regular: "Säännöllinen",
     daily: "Päivittäinen",
     usage:
-      "Kuukausiarvio on 1 obop-token henkilöä kohti satunnaisessa käytössä, 2 säännöllisessä ja 5 päivittäisessä käytössä. Kulutus riippuu tehtävästä.",
+      "Arvio kuukaudessa henkilöä kohden on 1 krediitti satunnaiseen käyttöön, 2 säännölliseen ja 5 päivittäiseen. Hinta riippuu mallista ja tehtävästä.",
     more: "uutta AI-käyttäjää",
-    details: "Palvelimen tiedot ja AI-tokenit",
+    details: "Palvelimen tiedot ja tekoälykrediitit",
     basis:
       "Keskiarvo perustuu rivin esimerkkitiimiin. Tiimin koko ja kävijämäärä ovat arvioita tasaisella käytöllä. Ruuhkat voivat vaatia lisää kapasiteettia.",
     invalid: "Anna kokonaislukuina vähintään yksi tiimin jäsen ja vähintään nolla kävijää.",
@@ -331,19 +332,20 @@ export const fi: Messages = {
     enough: "Riittää koko tiimille tällä käytöllä.",
     shortfall: "Lisätarve, jos kaikki käyttävät tekoälyä yhtä usein",
     recommended: "Suositus",
-    tokens: "AI-tokenit",
-    includedTokens: "AI-tokenia mukana",
+    tokens: "Tekoälykrediitit",
+    includedTokens: "Hintaan sisältyvät krediitit",
     monthly: "Kuukaudessa",
-    aiTitle: "Tarvitsetko lisää tekoälyä?",
+    aiTitle: "Krediittipaketit",
     optional: "Valinnainen",
     aiLead:
-      "Valinnaiset lisäpaketit kasvattavat tiimin yhteistä kuukausikiintiötä. Esimerkit perustuvat valittuun käyttöön.",
+      "Valitse paketit arvioidaksesi kertaostoksen hinnan Yhdysvaltain dollareina. Hintoihin lisätään alv.",
     estimate: "Kuukausiarvio",
-    extra: "Lisätokenit",
-    total: "AI-tokenit yhteensä",
-    enterprise: "Yrityksille",
+    extra: "Lisäkrediitit",
+    total: "Krediittejä yhteensä",
+    enterprise: "Business",
+    oneTime: "Kertaostos",
     custom:
-      "Yksilöllinen hinta tiimeille, jotka tarvitsevat enemmän kapasiteettia tai räätälöidyn tokenimäärän.",
+      "Kaikkiin Team-paketteihin voi liittää erillisen sopimuksen. Asennus, vianmääritys ja omien moduulien kehitys maksavat 200 USD tunnilta + alv.",
     selfHostTitle: "Maksuton oma ylläpito",
     unit: "GB",
     plans: hostedPlans({
@@ -379,11 +381,11 @@ export const fi: Messages = {
     faq: [
       {
         q: "Mitä palvelimeen kuuluu?",
-        a: `Tiimisi omalla palvelimella toimivat obop ja PostgreSQL. Kaikkiin kokoihin sisältyy ${HOSTING.servers[0].storageGb} GB NVMe-tallennustilaa, kaikki sovellukset ja kuukausittaiset tokenit. Käyttäjäkohtaisia maksuja ei ole.`,
+        a: `Tiimisi omalla palvelimella toimivat obop ja PostgreSQL. Kaikkiin kokoihin sisältyy ${HOSTING.servers[0].storageGb} GB NVMe-tallennustilaa, kaikki sovellukset ja kuukausittaiset tekoälykrediitit. Käyttäjäkohtaisia maksuja ei ole.`,
       },
       {
-        q: "Miten AI-tokenit toimivat?",
-        a: "Tiimisi jakaa palvelimen tokenit. Valinnainen tilaus lisää niitä joka kuukausi. Määrät ovat arvioita ja voivat muuttua ennen julkaisua.",
+        q: "Miten tekoälykrediitit toimivat?",
+        a: "Mallin rajapinnan käytöstä kuluu 2 krediittiä jokaista Yhdysvaltain dollaria kohti. Tiimin yhteinen kuukausikiintiö nollautuu tilauksen uusiutuessa. Ostetut krediitit säilyvät.",
       },
     ],
     cta: "Asenna itse",

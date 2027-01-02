@@ -4,28 +4,23 @@ import { LOCALES, messages } from "../../i18n/index.ts";
 import { pricingMirror } from "./mirror.ts";
 
 describe("monthly estimates", () => {
-  test("six server sizes and four optional subscriptions", () => {
+  test("Team server prices, monthly credits and one-time packs", () => {
     const choices = servers(messages.en);
-    expect(choices.map((s) => s.price)).toEqual(["€29", "€59", "€89", "€139", "€269", "€679"]);
-    expect(choices.map((s) => s.tokens)).toEqual([5, 10, 20, 30, 60, 150]);
-    expect(choices.map((s) => s.team)).toEqual([5, 15, 25, 50, 100, 300]);
-    expect(choices.map((s) => s.visitors)).toEqual([5000, 20000, 50000, 100000, 250000, 500000]);
-    expect(choices.map((s) => s.perPerson)).toEqual([
-      "€5.80",
-      "€3.93",
-      "€3.56",
-      "€2.78",
-      "€2.69",
-      "€2.26",
+    expect(choices.map((s) => [s.name, s.price, s.credits, s.perPerson])).toEqual([
+      ["Team S", "€29", 10, "€5.80"],
+      ["Team M", "€79", 30, "€5.27"],
+      ["Team L", "€199", 90, "€3.98"],
     ]);
-    expect(choices.findIndex((s) => s.team >= example.team && s.visitors >= example.visitors)).toBe(
-      1,
-    );
-    expect(additions.map((a) => [a.usd, a.tokens])).toEqual([
-      [20, 20],
-      [50, 50],
-      [200, 200],
-      [500, 500],
+    expect(choices.map((s) => s.team)).toEqual([5, 15, 50]);
+    expect(choices.map((s) => s.visitors)).toEqual([5000, 20000, 100000]);
+    expect(choices[1]?.name).toBe(example.name);
+    expect(additions.map((a) => [a.credits, a.usd, a.discount])).toEqual([
+      [10, 10, 0],
+      [25, 24, 4],
+      [50, 45, 10],
+      [100, 85, 15],
+      [250, 210, 16],
+      [500, 400, 20],
     ]);
   });
   for (const locale of LOCALES)
@@ -46,6 +41,7 @@ describe("monthly estimates", () => {
         p.ownBody,
         p.ownGuide,
         p.hosted,
+        p.hostedLead,
         p.note,
       ])
         expect(md).toContain(text);
@@ -55,12 +51,13 @@ describe("monthly estimates", () => {
       expect(md).toContain("/docs/assistant/");
       expect(md.indexOf(p.plannedBadge)).toBeLessThan(md.indexOf(prices[0]!.price));
       for (const s of prices) {
+        expect(md).toContain(s.name);
         expect(md).toContain(s.perPerson);
         expect(md).toContain(s.traffic);
-        expect(md).toContain(s.tokens + " " + p.tokens + " · " + s.price + p.plans[1]!.period);
+        expect(md).toContain(s.credits + " " + p.tokens + " · " + s.price + p.plans[1]!.period);
         expect(md).toContain(s.storage + " NVMe");
       }
-      for (const a of additions) expect(md).toContain("$" + a.usd + p.plans[1]!.period);
+      for (const a of additions) expect(md).toContain("$" + a.usd + " (" + p.oneTime + ")");
       expect(md).not.toMatch(
         /sliplane|haiku|sonnet|US\$|aiCapUsd|ai allowance|buy now|subscribe now/i,
       );

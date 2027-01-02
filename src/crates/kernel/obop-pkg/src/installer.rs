@@ -2673,6 +2673,7 @@ impl Installer {
                 put("installable", Value::Bool(installable));
                 put("blockers", views::blockers_value(&blockers));
                 let meta = ModuleMeta {
+                    changelog: l.changelog.clone(),
                     version: l.version.clone(),
                     summary: l.summary.clone(),
                     author: l.author.clone(),

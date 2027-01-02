@@ -592,6 +592,12 @@ pub fn meta_json(d: &Dispatcher, surface: Surface, p: &Principal) -> J {
                     o
                 }).collect::<Vec<_>>(),
             });
+            // The same visibility filter as the module card. No install history or operator data.
+            mo["version"] = json!(m.version);
+            mo["versioned_with_core"] = json!(m.versioned_with_core);
+            if !m.changelog.is_empty() {
+                mo["changelog"] = json!(m.changelog);
+            }
             if !m.description.is_empty() {
                 mo["description"] = json!(m.description);
             }

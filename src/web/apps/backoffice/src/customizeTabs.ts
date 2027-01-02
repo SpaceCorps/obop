@@ -12,6 +12,7 @@ export const TABS = [
   { id: "security", label: msg("Security"), icon: "shield-check" },
   { id: "ai", label: msg("AI agents"), icon: "sparkle" },
   { id: "mail", label: msg("Mail"), icon: "mail" },
+  { id: "about", label: msg("About"), icon: "info" },
   { id: "brand", label: msg("Brand book"), icon: "sparkle" },
   { id: "guide", label: msg("Guide"), icon: "help" },
 ] as const;

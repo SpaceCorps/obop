@@ -176,6 +176,7 @@ export interface Messages {
     recommended: string;
     tokens: string;
     includedTokens: string;
+    oneTime: string;
     monthly: string;
     aiTitle: string;
     optional: string;
