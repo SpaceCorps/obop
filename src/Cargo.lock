@@ -2016,7 +2016,7 @@ dependencies = [
 
 [[package]]
 name = "obop-blob-read-tests"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "obop-agent-policy",
  "obop-commands",
@@ -2498,7 +2498,7 @@ dependencies = [
 
 [[package]]
 name = "obop-mail-html"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "ammonia",
  "pulldown-cmark",
@@ -2507,14 +2507,14 @@ dependencies = [
 
 [[package]]
 name = "obop-mail-html-tests"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "obop-mail-html",
 ]
 
 [[package]]
 name = "obop-mail-mime"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.3",
@@ -2522,7 +2522,7 @@ dependencies = [
 
 [[package]]
 name = "obop-mail-mime-tests"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "base64 0.22.1",
  "obop-mail-mime",
@@ -2651,7 +2651,7 @@ dependencies = [
 
 [[package]]
 name = "obop-outbound-limit-tests"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "obop-outbound",
 ]
