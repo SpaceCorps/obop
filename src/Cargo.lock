@@ -2016,7 +2016,7 @@ dependencies = [
 
 [[package]]
 name = "obop-blob-read-tests"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "obop-agent-policy",
  "obop-commands",
@@ -2498,7 +2498,7 @@ dependencies = [
 
 [[package]]
 name = "obop-mail-html"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "ammonia",
  "pulldown-cmark",
@@ -2507,14 +2507,14 @@ dependencies = [
 
 [[package]]
 name = "obop-mail-html-tests"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "obop-mail-html",
 ]
 
 [[package]]
 name = "obop-mail-mime"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "base64 0.22.1",
  "getrandom 0.4.3",
@@ -2522,7 +2522,7 @@ dependencies = [
 
 [[package]]
 name = "obop-mail-mime-tests"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "base64 0.22.1",
  "obop-mail-mime",
@@ -2615,6 +2615,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-operation"
+version = "0.2.8"
+dependencies = [
+ "obop-types",
+ "serde_json",
+ "sha2 0.11.1",
+]
+
+[[package]]
+name = "obop-operation-tests"
+version = "0.2.8"
+dependencies = [
+ "obop-operation",
+ "obop-types",
+ "serde_json",
+]
+
+[[package]]
 name = "obop-ops"
 version = "0.2.8"
 dependencies = [
@@ -2651,9 +2669,22 @@ dependencies = [
 
 [[package]]
 name = "obop-outbound-limit-tests"
-version = "0.2.7"
+version = "0.2.8"
 dependencies = [
  "obop-outbound",
+]
+
+[[package]]
+name = "obop-outward-facts-tests"
+version = "0.2.8"
+dependencies = [
+ "obop",
+ "obop-auth",
+ "obop-commands",
+ "obop-native",
+ "obop-registry",
+ "obop-types",
+ "serde_json",
 ]
 
 [[package]]
@@ -2909,6 +2940,24 @@ dependencies = [
  "base64 0.22.1",
  "wasmtime",
  "wat",
+]
+
+[[package]]
+name = "obop-wint"
+version = "0.2.8"
+dependencies = [
+ "obop-operation",
+ "obop-types",
+ "serde_json",
+]
+
+[[package]]
+name = "obop-wint-tests"
+version = "0.2.8"
+dependencies = [
+ "obop-operation",
+ "obop-wint",
+ "serde_json",
 ]
 
 [[package]]

@@ -56,6 +56,7 @@ obop-mail = { path = "crates/kernel/obop-mail" }
 obop-mail-html = { path = "crates/kernel/obop-mail-html" }
 obop-mail-mime = { path = "crates/kernel/obop-mail-mime" }
 obop-masking = { path = "crates/kernel/obop-masking" }
+obop-operation = { path = "crates/kernel/obop-operation" }
 obop-mcp = { path = "crates/kernel/obop-mcp" }
 obop-media = { path = "crates/kernel/obop-media" }
 obop-migrate = { path = "crates/kernel/obop-migrate" }
@@ -83,6 +84,7 @@ obop-stripe-read = { path = "crates/kernel/obop-stripe-read" }
 obop-types = { path = "crates/kernel/obop-types" }
 obop-update = { path = "crates/kernel/obop-update" }
 obop-values = { path = "crates/kernel/obop-values" }
+obop-wint = { path = "crates/kernel/obop-wint" }
 obop-finance = { path = "crates/modules/obop-finance" }
 obop-leave = { path = "crates/modules/obop-leave" }
 obop-import-oas = { path = "crates/modules/obop-import-oas" }

@@ -212,7 +212,7 @@ Not covered by this app: information duties toward data subjects (Articles 13 an
 
 ## 11. Threat model
 
-Each finding names the test that holds it. "Fixed" means the control exists and the named tests pass; "open" means a limit in section 10.
+Each finding names the test that holds it. "Fixed" means the control exists and the named tests pass; "open" means a limit in section 10. "Planned" means that a record decided the control and it is not built.
 
 | # | Threat | Control | Tests | Status |
 |---|---|---|---|---|
@@ -239,6 +239,14 @@ Each finding names the test that holds it. "Fixed" means the control exists and 
 | T21 | An administrator disables the safety valves unnoticed | The checklist lists relaxed settings; high-risk releases and clear-text fields are reported; raising is approval-required for agents | `checklist::tests::checklist_flags_what_is_missing_and_always_carries_the_disclaimer` | fixed (reporting) |
 | T22 | The master key is lost, leaked or never set | Environment key preferred; the generated key is flagged; key ring and `obop secrets rotate`; a lost key is a documented loss of the sealed values only | `secretbox::tests::generated_key_is_created_once_and_reused`, `secretbox::tests::values_from_before_the_key_ring_still_open_and_reseal`, `reseal::tests`, `secrets::tests` (obop-ops), checklist item `secret_key` | fixed (rotation) |
 | T23 | Retry queue lost on restart | Jobs, leases and dead letters are rows; payloads sealed | `queue::tests`, `connectors::tests::queued_deliveries_survive_a_restart_and_two_processes_never_send_one_twice` | fixed |
+| T24 | A record is sent, or an invoice created, twice at an accounting provider (two people, a retry, a restored copy) | D130: one claim per operation and local record, committed before the request; a binding written only on acceptance; nothing is sent again on its own | none yet; the facts the claim rests on: `obop-outward-facts-tests` (`durability`, `waits_outside`) | planned (D130), not built |
+| T25 | A write times out or fails after it left, and is taken for refused | D130: only refusals before sending and 401 or 403 release a claim; everything else is unknown and is settled by a person against a fresh read | none yet | planned (D130), not built |
+| T26 | An inbound session POSTs to any path of its host (a session may GET, HEAD and POST with no path check, section 8.1), and so writes at a provider that can write | D130: every session purpose of a gated provider lists its methods and paths, all reads; no other provider or purpose reaches its host. For other providers the session is as before | none yet | open; planned (D130) for gated providers |
+| T27 | The key or the settings of a connection are swapped after going live, so writes go to another company | D130: a stamp over the company, the sealed credential, the settings, the declarations, the consent and the public address; a difference means practice mode; the company is read before every write | none yet | planned (D130), not built |
+| T28 | A restored or copied instance keeps writing at the real provider | D130: external writes are off after obop's restore, and the stamp holds the public address. A copy restored outside obop that keeps the same address is not detected | none yet | planned (D130), not built; the last case stays open |
+| T29 | An uploaded package, or a remote catalogue, takes the id of a code-backed extension and so wakes its code | D130: the id is reserved; only the bundled or catalogue record activates it, and anything else is a blocker of the install plan | none yet | planned (D130), not built |
+| T30 | An action effect of a package writes `connection`, `provider_policy` or `consent` records without the guards of those commands | The install gate refuses a package with such an effect, and the engine refuses the write when an effect runs, also for an administrator (section 6; docs/MODULES.md 3.8). D130 asked for this before it relies on those guards (Q276) | `obop-effect-guard-tests`; `obop-outward-facts-tests` `guards::an_action_effect_of_a_package_cannot_write_connector_records` | fixed |
+| T31 | A module compiled into the program gets around all of the above: it can make a person's principal, read a key and write records | none: compiled-in modules are trusted (D98) | `obop-outward-facts-tests` `person_only` (a made principal counts as a person) | accepted limit |
 
 ## 12. Configuration
 
