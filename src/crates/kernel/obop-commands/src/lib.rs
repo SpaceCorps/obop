@@ -442,6 +442,8 @@ pub(crate) struct ModelMeta {
     /// sign-on provider, the settings, the logs) is changed by those commands alone, with their
     /// guards and their audit, and never by an effect of a package.
     pub(crate) generated_writes: bool,
+    /// The module of the model said that no action effect writes it (`refuse_effects`).
+    pub(crate) effects_refused: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1285,11 +1287,14 @@ impl Dispatcher {
             .unwrap_or_else(|| panic!("{}.{model}: command {command} is not declared", module.id));
         {
             let mut models = self.models.write().unwrap();
-            // Each command registered replaces the entry, so the mark is carried over.
+            // Each command registered replaces the entry, so the marks are carried over.
             let generated_writes = generated_write
                 || models
                     .get(m.name)
                     .is_some_and(|before| before.generated_writes);
+            let effects_refused = models
+                .get(m.name)
+                .is_some_and(|before| before.effects_refused);
             models.insert(
                 m.name.to_string(),
                 ModelMeta {
@@ -1309,6 +1314,7 @@ impl Dispatcher {
                     description: m.description,
                     fields: m.fields.clone(),
                     generated_writes,
+                    effects_refused,
                 },
             );
         }
@@ -1731,17 +1737,36 @@ impl Dispatcher {
         g.into_iter().collect()
     }
 
-    /// Whether an action effect of a package may write `model`: it is registered and has the
-    /// generated `create` and `update`. A model with hand-registered commands only (the branding,
-    /// the single sign-on provider, the settings, the logs) is changed by those commands alone, so
-    /// no effect may reach it (the install gate asks this; the engine refuses it again when the
-    /// effect runs).
+    /// Whether an action effect of a package may write `model`: it is registered, has the
+    /// generated `create` and `update`, and its module has not refused effects
+    /// (`refuse_effects`). A model with hand-registered commands only (the branding, the single
+    /// sign-on provider, the settings, the logs) is changed by those commands alone, so no effect
+    /// may reach it (the install gate asks this; the engine refuses it again when the effect
+    /// runs).
     pub fn effects_may_write(&self, model: &str) -> bool {
         self.models
             .read()
             .unwrap()
             .get(model)
-            .is_some_and(|m| m.generated_writes)
+            .is_some_and(|m| m.generated_writes && !m.effects_refused)
+    }
+
+    /// Say that no action effect writes a record of `model`. An effect writes through the engine,
+    /// so it runs none of the guards or wrappers of the model's commands: a module whose rules
+    /// there say who may write a record, what is sealed or what needs a person calls this once it
+    /// has registered the model. The install gate then refuses a package with such an effect, and
+    /// the engine refuses the write when an effect runs. Module code that writes with
+    /// `create_checked` is not affected. It survives a command being registered again and goes
+    /// with the module.
+    ///
+    /// Panics when `model` is not registered: the call would protect nothing.
+    pub fn refuse_effects(&self, model: &str) {
+        self.models
+            .write()
+            .unwrap()
+            .get_mut(model)
+            .unwrap_or_else(|| panic!("refuse_effects: no model {model}"))
+            .effects_refused = true;
     }
 
     /// Say that `def` belongs to a module that is compiled in and switched off (D98 C3): its data
