@@ -2,7 +2,8 @@
 // A customer made from the customer box of Bill time ("Create and edit…"), with the real picker and
 // the real form of a new record. That form is drawn above the dialog, and its submit reaches the
 // dialog through React: it saves the customer and nothing else. It neither asks for a preview nor
-// makes the invoice, which would be for the customer chosen before.
+// makes the invoice, which would be for the customer chosen before. "Create draft invoice" asks for
+// the preview once more before it makes the invoice.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -203,7 +204,12 @@ describe("a new customer made from the customer box", () => {
     hold = true;
     await press("Create draft invoice");
     await makeCustomer("Gamma");
-    expect(sent).toEqual(["preview for c1", "create for c1", "new customer Gamma"]);
+    expect(sent).toEqual([
+      "preview for c1",
+      "preview for c1",
+      "create for c1",
+      "new customer Gamma",
+    ]);
     await act(async () => release());
     await until(() => !document.querySelector('[role="dialog"]'));
     expect(sent.filter((s) => s.startsWith("create"))).toHaveLength(1);
@@ -219,6 +225,7 @@ describe("a new customer made from the customer box", () => {
       "preview for c1",
       "new customer Gamma",
       "preview for c3",
+      "preview for c3",
       "create for c3",
     ]);
   }, 60_000);
@@ -228,7 +235,7 @@ describe("Bill time", () => {
   it("makes one invoice, for the customer on the screen", async () => {
     await press("Preview");
     await press("Create draft invoice");
-    expect(sent).toEqual(["preview for c1", "create for c1"]);
+    expect(sent).toEqual(["preview for c1", "preview for c1", "create for c1"]);
   });
 
   it("does nothing at a submit of its own form while the invoice is made", async () => {
@@ -240,7 +247,7 @@ describe("Bill time", () => {
       document.querySelector<HTMLFormElement>(".prj-bill-form")!.requestSubmit(),
     );
     await settle();
-    expect(sent).toEqual(["preview for c1", "create for c1"]);
+    expect(sent).toEqual(["preview for c1", "preview for c1", "create for c1"]);
     await act(async () => release());
   });
 });

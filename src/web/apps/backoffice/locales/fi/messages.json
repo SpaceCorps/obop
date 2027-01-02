@@ -3366,6 +3366,7 @@
   "The permission group {group} must look like module.role": "Käyttöoikeusryhmän {group} on oltava muotoa moduuli.rooli",
   "The person's Google Workspace or Gmail address. They sign in with the Google button within 14 days; after that the connection is pinned to that Google account.": "Henkilön Google Workspace- tai Gmail-osoite. Hän kirjautuu Google-painikkeella 14 päivän kuluessa; sen jälkeen yhteys on sidottu kyseiseen Google-tiliin.",
   "The plan could not be made": "Asennussuunnitelmaa ei voitu laatia",
+  "The preview has changed, so no invoice was created. Check it and try again.": "Esikatselu on muuttunut, joten laskua ei luotu. Tarkista se ja yritä uudelleen.",
   "The preview shows one real record as it would leave.": "Esikatselu näyttää yhden oikean tietueen sellaisena kuin se lähtisi.",
   "The program or agent that will use the token. Up to {n} characters.": "Ohjelma tai agentti, joka käyttää tunnistetta. Enintään {n} merkkiä.",
   "The public address is not set": "Julkista osoitetta ei ole asetettu",
