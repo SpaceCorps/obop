@@ -8,6 +8,7 @@ import { search, type Row } from "../../api.ts";
 import { useData } from "../../data.tsx";
 import { formatDate, money, rowCurrency } from "../../format.ts";
 import type { RecordExtProps } from "../../extensions.ts";
+import { useOrderLines } from "../sales/orderLines.ts";
 import { PrintSheet } from "../sales/PrintSheet.tsx";
 import "../sales/sales.css";
 import "./order-print.css";
@@ -61,7 +62,7 @@ function Fact({ label, children }: { label: string; children: string }) {
  * a line that says it goes to the vendor by hand. */
 export function OrderDocument({ row }: RecordExtProps) {
   const d = useData();
-  const lines = useRows("purchase_order_line", "order_id", row.id);
+  const { lines, missing } = useOrderLines("purchase_order_line", row.id);
   const vendor = useRows("purchase_vendor", "id", row.vendor_id)[0];
   const party = useRows("party", "id", vendor?.party_id)[0];
   const location = useRows("inventory_location", "id", row.receive_location_id)[0];
@@ -127,6 +128,11 @@ export function OrderDocument({ row }: RecordExtProps) {
               </tr>
             </thead>
             <tbody>
+              {missing && (
+                <tr>
+                  <td colSpan={4}>{missing}</td>
+                </tr>
+              )}
               {lines.map((l) => {
                 const product = str(l.product_id) ? d.refText("product", str(l.product_id)) : "";
                 const wording = str(l.description);
