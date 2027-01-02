@@ -25,6 +25,7 @@ import { companyDay, optionLabel, shownLabel } from "./format.ts";
 import { shortcut } from "./keys.ts";
 import { fieldTitle, fieldTitleByName } from "./labels.ts";
 import type { CopySource } from "./linesCopy.ts";
+import { isCovered } from "./inputs/form.ts";
 import { LinesSection } from "./LinesSection.tsx";
 import type { FormSection } from "./recordLayout.ts";
 import { serverMessage } from "./serverMessage.ts";
@@ -202,9 +203,10 @@ export function FormBody(p: FormBodyProps) {
   // A refused Save goes to the first wrong field, which may be far above the Save button (U150).
   useEffect(() => {
     if (!p.attempt) return;
-    const frame = requestAnimationFrame(() =>
-      bring(form.current?.querySelector<HTMLElement>('[aria-invalid="true"]'), true),
-    );
+    const frame = requestAnimationFrame(() => {
+      if (!isCovered(form.current))
+        bring(form.current?.querySelector<HTMLElement>('[aria-invalid="true"]'), true);
+    });
     return () => cancelAnimationFrame(frame);
   }, [p.attempt]);
   // A record the person may not change at all reads as a description list.
@@ -393,7 +395,7 @@ export function FormBody(p: FormBodyProps) {
       );
     const head = `fsec-${model.name}-${s.key}`;
     return (
-      <section key={s.key} className="fsec" aria-labelledby={head}>
+      <section key={s.key} className="fsec" aria-labelledby={head} data-group={s.key}>
         <h3 className="fsec-head">
           <button
             type="button"

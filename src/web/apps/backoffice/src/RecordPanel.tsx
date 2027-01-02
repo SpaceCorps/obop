@@ -22,7 +22,7 @@ import {
 } from "./edit.ts";
 import { recordExtensionOf, withoutOverridden } from "./extensions.ts";
 import { FormBody, flushLines, linesDirty, newLinesRegistry } from "./FormBody.tsx";
-import { focusQuietly, notChosen } from "./inputs/form.ts";
+import { focusQuietly, isCovered, notChosen } from "./inputs/form.ts";
 import { isMasked, isState, optionLabel, rowCurrency } from "./format.ts";
 import { actionDone, actionTitle, fieldTitle } from "./labels.ts";
 import { extendTrail, trailStore } from "./lastRecord.ts";
@@ -89,11 +89,12 @@ type Props = {
   /** Called instead of `onSaved` when the save came from "Add a line": the panel is to stay. */
   onKept?: (id: string) => void;
   /**
-   * Called when the new record `id` was made and something typed meanwhile could not be saved in it.
-   * This form goes on as that record's, so it is to stay, with its key. Without it `onSaved` comes
-   * once that is saved or discarded, and `nav.made` tells until then.
+   * Called when the new record `id` was made. This form goes on as that record's, so it is to stay,
+   * with its key. Without it `onSaved` comes, and this form goes on only while something in it could
+   * not be saved or is still open over it; `nav.made` tells until then. `here`: this form is still
+   * there. Another one may have taken its place before the answer came, and must not be lost.
    */
-  onUnsaved?: (id: string) => void;
+  onMade?: (id: string, here: boolean) => void;
   /** The ids of the list the record was opened from, in its order, for the pager. */
   siblings?: readonly string[];
   /** Open another record of the same model (the pager). */
@@ -109,8 +110,8 @@ type Props = {
   copyOf?: CopySource;
 };
 
-/** What a new record's form still holds: the record, the draft last stored in it, and why. */
-type Rest = { row: Row; stored: Record<string, Edit>; say: () => void };
+/** A record that was made, the draft last stored in it, and what to say of a rest that is not. */
+type Made = { row: Row; stored: Record<string, Edit>; say?: () => void };
 
 const without = <V,>(m: Record<string, V>, name: string): Record<string, V> =>
   Object.fromEntries(Object.entries(m).filter(([k]) => k !== name));
@@ -123,14 +124,36 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 const NO_ACTIONS: NextActions = { secondary: [], danger: [] };
 
+/** What an open panel says of itself (`nav`). */
+type OpenPanel = {
+  unsaved: () => boolean;
+  saving: () => Promise<void> | null;
+  save: () => Promise<boolean>;
+  made: NonNullable<typeof nav.made>;
+};
+
 /**
  * The open panels, the last opened last: a record created from a picker ("Create and edit…")
  * opens a second panel over the first, and only the top one answers a key pressed outside both.
  */
-const openPanels: object[] = [];
+const openPanels: OpenPanel[] = [];
+
+/** What `nav` says is said of the panels that are open now, in whatever order they come and go. */
+function tellNav() {
+  const top = openPanels.at(-1);
+  nav.dirty = top ? () => openPanels.some((p) => p.unsaved()) : null;
+  nav.saving = top ? () => openPanels.map((p) => p.saving()).findLast(Boolean) ?? null : null;
+  // Leaving may save first (U106). Not with a panel below: a picker's dialog is over it, and the
+  // record made there would still have to be picked and saved with that one.
+  nav.save = top && openPanels.length === 1 ? top.save : null;
+  nav.made = top?.made ?? null;
+}
 
 /** A control that owns the arrow keys (a select opens on Alt+Down, a text moves its caret). */
 const OWNS_KEYS = "input, select, textarea, [contenteditable], [role=combobox], [role=listbox]";
+
+/** What keeps an empty group of fields open: the focus, a file on its way, or one that failed. */
+const IN_USE = ":focus, [role=progressbar], [role=alert]";
 
 /**
  * A record link whose record is gone or hidden from the person says so and drops the id, instead
@@ -159,7 +182,7 @@ export function RecordPanel({
   onClose,
   onSaved,
   onKept,
-  onUnsaved,
+  onMade,
   startError,
   siblings,
   onOpen,
@@ -339,7 +362,7 @@ export function RecordPanel({
   dirtyRef.current = dirty;
   // A deleted record has nothing left to save: closing it asks nothing.
   const gone = useRef(false);
-  // The record this form has made and still holds something for, where nobody took it (`onUnsaved`).
+  // The record this form has made and goes on with, where nobody took it (`onMade`).
   const unfinished = useRef("");
   // What only waits for approval is not lost by leaving: the request holds it.
   const unsaved = () =>
@@ -436,37 +459,29 @@ export function RecordPanel({
   const pagerRef = useRef(pager);
   pagerRef.current = pager;
 
-  // Leaving with unsaved edits asks first (hash navigation, tab close).
-  // A panel opened over another one keeps the one below it guarded too, and gives its guard back.
-  useEffect(() => {
-    const below = nav.dirty;
-    const mine = () => unsaved() || !!below?.();
-    nav.dirty = mine;
-    const belowSaving = nav.saving;
-    const mineSaving = () => chain.current ?? saving.current ?? belowSaving?.() ?? null;
-    nav.saving = mineSaving;
-    // Leaving may save first (U106). Not with a panel below: a picker's dialog is over it, and the
-    // record made there would still have to be picked and saved with that one.
-    const belowSave = nav.save;
-    const mineSave = below ? null : () => saveAll.current();
-    nav.save = mineSave;
-    const belowMade = nav.made;
-    const mineMade = () => ({
+  const me = useRef<OpenPanel>({
+    unsaved,
+    saving: () => chain.current ?? saving.current,
+    save: () => saveAll.current(),
+    made: () => ({
       id: gone.current ? "" : unfinished.current,
       unsaved: unsaved(),
       saving: !!(chain.current ?? saving.current),
       gone: gone.current,
-    });
-    nav.made = mineMade;
+    }),
+  }).current;
+  // Leaving with unsaved edits asks first (hash navigation, tab close). The place among the open
+  // panels is the moment this one opened, whatever is drawn again later.
+  useEffect(() => {
+    openPanels.push(me);
+    tellNav();
     const before = (e: BeforeUnloadEvent) => {
       if (unsaved()) e.preventDefault();
     };
     addEventListener("beforeunload", before);
     return () => {
-      if (nav.dirty === mine) nav.dirty = below ?? null;
-      if (nav.saving === mineSaving) nav.saving = belowSaving ?? null;
-      if (nav.save === mineSave) nav.save = belowSave ?? null;
-      if (nav.made === mineMade) nav.made = belowMade ?? null;
+      openPanels.splice(openPanels.indexOf(me), 1);
+      tellNav();
       removeEventListener("beforeunload", before);
     };
   }, []);
@@ -543,14 +558,17 @@ export function RecordPanel({
   const saveEverything = async () => {
     if (linesDirty(lines) && !(await flushLines(lines))) return false;
     if (!(await saveBoth())) return !unsaved();
-    if (!dirtyRef.current || !(typedSince() || latest.current.locked.length)) return true;
+    // A picker's dialog that was opened meanwhile may hold something too.
+    if (
+      !openPanels.some((p) => p !== me && p.unsaved()) &&
+      (!dirtyRef.current || !(typedSince() || latest.current.locked.length))
+    )
+      return true;
     d.notify(t("You have unsaved changes. Save or discard them first."), "info");
     return false;
   };
   saveAll.current = () => wholly(saveEverything());
   useEffect(() => {
-    const me = {};
-    openPanels.push(me);
     const on = (e: KeyboardEvent) => {
       if (e.defaultPrevented) return;
       // A key pressed in this panel is this panel's; one pressed elsewhere only the top panel's.
@@ -574,11 +592,7 @@ export function RecordPanel({
       }
     };
     addEventListener("keydown", on);
-    return () => {
-      removeEventListener("keydown", on);
-      const i = openPanels.indexOf(me);
-      if (i >= 0) openPanels.splice(i, 1);
-    };
+    return () => removeEventListener("keydown", on);
   }, [onClose, creating]);
 
   function failure(message: string, sent?: Record<string, unknown>) {
@@ -715,7 +729,7 @@ export function RecordPanel({
               ? await d.run(`${model.name}.create`, body)
               : await d.run(`${model.name}.update`, { id: row.id, ...body });
       let id: string | null = null;
-      let rest: Rest | null = null;
+      let fresh: Made | null = null;
       if (r.kind === "ok") {
         d.notify(creating ? t("{model} created", { model: title }) : t("Saved"));
         id = last.current.id = String((r.value as Row).id ?? row?.id);
@@ -723,41 +737,57 @@ export function RecordPanel({
           // The lines of a copy are part of saving it: Create stays off and a way out waits until
           // they are made (U195).
           if (copyOf) await copyLines(copyOf, id);
-          rest = await saveLate({ ...body, ...(r.value as Row), id }, body);
+          fresh = await saveLate({ ...body, ...(r.value as Row), id }, body);
         }
       }
       answered();
+      const covered = isCovered(panel.current);
+      // A picker's dialog is done with its record, unless something in it still needs this form.
+      const stays =
+        !!fresh &&
+        (!!onMade ||
+          !!fresh.say ||
+          covered ||
+          !!panel.current?.querySelector("input[aria-busy=true]"));
+      const all = id !== null && !fresh?.say;
+      // Before the record's form is there, which opens the line; none opens under a dialog.
+      if (all && !covered) more?.(id!);
+      // Its empty groups fold now, as those of any record, but for one that is in use.
+      if (creating && all && !covered)
+        for (const key of shownSections)
+          if (!panel.current?.querySelector(`[data-group="${key}"] :is(${IN_USE})`))
+            shownSections.delete(key);
       // Drawn at once: who waited for this save (a way out, the next save) finds what is unsaved
       // now. What was sent leaves the draft, and what was typed since stays in it.
       flushSync(() => {
         setBusy(false);
         if (r.kind !== "ok") return;
-        if (creating && !rest) {
+        if (creating && !stays) {
           setDraft({});
           return setHeld({});
         }
         const over = latest.current.read;
-        const stored = rest?.stored ?? draft;
-        setLanded({ row: rest?.row ?? { ...over, ...body, ...(r.value as Row) }, over });
+        const stored = fresh?.stored ?? draft;
+        setLanded({ row: fresh?.row ?? { ...over, ...body, ...(r.value as Row) }, over });
         setDraft((x) =>
           Object.fromEntries(
             Object.entries(x).filter(([name, v]) => stored[name] !== v || locked.includes(name)),
           ),
         );
       });
-      if (rest) {
-        rest.say();
-        // Nobody is taken out of the box they type in.
+      if (fresh && stays) {
+        fresh.say?.();
+        // Nobody is taken out of the box they type in. The button that was pressed is off now.
         if (panel.current?.querySelector(".fgrid :focus")) setAttempt(attempt);
-        // The address turns to the record with this form still in it: that is no departure.
-        gone.current = true;
-        if (onUnsaved) onUnsaved(rest.row.id);
-        else unfinished.current = rest.row.id;
-        gone.current = false;
-        return null;
+        else if (all && !covered) {
+          panel.current?.focus({ preventScroll: true });
+          panel.current?.scrollTo?.({ top: 0 });
+        }
+        if (onMade) onMade(fresh.row.id, !!panel.current);
+        else unfinished.current = fresh.row.id;
+        return all ? id : null;
       }
       if (id !== null) {
-        more?.(id);
         if (more && onKept) onKept(id);
         else onSaved(id);
       } else if (r.kind === "approval") {
@@ -774,15 +804,15 @@ export function RecordPanel({
 
   /**
    * What was typed while the new record `row` was being made (with `sent`) is saved in it, all of it
-   * at once as any save does. Null when it is; else what is left, which stays in this form.
+   * at once as any save does. What could not be saved stays in this form.
    */
-  async function saveLate(row: Row, sent: Record<string, unknown>): Promise<Rest | null> {
+  async function saveLate(row: Row, sent: Record<string, unknown>): Promise<Made> {
     let stored = draft;
     // A round takes what was typed during the one before: five, and somebody who types on is told.
     for (let round = 1; ; round++) {
       const now = latest.current;
       last.current = { draft: now.draft, held: now.held, id: row.id };
-      const left = (say: () => void): Rest => ({ row, stored, say });
+      const left = (say: () => void): Made => ({ row, stored, say });
       const errs: Record<string, string> = {};
       for (const [name, text] of Object.entries(now.held)) errs[name] = notChosen(text);
       const body: Record<string, unknown> = {};
@@ -795,7 +825,7 @@ export function RecordPanel({
         else if (JSON.stringify(r.value) !== JSON.stringify(was)) body[f.name] = r.value;
       }
       if (Object.keys(errs).length) return left(() => markWrong(errs));
-      if (!Object.keys(body).length) return null;
+      if (!Object.keys(body).length) return { row, stored: now.draft };
       if (round > 5) return left(() => d.notify(t("Your changes are not saved yet."), "error"));
       const r = await d.run(`${model.name}.update`, { id: row.id, ...body });
       if (r.kind === "approval") return left(() => sentAway(r.planId, body));

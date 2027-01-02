@@ -116,7 +116,44 @@ const visit = model(
 );
 /** Its picker makes a quote, which has lines. */
 const task = model("task", [field("quote_id", { kind: "ref", to: "quote" })]);
-const models = [lead, order, line, person, visit, task];
+/** A deal's contact is made in its picker, and that one's company in the picker of the contact. */
+const company = model("company", []);
+const contact = model("contact", [field("company_id", { kind: "ref", to: "company" })]);
+const deal = model(
+  "deal",
+  [
+    field("memo"),
+    field("story", { kind: "longtext", ui: { display: "markdown" } }),
+    field("contact_id", { kind: "ref", to: "contact" }),
+  ],
+  { children: [{ model: "deal_line", via: "deal_id", shape: "lines" }] },
+);
+const dealLine = model("deal_line", [
+  field("deal_id", { kind: "ref", to: "deal", required: true }),
+  field("quantity", { kind: "number", required: true }),
+]);
+/** Its fields are in groups, which fold when they are empty. */
+const site = model(
+  "site",
+  [
+    field("memo"),
+    field("city"),
+    field("owner_id", { kind: "ref", to: "person" }),
+    field("plan", { kind: "file", model: "site" }),
+  ],
+  {
+    ui: {
+      title: "{name}",
+      section: [
+        { label: "Main", fields: ["name", "memo"] },
+        { label: "Place", fields: ["city"] },
+        { label: "Who", fields: ["owner_id"] },
+        { label: "Plan", fields: ["plan"] },
+      ],
+    },
+  },
+);
+const models = [lead, order, line, person, visit, task, deal, dealLine, contact, company, site];
 const module: ModuleMeta = { id: "m", name: "M", models };
 const app = { id: "m", name: "M", color: "#000000", module } as unknown as App;
 let question: string | null = null;
@@ -170,6 +207,7 @@ beforeEach(async () => {
     quote: [{ id: "q1", name: "Quote", memo: "" }],
     quote_line: [{ id: "l1", name: "Nail", quote_id: "q1", quantity: 3 }],
     task: [{ id: "t1", name: "Task", quote_id: "q1" }],
+    deal: [{ id: "d1", name: "Old", memo: "", story: "" }],
     visit: [{ id: "v1", name: "Visit", state: "open", memo: "", note: "", owner_id: "p1" }],
   };
   sent = [];
@@ -2052,5 +2090,652 @@ describe("a picker's dialog while the form behind it is being saved", () => {
     expect(dialogOpen()).toBe(true);
     await answer();
     expect([dialogOpen(), box("owner_id").value]).toEqual([false, "Delta"]);
+  });
+});
+
+describe("a new record that is made while a dialog is open over its form", () => {
+  const commands = () => sent.map(([command]) => command);
+  /** The box of a form that lies under a dialog: 0 is the page's, 1 the first dialog's. */
+  const under = (name: string, level = 0) =>
+    [container, ...document.querySelectorAll(".rp-stack")][level]!.querySelector<HTMLInputElement>(
+      `.record .fields [id$="-${name}"]`,
+    )!;
+  const pressIn = async (text: string) => {
+    const el = [...document.querySelectorAll<HTMLElement>('.rp-pop [role="option"]')].find((o) =>
+      o.textContent!.includes(text),
+    )!;
+    await act(async () =>
+      el.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })),
+    );
+    await settle();
+  };
+  /** A deal is on its way, and the contact it is for is typed in the dialog over it. */
+  const typedOver = async (name = "Ada") => {
+    await open(deal, "new");
+    await type("name", "Roof");
+    held = [];
+    await ctrlS();
+    await createFrom(box("contact_id"));
+    if (name) await type("name", name);
+  };
+  const made = (values: object) => ["deal.update", { id: "made1", ...values }];
+
+  it("asks nothing, and the form under the dialog is that of the record", async () => {
+    await typedOver();
+    await answer();
+    expect([asked, dialogOpen(), box("name").value]).toEqual([[], true, "Ada"]);
+    expect(location.hash).toContain("id=made1");
+    await ctrlS();
+    expect([dialogOpen(), box("contact_id").value, box("name").value]).toEqual([
+      false,
+      "Ada",
+      "Roof",
+    ]);
+    expect(nav.dirty!()).toBe(true);
+    await ctrlS();
+    expect(commands()).toEqual(["deal.create", "contact.create", "deal.update"]);
+    expect(sent.at(-1)).toEqual(made({ contact_id: "made0" }));
+    expect(nav.dirty!()).toBe(false);
+  });
+
+  it("can be saved after the dialog is cancelled", async () => {
+    await typedOver();
+    await answer();
+    await press("Escape");
+    expect([dialogOpen(), asked]).toEqual([false, []]);
+    await ctrlS();
+    await type("memo", "call");
+    await click("Save");
+    expect(sent.slice(1)).toEqual([made({ memo: "call" })]);
+    await press("Escape");
+    expect([asked, location.hash.includes("id=")]).toEqual([[], false]);
+  });
+
+  it("keeps a dialog in which nothing is typed yet", async () => {
+    await typedOver("");
+    await answer();
+    expect([dialogOpen(), location.hash.includes("id=made1")]).toEqual([true, true]);
+  });
+
+  it.each(["the deal", "the contact"])("both are on their way, and %s is first", async (first) => {
+    await typedOver();
+    await ctrlS();
+    const [dealDone, contactDone] = held!;
+    held = null;
+    for (const done of first === "the deal" ? [dealDone, contactDone] : [contactDone, dealDone]) {
+      await act(async () => done!());
+      await settle();
+    }
+    expect([dialogOpen(), asked, box("contact_id").value]).toEqual([false, [], "Ada"]);
+    expect(location.hash).toContain("id=made1");
+    await ctrlS();
+    // Picked before the answer, the contact is saved with what was typed meanwhile.
+    expect(commands()).toEqual(["deal.create", "contact.create", "deal.update"]);
+    expect(tables.deal!.slice(1)).toMatchObject([
+      { id: "made1", name: "Roof", contact_id: "made0" },
+    ]);
+  });
+
+  it("what is typed under a dialog that holds nothing is asked about", async () => {
+    await open(deal, "d1");
+    await type("memo", "call");
+    await createFrom(box("contact_id"));
+    await act(async () => void (location.hash = "#/m/deal?view=list"));
+    await settle();
+    expect([asked.length, dialogOpen()]).toEqual([1, true]);
+  });
+
+  it("the sheet of a phone goes on too", async () => {
+    const media = { matches: true, addEventListener() {}, removeEventListener() {} };
+    vi.stubGlobal("matchMedia", () => media);
+    await typedOver();
+    expect(container.querySelector(".record.sheet.phone")).not.toBeNull();
+    await answer();
+    expect([asked, box("name").value]).toEqual([[], "Ada"]);
+    await ctrlS();
+    await ctrlS();
+    expect(sent.at(-1)).toEqual(made({ contact_id: "made0" }));
+  });
+
+  it("a key pressed outside both forms is the dialog's, also after the address has changed", async () => {
+    await typedOver("Eva");
+    // The deal's own form is the last one drawn again: nothing is read yet.
+    unread = [];
+    await answer();
+    expect(location.hash).toContain("id=made1");
+    await act(async () => (document.activeElement as HTMLElement).blur());
+    await ctrlS();
+    const reads = unread;
+    unread = null;
+    await act(async () => reads.forEach((done) => done()));
+    await settle();
+    expect(commands()).toEqual(["deal.create", "contact.create"]);
+    expect([dialogOpen(), box("contact_id").value]).toEqual([false, "Eva"]);
+  });
+
+  it.each([
+    ["saved", "", ["deal.create", "deal.update"]],
+    ["refused", "deal.memo is too short", ["deal.create", "deal.update"]],
+  ])("what was typed in the form before the dialog is %s", async (_what, refusal, requests) => {
+    await open(deal, "new");
+    await type("name", "Roof");
+    held = [];
+    await ctrlS();
+    await type("memo", "call");
+    await createFrom(box("contact_id"));
+    await type("name", "Ada");
+    refuse = refusal;
+    await answer();
+    refuse = "";
+    expect([asked, commands()]).toEqual([[], requests]);
+    expect([box("name").value, under("memo").value]).toEqual(["Ada", "call"]);
+    // The person types on in the dialog, also when a field under it was refused.
+    expect(document.activeElement).toBe(box("name"));
+    await ctrlS();
+    await ctrlS();
+    const rest = refusal ? { memo: "call" } : {};
+    expect(sent.slice(3)).toEqual([made({ ...rest, contact_id: "made0" })]);
+  });
+
+  it("a contact made in one click is picked", async () => {
+    await open(deal, "new");
+    await type("name", "Roof");
+    held = [];
+    await ctrlS();
+    await type("contact_id", "Nobody");
+    await pressIn("Create “Nobody”");
+    const [dealDone, contactDone] = held!;
+    held = null;
+    await act(async () => dealDone!());
+    await settle();
+    await act(async () => contactDone!());
+    await settle();
+    expect([asked, box("contact_id").value]).toEqual([[], "Nobody"]);
+    await ctrlS();
+    expect(commands()).toEqual(["deal.create", "contact.create", "deal.update"]);
+  });
+
+  it("a name typed in a picker and not picked yet stays in its box", async () => {
+    await open(deal, "new");
+    await type("name", "Roof");
+    held = [];
+    await ctrlS();
+    await type("contact_id", "Nobody");
+    await answer();
+    expect(box("contact_id").value).toBe("Nobody");
+    expect(document.activeElement).toBe(box("contact_id"));
+  });
+
+  it("the large window of a long text stays open", async () => {
+    await open(deal, "new");
+    await type("name", "Roof");
+    held = [];
+    await ctrlS();
+    await act(async () =>
+      container.querySelector<HTMLElement>('[title="Edit full screen"]')!.click(),
+    );
+    await settle();
+    expect(document.querySelector(".mdfull")).not.toBeNull();
+    await answer();
+    expect(document.querySelector(".mdfull")).not.toBeNull();
+    expect([asked, location.hash.includes("id=made1")]).toEqual([[], true]);
+  });
+
+  it("a copy makes its lines once, and keeps the dialog", async () => {
+    tables.deal_line = [{ id: "l1", name: "Nail", deal_id: "d1", quantity: 3 }];
+    await open(deal, "d1");
+    await act(async () =>
+      container.querySelector<HTMLElement>('.record [aria-label="More actions"]')!.click(),
+    );
+    await act(async () =>
+      [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+        .find((x) => x.textContent!.includes("Duplicate"))!
+        .click(),
+    );
+    await settle();
+    held = [];
+    await ctrlS();
+    await createFrom(box("contact_id"));
+    await type("name", "Ada");
+    await answer();
+    expect([asked, box("name").value]).toEqual([[], "Ada"]);
+    await ctrlS();
+    await ctrlS();
+    expect(commands()).toEqual([
+      "deal.create",
+      "deal_line.bulk_create",
+      "contact.create",
+      "deal.update",
+    ]);
+  });
+
+  it("Add a line opens none under the dialog, and none later", async () => {
+    await open(deal, "new");
+    await type("name", "Roof");
+    held = [];
+    await click("Add a line");
+    await createFrom(box("contact_id"));
+    await type("name", "Ada");
+    await answer();
+    const lines = () => document.querySelectorAll('.lines-sheet, [id^="ln-deal_line-new-"]').length;
+    expect([asked, box("name").value, lines()]).toEqual([[], "Ada", 0]);
+    await press("Escape");
+    expect([dialogOpen(), lines()]).toEqual([false, 0]);
+    await click("Add a line");
+    expect([commands(), lines() > 0]).toEqual([["deal.create"], true]);
+  });
+
+  it("Save and continue stays when the dialog holds something by then", async () => {
+    await open(deal, "new");
+    await type("name", "Roof");
+    held = [];
+    reply = "save";
+    await press("Escape");
+    await createFrom(box("contact_id"));
+    await type("name", "Ada");
+    await answer();
+    expect([asked.length, dialogOpen(), box("name").value]).toEqual([1, true, "Ada"]);
+    expect(location.hash).toContain("id=made1");
+    expect(said.at(-1)).toBe("You have unsaved changes. Save or discard them first.");
+  });
+
+  it.each([
+    ["refused", () => void (refuse = "deal.name is taken")],
+    ["sent for approval", () => void ((plan = "plan1"), (proposed = ["create"]))],
+  ])("is %s: the dialog stays, and the form is still a new one", async (_what, server) => {
+    await open(deal, "new");
+    await type("name", "Roof");
+    server();
+    held = [];
+    await ctrlS();
+    await createFrom(box("contact_id"));
+    await type("name", "Ada");
+    await answer();
+    refuse = plan = "";
+    expect([asked, box("name").value, location.hash.includes("id=new")]).toEqual([[], "Ada", true]);
+    expect(document.activeElement).toBe(box("name"));
+    await ctrlS();
+    expect(box("contact_id").value).toBe("Ada");
+    await ctrlS();
+    expect(commands()).toEqual(["deal.create", "contact.create", "deal.create"]);
+    expect(sent.at(-1)![1]).toMatchObject({ name: "Roof", contact_id: "made0" });
+  });
+
+  it.each([false, true])("Back meanwhile asks once about the dialog (leave: %s)", async (leave) => {
+    await typedOver();
+    reply = leave;
+    await act(async () => void (location.hash = "#/m/deal?view=list"));
+    await settle();
+    expect(asked).toEqual([]);
+    await answer();
+    expect(asked).toEqual(["You have unsaved changes. Leave and discard them?"]);
+    expect([dialogOpen(), location.hash.includes("id=made1")]).toEqual([!leave, !leave]);
+    expect(commands()).toEqual(["deal.create"]);
+    // A page that is gone with its dialog has nothing unsaved.
+    if (leave) expect(nav.dirty?.() ?? false).toBe(false);
+  });
+
+  describe("in a dialog", () => {
+    /** The contact is on its way, and its company is typed in the dialog over that dialog. */
+    const typedTwice = async () => {
+      await open(deal, "new");
+      await createFrom(box("contact_id"));
+      await type("name", "Ada");
+      held = [];
+      await ctrlS();
+      const first = document.querySelector(".rp-stack")!;
+      await createFromIn(first);
+    };
+    const last = () => [...document.querySelectorAll(".rp-stack")].at(-1)!;
+    const createFromIn = async (el: Element) => {
+      const input = el.querySelector<HTMLInputElement>('.record .fields [id$="-company_id"]')!;
+      await act(async () => input.focus());
+      await act(async () => input.click());
+      await pressIn("new company");
+      expect(document.querySelectorAll(".rp-stack")).toHaveLength(2);
+      const name = last().querySelector<HTMLInputElement>('.record .fields [id$="-name"]')!;
+      await act(async () => name.focus());
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+          name,
+          "Acme",
+        );
+        name.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    };
+
+    it("the company goes to the contact, and the contact to the deal", async () => {
+      await typedTwice();
+      await answer();
+      expect(document.querySelectorAll(".rp-stack")).toHaveLength(2);
+      expect(under("name", 2).value).toBe("Acme");
+      await ctrlS();
+      expect(document.querySelectorAll(".rp-stack")).toHaveLength(1);
+      expect([box("name").value, box("company_id").value]).toEqual(["Ada", "Acme"]);
+      await ctrlS();
+      expect([dialogOpen(), box("contact_id").value, asked]).toEqual([false, "Ada", []]);
+      expect(commands()).toEqual(["contact.create", "company.create", "contact.update"]);
+      expect(sent.at(-1)).toEqual(["contact.update", { id: "made0", company_id: "made0" }]);
+    });
+
+    it("the contact is picked when the company is cancelled", async () => {
+      await typedTwice();
+      await answer();
+      await press("Escape");
+      expect(document.querySelectorAll(".rp-stack")).toHaveLength(1);
+      await press("Escape");
+      expect([dialogOpen(), box("contact_id").value, asked]).toEqual([false, "Ada", []]);
+      expect(commands()).toEqual(["contact.create"]);
+    });
+
+    it("a company made in one click is picked", async () => {
+      await open(deal, "new");
+      await createFrom(box("contact_id"));
+      await type("name", "Ada");
+      held = [];
+      await ctrlS();
+      await type("company_id", "Nobody");
+      await pressIn("Create “Nobody”");
+      const [contactDone, companyDone] = held!;
+      held = null;
+      await act(async () => contactDone!());
+      await settle();
+      await act(async () => companyDone!());
+      await settle();
+      expect([dialogOpen(), box("company_id").value]).toEqual([true, "Nobody"]);
+      await ctrlS();
+      expect([dialogOpen(), box("contact_id").value]).toEqual([false, "Ada"]);
+      expect(commands()).toEqual(["contact.create", "company.create", "contact.update"]);
+    });
+  });
+});
+
+describe("the form of a new record goes on as that of the record it made", () => {
+  it("in the same place of the history, with nothing unsaved", async () => {
+    await open(lead, "new");
+    await type("name", "Roof");
+    await type("amount", "45");
+    held = [];
+    await ctrlS();
+    await type("amount", "45.0");
+    const places = history.length;
+    await answer();
+    expect([history.length, location.hash.includes("id=made1")]).toEqual([places, true]);
+    // The same amount in other words is no change.
+    expect([nav.dirty!(), button("Save").disabled]).toEqual([false, true]);
+  });
+
+  it("without the line that was asked for, when something is not saved", async () => {
+    await open(order, "new");
+    await type("name", "Offer");
+    held = [];
+    await click("Add a line");
+    await type("memo", "second");
+    refuse = "quote.memo is too short";
+    await answer();
+    expect(box("memo").value).toBe("second");
+    expect(document.querySelector('.lines-sheet, [id^="ln-quote_line-new-"]')).toBeNull();
+  });
+
+  it.each(["Create", "Ctrl+S"])("with the focus where it is of use, after %s", async (way) => {
+    await open(lead, "new");
+    await type("name", "Roof");
+    if (way === "Create") await act(async () => button("Create").focus());
+    if (way === "Create") await click("Create");
+    else await ctrlS();
+    // The button that was pressed is off now, and a key pressed on it would go nowhere.
+    const panel = container.querySelector(".record");
+    expect(document.activeElement).toBe(way === "Create" ? panel : box("name"));
+  });
+});
+
+describe("a new form that is replaced while its create is on its way", () => {
+  const go = async (to: string) => {
+    await act(async () => void (location.hash = `#/m/${to}`));
+    await settle();
+  };
+  const press = async (el: HTMLElement) => {
+    await act(async () => el.click());
+    await settle();
+  };
+  const named = (text: string, among = ".main button") =>
+    [...document.querySelectorAll<HTMLElement>(among)].find((x) => x.textContent!.includes(text))!;
+  /** Another day of the calendar: its form takes the place of the one before. */
+  const day = (n: number) => press(container.querySelectorAll<HTMLElement>("button.daynum")[n]!);
+  const begin = async (to: string) => {
+    history.replaceState(null, "", "#/m/lead?view=list");
+    history.pushState(null, "", `#/m/${to}`);
+    function Page() {
+      const [route, to] = useRoute();
+      const m = models.find((x) => x.name === route.model)!;
+      return <ModelPage key={m.name} app={app} model={m} route={route} go={to} />;
+    }
+    await draw(<Page />);
+  };
+  const first = async (late?: () => Promise<void>) => {
+    await begin("lead?view=calendar");
+    await press(named("Month"));
+    await day(10);
+    await type("name", "First");
+    held = [];
+    await ctrlS();
+    await late?.();
+    await day(11);
+  };
+  const second = () => type("name", "Second");
+  const at = (id: string) => location.hash.includes(`id=${id}`);
+  const question = "Your changes are not saved yet.";
+
+  it.each<[string, () => Promise<void>, string]>([
+    ["the form of another day", async () => {}, "new"],
+    ["a record that is there", () => go("lead?view=calendar&id=r1"), "r1"],
+    ["a new record of another model", () => go("contact?view=list&id=new"), "new"],
+  ])("asks before it leaves what is typed in %s", async (_what, then, id) => {
+    await first();
+    await then();
+    await second();
+    const place = location.hash;
+    await answer();
+    expect([asked, location.hash, box("name").value]).toEqual([[question], place, "Second"]);
+    expect([at(id), document.activeElement, said]).toEqual([true, box("name"), ["Lead created"]]);
+    await ctrlS();
+    expect(sent.map(([, body]) => body.name)).toEqual(["First", "Second"]);
+  });
+
+  it("goes to the record when the person discards what is typed", async () => {
+    await first();
+    await second();
+    reply = true;
+    await answer();
+    expect([asked, at("made1"), box("name").value]).toEqual([[question], true, "First"]);
+  });
+
+  it("goes to the record when nothing is typed, in the same place of the history", async () => {
+    await first();
+    const places = history.length;
+    await answer();
+    expect([asked, at("made1"), history.length]).toEqual([[], true, places]);
+  });
+
+  it("stores what was typed in it before it was replaced", async () => {
+    await first(() => type("memo", "late"));
+    await second();
+    await answer();
+    expect(sent.slice(1)).toEqual([["lead.update", { id: "made1", memo: "late" }]]);
+    expect([asked, box("name").value, box("memo").value]).toEqual([[question], "Second", ""]);
+  });
+
+  it("is not taken for the form of the record when something in it is refused", async () => {
+    await first(() => type("memo", "late"));
+    refuse = "lead.memo is too short";
+    unread = [];
+    await answer();
+    // Until the record is read there is no form: one that looks new would make a second record.
+    expect([at("made1"), container.querySelector(".record")]).toEqual([true, null]);
+  });
+
+  it.each(["first", "second"])("waits for the form that is saving too, the %s first", async (w) => {
+    await first();
+    await second();
+    await ctrlS();
+    await type("memo", "more");
+    const [one, two] = held!;
+    held = null;
+    await act(async () => (w === "first" ? one : two)!());
+    await settle();
+    expect([at("made1"), box("name").value, box("memo").value]).toEqual([false, "Second", "more"]);
+    await act(async () => (w === "first" ? two : one)!());
+    await settle();
+    expect(asked).toEqual([]);
+    expect(tables.lead!.slice(1)).toMatchObject([
+      { name: "First" },
+      { name: "Second", memo: "more" },
+    ]);
+  });
+
+  it.each([
+    ["refused", "lead.name is taken", ""],
+    ["sent for approval", "", "plan1"],
+  ])("leaves the other form alone when it is %s", async (_what, no, asks) => {
+    refuse = no;
+    plan = asks;
+    proposed = ["create"];
+    await first();
+    await second();
+    await answer();
+    expect([asked, box("name").value, said.length]).toEqual([[], "Second", 1]);
+    expect(container.querySelector(".record [role=alert]")).toBeNull();
+  });
+
+  it("makes the lines of a copy, and opens the line that was asked for in no other form", async () => {
+    await begin("quote?view=list&id=q1");
+    await press(container.querySelector<HTMLElement>('.record [aria-label="More actions"]')!);
+    await press(named("Duplicate", '[role="menuitem"]'));
+    held = [];
+    await click("Add a line");
+    await press(named("New"));
+    await second();
+    await answer();
+    const lines = () => document.querySelector('.lines-sheet, [id^="ln-quote_line-new-"]');
+    expect([asked, box("name").value, lines()]).toEqual([[question], "Second", null]);
+    await ctrlS();
+    expect([at("made2"), lines()]).toEqual([true, null]);
+    expect(sent.map(([command]) => command)).toEqual([
+      "quote.create",
+      "quote_line.bulk_create",
+      "quote.create",
+    ]);
+  });
+});
+
+describe("the groups of a new record once it is made", () => {
+  const groups = () =>
+    [...container.querySelectorAll<HTMLElement>(".fsec-head button")].map(
+      (b) => `${b.firstChild!.nextSibling!.textContent} ${b.getAttribute("aria-expanded")}`,
+    );
+  const start = async () => {
+    await open(site, "new");
+    await type("name", "Roof");
+    await type("city", "Oslo");
+    expect(groups().every((g) => g.endsWith("true"))).toBe(true);
+    held = [];
+  };
+  const shown = (who: boolean, plan: boolean) => [
+    "Main true",
+    "Place true",
+    `Who ${who}`,
+    `Plan ${plan}`,
+  ];
+
+  it("fold when they are empty, as when the record is opened", async () => {
+    await start();
+    await ctrlS();
+    await answer();
+    expect(groups()).toEqual(shown(false, false));
+    await open(site, "made0");
+    expect(groups()).toEqual(shown(false, false));
+  });
+
+  it("stay open around the focus, and then until the record is left", async () => {
+    await start();
+    await act(async () => box("owner_id").focus());
+    await ctrlS();
+    await answer();
+    expect([groups(), document.activeElement]).toEqual([shown(true, false), box("owner_id")]);
+    await act(async () => box("name").focus());
+    await type("memo", "call");
+    await ctrlS();
+    expect(groups()).toEqual(shown(true, false));
+  });
+
+  it("stay open when something could not be saved", async () => {
+    await start();
+    await ctrlS();
+    await type("memo", "late");
+    refuse = "site.memo is too short";
+    await answer();
+    expect(groups()).toEqual(shown(true, true));
+  });
+
+  it("stay open under a dialog, which is opened from one of them", async () => {
+    await start();
+    await ctrlS();
+    await createFrom(box("owner_id"));
+    await type("name", "Delta");
+    await answer();
+    expect([dialogOpen(), box("name").value, groups()]).toEqual([true, "Delta", shown(true, true)]);
+  });
+
+  it("stay open around a record that is being made in a picker", async () => {
+    await start();
+    await ctrlS();
+    await type("owner_id", "Nobody");
+    await act(async () =>
+      [...document.querySelectorAll('.rp-pop [role="option"]')]
+        .find((o) => o.textContent!.startsWith("Create “"))!
+        .dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })),
+    );
+    await settle();
+    const [made, person] = held!;
+    held = null;
+    await act(async () => made!());
+    await settle();
+    expect(groups()).toEqual(shown(true, false));
+    await act(async () => person!());
+    await settle();
+    expect(box("owner_id").value).toBe("Nobody");
+  });
+
+  it.each(["is on its way", "failed"])("stay open around a file that %s", async (what) => {
+    let failed = () => {};
+    vi.stubGlobal(
+      "XMLHttpRequest",
+      class {
+        upload = {};
+        onerror = () => {};
+        open() {}
+        setRequestHeader() {}
+        abort() {}
+        send() {
+          failed = () => this.onerror();
+        }
+      },
+    );
+    await start();
+    const input = container.querySelector<HTMLInputElement>(".record input[type=file]")!;
+    Object.defineProperty(input, "files", { value: [new File(["x"], "plan.txt")] });
+    await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+    if (what === "failed") await act(async () => failed());
+    await ctrlS();
+    await answer();
+    expect(groups()).toEqual(shown(false, true));
+  });
+
+  it("do not fold at a later save, when one of them was emptied", async () => {
+    tables.site = [{ id: "s1", name: "Roof", city: "Oslo" }];
+    await open(site, "s1");
+    await type("city", "");
+    await ctrlS();
+    expect(groups()[1]).toBe("Place true");
   });
 });
