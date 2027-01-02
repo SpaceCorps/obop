@@ -2836,10 +2836,11 @@ fn refuse_skipped_dependencies(i: &BTreeMap<String, Value>) -> Result<(), String
 
 /// What an action effect of `module` may not do: write a model that the module does not declare
 /// and that is changed by its own commands only (the branding, the single sign-on provider, the
-/// settings, the logs). An effect writes a record the way the generated `create` and `update` do,
-/// so it reaches only a model that has them; those other models have their own guards and their
-/// own audit, which an effect would skip. The engine refuses the same writes again when the effect
-/// runs, so a package stored before this check is held too.
+/// settings, the logs, and the records whose module refused effects, such as a connection, a
+/// consent or a mail server). An effect writes a record the way the generated `create` and
+/// `update` do and runs no guard of a module; those models have guards or an audit of their own,
+/// which an effect would skip. The engine refuses the same writes again when the effect runs, so
+/// a package stored before this check is held too.
 fn effect_target_problems(d: &Dispatcher, module: &Module) -> Vec<String> {
     let own: BTreeSet<&str> = module.models.iter().map(|m| m.name).collect();
     let mut out = Vec::new();
@@ -2849,7 +2850,7 @@ fn effect_target_problems(d: &Dispatcher, module: &Module) -> Vec<String> {
                 let target = e.model();
                 if !own.contains(target) && d.has_model(target) && !d.effects_may_write(target) {
                     out.push(format!(
-                        "{}.{}.{}: effect {} ({}) writes {target}, which is changed by its own commands only; an action effect can write only a model that has the generated create and update",
+                        "{}.{}.{}: effect {} ({}) writes {target}, which is changed by its own commands only, so no action effect can write it",
                         module.id,
                         model.name,
                         command.name,

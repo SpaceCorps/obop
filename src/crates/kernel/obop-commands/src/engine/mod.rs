@@ -86,14 +86,24 @@ impl Engine {
         self.models.read().unwrap().get(name).map(|m| m.def.clone())
     }
 
-    /// Whether an action effect may write `name`: the generated `create` and `update` are bound
-    /// for it (see `ModelMeta::generated_writes`).
-    pub fn effects_may_write(&self, name: &str) -> bool {
+    /// Whether the generated `create` and `update` are bound for `name` (see
+    /// `ModelMeta::generated_writes`).
+    pub fn has_generated_writes(&self, name: &str) -> bool {
         self.models
             .read()
             .unwrap()
             .get(name)
             .is_some_and(|m| m.generated_writes)
+    }
+
+    /// Whether an action effect may write `name`: it has the generated writes and its module has
+    /// not refused effects (`Dispatcher::refuse_effects`).
+    pub fn effects_may_write(&self, name: &str) -> bool {
+        self.models
+            .read()
+            .unwrap()
+            .get(name)
+            .is_some_and(|m| m.generated_writes && !m.effects_refused)
     }
 
     pub fn now(&self) -> i64 {

@@ -605,4 +605,10 @@ pub fn install(d: &Dispatcher, module: &str, db: Db, clock: Clock) {
     for a in policy::ACTIONS {
         d.add_guard(module, &id(t, a), true, action(db.clone(), a));
     }
+    // An action effect of a package runs none of the guards above, so none writes these records:
+    // whose a trip is, what may still change on it and that a point is never changed are decided
+    // by these commands alone.
+    for model in [t, pt] {
+        d.refuse_effects(model);
+    }
 }
