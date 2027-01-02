@@ -7,6 +7,10 @@ name = "Pedido de venta"
 plural = "Pedidos de venta"
 description = "Un presupuesto o pedido confirmado para un cliente"
 
+[labels.es.model.sale_order.field.owner]
+label = "Responsable"
+description = "Nombre de usuario de la persona responsable. Por defecto, se asigna a quien crea el registro. Los responsables de gestión pueden reasignarlo."
+
 [labels.es.model.sale_order.guard]
 message = "Un pedido confirmado no se puede modificar. Cancélalo para corregirlo."
 

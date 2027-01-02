@@ -1,12 +1,15 @@
 // @vitest-environment jsdom
 // What a sales order says about itself: a printed quotation and confirmation carry the order's own
-// dates, never the day of printing, and a partly invoiced order says how much is left.
+// dates, never the day of printing, and a partly invoiced order says how much is left. Lines that
+// are being read or could not be read are named as such on paper.
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vite-plus/test";
 import type { Row } from "../../api.ts";
 
 const rows: Record<string, Row[]> = {};
+/** What a read of the order's lines answers. */
+let readLines: () => unknown = () => ({ rows: [], total: 0 });
 vi.mock("../../api.ts", async (original) => ({
   ...(await original<object>()),
   call: async (_token: string, command: string) => ({
@@ -14,6 +17,7 @@ vi.mock("../../api.ts", async (original) => ({
     value: { rows: rows[command.split(".")[0]!] ?? [] },
     denied: [],
   }),
+  search: async () => readLines(),
 }));
 const data = {
   token: "t",
@@ -104,4 +108,28 @@ it("calls a quotation cancelled before it was confirmed a quotation (D12)", asyn
   ]);
   expect(await shown(QuoteDocument, offer)).toContain("Cancelled quotation");
   expect(await shown(QuoteDocument, sold)).toContain("Cancelled order");
+});
+
+it("says on paper when the lines are being read or could not be read", async () => {
+  const quote = { ...order, state: "draft" };
+  const table = { id: "l1", description: "Oak table", quantity: 1, amount_minor: 100_000 };
+  readLines = () => ({ rows: [table], total: 1 });
+  const host = document.body.appendChild(document.createElement("div"));
+  const root = createRoot(host);
+  const paper = async () => {
+    await act(async () =>
+      root.render(createElement(QuoteDocument as never, { row: quote } as never)),
+    );
+    await act(async () => {});
+    return document.querySelector("body > .print-sheet")!.textContent!;
+  };
+  expect(await paper()).toMatch(/AmountOak table.*Total/);
+  data.mutations++;
+  readLines = () => new Promise(() => {});
+  expect(await paper()).toMatch(/AmountLoading…Total€1,000.00/);
+  data.mutations++;
+  readLines = () => ({ error: "The database is resting", status: 500 });
+  expect(await paper()).toMatch(/AmountCould not load recordsTotal€1,000.00/);
+  await act(async () => root.unmount());
+  host.remove();
 });

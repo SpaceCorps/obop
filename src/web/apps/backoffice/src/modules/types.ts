@@ -158,6 +158,7 @@ export type PlanStep = {
   changelog?: string;
   changes?: Change[];
   migrations?: string[];
+  suggested_migrations?: string[];
   dependents?: StepDependent[];
 };
 

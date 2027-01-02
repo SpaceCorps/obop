@@ -85,6 +85,10 @@ name = "Lagerrörelse"
 plural = "Lagerrörelser"
 description = "En rörelse av en produkt mellan lagerplatser, eller in i eller ut ur företaget"
 
+[labels.sv.model.inventory_move.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
+
 [labels.sv.model.inventory_move.guard]
 message = "En klar eller annullerad rörelse kan inte ändras. Gör en ny rörelse för att rätta lagret."
 

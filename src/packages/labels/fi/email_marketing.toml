@@ -20,6 +20,14 @@ description = "Mitä tilaajat saavat"
 label = "Avoin tilaajille"
 description = "Voivatko kävijät liittyä listalle itse"
 
+[labels.fi.model.email_marketing_list.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
+
+[labels.fi.model.email_marketing_list.field.members]
+label = "Jäsenet"
+description = "Tietuetta käsittelevien henkilöiden käyttäjätunnukset pilkuilla erotettuina"
+
 [labels.fi.model.email_marketing_contact]
 name = "Postituslistan yhteystieto"
 plural = "Postituslistan yhteystiedot"

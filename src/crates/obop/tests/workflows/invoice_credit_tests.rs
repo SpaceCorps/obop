@@ -288,11 +288,16 @@ fn a_dry_run_writes_nothing_and_an_agent_may_only_dry_run() {
     assert_eq!(dry["lines"].as_array().unwrap().len(), 3);
     assert!(rows(&f.app, "invoice_credit").is_empty());
     assert_eq!(rows(&f.app, "invoice").len(), 1);
-    let agent = Principal::agent(
-        "bot",
-        &["invoicing.user", "accounting.user"],
-        &["invoicing.user", "accounting.user"],
-    );
+    let groups = ["invoicing.user", "invoicing.manager", "accounting.user"];
+    let scoped = Principal::agent("bot", &groups, &["invoicing.user", "accounting.user"]);
+    let denied = refusal(call(
+        &f.app,
+        &scoped,
+        "invoice_credit.create",
+        json!({"invoice": inv, "dry_run": true}),
+    ));
+    assert!(denied.contains("no invoice"), "{denied}");
+    let agent = Principal::agent("bot", &groups, &groups);
     call(
         &f.app,
         &agent,

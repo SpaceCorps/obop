@@ -63,6 +63,14 @@ name = "Urządzenie"
 plural = "Urządzenia"
 description = "Jedno urządzenie należące do firmy, ponumerowane przez obop, i to, kto je ma"
 
+[labels.pl.model.equipment_item.field.members]
+label = "Współpracownicy"
+description = "Nazwy użytkowników osób pracujących nad tym wpisem, oddzielone przecinkami"
+
+[labels.pl.model.equipment_item.field.open_to_all]
+label = "Dostęp dla wszystkich"
+description = "Czy każdy z odpowiednią rolą w aplikacji ma dostęp do tego wpisu?"
+
 [labels.pl.model.equipment_item.section.item]
 label = "Urządzenie"
 
@@ -567,6 +575,14 @@ description = "Kiedy zmieniono cenę"
 name = "Narzędzie programowe"
 plural = "Narzędzia programowe"
 description = "Oprogramowanie, za które płaci firma: cena wszystkich licencji, ile jest opłaconych i ile używanych"
+
+[labels.pl.model.equipment_software_tool.field.members]
+label = "Współpracownicy"
+description = "Nazwy użytkowników osób pracujących nad tym wpisem, oddzielone przecinkami"
+
+[labels.pl.model.equipment_software_tool.field.open_to_all]
+label = "Dostęp dla wszystkich"
+description = "Czy każdy z odpowiednią rolą w aplikacji ma dostęp do tego wpisu?"
 
 [labels.pl.model.equipment_software_tool.section.tool]
 label = "Narzędzie"

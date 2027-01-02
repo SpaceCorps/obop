@@ -1,6 +1,6 @@
 [module]
 id = "subscriptions"
-version = "0.4.0"
+version = "0.4.1"
 name = "Subscriptions"
 description = "Recurring plans and customer subscriptions with a trial, active, past due and cancelled flow. It records the next invoice date; it does not create invoices on its own."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["subscriptions", "recurring", "plans"]
 categories = ["sales", "finance"]
 maturity = "beta"
 requires_core = "^0.2.2"
-changelog = "0.4.0: a subscription keeps how often it is billed (from its plan) and the amount brought to one month, and the board and the reports add up monthly amounts instead of adding monthly, quarterly and yearly ones together. 0.3.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Subscriptions and names each one after its customer and plan. A new subscription starts today with one seat and takes the plan's price and the instance currency; the three cancel actions show as one Cancel subscription. A cancelled subscription can no longer be changed, except for the reason. Mark past due sits in the menu, so an active subscription has no dunning step as its main action."
+changelog = "0.4.0: a subscription keeps how often it is billed (from its plan) and the amount brought to one month, and the board and the reports add up monthly amounts instead of adding monthly, quarterly and yearly ones together. 0.3.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Subscriptions and names each one after its customer and plan. A new subscription starts today with one seat and takes the plan's price and the instance currency; the three cancel actions show as one Cancel subscription. A cancelled subscription can no longer be changed, except for the reason. Mark past due sits in the menu, so an active subscription has no dunning step as its main action. 0.4.1: Managers can see all records. Assign owner logins to existing records before ordinary users can see them."
 home = "subscriptions_subscription"
 
 [module.dependencies]
@@ -83,6 +83,10 @@ description = "A customer's recurring subscription to a plan"
 read_group = "subscriptions.user"
 write_group = "subscriptions.manager"
 
+  [model.access]
+  own = "owner"
+  see_all_group = "subscriptions.manager"
+
   [model.ui]
   title = "{customer_id} · {plan_id}"
   list = ["customer_id", "plan_id", "interval", "started_on", "next_invoice_on", "seats", "recurring_amount", "state"]
@@ -116,6 +120,13 @@ write_group = "subscriptions.manager"
   immutable_when = ["cancelled"]
   mutable_fields = ["cancel_reason"]
   message = "A cancelled subscription cannot be changed. Start a new subscription instead."
+
+  [[model.field]]
+  name = "owner"
+  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  class = "internal"
+  personal_data = true
+  default = "$user"
 
   [[model.field]]
   name = "customer_id"

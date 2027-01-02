@@ -948,8 +948,15 @@ fn a_required_json_null_round_trips_through_the_swap_and_the_way_back() {
         3
     );
 
-    // The records are documents now; declare the table.
-    let spec = doc_spec(&model);
+    // Declare columns for the stamps as well. The full digest below includes
+    // them on both sides, so a conversion that loses a stamp cannot pass.
+    let spec = obop_storage::sysfields::tracked_layout(doc_spec(&model)).unwrap();
+    let history = || {
+        b.history(&obop_storage::HistoryQuery::of(&model, &ids[1], 10))
+            .unwrap()
+    };
+    let events = history();
+    assert!(!events.is_empty());
     b.layout_set(&spec, &r.p).unwrap();
     let plan = b.layout_plan(&model, LayoutDirection::Apply).unwrap();
     assert!(plan.clean(), "{plan:?}");
@@ -960,6 +967,7 @@ fn a_required_json_null_round_trips_through_the_swap_and_the_way_back() {
     b.layout_apply(&model, &SwapOptions::default()).unwrap();
     assert_eq!(digest(&export_of(&*b, &model)), want, "after the swap");
     assert_eq!(export_of(&*b, &model), before);
+    assert_eq!(history(), events);
     // The table holds `'null'` and not SQL NULL, and the NOT NULL column accepted it.
     let mut c = postgres::Client::connect(db.url(), postgres::NoTls).unwrap();
     let row = c
@@ -989,9 +997,23 @@ fn a_required_json_null_round_trips_through_the_swap_and_the_way_back() {
     // The way back keeps every record, the nulls included.
     b.layout_revert(&model, &SwapOptions::default()).unwrap();
     assert_eq!(export_of(&*b, &model), after_writes, "after the way back");
-    // Delete the extra record and swap again: the digest is the first one.
+    // The two actual edits of ids[1] advanced its version. Check the stamps
+    // separately, then compare the business keys of every record byte for byte.
     r.call("doc", "delete", m(vec![("id", t(&d))])).unwrap();
-    assert_eq!(digest(&export_of(&*b, &model)), want);
+    let after = export_of(&*b, &model);
+    let version = |rows: &[(String, Fields)]| {
+        let (_, fields) = rows.iter().find(|(id, _)| id == &ids[1]).unwrap();
+        obop_storage::sysfields::row_version(fields).unwrap()
+    };
+    assert_eq!(version(&after), version(&before) + 2);
+    assert_eq!(history().len(), events.len() + 2);
+    let business = |mut rows: Vec<(String, Fields)>| {
+        for (_, fields) in &mut rows {
+            obop_storage::sysfields::strip_system(fields);
+        }
+        digest(&rows)
+    };
+    assert_eq!(business(after), business(before));
 
     // A record with no `meta` at all cannot be converted: the plan lists it, never its value.
     let mut bare = Fields::new();

@@ -79,6 +79,14 @@ open = "Julkaisematon"
 published = "Julkaistu"
 confirmed = "Vahvistettu"
 
+[labels.fi.model.planning_shift.field.owner]
+label = "Vastuuhenkilö"
+description = "Tietueeseen liitetyn työntekijän käyttäjätunnus. Jos työntekijää ei ole liitetty, käytetään tietueen luojan tunnusta."
+
+[labels.fi.model.planning_shift.field.open_to_all]
+label = "Avoin kaikille"
+description = "Onko kaikilla sovelluksen roolin saaneilla käyttäjillä pääsy tähän tietueeseen?"
+
 [labels.fi.model.planning_shift.action.publish]
 label = "Julkaise"
 description = "Julkaise vuoro työntekijälle, jolle se on annettu, tai avoin vuoro kaikille"

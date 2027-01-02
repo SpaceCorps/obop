@@ -79,6 +79,14 @@ open = "Ej publicerat"
 published = "Publicerat"
 confirmed = "Bekräftat"
 
+[labels.sv.model.planning_shift.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den tilldelade medarbetaren om en medarbetare är kopplad till posten. Annars används användarnamnet för den som skapade posten."
+
+[labels.sv.model.planning_shift.field.open_to_all]
+label = "Öppen för alla"
+description = "Har alla med rätt roll i appen åtkomst till posten?"
+
 [labels.sv.model.planning_shift.action.publish]
 label = "Publicera"
 description = "Publicera passet för den anställda som har fått det, eller för alla när det är ledigt"

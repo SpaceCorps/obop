@@ -23,6 +23,10 @@ name = "Rezerwacja"
 plural = "Rezerwacje"
 description = "Rezerwacja sceny dla artysty na wybrany dzień i godzinę."
 
+[labels.pl.model.venue_bookings_booking.field.owner]
+label = "Osoba odpowiedzialna"
+description = "Nazwa użytkownika osoby odpowiedzialnej. Domyślnie jest to osoba, która utworzyła wpis. Kierownicy mogą przypisać wpis innej osobie."
+
 [labels.pl.model.venue_bookings_booking.guard]
 message = "Odbytej, anulowanej lub nieobecnej rezerwacji nie można zmienić. Użyj akcji cofnięcia, aby ją przywrócić."
 

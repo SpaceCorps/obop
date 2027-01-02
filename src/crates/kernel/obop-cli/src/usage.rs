@@ -48,8 +48,7 @@ pub const USAGE: &str = "usage: obop <command>
                                                 without --enabled or --disabled keeps the switch)
   admin sso bind USER OID | unbind USER         bind an existing account to a person's object id in the directory, or remove that
   admin sso only USER on|off                    make USER sign in with Microsoft only (needs a binding, one sign-in with the button
-                                                after it, and two other administrators who keep a password
-                                                and a second factor), or turn that off
+                                                after it), or turn that off
   admin sso set auto_create|trust_idp_for_admins on|off
   admin sso set allowed_domains|default_groups LIST
                                                 the open sign-in (D106): make an account at a person's first Microsoft sign-in
@@ -151,6 +150,8 @@ pub const USAGE: &str = "usage: obop <command>
                                                 vouch for it. --structure-only checks a sealed file without a key (integrity, not
                                                 authenticity). --canary TEXT fails if the text is in a sealed file as stored, and always
                                                 for a plain backup (nothing is hidden in it)
+  business export --output PATH.tar [--wait]    save a private, unencrypted archive with a recent personal session and api.export_owner
+  business verify PATH.tar                      verify the file digests offline, without extracting anything
   restore --db URL --from FILE [--force] [--dry-run] [--allow-plain]
                                                 restore into an empty database (--force replaces what is there); a sealed backup
                                                 needs its key (exit 3, restore_key_required, and nothing is written, not even the

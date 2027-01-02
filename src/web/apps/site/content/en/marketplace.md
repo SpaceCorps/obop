@@ -50,7 +50,7 @@ packages/<id>.toml         the obop.toml of each package listed
 
 Package ids may contain only lowercase letters, digits and `_`. Point an instance at your host with the environment variable `OBOP_MARKETPLACE_URL=https://example.com/market`. The instance shows the bundled catalog first and your host after it; if the same id exists in both, the bundled one wins. Every download is validated like an upload, and it must also declare a `license` and give `requires_core` and every dependency range an upper bound (for example `^0.2`). Responses are limited to 1 MiB.
 
-Package signing is not built. There are no paid listings, and none are planned. Treat a third-party marketplace like any other software source: read the `obop.toml` before you install it. A package cannot run code or reach the network, which limits what a bad one can do, but it can still declare misleading fields or permissions.
+Package signing is not built. There are no paid listings, and none are planned. Review the `obop.toml`, permissions and requested extensions before installing a package. An operator can approve a specific command to run an integer check in an isolated WebAssembly component or send selected fields to a remote app in a signed HTTPS request. Review the recipient and payload before granting access.
 
 ## Write a package
 

@@ -40,6 +40,14 @@ name = "Événement"
 plural = "Événements"
 description = "Un événement : un concert, une conférence, un séminaire ou tout autre rassemblement avec un nom, une heure, un programme et une liste de participants."
 
+[labels.fr.model.events_event.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."
+
+[labels.fr.model.events_event.field.members]
+label = "Membres"
+description = "Identifiants des personnes qui travaillent sur cette fiche, séparés par des virgules"
+
 [labels.fr.model.events_event.guard]
 message = "Un événement terminé ou annulé ne peut pas être modifié."
 

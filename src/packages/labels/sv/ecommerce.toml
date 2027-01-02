@@ -208,6 +208,10 @@ name = "Webborder"
 plural = "Webborder"
 description = "En order som lagts i webbutiken"
 
+[labels.sv.model.ecommerce_order.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
+
 [labels.sv.model.ecommerce_order.guard]
 message = "En levererad, annullerad eller återbetald order kan inte ändras, bara dess kontakt och spårningsnummer."
 

@@ -21,6 +21,40 @@ fn credit(shop: &Shop, invoice: &str) -> (String, String) {
     (s("credit_invoice_id"), s("move_id"))
 }
 
+#[test]
+fn the_ledger_sees_posted_invoices_without_gaining_access_to_drafts_or_their_cancellation() {
+    let shop = Shop::ledger();
+    let invoice = shop.invoice(None, &[100_000]);
+    let clerk = Principal::user("clerk", &["accounting.user", "invoicing.user"]);
+    let status = |key: &str| shop.call_as(&clerk, "invoice_posting.get", json!({"invoice":key}));
+    let hide = |key: &str| format!("{:?}", status(key).unwrap_err()).replace(key, "missing");
+    assert_eq!(hide(&invoice), hide("missing"));
+    shop.ok("invoice.post", json!({"id":invoice}));
+    assert_eq!(status(&invoice).unwrap()["booked"], false);
+    shop.book(&invoice);
+    assert_eq!(status(&invoice).unwrap()["booked"], true);
+    assert!(
+        shop.call_as(&clerk, "invoice.get", json!({"id":invoice}))
+            .is_err()
+    );
+    assert!(
+        shop.call_as(&clerk, "invoice_credit.create", json!({"invoice":invoice}))
+            .is_err()
+    );
+    let (note, entry) = credit(&shop, &invoice);
+    assert!(
+        shop.call_as(&clerk, "invoice.cancel", json!({"id":note}))
+            .is_err()
+    );
+    assert_eq!(shop.state("invoice", &note), "draft");
+    assert_eq!(shop.state("accounting_move", &entry), "draft");
+    let sale = shop.entry_of(&invoice);
+    let refusal = shop
+        .call_as(&clerk, "accounting_move.cancel", json!({"id":sale}))
+        .unwrap_err();
+    assert!(!format!("{refusal:?}").contains(&note));
+}
+
 /// The balance of each account over the posted entries.
 fn ledger(shop: &Shop) -> Vec<(String, i64)> {
     let posted: Vec<String> = shop

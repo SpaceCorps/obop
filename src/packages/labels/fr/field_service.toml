@@ -8,6 +8,10 @@ name = "Intervention"
 plural = "Interventions"
 description = "Une intervention sur site pour un client"
 
+[labels.fr.model.field_service_job.field.owner]
+label = "Responsable"
+description = "Identifiant du membre du personnel affecté si sa fiche est liée, sinon celui de la personne qui a créé la fiche."
+
 [labels.fr.model.field_service_job.guard]
 message = "Une intervention signée, terminée ou annulée ne peut pas être modifiée. Un responsable des interventions peut retirer la signature d’une intervention signée avec « Modifier après signature » ; pour une intervention terminée, planifiez une intervention de suivi."
 

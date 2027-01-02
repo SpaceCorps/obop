@@ -8,6 +8,14 @@ name = "Sida"
 plural = "Sidor"
 description = "En sida på webbplatsen"
 
+[labels.sv.model.website_page.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
+
+[labels.sv.model.website_page.field.open_to_all]
+label = "Öppen för alla"
+description = "Har alla med rätt roll i appen åtkomst till posten?"
+
 [labels.sv.model.website_page.guard]
 message = "En arkiverad sida är borttagen från webbplatsen för gott. Skapa en ny sida som ersätter den."
 
@@ -99,6 +107,14 @@ description = "Om länken öppnas i ett nytt fönster"
 name = "Blogginlägg"
 plural = "Blogginlägg"
 description = "Ett blogginlägg"
+
+[labels.sv.model.website_blog_post.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
+
+[labels.sv.model.website_blog_post.field.open_to_all]
+label = "Öppen för alla"
+description = "Har alla med rätt roll i appen åtkomst till posten?"
 
 [labels.sv.model.website_blog_post.guard]
 message = "Ett arkiverat inlägg är borttaget från webbplatsen för gott. Skriv ett nytt inlägg som ersätter det."
@@ -203,6 +219,10 @@ description = "Status: nytt, hanterat, skräppost"
 new = "Nytt"
 handled = "Hanterat"
 spam = "Skräppost"
+
+[labels.sv.model.website_form_submission.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
 
 [labels.sv.model.website_form_submission.action.handle]
 label = "Markera som hanterat"

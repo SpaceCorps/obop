@@ -1012,7 +1012,12 @@ fn an_update_of_a_record_the_caller_cannot_see_answers_alike_for_a_held_file_id_
         map(&[("id", "no-such-record"), ("attachment", &b)]),
     );
     assert!(none.is_err(), "{none:?}");
-    assert_eq!(format!("{right:?}"), format!("{none:?}"));
+    // The failure includes the id the caller supplied. Compare the entire
+    // response after substituting just that input, including the error code.
+    assert_eq!(
+        format!("{right:?}").replace(&rec, "no-such-record"),
+        format!("{none:?}")
+    );
     assert_eq!(holders(&e, &b), [format!("doc.{rec}.attachment")]);
 }
 

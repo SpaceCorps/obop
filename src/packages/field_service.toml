@@ -1,6 +1,6 @@
 [module]
 id = "field_service"
-version = "0.4.0"
+version = "0.4.1"
 name = "Field Service"
 description = "On-site jobs for customers, done by a technician: scheduled, en route, in progress, signed, done or cancelled. A job records the customer, the site, the technician, the planned day and start (minutes since midnight), the parts used and whether the customer must sign off. Once the customer has signed, the job, its parts and its report stay as they are until a field service manager takes the signature back. Site address and contact details are personal data. Needs the Human Resources and Products packages."
 author = "SpaceCorps"
@@ -12,19 +12,23 @@ keywords = ["field-service", "jobs", "technicians"]
 categories = ["services"]
 maturity = "experimental"
 requires_core = "^0.2.2"
-changelog = "0.4.0: the quantity of a part cannot be below zero. the customer signs with the action Customer signs, and a signed job, its parts and its report stay fixed, so what was signed is what is shown; a field service manager can remove the signature with Change after signing (an agent only proposes it), and the customer signs again. Signed on is set by the server. A job signed before this update can still be completed. 0.3.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The job actions are named as a technician says them, On my way, Start work and Complete job, the same on the job, the board and My day."
+changelog = "0.4.0: the quantity of a part cannot be below zero. the customer signs with the action Customer signs, and a signed job, its parts and its report stay fixed, so what was signed is what is shown; a field service manager can remove the signature with Change after signing (an agent only proposes it), and the customer signs again. Signed on is set by the server. A job signed before this update can still be completed. 0.3.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The job actions are named as a technician says them, On my way, Start work and Complete job, the same on the job, the board and My day. 0.4.1: Managers can see all records. New assignments use the employee login from HR 0.4.1 or later. Assign owner logins to existing records on upgrade."
 home = "field_service_job"
 
 [module.dependencies]
 base = "^0.2"
 product = "^0.2"
-hr = ">=0.2, <1"
+hr = ">=0.4.1, <1"
 
 [[model]]
 name = "field_service_job"
 description = "An on-site job for a customer"
 read_group = "field_service.user"
 write_group = "field_service.user"
+
+  [model.access]
+  own = "owner"
+  see_all_group = "field_service.manager"
 
   [model.ui]
   title = "{name}"
@@ -76,6 +80,13 @@ write_group = "field_service.user"
   immutable_when = ["signed", "done", "cancelled"]
   exit_to = [{ to = "done", action = "close" }, { to = "in_progress", action = "take_back", may_change = ["signed_by", "signed_on"] }]
   message = "A signed, done or cancelled job cannot be changed. A field service manager can remove the signature of a signed job with Change after signing; for a done job, schedule a follow-up job."
+
+  [[model.field]]
+  name = "owner"
+  description = "Login responsible for the record. Taken from the assigned employee when linked, otherwise from the creator."
+  class = "internal"
+  personal_data = true
+  fill_from = "technician_id.user"
 
   [[model.field]]
   name = "name"
@@ -313,6 +324,9 @@ name = "field_service_part"
 description = "A part or product used on a job"
 read_group = "field_service.user"
 write_group = "field_service.user"
+
+  [model.access]
+  via = "job_id"
 
   [model.ui]
   title = "{product_id} × {quantity}"

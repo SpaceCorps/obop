@@ -7,6 +7,10 @@ name = "Ausgangsrechnung"
 plural = "Ausgangsrechnungen"
 description = "Eine Rechnung an einen Kunden; keine Aktion setzt eine gebuchte Rechnung auf Entwurf zurück oder verwirft sie"
 
+[labels.de.model.invoice.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
+
 [labels.de.model.invoice.guard]
 message = "Eine gebuchte oder verworfene Rechnung kann nicht geändert werden."
 

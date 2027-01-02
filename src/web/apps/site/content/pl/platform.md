@@ -44,14 +44,14 @@ Zmiany statusu są nazwanymi akcjami. Akcja może wymagać grupy o większych up
 
 Wszystkie korzystają z tego samego dyspozytora poleceń, więc sprawdzanie uprawnień, maskowanie i zatwierdzanie są identyczne.
 
-## Czego jeszcze nie ma
+## Przed wdrożeniem
 
-Warto o tym wiedzieć, zanim się zdecydujesz:
+Sprawdź uprawnienia, miejsce przechowywania danych i konfigurację.
 
-- Poza pakietami deklaratywnymi nie ma jeszcze rozszerzeń z własnym kodem (nie ma komponentów WebAssembly ani aplikacji zdalnych), więc pakiet aplikacji nie wykonuje własnego kodu i nie może deklarować wywołań innych systemów; może jednak deklarować obliczane sumy oraz akcje, które zmieniają inne rekordy w tej samej bazie danych.
-- Tylko niektóre aplikacje (na przykład Wydatki, Ewidencja czasu pracy, wnioski urlopowe w aplikacji Kadry, Dokumenty i Pulpity) ograniczają, które rekordy widzi dana osoba. CRM, Sprzedaż i Fakturowanie tego nie robią.
-- Dziennik bezpieczeństwa rejestruje na przykład zdarzenia dotyczące kont, logowania, ustawień bezpieczeństwa, modułów i podpisów, ale nie jest historią zmian w rekordach biznesowych.
-- Planowany eksport danych całej firmy nie jest jeszcze gotowy. Listę można wyeksportować do CSV z aplikacji webowej (do 20 000 rekordów), a `obop backup --plain` zapisuje rekordy i przesłane pliki z bazy danych do niezaszyfrowanego pliku (wartości krótkotrwałe, takie jak sesje, są pominięte; tajne dane pozostają zaszyfrowane, ale jeśli nie ustawiono `OBOP_SECRET_KEY`, w pliku jest też klucz, który obop dla nich wygenerował).
-- Platforma zarządzająca nie włącza zaplanowanych kopii zapasowych instancji, które tworzy (kto uruchamia instancję samodzielnie, może je włączyć).
+- Pakiet może sprawdzić liczbę całkowitą za pomocą WebAssembly lub wysłać wybrane pola do zewnętrznej aplikacji przez podpisany webhook HTTPS. Operator musi zatwierdzić każde polecenie dla danej wersji pakietu. Komponent wymaga odizolowanego środowiska.
+- W CRM, sprzedaży i fakturowaniu dostęp zależy od właściciela rekordu i roli kierownika. Pozycje dziedziczą dostęp zamówienia lub faktury. Katalogi i księgi są wspólne w ramach ról. Podczas aktualizacji przypisz starsze rekordy.
+- Historia zmian pokazuje, kto i kiedy zmienił poszczególne pola. Potrzebujesz aktualnych uprawnień do odczytu rekordu i danego pola. Historia zapisuje i pokazuje poprzednie i nowe wartości tylko dla przechowywanych pól wyboru, pól tak/nie i liczb całkowitych klasy `none` bez danych osobowych. W przypadku pozostałych pól widać tylko nazwę. Agenci nie widzą wartości w historii. Zwykłe odczyty są pomijane. Dziennik bezpieczeństwa rejestruje osobno zdarzenia dotyczące kont.
+- Po ponownym zalogowaniu właściciel z uprawnieniem `api.export_owner` może wyeksportować rekordy i pliki. Chroń archiwum. Eksport CSV obejmuje do 20 000 wierszy. Do przywracania używaj zaszyfrowanych kopii. Bez `OBOP_SECRET_KEY` polecenie `obop backup --plain` może dołączyć wygenerowany klucz.
+- Po ustawieniu `OBOP_INSTANCE_BACKUP_DIR` panel sterowania planuje codzienne kopie zapasowe. Użyj trwałej pamięci, przechowuj klucze osobno i sprawdź przywracanie.
 
 [Plan rozwoju](/roadmap/) pokazuje, co jest gotowe, a czego jeszcze nie ma.

@@ -168,7 +168,10 @@ struct T {
 
 fn update_guard(def: &ModelDef, eng: &Engine) -> Option<Guard> {
     let governed = def.governed_fields();
-    if governed.is_empty() {
+    // A module may add guards that inspect the stored row (e.g. invoice currency).
+    // Always check visibility before those, even on an ordinary edit with no move.
+    let restricted = def.access.as_ref().is_some_and(|a| !a.is_empty());
+    if governed.is_empty() && !restricted {
         return None;
     }
     let (def, eng) = (def.clone(), eng.clone());
@@ -185,7 +188,8 @@ fn update_guard(def: &ModelDef, eng: &Engine) -> Option<Guard> {
         let Value::Map(sent) = input else {
             return Ok(Verdict::default());
         };
-        if !governed.iter().any(|g| sent.contains_key(*g)) {
+        let moves = governed.iter().any(|g| sent.contains_key(*g));
+        if !moves && !restricted {
             return Ok(Verdict::default());
         }
         let id = id_of(input)?;
@@ -193,6 +197,9 @@ fn update_guard(def: &ModelDef, eng: &Engine) -> Option<Guard> {
         let look = lookup_fn(&eng);
         let reads = Plain(eng.backend());
         let current = Gate::new(&reads, &look, &actor).load(&def, &id)?;
+        if !moves {
+            return Ok(Verdict::default());
+        }
         let mut verdict = Verdict::default();
         // A governed field the caller is not shown in clear is not compared (D40): refused, or
         // taken out of the input so that nothing later compares or writes it.
@@ -578,6 +585,18 @@ fn delete_guard(def: &ModelDef, eng: &Engine) -> Guard {
 }
 
 impl Dispatcher {
+    /// Apply the model's read group and row rules in a hand-written command.
+    /// This does not grant access to any field. Use the normal get for projection.
+    pub fn record_visible(&self, store: &Store, actor: &Actor, model: &str, id: &str) -> bool {
+        let eng = self.engine(store);
+        let Some(def) = eng.def(model) else {
+            return false;
+        };
+        let look = lookup_fn(&eng);
+        let reads = Plain(eng.backend());
+        actor.holds(def.read_group) && Gate::new(&reads, &look, actor).load(&def, id).is_ok()
+    }
+
     /// Register the guards the registry metadata of `module` implies (see the module docs).
     pub(crate) fn register_guards(&self, module: &Module, store: &Store) {
         let eng = self.engine(store);

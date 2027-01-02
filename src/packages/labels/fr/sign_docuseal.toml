@@ -31,3 +31,7 @@ description = "Adresse du document signé sur le serveur DocuSeal ; l’ouvrir 
 [labels.fr.model.sign_docuseal_event.field.completed_at]
 label = "Terminé le"
 description = "Quand le signataire a terminé selon DocuSeal, tel que DocuSeal l’a écrit"
+
+[labels.fr.model.sign_docuseal_event.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."

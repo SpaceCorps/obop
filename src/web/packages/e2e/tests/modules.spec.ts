@@ -94,6 +94,36 @@ test.describe("Customize > Modules", () => {
     await expect(page.getByRole("tab", { name: /^Marketplace/ })).toContainText("27");
   });
 
+  test("an empty installed search continues in the Marketplace with the same words", async ({
+    page,
+    signIn,
+  }) => {
+    await signIn("root", MODULES);
+    await expect(card(page, "Contacts")).toBeVisible();
+    const search = page.getByRole("textbox", { name: "Search modules" });
+    const more = page.getByRole("button", { name: "Search Marketplace" });
+    await search.fill("Contacts");
+    await expect(more).toHaveCount(0);
+    await page.getByLabel("Category").selectOption({ label: "Finance" });
+    await search.fill("time-tracking");
+    await expect(page.getByText("No results found", { exact: true })).toBeVisible();
+    await more.click();
+    await expect(page.getByRole("tab", { name: /^Marketplace/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+    await expect(search).toHaveValue("time-tracking");
+    await expect(card(page, "Timesheets")).toBeVisible();
+    await expect(page.getByRole("article")).toHaveCount(1);
+    await search.fill("missing from both lists");
+    await expect(page.getByText("No module matches")).toBeVisible();
+    await expect(more).toHaveCount(0);
+    await page.getByRole("tab", { name: /^Installed/ }).click();
+    await page.getByRole("button", { name: "Clear filters" }).click();
+    await expect(search).toHaveValue("");
+    await expect(card(page, "Contacts")).toBeVisible();
+  });
+
   test("search, category and sort narrow the list", async ({ page, signIn }) => {
     await signIn("root", `${MODULES}&view=marketplace`);
     await expect(card(page, "Timesheets")).toBeVisible();
@@ -134,7 +164,7 @@ test.describe("Customize > Modules", () => {
         .locator(":scope > li");
       await expect(steps).toHaveCount(2);
       await expect(steps.nth(0)).toContainText("Projects");
-      await expect(steps.nth(0)).toContainText("0.6.3");
+      await expect(steps.nth(0)).toContainText("0.6.4");
       await expect(steps.nth(0)).toContainText("AGPL-3.0-only");
       await expect(steps.nth(0)).toContainText("needed by timesheets");
       await expect(steps.nth(1)).toContainText("Timesheets");
@@ -213,7 +243,7 @@ test.describe("Customize > Modules", () => {
       expect(
         (await api.run("root", "module.list")).find((m: { id: string }) => m.id === "projects")
           .version,
-      ).toBe("0.6.3");
+      ).toBe("0.6.4");
     } finally {
       await clean(api, "timesheets", "projects");
     }
@@ -344,7 +374,7 @@ test.describe("Customize > Modules", () => {
       await expect(panel.getByText("you run 0.2.7").first()).toBeVisible();
       const tree = panel.getByRole("list", { name: "Dependencies of Field Service" }).first();
       const hr = tree.getByRole("listitem").filter({ hasText: "Human Resources" }).first();
-      await expect(hr).toContainText("≥0.2, <1");
+      await expect(hr).toContainText("≥0.4.1, <1");
       await expect(hr).toContainText("installed 0.7.0");
       await expect(hr).toContainText("Satisfied");
       const base = tree.getByRole("listitem").filter({ hasText: "Contacts" }).first();

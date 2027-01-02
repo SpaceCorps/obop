@@ -50,6 +50,10 @@ name = "Ordre de fabrication"
 plural = "Ordres de fabrication"
 description = "Une instruction de produire une quantité d’un produit"
 
+[labels.fr.model.manufacturing_order.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."
+
 [labels.fr.model.manufacturing_order.guard]
 message = "Un ordre de fabrication terminé ou annulé ne peut pas être modifié."
 

@@ -1,6 +1,6 @@
 [module]
 id = "purchase"
-version = "0.5.3"
+version = "0.5.4"
 name = "Purchase"
 description = "Vendors, purchase orders and order lines with a draft, sent, confirmed, received and cancelled flow. An order has a number from a series and its total is the sum of its lines. A confirmed order is fixed. Receiving the goods creates a draft stock move per line at the receiving location (the warehouse validates them), and a received order shows the value of the goods that arrived."
 author = "SpaceCorps"
@@ -13,7 +13,7 @@ categories = ["supply-chain"]
 maturity = "beta"
 requires_core = "^0.2.2"
 home = "overview"
-changelog = "0.5.3: in English, the buttons that cancel a sent or a confirmed order say Cancel purchase order, as on a draft, not Cancel sent or Cancel confirmed. Refused since 0.5.2: an order line with a quantity below 1 (a line stored before keeps its value until its quantity is changed). Refused since 0.5.1: sending or confirming an order without lines. 0.5.0: a confirmed order is no longer changed, so what was approved stays as it was; only its notes, expected day, receiving location and the units that arrived can be. A sent order can be cancelled, and a purchase manager can cancel a confirmed one. A received order shows the value of the goods that arrived beside the ordered total. 0.4.4: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.4.3: the app opens on its Overview, like Accounting and Inventory (a hint only). 0.4.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.4.1: a new line takes its description from the product, as a sale order line does (a hint only), and a vendor’s bank account must be a valid IBAN (its country’s length and check digits); one stored before is kept until it is changed. 0.4.0: goods can arrive short: give a line the units that arrived (received quantity) before receiving the order, and its stock move takes that quantity instead of the quantity ordered. The stock moves of a receipt carry the order number as their source document and are marked as receipts, so an order shows its receipts. 0.3.1: received and cancelled orders and their lines are frozen. The vendor reference of an order is optional; a new order is dated today in the instance currency, and a line takes the cost of its product as its unit price when none is given. New vendors start active, and inactive vendors and locations are no longer offered for new orders; vendors whose active flag was never set become active. English names, list, card and form hints."
+changelog = "0.5.3: in English, the buttons that cancel a sent or a confirmed order say Cancel purchase order, as on a draft, not Cancel sent or Cancel confirmed. Refused since 0.5.2: an order line with a quantity below 1 (a line stored before keeps its value until its quantity is changed). Refused since 0.5.1: sending or confirming an order without lines. 0.5.0: a confirmed order is no longer changed, so what was approved stays as it was; only its notes, expected day, receiving location and the units that arrived can be. A sent order can be cancelled, and a purchase manager can cancel a confirmed one. A received order shows the value of the goods that arrived beside the ordered total. 0.4.4: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.4.3: the app opens on its Overview, like Accounting and Inventory (a hint only). 0.4.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.4.1: a new line takes its description from the product, as a sale order line does (a hint only), and a vendor’s bank account must be a valid IBAN (its country’s length and check digits); one stored before is kept until it is changed. 0.4.0: goods can arrive short: give a line the units that arrived (received quantity) before receiving the order, and its stock move takes that quantity instead of the quantity ordered. The stock moves of a receipt carry the order number as their source document and are marked as receipts, so an order shows its receipts. 0.3.1: received and cancelled orders and their lines are frozen. The vendor reference of an order is optional; a new order is dated today in the instance currency, and a line takes the cost of its product as its unit price when none is given. New vendors start active, and inactive vendors and locations are no longer offered for new orders; vendors whose active flag was never set become active. English names, list, card and form hints. 0.5.4: Managers can see all records. Assign owner logins to existing records before ordinary users can see them."
 
 [module.dependencies]
 base = "^0.2"
@@ -87,6 +87,10 @@ description = "A request to a vendor to supply goods or services"
 read_group = "purchase.user"
 write_group = "purchase.user"
 
+  [model.access]
+  own = "owner"
+  see_all_group = "purchase.manager"
+
   [model.ui]
   title = "{number}"
   subtitle = "{vendor_id} · {ordered_on} | {vendor_id}"
@@ -123,6 +127,13 @@ write_group = "purchase.user"
   mutable_fields = ["notes", "expected_on", "receive_location_id"]
   exit_to = [{ to = "received", action = "receive" }, { to = "cancelled", action = "cancel_confirmed" }]
   message = "A confirmed, received or cancelled order cannot be changed, except its notes, expected day and receiving location."
+
+  [[model.field]]
+  name = "owner"
+  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  class = "internal"
+  personal_data = true
+  default = "$user"
 
   [[model.field]]
   name = "number"
@@ -304,6 +315,9 @@ name = "purchase_order_line"
 description = "One product or service on a purchase order"
 read_group = "purchase.user"
 write_group = "purchase.user"
+
+  [model.access]
+  via = "order_id"
 
   [model.ui]
   title = "{product_id} × {quantity}"

@@ -87,6 +87,7 @@ fn event(app: &App, cat: &str) -> String {
         "events_event.create",
         json!({
             "name": "Rust for beginners",
+            "members":"door",
             "category_id": cat,
             "starts_at": "2025-01-14T18:00:00Z",
             "ends_at": "2025-01-14T20:00:00Z",

@@ -786,6 +786,10 @@ name = "Persönliches Google-Konto"
 plural = "Persönliche Google-Konten"
 description = "Lesezugriff auf Ihr Gmail-Postfach und Ihren primären Google-Kalender"
 
+[labels.de.model.personal_google.field.calendar_only]
+label = "Nur Kalender"
+description = "Beim Verbinden nur Zugriff auf den Kalender anfordern"
+
 [labels.de.model.personal_google.field.query]
 label = "Suchanfrage"
 description = "Suchausdruck für Gmail"

@@ -44,14 +44,14 @@ Los cambios de estado son acciones con nombre. Una acción puede requerir un gru
 
 Todas llaman al mismo despachador, por lo que las comprobaciones de permisos, el enmascaramiento y las aprobaciones son idénticos.
 
-## Lo que (todavía) no es
+## Antes de la puesta en marcha
 
-Ten en cuenta esto antes de decidirte:
+Comprueba los permisos, el almacenamiento y la configuración.
 
-- No hay niveles de código más allá de los paquetes declarativos (ni componentes WebAssembly ni aplicaciones remotas), por lo que un paquete de aplicación no ejecuta código propio y no puede declarar llamadas a otros sistemas, aunque sí puede declarar totales calculados y acciones que cambian otros registros de la misma base de datos.
-- Solo algunas aplicaciones (por ejemplo Gastos, Partes de horas, las solicitudes de ausencia de Recursos humanos, Documentos y Paneles de control) limitan qué registros ve una persona. CRM, Ventas y Facturación no lo hacen.
-- El registro de seguridad recoge, por ejemplo, eventos de cuentas, de inicio de sesión, de ajustes de seguridad, de módulos y de firmas, pero no es un historial de los cambios en los registros de la empresa.
-- La exportación prevista de todos los datos de una empresa todavía no existe. Una lista se exporta como CSV desde la aplicación web (hasta 20.000 registros), y `obop backup --plain` escribe los registros y los archivos subidos de una base de datos en un archivo sin cifrar (los valores de corta duración, como las sesiones, se dejan fuera; los secretos siguen sellados, pero si no se definió `OBOP_SECRET_KEY`, la clave que obop generó para ellos está en el archivo).
-- Un plano de control no activa las copias de seguridad programadas de las instancias que crea (quien ejecuta una instancia por su cuenta puede activarlas).
+- Los paquetes pueden validar un entero con WebAssembly o enviar campos seleccionados a una aplicación remota mediante un webhook HTTPS firmado. El operador debe autorizar cada comando para esa versión del paquete. Los componentes requieren un entorno aislado.
+- En CRM, Ventas y Facturación, el propietario y los roles de gestión determinan quién ve cada registro. Las líneas heredan el acceso del pedido o la factura. Los directorios y libros contables se comparten por rol. Asigna los registros antiguos al actualizar.
+- El historial indica quién cambió qué campos y cuándo. Necesitas permisos de lectura vigentes para el registro y cada campo. Solo se guardan y muestran los valores anteriores y nuevos de campos almacenados de selección, sí/no o números enteros de clase `none` sin datos personales. De los demás campos solo se muestra el nombre. Los agentes no ven valores en el historial. Se omiten las lecturas ordinarias. El registro de seguridad recoge los eventos de cuenta por separado.
+- Con `api.export_owner`, el propietario puede exportar registros y archivos tras volver a iniciar sesión. Protege el archivo. Cada lista admite hasta 20 000 filas en CSV. Usa copias cifradas para restaurar los datos. Sin `OBOP_SECRET_KEY`, `obop backup --plain` puede incluir la clave generada.
+- El plano de control programa copias diarias cuando el operador define `OBOP_INSTANCE_BACKUP_DIR`. Usa almacenamiento persistente, guarda las claves por separado y prueba la restauración.
 
 La [hoja de ruta](/roadmap/) indica qué está hecho y qué no.

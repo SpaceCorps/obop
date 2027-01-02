@@ -1,6 +1,6 @@
 [module]
 id = "ecommerce"
-version = "0.8.0"
+version = "0.8.1"
 name = "eCommerce"
 description = "An online shop: categories, product listings with translations, shipping methods, discount codes, web orders with lines and a fulfilment flow of pending, paid, shipped, delivered, cancelled and refunded. When the instance runs with the public site enabled, visitors browse the published listings and place orders without an account; the server prices every order from the published listing and never trusts the browser. Orders take stock off the listing at checkout, apply discount codes and tax rates on the server, and are paid by bank transfer, by card through Stripe Checkout or in a local demo mode; the payment record, the provider reference and refunds are kept with the order. Refunds need a human approval from a manager; agents may only propose them. Customer name, email and addresses are personal data and are never public. Needs the Products package."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["shop", "orders", "storefront"]
 categories = ["sales"]
 maturity = "beta"
 requires_core = "^0.2.5"
-changelog = "Refused since 0.7.1: a discount code that ends before it starts, and a customer email that is not an email address. 0.8.0: a new listing takes the picture of its product unless one is given (only new listings take it: listings that already exist keep what they have), and a published listing links to its page in the shop. 0.7.1: a tax rate's name is written without its percentage, which the shop adds. 0.7.0: delivery prices, free-delivery limits and the values and minimums of discount codes are amounts of the shop's currency and are never applied to a cart in another one; order lines are shown in their order's currency and record the units taken from stock, so that a cancelled order gives back exactly those; the lines, delivery method, country, total and currency of a placed order and the figures of a payment are no longer typed over. 0.6.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.6.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Orders, newest first, with the setup models under Configuration. A new listing takes its title, price and SKU from the product, and Published reads Show in shop. What checkout computes on an order (the totals, the tax, the day it was placed, how long its stock is held) can no longer be typed over, and a delivered, cancelled or refunded order and its lines can no longer be changed, except its tracking number and contact."
+changelog = "Refused since 0.7.1: a discount code that ends before it starts, and a customer email that is not an email address. 0.8.0: a new listing takes the picture of its product unless one is given (only new listings take it: listings that already exist keep what they have), and a published listing links to its page in the shop. 0.7.1: a tax rate's name is written without its percentage, which the shop adds. 0.7.0: delivery prices, free-delivery limits and the values and minimums of discount codes are amounts of the shop's currency and are never applied to a cart in another one; order lines are shown in their order's currency and record the units taken from stock, so that a cancelled order gives back exactly those; the lines, delivery method, country, total and currency of a placed order and the figures of a payment are no longer typed over. 0.6.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.6.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Orders, newest first, with the setup models under Configuration. A new listing takes its title, price and SKU from the product, and Published reads Show in shop. What checkout computes on an order (the totals, the tax, the day it was placed, how long its stock is held) can no longer be typed over, and a delivered, cancelled or refunded order and its lines can no longer be changed, except its tracking number and contact. 0.8.1: Managers can see all records. Assign owner logins to existing records before ordinary users can see them."
 home = "ecommerce_order"
 
 [module.dependencies]
@@ -607,6 +607,10 @@ description = "An order placed online"
 read_group = "ecommerce.user"
 write_group = "ecommerce.user"
 
+  [model.access]
+  own = "owner"
+  see_all_group = "ecommerce.manager"
+
   [model.ui]
   title = "{number}"
   subtitle = "{customer_name} | {customer_email}"
@@ -666,6 +670,13 @@ write_group = "ecommerce.user"
   rate_limit_per_hour = 10
   receipt_token_field = "access_token"
   receipt_fields = ["number", "customer_email", "customer_name", "shipping_address", "country", "placed_on", "currency", "subtotal", "discount_total", "discount_code", "shipping_total", "tax_total", "tax_summary", "total", "payment_method", "state"]
+
+  [[model.field]]
+  name = "owner"
+  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  class = "internal"
+  personal_data = true
+  default = "$user"
 
   [[model.field]]
   name = "number"
@@ -927,6 +938,9 @@ description = "One product line of a web order"
 read_group = "ecommerce.user"
 write_group = "ecommerce.user"
 
+  [model.access]
+  via = "order_id"
+
   [model.ui]
   title = "{description} × {quantity} | {listing_id} × {quantity}"
   list = ["description", "listing_id", "quantity", "unit_price", "discount_amount", "tax_amount", "subtotal"]
@@ -1039,6 +1053,9 @@ name = "ecommerce_payment"
 description = "A payment for a web order: which provider, its reference, the amount and what became of it. The shop never sees card data"
 read_group = "ecommerce.user"
 write_group = "ecommerce.manager"
+
+  [model.access]
+  via = "order_id"
 
   [model.ui]
   title = "{order_id} · {provider}"

@@ -313,17 +313,20 @@ pub fn parse_every(s: &str) -> Result<Duration, String> {
     let n: u64 = num
         .parse()
         .map_err(|_| format!("{s:?} is not a duration (use 24h, 90m, 3600s or 1d)"))?;
-    let secs = match unit {
-        "s" => n,
-        "m" | "min" => n * 60,
-        "h" => n * 3600,
-        "d" => n * 86_400,
+    let factor = match unit {
+        "s" => 1,
+        "m" | "min" => 60,
+        "h" => 3600,
+        "d" => 86_400,
         _ => {
             return Err(format!(
                 "{s:?} is not a duration (use 24h, 90m, 3600s or 1d)"
             ));
         }
     };
+    let secs = n
+        .checked_mul(factor)
+        .ok_or_else(|| format!("{s:?} is too long"))?;
     if secs < 300 {
         return Err(format!(
             "{s:?} is too often: a backup every five minutes at most"

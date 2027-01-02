@@ -54,6 +54,14 @@ draft = "Luonnos"
 published = "Julkaistu"
 archived = "Arkistoitu"
 
+[labels.fi.model.knowledge_article.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
+
+[labels.fi.model.knowledge_article.field.open_to_all]
+label = "Avoin kaikille"
+description = "Onko kaikilla sovelluksen roolin saaneilla käyttäjillä pääsy tähän tietueeseen?"
+
 [labels.fi.model.knowledge_article.action.publish]
 label = "Julkaise"
 description = "Julkaise artikkeli (vain pääkäyttäjä)"

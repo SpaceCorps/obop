@@ -208,6 +208,10 @@ name = "Verkkotilaus"
 plural = "Verkkotilaukset"
 description = "Verkossa tehty tilaus"
 
+[labels.fi.model.ecommerce_order.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
+
 [labels.fi.model.ecommerce_order.guard]
 message = "Toimitettua, peruutettua tai hyvitettyä tilausta ei voi muuttaa, vain sen yhteystietoa ja seurantatunnusta."
 

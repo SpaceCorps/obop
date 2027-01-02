@@ -23,6 +23,10 @@ name = "Bokning"
 plural = "Bokningar"
 description = "En bokning av en artist på en scen ett visst datum och klockslag."
 
+[labels.sv.model.venue_bookings_booking.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
+
 [labels.sv.model.venue_bookings_booking.guard]
 message = "En spelad, avbokad eller utebliven bokning kan inte ändras. Använd en ångra-åtgärd för att återställa den."
 

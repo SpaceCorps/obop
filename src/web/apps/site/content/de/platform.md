@@ -44,14 +44,14 @@ Jede Statusänderung ist eine Aktion mit eigenem Namen. Eine Aktion kann eine st
 
 Alle nutzen denselben Dispatcher, daher sind Berechtigungsprüfungen, Maskierung und Genehmigungen überall gleich.
 
-## Was es (noch) nicht ist
+## Vor dem Einsatz
 
-Das sollten Sie wissen, bevor Sie sich festlegen:
+Prüfen Sie Berechtigungen, Speicher und Betriebseinstellungen.
 
-- Über deklarative Pakete hinaus gibt es keine Stufen mit eigenem Code (keine WebAssembly-Komponenten, keine Remote-Apps). Ein App-Paket führt also keinen eigenen Code aus und kann keine Aufrufe anderer Systeme deklarieren, wohl aber berechnete Summen und Aktionen, die andere Datensätze in derselben Datenbank ändern.
-- Nur manche Apps (zum Beispiel Spesen, Zeiterfassung, Dokumente, Dashboards und die Abwesenheitsanträge in Personal) beschränken, welche Datensätze eine Person sieht. CRM, Verkauf und Rechnungsstellung tun das nicht.
-- Das Sicherheitsprotokoll erfasst zum Beispiel Ereignisse zu Konten, Anmeldungen, Sicherheitseinstellungen, Modulen und Unterschriften, ist aber kein Verlauf der Änderungen an den Geschäftsdaten.
-- Den geplanten Export aller Daten eines Unternehmens gibt es noch nicht. Eine Liste lässt sich in der Web-App als CSV exportieren (bis zu 20.000 Datensätze), und `obop backup --plain` schreibt die Datensätze und hochgeladenen Dateien einer Datenbank in eine unverschlüsselte Datei (kurzlebige Werte wie Sitzungen fehlen; Geheimnisse bleiben versiegelt, aber wenn Sie `OBOP_SECRET_KEY` nicht gesetzt haben, steht der Schlüssel, den obop für sie erzeugt hat, in der Datei).
-- Eine Steuerungsebene schaltet für die Instanzen, die sie anlegt, keine zeitgesteuerten Backups ein (wer eine Instanz selbst betreibt, kann sie einschalten).
+- Pakete können eine ganze Zahl mit WebAssembly prüfen oder ausgewählte Felder über einen signierten HTTPS-Webhook an eine externe App senden. Der Betreiber muss jeden Befehl für die jeweilige Paketversion freigeben. Komponenten brauchen eine isolierte Laufzeitumgebung.
+- In CRM, Verkauf und Rechnungsstellung bestimmen Zuständigkeit und Leitungsrollen, wer Datensätze sieht. Positionen folgen ihrem Auftrag oder ihrer Rechnung. Verzeichnisse und Bücher bleiben für die jeweiligen Rollen gemeinsam zugänglich. Weisen Sie ältere Datensätze beim Upgrade zu.
+- Der Änderungsverlauf zeigt, wer wann welche Felder geändert hat. Sie brauchen aktuell Leserechte für den Datensatz und das jeweilige Feld. Der Verlauf speichert und zeigt alte und neue Werte nur bei gespeicherten Auswahlfeldern, Ja/Nein-Feldern und Ganzzahlfeldern der Klasse `none` ohne Personenbezug. Bei anderen Feldern erscheint nur der Feldname. Agenten sehen im Verlauf keine Werte. Gewöhnliche Lesezugriffe werden nicht erfasst. Kontoereignisse stehen im separaten Sicherheitsprotokoll.
+- Mit `api.export_owner` kann der Inhaber nach erneuter Anmeldung Datensätze und Dateien exportieren. Schützen Sie das Archiv. Listen lassen sich mit bis zu 20.000 Zeilen als CSV exportieren. Verwenden Sie verschlüsselte Sicherungen zur Wiederherstellung. Ohne `OBOP_SECRET_KEY` kann `obop backup --plain` den erzeugten Schlüssel enthalten.
+- Die Steuerung plant tägliche Sicherungen, sobald der Betreiber `OBOP_INSTANCE_BACKUP_DIR` setzt. Nutzen Sie dauerhaften Speicher, sichern Sie die Schlüssel getrennt und testen Sie die Wiederherstellung.
 
 Die [Roadmap](/roadmap/) zeigt, was gebaut ist und was nicht.

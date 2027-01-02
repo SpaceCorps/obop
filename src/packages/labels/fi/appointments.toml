@@ -34,6 +34,10 @@ name = "Ajanvaraus"
 plural = "Ajanvaraukset"
 description = "Resurssin varaus tiettyyn aikaan"
 
+[labels.fi.model.appointments_appointment.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
+
 [labels.fi.model.appointments_appointment.guard]
 message = "Pidettyä, peruutettua tai käyttämättä jäänyttä ajanvarausta ei voi muuttaa. Varaa sen sijaan uusi aika."
 

@@ -1359,3 +1359,52 @@ description = "Ergebnis von status, wenn caller angegeben ist: die Aufrufe diese
 [labels.de.model.route_owner.action.status]
 label = "Status"
 description = "Nur lesend: jede Route der Routenbäume der Module mit ihrem Besitzer, ihren Aufrufen der letzten 28 Tage je Besitzer (die Instanz oder der Upstream-Dienst) und ob eine offene Route keine Grenze pro Adresse hat. Mit id für eine Route, mit caller für die Aufrufe eines Aufrufers. Eine Route ohne Aufruf in 28 Tagen ist idle"
+
+[labels.de.model.business]
+name = "Unternehmensexport"
+plural = "Unternehmensexporte"
+description = "Privater Export der Unternehmensdaten für die Person mit der Berechtigung api.export_owner"
+
+[labels.de.model.business.field.state]
+label = "Bearbeitungsstand"
+description = "Läuft, ist bereit oder ist fehlgeschlagen"
+
+[labels.de.model.business.field.expires_at]
+label = "Verfügbar bis"
+description = "Zeitpunkt in UTC, zu dem der Download abläuft"
+
+[labels.de.model.business.field.chunks]
+label = "Anzahl der Teile"
+description = "Anzahl der Teile der TAR-Datei"
+
+[labels.de.model.business.field.part]
+label = "Teilnummer"
+description = "Nummer des Teils, beginnend bei 0"
+
+[labels.de.model.business.field.bytes]
+label = "Dateigröße"
+description = "Größe der TAR-Datei in Byte"
+
+[labels.de.model.business.field.sha256]
+label = "SHA-256-Prüfsumme"
+description = "SHA-256-Prüfsumme der gesamten TAR-Datei"
+
+[labels.de.model.business.field.data]
+label = "Teildaten"
+description = "Ein Teil in Base64, nur für die Person, die den Export angefordert hat"
+
+[labels.de.model.business.field.wait]
+label = "Auf Abschluss warten"
+description = "In diesem Prozess warten, bis der Export abgeschlossen ist"
+
+[labels.de.model.business.action.export]
+label = "Export starten"
+description = "Mit einer neuen Sitzung einen privaten Export starten. Bei einem lokalen Aufruf über die Befehlszeile wait=true angeben"
+
+[labels.de.model.business.action.status]
+label = "Export prüfen"
+description = "Den Export anhand seiner ID in der Sitzung prüfen, in der er angefordert wurde"
+
+[labels.de.model.business.action.download]
+label = "Teil herunterladen"
+description = "Einen Teil der fertigen TAR-Datei anhand der ID und der bei 0 beginnenden Teilnummer lesen"

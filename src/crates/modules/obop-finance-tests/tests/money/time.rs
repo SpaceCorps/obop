@@ -63,6 +63,63 @@ impl Time {
 }
 
 #[test]
+fn billing_checks_the_project_the_time_entry_and_the_invoice_independently() {
+    let t = time();
+    let entry = t.entry(90);
+    let groups = [
+        "invoicing.user",
+        "timesheets.user",
+        "timesheets.manager",
+        "projects.user",
+    ];
+    let clerk = Principal::user("clerk", &groups);
+    let mut preview = t.input();
+    preview["dry_run"] = json!(true);
+    assert!(
+        t.shop
+            .call_as(&clerk, "time_billing.create_invoice", preview.clone())
+            .is_err()
+    );
+    t.shop.ok(
+        "projects_project.update",
+        json!({"id":t.project,"members":"clerk"}),
+    );
+    assert_eq!(
+        t.shop
+            .call_as(&clerk, "time_billing.create_invoice", preview.clone())
+            .unwrap()["minutes"],
+        90
+    );
+    let scoped = Principal::agent(
+        "clerk",
+        &groups,
+        &["invoicing.user", "timesheets.manager", "projects.user"],
+    );
+    assert!(
+        t.shop
+            .call_as(&scoped, "time_billing.create_invoice", preview)
+            .is_err()
+    );
+    let invoice = t.bill()["invoice_id"].clone();
+    let link = |p: &Principal| {
+        t.shop
+            .call_as(p, "time_billing.get", json!({"entry":entry}))
+    };
+    let bob = Principal::user(
+        "bob",
+        &["timesheets.user", "invoicing.user", "invoicing.manager"],
+    );
+    assert!(link(&bob).is_err());
+    let ann = Principal::user("ann", &["timesheets.user", "invoicing.user"]);
+    let answer = link(&ann).unwrap();
+    assert_eq!(answer["billed"], true);
+    assert_eq!(answer["invoice_id"], "");
+    t.shop
+        .ok("invoice.update", json!({"id":invoice, "owner":"ann"}));
+    assert_eq!(link(&ann).unwrap()["invoice_id"], invoice);
+}
+
+#[test]
 fn time_on_a_cancelled_or_deleted_draft_invoice_is_billed_again() {
     let t = time();
     let entry = t.entry(90);
@@ -191,6 +248,12 @@ fn only_a_time_manager_moves_unbilled_time_to_another_project() {
         "projects_project",
         json!({"name": "Shop", "code": "SHOP", "hourly_rate": 60_000}),
     );
+    for id in [&t.project, &other] {
+        t.shop.ok(
+            "projects_project.update",
+            json!({"id": id, "members": "bob"}),
+        );
+    }
     let bob = Principal::user("bob", &["base.user", "projects.user"]);
     let to_other = json!({"id": t.task, "project_id": other});
     let m = format!(
@@ -200,7 +263,7 @@ fn only_a_time_manager_moves_unbilled_time_to_another_project() {
             .unwrap_err()
     );
     assert!(
-        m.contains("8.00 h of approved time that is not billed"),
+        m.contains("approved time that is not billed") && !m.contains("8.00"),
         "{m}"
     );
     // Other changes, and the same project again, are his as before.

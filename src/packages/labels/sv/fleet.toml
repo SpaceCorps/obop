@@ -61,6 +61,10 @@ in_service = "I bruk"
 maintenance = "Underhåll"
 retired = "Avvecklat"
 
+[labels.sv.model.fleet_vehicle.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
+
 [labels.sv.model.fleet_vehicle.action.dispatch]
 label = "Ta i bruk"
 description = "Ta ett tillgängligt fordon i bruk"
@@ -105,6 +109,10 @@ description = "Förarens status: aktiv, avstängd"
 [labels.sv.model.fleet_vehicle_driver.field.state.options]
 active = "Aktiv"
 suspended = "Avstängd"
+
+[labels.sv.model.fleet_vehicle_driver.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
 
 [labels.sv.model.fleet_vehicle_driver.action.suspend]
 label = "Stäng av"

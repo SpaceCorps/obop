@@ -57,7 +57,7 @@ export async function readProductDocsHidden(token: string): Promise<boolean | un
 export const PRODUCT_DOC_TABS: readonly string[] = ["brand", "guide"];
 
 /** The tabs a person without the administrator right may open. */
-const PERSONAL_TABS: readonly string[] = ["theme", "security", ...PRODUCT_DOC_TABS];
+const PERSONAL_TABS: readonly string[] = ["theme", "security", "about", ...PRODUCT_DOC_TABS];
 
 /** The Customize tab of the mail servers, open to whoever may read them (group `mail.admin`). */
 const MAIL_TAB = "mail";

@@ -54,6 +54,14 @@ draft = "Borrador"
 published = "Publicado"
 archived = "Archivado"
 
+[labels.es.model.knowledge_article.field.owner]
+label = "Responsable"
+description = "Nombre de usuario de la persona responsable. Por defecto, se asigna a quien crea el registro. Los responsables de gestión pueden reasignarlo."
+
+[labels.es.model.knowledge_article.field.open_to_all]
+label = "Abierto a todos"
+description = "¿Pueden acceder a este registro todas las personas con el rol correspondiente en la aplicación?"
+
 [labels.es.model.knowledge_article.action.publish]
 label = "Publicar"
 description = "Publicar el artículo (solo responsables)"

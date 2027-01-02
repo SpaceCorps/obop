@@ -2,7 +2,8 @@
 // for the project's customer at its hourly rate. The server does all of it in one typed command,
 // `time_billing.create_invoice` (`obop call time_billing create_invoice project=WEB from=... to=...`
 // on the command line, `POST /api/time_billing/create_invoice` over REST, the MCP tool
-// `time_billing__create_invoice`): "Preview" is its dry run, "Create draft invoice" the real one.
+// `time_billing__create_invoice`): "Preview" is its dry run, "Create draft invoice" the real one,
+// after a dry run that still says what the preview on the screen says.
 // The customer and the rate are the project's unless changed here; the invoice stays a draft.
 import { useRef, useState } from "react";
 import { fmt, getCurrency, t, useWorded } from "@obop/ui";
@@ -39,8 +40,15 @@ type Planned = {
 type Period = { from: string; to: string };
 /** A refusal, the period it was about and, when entries of it are to be approved, the tasks. */
 type Refusal = Period & { raw: string; tasks: string[] };
-/** What a message can ask the person to put right. */
-type Asked = "customer" | "rate" | "period";
+/** What a message can ask the person to put right, or to look at again. */
+type Asked = "customer" | "rate" | "period" | "preview";
+
+/** How long a preview that changed by itself is on the screen before a press counts for it: longer
+ *  than the two presses of a double click are apart. */
+const SEEN_MS = 1000;
+/** What a preview tells the person, to compare two of them. */
+const told = ({ net, hours, entries, lines, notes }: Planned) =>
+  JSON.stringify([net, hours, entries, lines, notes]);
 
 /** The first and the last day of the month before `today` (YYYY-MM-DD). */
 export function lastMonth(today: Date): { from: string; to: string } {
@@ -182,7 +190,26 @@ function BillDialog({
     setWorking(true);
     setError("");
     const asked = changes.current;
-    const r = await d.run("time_billing.create_invoice", body(dry, period));
+    const send = (dry: boolean) => d.run("time_billing.create_invoice", body(dry, period));
+    let r = await send(true);
+    // The server works the invoice out anew, and others may have approved or billed time since the
+    // preview: only what the person has seen is made.
+    if (!dry && r.kind === "ok") {
+      const now = r.value as Planned;
+      const edited = changes.current !== asked;
+      if (!edited && plan && told(now) === told(plan)) r = await send(false);
+      else {
+        if (!edited) {
+          setPlan(now);
+          wrong("preview", () =>
+            t("The preview has changed, so no invoice was created. Check it and try again."),
+          );
+          await new Promise((done) => setTimeout(done, SEEN_MS));
+        }
+        setWorking(false);
+        return;
+      }
+    }
     if (r.kind !== "ok") {
       const tasks = r.kind === "error" && openTime(r.message) ? await projectTasks() : [];
       setWorking(false);
@@ -216,7 +243,7 @@ function BillDialog({
     (v: T) => {
       set(v);
       changes.current += 1;
-      if (field && about.current === field) setError("");
+      if (about.current === "preview" || (field && about.current === field)) setError("");
       setPlan(null);
       setRefusal(null);
     };
@@ -250,7 +277,13 @@ function BillDialog({
             {t("Cancel")}
           </Button>
           {plan ? (
-            <Button variant="primary" loading={working} onClick={() => void go(false)}>
+            // One button for each preview: a press that began on the one before does not count.
+            <Button
+              key={told(plan)}
+              variant="primary"
+              loading={working}
+              onClick={() => void go(false)}
+            >
               {t("Create draft invoice")}
             </Button>
           ) : (

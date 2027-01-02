@@ -20,6 +20,14 @@ description = "Vad prenumeranterna får"
 label = "Öppen för anmälan"
 description = "Om besökare kan anmäla sig själva"
 
+[labels.sv.model.email_marketing_list.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
+
+[labels.sv.model.email_marketing_list.field.members]
+label = "Medlemmar"
+description = "Användarnamn för dem som arbetar med posten, åtskilda med kommatecken"
+
 [labels.sv.model.email_marketing_contact]
 name = "Kontakt"
 plural = "Kontakter"

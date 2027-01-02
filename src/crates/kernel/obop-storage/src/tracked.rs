@@ -78,6 +78,9 @@ pub enum Treat {
 pub struct Track {
     /// Record a history entry for every change.
     pub history: bool,
+    /// Registered business documents distinguish an explicit null from
+    /// an absent key. Bare D75 storage retains the original no-op convention.
+    pub preserve_nulls: bool,
     /// Fields that are not written as they are; a field not listed is redacted.
     pub fields: BTreeMap<String, Treat>,
     /// Declared fields an erasure keeps (not personal, not sensitive).

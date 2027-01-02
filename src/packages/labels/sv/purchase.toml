@@ -37,6 +37,10 @@ name = "Inköpsorder"
 plural = "Inköpsorder"
 description = "En beställning hos en leverantör av varor eller tjänster"
 
+[labels.sv.model.purchase_order.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
+
 [labels.sv.model.purchase_order.guard]
 message = "En bekräftad, mottagen eller annullerad order kan inte ändras, förutom anteckningar, förväntat datum och mottagningsplats."
 

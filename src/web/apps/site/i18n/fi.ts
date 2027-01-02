@@ -229,7 +229,7 @@ export const fi: Messages = {
     openPoints: [
       {
         title: "Kokeile meidän palvelimellamme",
-        body: "Kokeile obopia ilmaiseksi SpaceCorpsin palvelimella: saat kokeiluinstanssin ilman maksukorttia, ja se poistetaan kokeilun päätyttyä. Se on tarkoitettu kokeiluun, ei oikeille tiedoille. Suunnittelemme maksullista ylläpitopalvelua, jossa yrityksellä on oma palvelin, mutta sitä ei vielä tarjota.",
+        body: "Kokeile obopia ilmaiseksi SpaceCorpsin palvelimella: saat kokeiluinstanssin ilman maksukorttia, ja se poistetaan kokeilun päätyttyä. Se on tarkoitettu kokeiluun, ei oikeille tiedoille. Suunnittelemme maksullista ylläpitopalvelua, jossa voi valita jaetun tai oman virtuaalikoneen, mutta sitä ei vielä tarjota.",
       },
       {
         title: "Omalla palvelimella",
@@ -241,9 +241,9 @@ export const fi: Messages = {
       },
     ],
     pricingTitle: "Käyttö on ilmaista. Ylläpitopalvelu on suunnitteilla.",
-    pricingSub: `obop on ilmainen ja avointa lähdekoodia: voit käyttää sitä omalla palvelimellasi. Jos et halua ylläpitää palvelinta itse, suunnitteilla on ylläpitopalvelu, jossa oma palvelin maksaa alkaen ${eur(HOSTING.servers[0].eur)} kuukaudessa. Tällä hetkellä mitään ei veloiteta.`,
+    pricingSub: `Jaetun virtuaalikoneen suunniteltu kuukausihinta on alkaen ${eur(HOSTING.servers[0].sharedEur)} ja oman virtuaalikoneen alkaen ${eur(HOSTING.servers[0].eur)}.`,
     pricingFine:
-      "Suunnitellut hinnat palvelinta ja kuukautta kohti, ilman arvonlisäveroa. Ylläpitopalvelua ei vielä tarjota eikä veloiteta.",
+      "Suunnitellut hinnat instanssia ja kuukautta kohti, ilman arvonlisäveroa. Ylläpitopalvelua ei vielä tarjota eikä veloiteta.",
     pricingCta: "Katso suunnitellut hinnat",
     faqTitle: "Kysymyksiä",
     faq: [
@@ -257,7 +257,7 @@ export const fi: Messages = {
       },
       {
         q: "Paljonko se maksaa?",
-        a: `obopin käyttö on ilmaista, myös omalla palvelimella. Suunnitteilla on ylläpitopalvelu, jossa oma palvelin maksaa alkaen ${eur(HOSTING.servers[0].eur)} kuukaudessa ja jokainen ${HOSTING.extraStorage.blockGb} GB:n lisätila ${eur(HOSTING.extraStorage.eur)}, mutta palvelua ei vielä tarjota eikä veloiteta, ja hinnat voivat muuttua.`,
+        a: `Molemmissa vaihtoehdoissa toimivat obop ja PostgreSQL. Jaetun virtuaalikoneen suunniteltu kuukausihinta on alkaen ${eur(HOSTING.servers[0].sharedEur)} ja oman virtuaalikoneen alkaen ${eur(HOSTING.servers[0].eur)}. Jokaiseen vaihtoehtoon sisältyy ${HOSTING.servers[0].storageGb} GB NVMe-tallennustilaa. Lisätila maksaa ${eur(HOSTING.extraStorage.eur)} kuukaudessa jokaista ${HOSTING.extraStorage.blockGb} GB kohti ilman arvonlisäveroa.`,
       },
       {
         q: "Missä tietoni sijaitsevat?",
@@ -301,9 +301,14 @@ export const fi: Messages = {
     ownGuide: "Määritä tekoäly-yhteys",
     hosted: "Ylläpidetty palvelin",
     hostedLead:
-      "Yksi palvelin tiimillesi ilman käyttäjäkohtaisia maksuja. Jokaiseen pakettiin sisältyy kuukausittain AI-tokeneita ilman lisämaksua.",
+      "Jokainen palvelin sisältää kuukausittaiset tekoälykrediitit koko tiimille. Ei käyttäjäkohtaisia maksuja. Hintoihin lisätään alv.",
+    sharedVm: "Jaettu virtuaalikone",
+    dedicatedVm: "Oma virtuaalikone",
+    vmGuide:
+      "Jaetulla virtuaalikoneella toimii myös muiden yritysten obop-instansseja. Oma virtuaalikone on vain yrityksesi käytössä.",
     serverTitle: "Vertaa kuukausihintoja",
-    guidance: "Yksi kuukausihinta koko tiimille. Ei henkilö- tai kävijäkohtaisia maksuja.",
+    guidance:
+      "Jokainen palvelin sisältää kuukausittaiset tekoälykrediitit koko tiimille. Ei käyttäjäkohtaisia maksuja. Hintoihin lisätään alv.",
     staff: "Tiimin jäsenet",
     clients: "Asiakkaita tai kävijöitä kuukaudessa",
     visitorsHint:
@@ -318,9 +323,9 @@ export const fi: Messages = {
     regular: "Säännöllinen",
     daily: "Päivittäinen",
     usage:
-      "Kuukausiarvio on 1 obop-token henkilöä kohti satunnaisessa käytössä, 2 säännöllisessä ja 5 päivittäisessä käytössä. Kulutus riippuu tehtävästä.",
+      "Arvio kuukaudessa henkilöä kohden on 1 krediitti satunnaiseen käyttöön, 2 säännölliseen ja 5 päivittäiseen. Hinta riippuu mallista ja tehtävästä.",
     more: "uutta AI-käyttäjää",
-    details: "Palvelimen tiedot ja AI-tokenit",
+    details: "Palvelimen tiedot ja tekoälykrediitit",
     basis:
       "Keskiarvo perustuu rivin esimerkkitiimiin. Tiimin koko ja kävijämäärä ovat arvioita tasaisella käytöllä. Ruuhkat voivat vaatia lisää kapasiteettia.",
     invalid: "Anna kokonaislukuina vähintään yksi tiimin jäsen ja vähintään nolla kävijää.",
@@ -331,19 +336,20 @@ export const fi: Messages = {
     enough: "Riittää koko tiimille tällä käytöllä.",
     shortfall: "Lisätarve, jos kaikki käyttävät tekoälyä yhtä usein",
     recommended: "Suositus",
-    tokens: "AI-tokenit",
-    includedTokens: "AI-tokenia mukana",
+    tokens: "Tekoälykrediitit",
+    includedTokens: "Hintaan sisältyvät krediitit",
     monthly: "Kuukaudessa",
-    aiTitle: "Tarvitsetko lisää tekoälyä?",
+    aiTitle: "Krediittipaketit",
     optional: "Valinnainen",
     aiLead:
-      "Valinnaiset lisäpaketit kasvattavat tiimin yhteistä kuukausikiintiötä. Esimerkit perustuvat valittuun käyttöön.",
+      "Valitse paketit arvioidaksesi kertaostoksen hinnan Yhdysvaltain dollareina. Hintoihin lisätään alv.",
     estimate: "Kuukausiarvio",
-    extra: "Lisätokenit",
-    total: "AI-tokenit yhteensä",
-    enterprise: "Yrityksille",
+    extra: "Lisäkrediitit",
+    total: "Krediittejä yhteensä",
+    enterprise: "Business",
+    oneTime: "Kertaostos",
     custom:
-      "Yksilöllinen hinta tiimeille, jotka tarvitsevat enemmän kapasiteettia tai räätälöidyn tokenimäärän.",
+      "Kaikkiin Team-paketteihin voi liittää erillisen sopimuksen. Asennus, vianmääritys ja omien moduulien kehitys maksavat 200 USD tunnilta + alv.",
     selfHostTitle: "Maksuton oma ylläpito",
     unit: "GB",
     plans: hostedPlans({
@@ -372,18 +378,18 @@ export const fi: Messages = {
       ],
     }),
     plannedBadge: "Suunnitteilla: ei vielä tarjota eikä veloiteta",
-    note: `Suunnitellut hinnat euroina palvelinta ja kuukautta kohti, ilman arvonlisäveroa. NVMe-lisätila: ${eur(HOSTING.extraStorage.eur)} / ${HOSTING.extraStorage.blockGb} GB kuukaudessa. Nämä ovat suunnitelmia, eivät tarjous eivätkä sopimus.`,
+    note: `Jokaiseen vaihtoehtoon sisältyy ${HOSTING.servers[0].storageGb} GB NVMe-tallennustilaa. Lisätila maksaa ${eur(HOSTING.extraStorage.eur)} kuukaudessa jokaista ${HOSTING.extraStorage.blockGb} GB kohti ilman arvonlisäveroa.`,
     selfHostBody:
       "obopista ei ole maksullista versiota, eikä ilmaisesta versiosta ole jätetty mitään pois: kaikki sovellukset, REST-rajapinta, MCP ja komentorivi sisältyvät ilmaiseen AGPL-3.0-only-julkaisuun. Ylläpidät sitä itse, ja tietokanta on SQLite tai PostgreSQL.",
     faqTitle: "Kysymyksiä hinnoittelusta",
     faq: [
       {
         q: "Mitä palvelimeen kuuluu?",
-        a: `Tiimisi omalla palvelimella toimivat obop ja PostgreSQL. Kaikkiin kokoihin sisältyy ${HOSTING.servers[0].storageGb} GB NVMe-tallennustilaa, kaikki sovellukset ja kuukausittaiset tokenit. Käyttäjäkohtaisia maksuja ei ole.`,
+        a: `Molemmissa vaihtoehdoissa toimivat obop ja PostgreSQL. Kaikkiin kokoihin sisältyy ${HOSTING.servers[0].storageGb} GB NVMe-tallennustilaa, kaikki sovellukset ja kuukausittaiset tekoälykrediitit. Käyttäjäkohtaisia maksuja ei ole.`,
       },
       {
-        q: "Miten AI-tokenit toimivat?",
-        a: "Tiimisi jakaa palvelimen tokenit. Valinnainen tilaus lisää niitä joka kuukausi. Määrät ovat arvioita ja voivat muuttua ennen julkaisua.",
+        q: "Miten tekoälykrediitit toimivat?",
+        a: "Mallin rajapinnan käytöstä kuluu 2 krediittiä jokaista Yhdysvaltain dollaria kohti. Tiimin yhteinen kuukausikiintiö nollautuu tilauksen uusiutuessa. Ostetut krediitit säilyvät.",
       },
     ],
     cta: "Asenna itse",

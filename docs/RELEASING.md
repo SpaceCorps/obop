@@ -6,6 +6,25 @@ Only the final archives go into the signed manifest. Use a clean staging
 directory outside the source tree. Run these shell commands with Bash, GitHub
 CLI and Cosign 3.
 
+## What’s new in the back office
+
+Add a short user-facing highlight and a screenshot of sample data to the version map in
+`src/web/apps/backoffice/src/about/About.tsx` before tagging. Use the exact core version or
+`module_id@version` for a package demo. Package release notes come from the installed manifest’s
+`changelog`. This is public display text for anyone who can see that module. Keep personal data
+and operational details out of it. Only bundled pictures appear in About. Administrators can
+also read cached release notes for the running version.
+
+Settings → About shows the current software and previous highlights. After a successful metadata
+refresh, the bell links to upgrades since the previous visit by this account in this browser.
+The first visit establishes a baseline. Opening About clears the unread badge.
+
+Under Debug an administrator can enable the bug shortcut for everyone with
+`bug_reports` in the instance settings. Its default is on only at `spacecorps-obop.sliplane.app`.
+The reporter reviews the page image locally and can cover private details or discard the picture.
+Opening GitHub sends the comment and core version in a draft URL and copies the optional PNG
+for pasting. Only the reporter publishes the issue. Public disclosure cannot be undone.
+
 ## Build and sign
 
 1. After CI passes, tag the selected merge commit on main. Push only that tag.

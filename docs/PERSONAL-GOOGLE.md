@@ -1,6 +1,6 @@
 # Personal Gmail and Calendar
 
-An operator sets up a Google OAuth web client once per installation. Each person grants access from **Customize → Security → Gmail and Google Calendar**. Google sign-in and the shared Drive browser have separate credentials. The connection is optional.
+An operator sets up a Google OAuth web client once per installation. Each person grants access from **Customize → Security → Gmail and Google Calendar**. Google sign-in and the shared Drive browser have separate credentials. The connection is optional. [Calendar](CALENDAR.md) also offers a calendar-only connection and team scheduling.
 
 ## Operator setup
 

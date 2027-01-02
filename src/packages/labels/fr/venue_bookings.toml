@@ -23,6 +23,10 @@ name = "Réservation"
 plural = "Réservations"
 description = "La réservation d’un artiste sur une scène à une date et une heure."
 
+[labels.fr.model.venue_bookings_booking.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."
+
 [labels.fr.model.venue_bookings_booking.guard]
 message = "Une réservation jouée, annulée ou non présentée ne peut pas être modifiée. Utilisez une action d'annulation pour la rétablir."
 

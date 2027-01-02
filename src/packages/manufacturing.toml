@@ -1,6 +1,6 @@
 [module]
 id = "manufacturing"
-version = "0.4.0"
+version = "0.4.1"
 name = "Manufacturing"
 description = "Bills of materials and manufacturing orders with a draft, confirmed, in progress and done flow. An order lists the components it uses; finishing it makes the stock moves that take those components out at its production location and put the finished product there. A done or cancelled order can no longer be changed."
 author = "SpaceCorps"
@@ -13,7 +13,7 @@ categories = ["supply-chain"]
 maturity = "experimental"
 requires_core = "^0.2.2"
 home = "overview"
-changelog = "0.4.0: finishing an order checks what confirming checked (finished product, production location, at least one component), so a done order always has its stock moves; the bill of materials of an order is one of its product; the quantities of a bill of materials, its lines and an order are at least 1. 0.3.4: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.3: the app opens on its Overview, like Accounting and Inventory, instead of the manufacturing orders (a hint only). 0.3.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.1: orders made before 0.3.0 get the product of their bill of materials, so the list shows what they make; their production location stays for a person to choose. 0.3.0: an order is numbered in the series MO-00001, going on after the highest number typed by hand in the old reference (MO-0018 makes the next order MO-00019), names the product it makes (taken from the bill of materials) and a production location, and lists its components. Finishing the order makes the stock moves that take the components out at that location and put the finished product there, with the order number as their source document, for the warehouse to validate (finishing needs the inventory.user group); an order is confirmed only with the finished product, a production location and at least one component. The person in charge stays a name typed in. 0.2.1: done and cancelled manufacturing orders are frozen. A new order starts today and makes one run of its bill of materials unless a quantity is given; inactive bills of materials are no longer offered for new orders, new ones start active, and those whose active flag was never set become active. The app opens on the manufacturing orders, and components are edited inside their bill of materials. English names, list, card, calendar and form hints."
+changelog = "0.4.0: finishing an order checks what confirming checked (finished product, production location, at least one component), so a done order always has its stock moves; the bill of materials of an order is one of its product; the quantities of a bill of materials, its lines and an order are at least 1. 0.3.4: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.3: the app opens on its Overview, like Accounting and Inventory, instead of the manufacturing orders (a hint only). 0.3.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.1: orders made before 0.3.0 get the product of their bill of materials, so the list shows what they make; their production location stays for a person to choose. 0.3.0: an order is numbered in the series MO-00001, going on after the highest number typed by hand in the old reference (MO-0018 makes the next order MO-00019), names the product it makes (taken from the bill of materials) and a production location, and lists its components. Finishing the order makes the stock moves that take the components out at that location and put the finished product there, with the order number as their source document, for the warehouse to validate (finishing needs the inventory.user group); an order is confirmed only with the finished product, a production location and at least one component. The person in charge stays a name typed in. 0.2.1: done and cancelled manufacturing orders are frozen. A new order starts today and makes one run of its bill of materials unless a quantity is given; inactive bills of materials are no longer offered for new orders, new ones start active, and those whose active flag was never set become active. The app opens on the manufacturing orders, and components are edited inside their bill of materials. English names, list, card, calendar and form hints. 0.4.1: Managers can see all records. Assign owner logins to existing records before ordinary users can see them."
 
 [module.dependencies]
 product = "^0.2"
@@ -121,6 +121,10 @@ description = "An instruction to produce a quantity of a product"
 read_group = "manufacturing.user"
 write_group = "manufacturing.user"
 
+  [model.access]
+  own = "owner"
+  see_all_group = "manufacturing.manager"
+
   [model.ui]
   title = "{number}"
   subtitle = "{product_id} × {quantity} | {bom_id} × {quantity}"
@@ -150,6 +154,13 @@ write_group = "manufacturing.user"
   [model.guard]
   immutable_when = ["done", "cancelled"]
   message = "A done or cancelled manufacturing order cannot be changed."
+
+  [[model.field]]
+  name = "owner"
+  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  class = "internal"
+  personal_data = true
+  default = "$user"
 
   [[model.field]]
   name = "number"
@@ -303,6 +314,9 @@ name = "manufacturing_order_line"
 description = "One component a manufacturing order uses, with the units it takes for the whole order"
 read_group = "manufacturing.user"
 write_group = "manufacturing.user"
+
+  [model.access]
+  via = "order_id"
 
   [model.ui]
   title = "{component_id} × {quantity}"

@@ -1,6 +1,6 @@
 [module]
 id = "helpdesk"
-version = "0.5.4"
+version = "0.5.5"
 name = "Helpdesk"
 description = "Support tickets with priority, severity, service-level targets and an open, in progress, resolved and closed flow. Targets are recorded, not enforced or timed automatically. Every ticket gets a number from a series when it is created."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["helpdesk", "tickets", "support", "sla"]
 categories = ["services"]
 maturity = "beta"
 requires_core = "^0.2.2"
-changelog = "Refused since 0.5.4: a requester email that is not an email address. 0.5.4: the ticket list shows the assignee and the due day next to the subject. 0.5.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.5.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). A ticket is named by its subject, with its number above it on a card and next to the requester in the form."
+changelog = "Refused since 0.5.4: a requester email that is not an email address. 0.5.4: the ticket list shows the assignee and the due day next to the subject. 0.5.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.5.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). A ticket is named by its subject, with its number above it on a card and next to the requester in the form. 0.5.5: Agents can see unassigned tickets and their own tickets. Managers see all tickets."
 home = "helpdesk_ticket"
 
 [[model]]
@@ -77,6 +77,11 @@ description = "A customer support request"
 read_group = "helpdesk.agent"
 write_group = "helpdesk.agent"
 
+  [model.access]
+  own = "assignee"
+  see_all_group = "helpdesk.manager"
+  public_field = "open_to_all"
+
   [model.ui]
   title = "{subject}"
   subtitle = "{number} · {requester_name} | {number} · {requester_email} | {number}"
@@ -126,6 +131,16 @@ write_group = "helpdesk.agent"
   [model.guard]
   immutable_when = ["closed"]
   message = "A closed ticket cannot be changed. Open a new ticket if the problem comes back."
+
+  [[model.field]]
+  name = "open_to_all"
+  description = "Whether everyone with the app role may access this record"
+  class = "internal"
+  personal_data = true
+  kind = "bool"
+  computed = '!is_set(assignee)'
+    [model.field.ui]
+    hidden = true
 
   [[model.field]]
   name = "number"
@@ -189,7 +204,7 @@ write_group = "helpdesk.agent"
 
   [[model.field]]
   name = "assignee"
-  description = "Name of the agent working on the ticket; taking the ticket fills in who took it when it is empty"
+  description = "Login of the agent working on the ticket. New tickets default to the caller. Managers can clear this to return the ticket to the queue."
   class = "internal"
   personal_data = true
 

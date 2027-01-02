@@ -141,8 +141,16 @@ fn a_seller_without_invoicing_cancels_a_quotation_but_not_a_draft_invoice() {
         shop.call_as(&seller, "sale_order.cancel", json!({"id": id}))
     };
     let quotation = order(&shop);
+    shop.ok(
+        "sale_order.update",
+        json!({"id": quotation, "owner": "sam"}),
+    );
     cancel(&quotation).unwrap();
     let confirmed = order(&shop);
+    shop.ok(
+        "sale_order.update",
+        json!({"id": confirmed, "owner": "sam"}),
+    );
     shop.call_as(&admin(), "sale_order.confirm", json!({"id": confirmed}))
         .unwrap();
     let e = format!("{:?}", cancel(&confirmed).unwrap_err());

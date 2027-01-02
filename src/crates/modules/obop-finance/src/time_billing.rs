@@ -271,15 +271,18 @@ fn billable(f: &Fields) -> bool {
     f.get("billable").and_then(J::as_bool) == Some(true)
 }
 
-/// The approved, billable minutes of `task` that no standing invoice bills.
-fn unbilled_minutes(b: &dyn Backend, task: &str) -> Result<i64, String> {
+/// A blocked move must not disclose how long other people worked on this task.
+fn has_unbilled_time(b: &dyn Backend, task: &str) -> Result<bool, String> {
     let billed = links(b)?.live;
-    b.find("timesheets_entry", "task_id", &J::from(task))
+    Ok(b.find("timesheets_entry", "task_id", &J::from(task))
         .map_err(|e| e.to_string())?
         .iter()
-        .filter(|(id, f)| text(f, "state") == "approved" && billable(f) && !billed.contains_key(id))
-        .try_fold(0i64, |a, (_, f)| a.checked_add(minutes_of(f)))
-        .ok_or_else(|| "the minutes overflow".into())
+        .any(|(id, f)| {
+            text(f, "state") == "approved"
+                && billable(f)
+                && !billed.contains_key(id)
+                && minutes_of(f) > 0
+        }))
 }
 
 /// The price of `minutes` at `rate` per hour, rounded half up, in integer minor units.
@@ -321,9 +324,9 @@ fn pick(
 
 /// Build the plan. Reads only; every refusal is in words.
 pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
-    if !p.allows(GROUP) || !p.allows(MANAGER) {
+    if !p.allows(GROUP) || !p.allows(MANAGER) || !p.allows("timesheets.user") {
         return Err(format!(
-            "billing time needs the {GROUP} and {MANAGER} groups (an agent needs them in its scopes)"
+            "billing time needs the {GROUP}, timesheets.user and {MANAGER} groups (an agent needs them in its scopes)"
         ));
     }
     let b = env.store.backend();
@@ -338,12 +341,15 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
     if i.from > i.to {
         return Err("from is after to".into());
     }
-    let (pid, project) = pick(
-        &list("projects_project")?,
-        "project",
-        &i.project,
-        &["code", "name"],
-    )?;
+    let actor = Actor::of(p);
+    let mut projects = list("projects_project")?;
+    projects.retain(|(id, f)| {
+        (id == &i.project || text(f, "code") == i.project || text(f, "name") == i.project)
+            && env
+                .d
+                .record_visible(env.store, &actor, "projects_project", id)
+    });
+    let (pid, project) = pick(&projects, "project", &i.project, &["code", "name"])?;
     // The project's customer and rate stand in for what the call leaves out (projects 0.6.0).
     let rate = i
         .hourly_rate_minor
@@ -702,8 +708,8 @@ fn write_invoice(env: Env<'_>, p: &Principal, pl: &Planned) -> Result<String, St
 
 pub fn register(d: &Arc<Dispatcher>, store: &Store) {
     let m = module();
-    let st = store.clone();
-    d.register(
+    let (weak, st) = (Arc::downgrade(d), store.clone());
+    d.register_with_actor(
         &m,
         MODEL,
         "get",
@@ -718,14 +724,22 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
             if entry.is_empty() {
                 return Err("entry is required: the id of the time entry".into());
             }
-            let invoice = links(&*st.backend())?
-                .live
-                .remove(&entry)
+            let actor = Actor::from_input(input);
+            let d = weak.upgrade().ok_or("the dispatcher is gone")?;
+            if !d.record_visible(&st, &actor, "timesheets_entry", &entry) {
+                return Err(format!("no timesheets_entry {entry}"));
+            }
+            // The billing status belongs to the entry. Only the link needs invoice
+            // access, otherwise a hidden draft would look like time available to bill.
+            let link = links(&*st.backend())?.live.remove(&entry);
+            let billed = link.is_some();
+            let invoice = link
+                .filter(|id| d.record_visible(&st, &actor, "invoice", id))
                 .unwrap_or_default();
             Ok(Value::map([
                 ("id", Value::text(&entry)),
                 ("entry_id", Value::text(&entry)),
-                ("billed", Value::Bool(!invoice.is_empty())),
+                ("billed", Value::Bool(billed)),
                 ("invoice_id", Value::text(&invoice)),
             ]))
         }),
@@ -852,12 +866,8 @@ fn refuse_move(b: &dyn Backend, p: &Principal, input: &Value) -> Result<(), Stri
     if text(&task, "project_id") == to || p.allows(MANAGER) {
         return Ok(());
     }
-    let minutes = unbilled_minutes(b, id)?;
-    if minutes > 0 {
-        return Err(format!(
-            "this task has {} h of approved time that is not billed; only a person who may approve time can move it to another project (nothing was changed)",
-            hours_of(minutes)?
-        ));
+    if has_unbilled_time(b, id)? {
+        return Err("this task has approved time that is not billed; only a person who may approve time can move it to another project (nothing was changed)".into());
     }
     Ok(())
 }

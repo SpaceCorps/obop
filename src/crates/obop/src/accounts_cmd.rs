@@ -180,17 +180,12 @@ pub fn sso_status(o: &Opts) -> Exit {
         .filter_map(|n| n.as_str())
         .collect();
     println!(
-        "break-glass administrators (password and a second factor): {}{}",
+        "break-glass administrators (password and a second factor): {}",
         if bg.is_empty() {
             "none".to_string()
         } else {
             bg.join(", ")
         },
-        if s["break_glass_enough"] == true {
-            ""
-        } else {
-            "  (fewer than two: no account can be made SSO-only yet)"
-        }
     );
     Ok(())
 }
@@ -452,18 +447,10 @@ fn print_open(s: &serde_json::Value) {
 fn print_applied(done: &serde_json::Value) {
     for a in done["applied"].as_array().into_iter().flatten() {
         println!(
-            "  {}: added {}; removed {}{}",
+            "  {}: added {}; removed {}",
             a["user"].as_str().unwrap_or(""),
             words_of(&a["added"]),
             words_of(&a["removed"]),
-            if a["held"].as_array().is_some_and(|h| !h.is_empty()) {
-                format!(
-                    "; held back {} (fewer than two break-glass administrators)",
-                    words_of(&a["held"])
-                )
-            } else {
-                String::new()
-            }
         );
     }
 }

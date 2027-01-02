@@ -1,0 +1,94 @@
+.tc-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 19rem;
+  flex: 1;
+  min-block-size: 0;
+  overflow: auto;
+}
+.tc-week {
+  display: flex;
+  flex-direction: column;
+  min-block-size: 0;
+  overflow: auto;
+}
+.tc-week .tg {
+  margin: var(--space-3);
+  min-inline-size: 40rem;
+}
+.tc-side {
+  padding: var(--space-4);
+  border-inline-start: 1px solid var(--border);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.tc-side > * {
+  flex-shrink: 0;
+}
+.tc-settings {
+  max-inline-size: 33rem;
+}
+.team-calendar .input {
+  display: block;
+  inline-size: 100%;
+  margin-block-start: var(--space-1);
+}
+.team-calendar .tc-date {
+  flex: 0 1 11rem;
+  inline-size: auto;
+}
+.tc-controls {
+  flex-wrap: wrap;
+}
+.tc-own {
+  --tone: var(--accent);
+}
+.tc-busy {
+  --tone: var(--text-subtle);
+}
+.tc-slots {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-2);
+  max-block-size: 13rem;
+  overflow: auto;
+}
+.tc-slots button,
+.tc-entry {
+  padding: var(--space-2);
+  border: 1px solid var(--border-control);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+  font-variant-numeric: tabular-nums;
+}
+.tc-slots button:hover,
+.tc-slots button[aria-pressed="true"],
+.tc-entry:hover {
+  background: var(--accent-soft);
+  color: var(--accent-ink);
+  border-color: var(--accent);
+}
+.tc-entry {
+  display: grid;
+  text-align: start;
+  gap: var(--space-1);
+  overflow-wrap: anywhere;
+}
+@media (max-width: 62rem) {
+  .tc-layout {
+    display: block;
+  }
+  .tc-week {
+    max-block-size: 50vh;
+  }
+  .tc-week .tg {
+    flex: none;
+    block-size: 45vh;
+  }
+  .tc-side {
+    border-inline-start: 0;
+    border-block-start: 1px solid var(--border);
+  }
+}

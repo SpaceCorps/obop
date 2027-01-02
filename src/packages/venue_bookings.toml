@@ -1,6 +1,6 @@
 [module]
 id = "venue_bookings"
-version = "0.4.0"
+version = "0.4.1"
 name = "Venue Bookings"
 description = "Stages and bookings for a venue: book a performer into a stage slot with a status flow from requested to played or cancelled, with no double booking."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["booking", "scheduling", "venue"]
 categories = ["services"]
 maturity = "experimental"
 requires_core = "^0.2.2"
-changelog = "0.4.0: mark a booking as a no-show or undo a no-show, a performance or a cancellation (machine-drafted translations). 0.3.0: the list opens on what is coming up, while the calendar shows all days; the question before Mark as played says that the booking can no longer be changed (machine-drafted translations). 0.2.1: the card text is translated into French, Polish, Finnish, Swedish and Spanish (machine-drafted). A booking is titled with its performer, stage and day, without the English word on. 0.2.0: initial draft. Stages and bookings with a requested -> confirmed -> played / cancelled status flow and no double booking."
+changelog = "0.4.0: mark a booking as a no-show or undo a no-show, a performance or a cancellation (machine-drafted translations). 0.3.0: the list opens on what is coming up, while the calendar shows all days; the question before Mark as played says that the booking can no longer be changed (machine-drafted translations). 0.2.1: the card text is translated into French, Polish, Finnish, Swedish and Spanish (machine-drafted). A booking is titled with its performer, stage and day, without the English word on. 0.2.0: initial draft. Stages and bookings with a requested -> confirmed -> played / cancelled status flow and no double booking. 0.4.1: Managers can see all records. Assign owner logins to existing records before ordinary users can see them."
 home = "venue_bookings_booking"
 
 [[model]]
@@ -47,6 +47,10 @@ name = "venue_bookings_booking"
 description = "A booking of a performer on a stage at a date and time."
 read_group = "venue_bookings.booker"
 write_group = "venue_bookings.booker"
+
+  [model.access]
+  own = "owner"
+  see_all_group = "venue_bookings.manager"
 
   [model.ui]
   title = "{performer_name} · {stage_id} · {day}"
@@ -102,6 +106,13 @@ write_group = "venue_bookings.booker"
   end = "end_minute"
   ignore_states = ["cancelled", "no_show"]
   message = "The stage is already booked at that time: pick another time or another stage"
+
+  [[model.field]]
+  name = "owner"
+  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  class = "internal"
+  personal_data = true
+  default = "$user"
 
   [[model.field]]
   name = "stage_id"

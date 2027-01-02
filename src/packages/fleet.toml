@@ -1,6 +1,6 @@
 [module]
 id = "fleet"
-version = "0.4.1"
+version = "0.4.2"
 name = "Fleet"
 description = "Vehicles, drivers and service history for a small fleet. Tracks status and service records; it does not compute running costs or fuel use. A driver's status and licence expiry are only recorded: nothing checks them, not even when a driver is assigned to a vehicle."
 author = "SpaceCorps"
@@ -13,13 +13,17 @@ categories = ["supply-chain"]
 maturity = "beta"
 requires_core = "^0.2.2"
 home = "fleet_vehicle"
-changelog = "0.4.1: the filter of vehicles in the workshop is called Maintenance, the word of the status it shows. 0.4.0: a vehicle shows its last known odometer reading, the higher of the one entered on it and those of its finished services; a new service no longer copies the vehicle's reading of the day it was entered (enter the reading of the service, or leave it empty). Readings stored before are kept. 0.3.6: the services open without the cancelled jobs (filter Not cancelled), so their totals and report leave out work that is not invoiced. 0.3.5: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.4: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). Clearer screens: the app opens on Vehicles, with business names (Drivers, Services, VIN, Odometer), list and card columns, saved filters, licence expiry warnings and a cost total on services. A vehicle can now be sent to the workshop and brought back, so the Maintenance column is used. A new service takes the vehicle's odometer reading when none is given. An active driver whose licence expires within 30 days, or has expired, is now marked amber or red, and the Fleet home lists the licences and services that need attention."
+changelog = "0.4.1: the filter of vehicles in the workshop is called Maintenance, the word of the status it shows. 0.4.0: a vehicle shows its last known odometer reading, the higher of the one entered on it and those of its finished services; a new service no longer copies the vehicle's reading of the day it was entered (enter the reading of the service, or leave it empty). Readings stored before are kept. 0.3.6: the services open without the cancelled jobs (filter Not cancelled), so their totals and report leave out work that is not invoiced. 0.3.5: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.4: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). Clearer screens: the app opens on Vehicles, with business names (Drivers, Services, VIN, Odometer), list and card columns, saved filters, licence expiry warnings and a cost total on services. A vehicle can now be sent to the workshop and brought back, so the Maintenance column is used. A new service takes the vehicle's odometer reading when none is given. An active driver whose licence expires within 30 days, or has expired, is now marked amber or red, and the Fleet home lists the licences and services that need attention. 0.4.2: Managers can see all records. Assign owner logins to existing records before ordinary users can see them."
 
 [[model]]
 name = "fleet_vehicle"
 description = "A vehicle the business operates"
 read_group = "fleet.user"
 write_group = "fleet.manager"
+
+  [model.access]
+  own = "owner"
+  see_all_group = ["fleet.manager", "fleet.approver"]
 
   [model.ui]
   title = "{plate}"
@@ -45,6 +49,13 @@ write_group = "fleet.manager"
   model = "fleet_vehicle_service"
   via = "vehicle_id"
   shape = "list"
+
+  [[model.field]]
+  name = "owner"
+  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  class = "internal"
+  personal_data = true
+  default = "$user"
 
   [[model.field]]
   name = "plate"
@@ -183,6 +194,10 @@ description = "A driver on record, with licence details and an active or suspend
 read_group = "fleet.user"
 write_group = "fleet.manager"
 
+  [model.access]
+  own = "owner"
+  see_all_group = "fleet.manager"
+
   [model.ui]
   title = "{name}"
   subtitle = "{phone}"
@@ -201,6 +216,13 @@ write_group = "fleet.manager"
   [[model.ui.filter]]
   label = "Suspended"
   where = "state = suspended"
+
+  [[model.field]]
+  name = "owner"
+  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  class = "internal"
+  personal_data = true
+  default = "$user"
 
   [[model.field]]
   name = "name"
@@ -275,6 +297,9 @@ name = "fleet_vehicle_service"
 description = "A maintenance, repair or inspection job on a vehicle"
 read_group = "fleet.user"
 write_group = "fleet.user"
+
+  [model.access]
+  via = "vehicle_id"
 
   [model.ui]
   title = "{vehicle_id} · {kind} · {service_on} | {vehicle_id} · {service_on} | {vehicle_id}"

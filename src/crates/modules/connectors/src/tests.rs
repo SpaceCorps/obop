@@ -246,8 +246,7 @@ fn the_module_passes_the_install_gate() {
     }
 }
 
-/// The model no longer declares `created_at` (it is a system field of every record, D75), and
-/// nothing writes it. A connection saved by an earlier version still has the key in storage: it
+/// Only the storage planner stamps `created_at`. An earlier connection can also have the key: it
 /// is withheld like any key the model does not declare, and it is not reported as denied.
 #[test]
 fn a_connection_saved_with_a_created_at_by_an_earlier_version_is_read_without_it() {
@@ -256,10 +255,9 @@ fn a_connection_saved_with_a_created_at_by_an_earlier_version_is_read_without_it
     let r = Receiver::new(200);
     let id = make_connection(&e, &admin(), &r, json!({}));
     let stored = e.s.backend().get("connection", &id).unwrap().unwrap();
-    assert!(
-        !stored.contains_key("created_at"),
-        "a new connection does not get one: {stored:?}"
-    );
+    assert!(stored["created_at"].is_string());
+    assert_eq!(stored["created_by"], "root");
+    assert_eq!(stored["row_version"], 1);
     assert!(
         module()
             .models
@@ -267,10 +265,19 @@ fn a_connection_saved_with_a_created_at_by_an_earlier_version_is_read_without_it
             .find(|m| m.name == "connection")
             .is_some_and(|m| !m.fields.iter().any(|f| f.name == "created_at"))
     );
-    // As the earlier version stored it.
+    // Backfill the legacy value exactly as an older untracked writer did.
+    e.s.backend().untrack("connection");
     let mut old = serde_json::Map::new();
     old.insert("created_at".into(), json!("2026-10-01T09:00:00Z"));
     assert!(e.s.backend().update("connection", &id, &old).unwrap());
+    e.s.backend().track(
+        "connection",
+        obop_storage::Track {
+            history: true,
+            preserve_nulls: true,
+            ..Default::default()
+        },
+    );
     let mut answered = 0;
     for (cmd, input) in [
         ("connection.get", json!({"id": id})),

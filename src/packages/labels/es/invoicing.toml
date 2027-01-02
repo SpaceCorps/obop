@@ -7,6 +7,10 @@ name = "Factura"
 plural = "Facturas de cliente"
 description = "Una factura de cliente; una factura contabilizada no puede volver a borrador ni anularse con ninguna acción"
 
+[labels.es.model.invoice.field.owner]
+label = "Responsable"
+description = "Nombre de usuario de la persona responsable. Por defecto, se asigna a quien crea el registro. Los responsables de gestión pueden reasignarlo."
+
 [labels.es.model.invoice.guard]
 message = "Una factura contabilizada o anulada no se puede modificar."
 

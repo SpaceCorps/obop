@@ -458,13 +458,18 @@ fn the_open_sign_in_and_the_grant_list_on_the_command_line_and_after_a_restore()
         s.contains("open sign-in: auto_create off, allowed_domains none, default_groups none, trust_idp_for_admins off"),
         "{s}"
     );
-    // The switch needs two break-glass administrators; one without a second factor is none.
-    let e = refused(obop(
+    // Open sign-in is independent of the number of local administrators.
+    ok(obop(
         &url,
         &["admin", "sso", "set", "auto_create", "on"],
         None,
     ));
-    assert!(e.contains("at least 2 administrators"), "{e}");
+    assert!(ok(obop(&url, &["admin", "sso", "status"], None)).contains("auto_create on"));
+    ok(obop(
+        &url,
+        &["admin", "sso", "set", "auto_create", "off"],
+        None,
+    ));
     assert!(
         refused(obop(
             &url,

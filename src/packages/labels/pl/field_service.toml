@@ -8,6 +8,10 @@ name = "Zlecenie"
 plural = "Zlecenia"
 description = "Zlecenie wykonywane u klienta na miejscu"
 
+[labels.pl.model.field_service_job.field.owner]
+label = "Osoba odpowiedzialna"
+description = "Nazwa użytkownika przypisanego pracownika, jeśli powiązano jego kartę. W przeciwnym razie nazwa użytkownika osoby, która utworzyła wpis."
+
 [labels.pl.model.field_service_job.guard]
 message = "Podpisanego, wykonanego lub anulowanego zlecenia nie można zmienić. Kierownik serwisu terenowego może usunąć podpis z podpisanego zlecenia za pomocą „Zmień po podpisie”; dla wykonanego zaplanuj kolejne zlecenie."
 

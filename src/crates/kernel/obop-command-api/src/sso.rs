@@ -351,7 +351,7 @@ pub enum SsoError {
     /// rate limited) and retry before refusing.
     UnknownKey,
     /// Bad input from an administrator (a tenant that is not a GUID, an object id that is not
-    /// one, a rule of the break-glass guard).
+    /// one).
     Invalid(String),
     /// The store or the key ring could not do it.
     Unavailable(String),
@@ -471,8 +471,7 @@ pub trait SsoApi: Send + Sync {
     fn unbind(&self, admin: &Principal, user: &str) -> Result<serde_json::Value, SsoError>;
 
     /// Make the account SSO-only (it refuses the password and the passkey on its own) or turn
-    /// that off. Turning it on needs a binding, and leaves at least two other enabled
-    /// administrators that are not SSO-only and hold a working second factor (break-glass).
+    /// that off. Turning it on requires a successful sign-in on the current binding.
     fn set_sso_only(
         &self,
         admin: &Principal,

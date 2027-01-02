@@ -728,7 +728,7 @@ async fn module_upgrade_moves_sign_to_the_bundled_version_with_sign_docuseal_ins
     // the range of 0.2.1.
     let bundled = Bundled.fetch("sign_docuseal").unwrap();
     let deployed = bundled
-        .replacen("version = \"0.2.2\"", "version = \"0.2.1\"", 1)
+        .replacen("version = \"0.2.3\"", "version = \"0.2.1\"", 1)
         .replacen("sign = \">=0.2, <0.4\"", "sign = \"^0.2\"", 1);
     assert_ne!(
         deployed, bundled,

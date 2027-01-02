@@ -53,6 +53,14 @@ planned = "Suunniteltu"
 active = "Aktiivinen"
 done = "Valmis"
 
+[labels.fi.model.projects_project.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
+
+[labels.fi.model.projects_project.field.members]
+label = "Jäsenet"
+description = "Tietuetta käsittelevien henkilöiden käyttäjätunnukset pilkuilla erotettuina"
+
 [labels.fi.model.projects_project.action.start]
 label = "Aloita"
 description = "Merkitse suunniteltu projekti aktiiviseksi"
