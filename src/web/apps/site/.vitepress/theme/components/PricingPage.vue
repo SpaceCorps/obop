@@ -71,7 +71,7 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
                     <th scope="col">{{ p.traffic }}</th>
                     <th scope="col">{{ p.tokens }}</th>
                     <th scope="col">{{ p.coverage }}</th>
-                    <th scope="col">{{ p.sharedVm }}</th>
+                    <th scope="col">{{ p.privateVm }}</th>
                     <th scope="col">{{ p.dedicatedVm }}</th>
                   </tr>
                 </thead>
@@ -112,19 +112,29 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
                             type="radio"
                             name="server"
                             :value="offer.kind + '-' + s.team"
-                            :checked="s === selected && offer.kind === 'shared'"
+                            :checked="s === selected && offer.kind === 'private'"
                             disabled
                             :data-price="offer.price"
                             :data-vm="offer.label"
                             :data-average="offer.perPerson"
                             :aria-label="
-                              [s.name, offer.label, p.monthly, offer.price, p.team, s.team].join(
-                                ' ',
-                              )
+                              [
+                                s.name,
+                                offer.label,
+                                p.monthly,
+                                offer.price,
+                                offer.vcpu,
+                                'vCPU',
+                                offer.ram,
+                                'RAM',
+                                p.team,
+                                s.team,
+                              ].join(' ')
                             "
                           />
                           <strong>{{ offer.price }}</strong>
                         </span>
+                        <small class="spec">{{ offer.vcpu }} vCPU · {{ offer.ram }} RAM</small>
                       </label>
                     </td>
                   </tr>
@@ -133,13 +143,13 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
             </div>
             <p class="fine">{{ p.basis }}</p>
             <p class="fine">{{ p.note }}</p>
-            <details class="technical">
-              <summary>{{ p.dedicatedVm }} · {{ p.details }}</summary>
-              <p v-for="s in choices" :key="s.team">
-                <strong>{{ s.name }}</strong> · {{ s.vcpu }} vCPU · {{ s.ram }} RAM ·
-                {{ s.storage }} NVMe · {{ s.credits }} {{ p.tokens }}
-              </p>
-            </details>
+          </section>
+          <section class="on-prem" aria-labelledby="on-prem-title">
+            <div>
+              <h3 id="on-prem-title">{{ p.onPrem }}</h3>
+              <p>{{ p.onPremBody }}</p>
+            </div>
+            <a class="btn" :href="href('/contact/#on-premises')">{{ p.onPremCta }} →</a>
           </section>
           <section class="addons" aria-labelledby="tokens-title">
             <h3 id="tokens-title">{{ p.aiTitle }}</h3>
@@ -167,7 +177,7 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
             <div class="estimate">
               <h3>{{ p.estimate }}</h3>
               <p class="amount">{{ selected.offers[0].price }}</p>
-              <strong class="vm-type">{{ p.sharedVm }}</strong>
+              <strong class="vm-type">{{ p.privateVm }}</strong>
               <p class="line pack-price" hidden>
                 <span>{{ p.oneTime }}</span
                 ><strong></strong>
@@ -321,7 +331,6 @@ input[type="checkbox"] {
 }
 small,
 .fine,
-.technical,
 .pack b span {
   font-size: var(--text-sm);
   color: var(--text-muted);
@@ -332,13 +341,14 @@ small,
 .addons p,
 .custom p,
 .own p,
-.technical p {
+.on-prem p {
   margin: 0.65rem 0 0;
   color: var(--text-muted);
   line-height: 1.5;
 }
 .servers,
 .estimate,
+.on-prem,
 .own {
   border: 1px solid var(--border);
   border-radius: var(--radius-xl);
@@ -408,14 +418,35 @@ table small {
 }
 @media (min-width: 48.01rem) {
   td:has(.server-choice) {
+    padding: 0.4rem;
+  }
+  .server-choice {
     padding-block: 0.4rem;
   }
 }
-.technical summary {
-  color: var(--accent-ink);
-  cursor: pointer;
-  font-weight: 550;
-  padding-block: 0.7rem;
+.server-choice .spec {
+  display: block;
+  font-size: var(--text-xs);
+  margin-block-start: 0.15rem;
+}
+.on-prem {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 1rem;
+  margin-block-start: 1.4rem;
+  padding: 1.15rem;
+}
+.on-prem div {
+  flex: 1 1 20rem;
+}
+.on-prem p {
+  margin-block-start: 0.35rem;
+}
+.on-prem a {
+  white-space: normal;
+  max-inline-size: 100%;
 }
 .addons {
   margin-block-start: 1.4rem;

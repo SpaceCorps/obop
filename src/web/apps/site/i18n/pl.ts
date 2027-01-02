@@ -229,7 +229,7 @@ export const pl: Messages = {
     openPoints: [
       {
         title: "Wypróbuj na naszym serwerze",
-        body: "Wypróbuj obop za darmo na serwerze SpaceCorps: instancja próbna bez podawania karty, usuwana po zakończeniu okresu próbnego. Służy do wypróbowania obop, nie do prawdziwych danych. Płatny hosting na współdzielonych i dedykowanych maszynach wirtualnych jest planowany, ale jeszcze nie jest oferowany.",
+        body: "Wypróbuj obop za darmo na serwerze SpaceCorps: instancja próbna bez podawania karty, usuwana po zakończeniu okresu próbnego. Służy do wypróbowania obop, nie do prawdziwych danych. Płatny hosting na prywatnych i dedykowanych maszynach wirtualnych jest planowany, ale jeszcze nie jest oferowany.",
       },
       {
         title: "Własny hosting",
@@ -241,7 +241,7 @@ export const pl: Messages = {
       },
     ],
     pricingTitle: "Za darmo. Hosting planowany.",
-    pricingSub: `Planowane ceny miesięczne zaczynają się od ${eur(HOSTING.servers[0].sharedEur)} za współdzieloną maszynę wirtualną i od ${eur(HOSTING.servers[0].eur)} za dedykowaną.`,
+    pricingSub: `Planowane ceny miesięczne zaczynają się od ${eur(HOSTING.servers[0].privateVm.eur)} za prywatną maszynę wirtualną i od ${eur(HOSTING.servers[0].dedicatedVm.eur)} za dedykowaną.`,
     pricingFine:
       "Planowane ceny za instancję miesięcznie, bez VAT. Hostingu jeszcze nie oferujemy i nic za niego nie pobieramy.",
     pricingCta: "Zobacz planowane ceny hostingu",
@@ -257,7 +257,7 @@ export const pl: Messages = {
       },
       {
         q: "Ile to kosztuje?",
-        a: `Obie opcje obejmują obop i PostgreSQL. Planowane ceny miesięczne zaczynają się od ${eur(HOSTING.servers[0].sharedEur)} za współdzieloną maszynę wirtualną i od ${eur(HOSTING.servers[0].eur)} za dedykowaną. Każdy plan obejmuje ${HOSTING.servers[0].storageGb} GB miejsca na dysku NVMe. Każde dodatkowe ${HOSTING.extraStorage.blockGb} GB kosztuje ${eur(HOSTING.extraStorage.eur)} miesięcznie bez VAT.`,
+        a: `Samodzielny hosting jest bezpłatny. Planowane ceny miesięczne zaczynają się od ${eur(HOSTING.servers[0].privateVm.eur)} za prywatną maszynę wirtualną i od ${eur(HOSTING.servers[0].dedicatedVm.eur)} za dedykowaną. Każdy plan obejmuje ${HOSTING.servers[0].storageGb} GB miejsca na dysku NVMe. Każde dodatkowe ${HOSTING.extraStorage.blockGb} GB kosztuje ${eur(HOSTING.extraStorage.eur)} miesięcznie bez VAT. Uruchom obop i bazę danych we własnej infrastrukturze. Skontaktuj się z nami, aby omówić wdrożenie, wsparcie i indywidualną wycenę.`,
       },
       {
         q: "Gdzie są moje dane?",
@@ -301,10 +301,14 @@ export const pl: Messages = {
     hosted: "Hosting zarządzany",
     hostedLead:
       "Każdy serwer obejmuje miesięczną pulę kredytów AI dla całego zespołu. Bez opłat za użytkownika. Ceny netto.",
-    sharedVm: "Współdzielona maszyna wirtualna",
-    dedicatedVm: "Dedykowana maszyna wirtualna",
+    privateVm: "Prywatna VM",
+    dedicatedVm: "Dedykowana VM",
     vmGuide:
-      "Na współdzielonej maszynie Twoja instancja obop działa obok instancji innych firm. Maszyna dedykowana jest tylko dla Twojej firmy.",
+      "Każda firma otrzymuje własną maszynę wirtualną. Prywatna VM współdzieli moc procesora z innymi maszynami. Dedykowana VM ma rdzenie procesora zarezerwowane dla Twojej firmy.",
+    onPrem: "W całości na miejscu",
+    onPremBody:
+      "Uruchom obop i bazę danych we własnej infrastrukturze. Skontaktuj się z nami, aby omówić wdrożenie, wsparcie i indywidualną wycenę.",
+    onPremCta: "Porozmawiaj z nami",
     serverTitle: "Porównaj ceny miesięczne",
     guidance:
       "Każdy serwer obejmuje miesięczną pulę kredytów AI dla całego zespołu. Bez opłat za użytkownika. Ceny netto.",

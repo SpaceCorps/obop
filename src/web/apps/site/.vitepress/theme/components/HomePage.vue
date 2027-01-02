@@ -180,6 +180,11 @@ const ownership = [
           <a class="btn primary large" :href="href('/docs/getting-started/')">{{
             m.home.ctaPrimary
           }}</a>
+          <div class="on-prem">
+            <h3>{{ m.pricing.onPrem }}</h3>
+            <p>{{ m.pricing.onPremBody }}</p>
+            <a :href="href('/contact/#on-premises')">{{ m.pricing.onPremCta }} →</a>
+          </div>
         </div>
         <div class="hosted">
           <h3>{{ locale === "en" ? "Hosted for you, planned" : m.home.pricingTitle }}</h3>

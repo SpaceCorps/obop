@@ -229,7 +229,7 @@ export const fr: Messages = {
     openPoints: [
       {
         title: "Essayer en ligne",
-        body: "Essayez obop gratuitement sur un serveur de SpaceCorps : une instance d’essai sans carte bancaire, supprimée à la fin de l’essai. Elle sert à essayer obop, pas à stocker de vraies données. Un hébergement payant sur des machines virtuelles partagées et dédiées est prévu, mais pas encore proposé.",
+        body: "Essayez obop gratuitement sur un serveur de SpaceCorps : une instance d’essai sans carte bancaire, supprimée à la fin de l’essai. Elle sert à essayer obop, pas à stocker de vraies données. Un hébergement payant sur des machines virtuelles privées et dédiées est prévu, mais pas encore proposé.",
       },
       {
         title: "Auto-hébergé",
@@ -241,7 +241,7 @@ export const fr: Messages = {
       },
     ],
     pricingTitle: "Utilisation gratuite. Hébergement prévu.",
-    pricingSub: `Tarifs mensuels prévus à partir de ${eur(HOSTING.servers[0].sharedEur)} sur une machine virtuelle partagée et de ${eur(HOSTING.servers[0].eur)} sur une machine dédiée.`,
+    pricingSub: `Tarifs mensuels prévus à partir de ${eur(HOSTING.servers[0].privateVm.eur)} pour une VM privée et de ${eur(HOSTING.servers[0].dedicatedVm.eur)} pour une VM dédiée.`,
     pricingFine:
       "Prix prévus par instance et par mois, hors TVA. L’hébergement n’est pas encore proposé ni facturé.",
     pricingCta: "Voir les prix d’hébergement prévus",
@@ -257,7 +257,7 @@ export const fr: Messages = {
       },
       {
         q: "Combien cela coûte-t-il ?",
-        a: `Les deux formules incluent obop et PostgreSQL. Tarifs mensuels prévus à partir de ${eur(HOSTING.servers[0].sharedEur)} sur une machine virtuelle partagée et de ${eur(HOSTING.servers[0].eur)} sur une machine dédiée. Chaque formule comprend ${HOSTING.servers[0].storageGb} Go de stockage NVMe. Chaque tranche de ${HOSTING.extraStorage.blockGb} Go supplémentaires coûte ${eur(HOSTING.extraStorage.eur)} par mois hors TVA.`,
+        a: `L’auto-hébergement est gratuit. Tarifs mensuels prévus à partir de ${eur(HOSTING.servers[0].privateVm.eur)} pour une VM privée et de ${eur(HOSTING.servers[0].dedicatedVm.eur)} pour une VM dédiée. Chaque formule comprend ${HOSTING.servers[0].storageGb} Go de stockage NVMe. Chaque tranche de ${HOSTING.extraStorage.blockGb} Go supplémentaires coûte ${eur(HOSTING.extraStorage.eur)} par mois hors TVA. Hébergez obop et sa base de données sur votre infrastructure. Contactez-nous pour discuter du déploiement, de l’assistance et obtenir un devis personnalisé.`,
       },
       {
         q: "Où sont stockées mes données ?",
@@ -301,10 +301,14 @@ export const fr: Messages = {
     hosted: "Hébergement géré",
     hostedLead:
       "Chaque serveur inclut des crédits IA mensuels partagés par toute l’équipe. Aucun frais par utilisateur. Prix hors taxes.",
-    sharedVm: "Machine virtuelle partagée",
-    dedicatedVm: "Machine virtuelle dédiée",
+    privateVm: "VM privée",
+    dedicatedVm: "VM dédiée",
     vmGuide:
-      "Sur une machine partagée, votre instance obop fonctionne aux côtés de celles d’autres entreprises. Une machine dédiée est réservée à votre entreprise.",
+      "Chaque entreprise dispose de sa propre machine virtuelle. Une VM privée partage la capacité de calcul avec d’autres VM. Une VM dédiée réserve des cœurs de processeur à votre entreprise.",
+    onPrem: "Entièrement sur site",
+    onPremBody:
+      "Hébergez obop et sa base de données sur votre infrastructure. Contactez-nous pour discuter du déploiement, de l’assistance et obtenir un devis personnalisé.",
+    onPremCta: "Nous contacter",
     serverTitle: "Comparer les tarifs mensuels",
     guidance:
       "Chaque serveur inclut des crédits IA mensuels partagés par toute l’équipe. Aucun frais par utilisateur. Prix hors taxes.",

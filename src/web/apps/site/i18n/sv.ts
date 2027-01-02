@@ -225,7 +225,7 @@ export const sv: Messages = {
     openPoints: [
       {
         title: "Prova utan egen server",
-        body: "Prova obop gratis på en server hos SpaceCorps: en provinstans utan kort som raderas när provperioden är slut. Den är till för att prova obop, inte för riktiga uppgifter. Betald hosting på delade och dedikerade virtuella maskiner är planerad och erbjuds inte ännu.",
+        body: "Prova obop gratis på en server hos SpaceCorps: en provinstans utan kort som raderas när provperioden är slut. Den är till för att prova obop, inte för riktiga uppgifter. Betald hosting på privata och dedikerade virtuella maskiner är planerad och erbjuds inte ännu.",
       },
       {
         title: "Egen drift",
@@ -237,7 +237,7 @@ export const sv: Messages = {
       },
     ],
     pricingTitle: "Gratis att använda. Hosting planeras.",
-    pricingSub: `Planerade månadspriser från ${eur(HOSTING.servers[0].sharedEur)} för en delad virtuell maskin och ${eur(HOSTING.servers[0].eur)} för en dedikerad.`,
+    pricingSub: `Planerade månadspriser från ${eur(HOSTING.servers[0].privateVm.eur)} för en privat VM och ${eur(HOSTING.servers[0].dedicatedVm.eur)} för en dedikerad VM.`,
     pricingFine:
       "Planerade priser per instans och månad, exklusive moms. Hosting varken erbjuds eller debiteras ännu.",
     pricingCta: "Se de planerade hostingpriserna",
@@ -253,7 +253,7 @@ export const sv: Messages = {
       },
       {
         q: "Vad kostar det?",
-        a: `Båda alternativen kör obop och PostgreSQL. Planerade månadspriser från ${eur(HOSTING.servers[0].sharedEur)} för en delad virtuell maskin och ${eur(HOSTING.servers[0].eur)} för en dedikerad. Alla planer inkluderar ${HOSTING.servers[0].storageGb} GB NVMe-lagring. Varje extra ${HOSTING.extraStorage.blockGb} GB kostar ${eur(HOSTING.extraStorage.eur)} per månad exklusive moms.`,
+        a: `Det är gratis att installera och köra obop själv. Planerade månadspriser från ${eur(HOSTING.servers[0].privateVm.eur)} för en privat VM och ${eur(HOSTING.servers[0].dedicatedVm.eur)} för en dedikerad VM. Alla planer inkluderar ${HOSTING.servers[0].storageGb} GB NVMe-lagring. Varje extra ${HOSTING.extraStorage.blockGb} GB kostar ${eur(HOSTING.extraStorage.eur)} per månad exklusive moms. Kör obop och databasen i er egen infrastruktur. Kontakta oss för att diskutera installation, support och offert.`,
       },
       {
         q: "Var finns mina data?",
@@ -297,10 +297,14 @@ export const sv: Messages = {
     hosted: "Drift hos oss",
     hostedLead:
       "Varje server har en månadspott med AI-krediter för hela teamet. Inga avgifter per användare. Priser exklusive moms.",
-    sharedVm: "Delad virtuell maskin",
-    dedicatedVm: "Dedikerad virtuell maskin",
+    privateVm: "Privat VM",
+    dedicatedVm: "Dedikerad VM",
     vmGuide:
-      "På en delad virtuell maskin körs er obop-instans tillsammans med andra företags instanser. En dedikerad maskin är bara till för ert företag.",
+      "Varje företag får en egen virtuell maskin. En privat VM delar processorkapacitet med andra virtuella maskiner. En dedikerad VM har processorkärnor reserverade för ert företag.",
+    onPrem: "Helt i egen drift",
+    onPremBody:
+      "Kör obop och databasen i er egen infrastruktur. Kontakta oss för att diskutera installation, support och offert.",
+    onPremCta: "Prata med oss",
     serverTitle: "Jämför månadspriser",
     guidance:
       "Varje server har en månadspott med AI-krediter för hela teamet. Inga avgifter per användare. Priser exklusive moms.",
