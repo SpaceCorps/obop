@@ -8,7 +8,7 @@
 
 [Explore the apps](https://obop.dev/apps/) · [Try it locally](#try-it-locally) · [Connect an AI agent](#ai-and-approvals) · [Read the docs](https://obop.dev/docs/) · [Build from source](#build-from-source)
 
-![Marking a sample €5,000 lead as won on the CRM board](docs/crm.gif)
+![Choosing apps from the start page, installing Projects, opening it and starting a Store launch project](docs/install-module.gif)
 
 ## From a lead to an invoice
 
