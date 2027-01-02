@@ -2057,6 +2057,7 @@ dependencies = [
  "base64 0.22.1",
  "obop-commands",
  "obop-connectors",
+ "obop-mail-mime",
  "obop-registry",
  "obop-storage",
  "obop-types",
@@ -2067,6 +2068,14 @@ dependencies = [
  "url",
  "uuid",
  "webpki-roots 1.0.11",
+]
+
+[[package]]
+name = "obop-mail-mime"
+version = "0.2.7"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.3",
 ]
 
 [[package]]
