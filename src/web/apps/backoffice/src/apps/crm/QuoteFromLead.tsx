@@ -3,7 +3,7 @@
 // customer asks for one first and keeps it (`lead.update`), so the next quotation needs no question.
 // Both are plain commands: `obop call sale_order create lead_id=…` on the command line,
 // `POST /api/sale_order/create {"lead_id": …}` over REST and the MCP tool `sale_order__create`.
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, Dialog, t } from "@obop/ui";
 import type { Reply } from "../../api.ts";
 import { useData } from "../../data.tsx";
@@ -24,6 +24,16 @@ export function QuoteFromLead({ row, fields, busy }: RecordExtProps) {
   const [asking, setAsking] = useState(false);
   const [party, setParty] = useState<Edit>("");
   const [working, setWorking] = useState(false);
+  // The lead can be left while the server works (each lead has a button of its own), also by signing
+  // out: then the next person is told nothing.
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const signedIn = () => here.current || sessionStorage.getItem("obop-token") === d.token;
   // Only where Sales can link a quotation to a lead and the person may make one.
   if (!order?.can_create || !order.fields.some((f) => f.name === "lead_id")) return null;
   if (row.stage === "lost") return null;
@@ -33,15 +43,21 @@ export function QuoteFromLead({ row, fields, busy }: RecordExtProps) {
     try {
       if (customer) {
         const u = await d.run("lead.update", { id: row.id, party_id: customer });
+        if (!signedIn()) return;
         if (u.kind !== "ok") return d.notify(failure(u), "error");
       }
       const r = await d.run(`${ORDER}.create`, { lead_id: row.id });
+      if (!signedIn()) return;
       if (r.kind !== "ok" || !r.value || typeof r.value !== "object")
         return d.notify(failure(r), "error");
       const made = r.value as { id: string };
-      setAsking(false);
-      d.notify(t("Quotation created"), "ok");
       const to = d.linkTo(ORDER, { id: made.id });
+      const done = t("Quotation created");
+      // Whoever went elsewhere is not taken away from there.
+      if (!here.current)
+        return d.notify(done, "ok", to ? { action: { label: t("Open"), href: to } } : undefined);
+      setAsking(false);
+      d.notify(done, "ok");
       if (to) location.hash = to;
     } finally {
       setWorking(false);

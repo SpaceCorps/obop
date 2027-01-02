@@ -82,6 +82,7 @@ const ALLOWED: Allowed[] = [
   { file: `${BO}/App.tsx`, text: "obop-recent", why: STORAGE },
   { file: `${BO}/App.tsx`, text: "obop-token", why: STORAGE },
   { file: `${BO}/App.tsx`, text: "obop-user", why: STORAGE },
+  { file: `${BO}/apps/crm/QuoteFromLead.tsx`, text: "obop-token", why: STORAGE },
   { file: `${BO}/AppOverview.tsx`, text: "obop-user", why: STORAGE },
   { file: `${BO}/favorites.ts`, text: "obop-fav:", why: STORAGE },
   { file: `${BO}/filteredView.ts`, text: "obop-view-", why: STORAGE },
