@@ -1,3 +1,4 @@
+use obop_operation::Constant;
 use serde_json::Value;
 
 /// The host of Wint's public API.
@@ -29,14 +30,23 @@ impl Code {
             Self::Word(word) => Value::from(word.as_str()),
         }
     }
+
+    /// The value as a declaration states it.
+    pub(crate) fn constant(&self) -> Constant {
+        match self {
+            Self::Number(number) => Constant::Number(*number),
+            Self::Word(word) => Constant::Word(word.clone()),
+        }
+    }
 }
 
 /// The values of Wint's lists that the adapter acts on. One that is unknown refuses what
 /// depends on it, so nothing is sent on a guess.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Facts {
-    /// The status of a cancelled invoice.
-    pub cancelled: Code,
+    /// The status of a cancelled invoice. While it is unknown no invoice is set aside as
+    /// cancelled when one that may be there already is looked for.
+    pub cancelled: Option<Code>,
     /// The status of an invoice that has not been sent.
     pub not_sent: Option<Code>,
     /// The status of an invoice that has been sent.
@@ -46,11 +56,11 @@ pub struct Facts {
 }
 
 impl Facts {
-    /// What is assumed today: only the status of a cancelled invoice. Sending is refused until
-    /// a test company has shown the others (Q275).
+    /// What is known today: none of them. Sending is refused until a test company has shown
+    /// them (Q275).
     pub fn assumed() -> Self {
         Self {
-            cancelled: Code::Number(5),
+            cancelled: None,
             not_sent: None,
             sent: None,
             email: None,

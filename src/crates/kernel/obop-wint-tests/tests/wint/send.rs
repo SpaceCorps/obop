@@ -1,5 +1,5 @@
 use obop_wint::{
-    Expected, Facts, Found, MailOptions, SendRequest, Stop, invoice_send, mail_options,
+    Code, Expected, Facts, Found, MailOptions, SendRequest, Stop, invoice_send, mail_options,
     reconcile_send, send,
 };
 use serde_json::{Value, json};
@@ -11,6 +11,7 @@ fn expected() -> Expected {
         invoice_id: 500,
         customer_id: 77,
         total: 24_875,
+        currency: Code::Word("SEK".into()),
         reference: "inv-0001".into(),
         recipient: None,
     }
@@ -32,7 +33,7 @@ fn the_golden_body_passes_its_declaration_and_repeats_wints_mail_options() {
         value(&request.body),
         json!({"InvoiceSendMethod": "Email", "MailOptions": mail_json()})
     );
-    invoice_send()
+    invoice_send(&facts())
         .expect("well formed")
         .check_body(&request.body)
         .expect("declared");
@@ -154,5 +155,52 @@ fn an_unknown_send_is_judged_by_the_status() {
     assert_eq!(
         reconcile_send(&with(1), &Facts::assumed()),
         Found::Unclear(vec![500])
+    );
+}
+
+#[test]
+fn an_invoice_in_another_currency_or_in_none_that_is_stated_is_not_sent() {
+    for currency in [json!("EUR"), json!(null)] {
+        let mut invoice = invoice_json();
+        invoice["Currency"] = currency.clone();
+        assert_eq!(
+            sent(&expected(), &invoice, &mail_json()),
+            Err(Stop::Differs("currency")),
+            "{currency}"
+        );
+    }
+}
+
+#[test]
+fn what_a_person_cannot_read_as_it_is_sent_stops_the_send() {
+    for (pointer, text) in [
+        ("/To/Address", "billing@\u{202e}tset.elpmaxe"),
+        ("/From/Name", "Example\u{200b} Books"),
+        ("/From/Address", "books@exa\u{ad}mple.test"),
+        ("/Subject", "Invoice \u{2066}21\u{2069}"),
+        ("/Message", "Hello\u{2028}there"),
+        ("/Subject", ""),
+        ("/Subject", "   "),
+        ("/Message", "\n\n"),
+    ] {
+        let mut options = mail_json();
+        *options.pointer_mut(pointer).expect("the place") = json!(text);
+        assert!(
+            sent(&expected(), &invoice_json(), &options).is_err(),
+            "{pointer} {text:?}"
+        );
+    }
+}
+
+#[test]
+fn a_send_body_with_another_method_is_refused() {
+    let request = sent(&expected(), &invoice_json(), &mail_json()).expect("sends");
+    let mut body = value(&request.body);
+    body["InvoiceSendMethod"] = json!(999);
+    assert!(
+        invoice_send(&facts())
+            .expect("well formed")
+            .check_body(&bytes(&body))
+            .is_err()
     );
 }

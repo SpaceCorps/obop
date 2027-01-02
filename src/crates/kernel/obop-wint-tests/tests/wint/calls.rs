@@ -1,10 +1,12 @@
 use obop_operation::{Method, Operation, set_hash};
-use obop_wint::{HOST, draft_create, invoice_send, read_purposes};
+use obop_wint::{Code, Facts, HOST, Stop, draft_create, invoice_send, read_purposes};
+
+use crate::support::facts;
 
 fn operations() -> [Operation; 2] {
     [
         draft_create().expect("well formed"),
-        invoice_send().expect("well formed"),
+        invoice_send(&facts()).expect("well formed"),
     ]
 }
 
@@ -99,5 +101,21 @@ fn the_send_body_has_the_places_d130_names_and_no_other() {
             "MailOptions.Message",
             "MailOptions.Version",
         ]
+    );
+}
+
+#[test]
+fn the_send_method_is_part_of_what_was_accepted() {
+    assert!(matches!(
+        invoice_send(&Facts::assumed()),
+        Err(Stop::Unconfirmed(_))
+    ));
+    let other = Facts {
+        email: Some(Code::Number(1)),
+        ..facts()
+    };
+    assert_ne!(
+        set_hash(&[&invoice_send(&facts()).expect("well formed")]),
+        set_hash(&[&invoice_send(&other).expect("well formed")])
     );
 }

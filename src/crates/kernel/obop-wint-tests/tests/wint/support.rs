@@ -6,10 +6,10 @@ use serde_json::{Value, json};
 
 pub fn facts() -> Facts {
     Facts {
+        cancelled: Some(Code::Number(5)),
         not_sent: Some(Code::Number(1)),
         sent: Some(Code::Number(2)),
         email: Some(Code::Word("Email".into())),
-        ..Facts::assumed()
     }
 }
 
@@ -59,6 +59,7 @@ pub fn invoice_json() -> Value {
         "NetAmount": 199.0,
         "TotalAmount": 248.75,
         "Status": 1,
+        "Currency": "SEK",
         "ExternalInvoiceReferences": ["inv-0001"],
     })
 }

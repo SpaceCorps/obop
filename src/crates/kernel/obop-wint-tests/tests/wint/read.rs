@@ -86,6 +86,18 @@ fn an_invoice_missing_a_part_is_not_read() {
 }
 
 #[test]
+fn a_currency_may_be_missing_from_an_invoice_but_not_of_another_shape() {
+    let missing = invoice(&without(&invoice_json(), "", "Currency"), 500).expect("readable");
+    assert_eq!(missing.currency, None);
+    let mut odd = invoice_json();
+    odd["Currency"] = json!({"Code": "SEK"});
+    assert_eq!(
+        invoice(&bytes(&odd), 500),
+        Err(Stop::Unreadable("Currency"))
+    );
+}
+
+#[test]
 fn the_list_is_a_bare_array_and_never_one_page_of_an_envelope() {
     let list = json!([invoice_json(), invoice_json()]);
     assert_eq!(invoice_list(&bytes(&list)).expect("readable").len(), 2);

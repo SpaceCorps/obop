@@ -1,12 +1,13 @@
 //! Wint's calls: the reads by purpose and the two writes.
 
 use obop_operation::{
-    AmountRule, Call, DEFAULT_MAX_REQUEST, Declaration, Field, Kind, Operation, Proof, Refusal,
-    Shape,
+    AmountRule, Call, Constant, DEFAULT_MAX_REQUEST, Declaration, Field, Kind, Operation, Proof,
+    Refusal, Shape,
 };
 use obop_types::DataClass;
 
-use crate::facts::HOST;
+use crate::facts::{Facts, HOST};
+use crate::stop::Stop;
 
 /// The read calls, each written once.
 pub mod reads {
@@ -97,6 +98,10 @@ fn date(name: &str) -> Field {
     value(name, Kind::Date, DataClass::None)
 }
 
+fn fixed(name: &str, constant: Constant) -> Field {
+    value(name, Kind::Fixed(constant), DataClass::None)
+}
+
 /// Makes one invoice as a draft.
 pub fn draft_create() -> Result<Operation, Refusal> {
     // Up to ten million whole units of anything, either way.
@@ -160,7 +165,8 @@ pub fn draft_create() -> Result<Operation, Refusal> {
                     class: DataClass::None,
                 },
             ),
-            value("UseStrictValidation", Kind::Boolean, DataClass::None),
+            // Wint checks the draft in full, and the operation states that it must.
+            fixed("UseStrictValidation", Constant::Boolean(true)),
             Field::list("Rows", 1, 100, row),
         ],
         max_request: DEFAULT_MAX_REQUEST,
@@ -177,17 +183,23 @@ pub fn draft_create() -> Result<Operation, Refusal> {
     })
 }
 
-/// Sends one invoice by e-mail, to the recipient and with the words Wint itself proposes.
-pub fn invoice_send() -> Result<Operation, Refusal> {
+/// Sends one invoice by e-mail, to the recipient and with the words Wint itself proposes. The
+/// method is a value the declaration states, so there is none while the value that means e-mail
+/// is unknown.
+pub fn invoice_send(facts: &Facts) -> Result<Operation, Stop> {
+    let email = facts
+        .email
+        .as_ref()
+        .ok_or(Stop::Unconfirmed("the send method for e-mail"))?;
     let address = |name: &str| line(name, 254, DataClass::Internal);
-    Operation::declare(Declaration {
+    Ok(Operation::declare(Declaration {
         id: "invoice.send".into(),
         label: "Send an invoice from Wint".into(),
         description: "Has Wint send the invoice by e-mail.".into(),
         host: HOST.into(),
         call: Call::post("/api/Invoice/Send/{id}"),
         body: vec![
-            code("InvoiceSendMethod"),
+            fixed("InvoiceSendMethod", email.constant()),
             Field::object(
                 "MailOptions",
                 vec![
@@ -216,5 +228,5 @@ pub fn invoice_send() -> Result<Operation, Refusal> {
         also_released: Vec::new(),
         reconcile: reads::invoice(),
         amount: AmountRule::Read,
-    })
+    })?)
 }

@@ -175,6 +175,11 @@ pub fn duplicate(
 
 /// Whether the draft of an unknown call is in the list. Only an invoice that carries the
 /// reference, with no other one like it, is taken for it.
+///
+/// [`Found::Nothing`] lets a person release the claim, so it is said only when nothing there can
+/// be the invoice. When none carries the reference, an invoice of the customer that comes with no
+/// reference at all may be it, however its date or amount is written: nothing has shown that
+/// Wint's list carries them.
 pub fn reconcile_draft(
     existing: &[Invoice],
     reference: &str,
@@ -183,15 +188,16 @@ pub fn reconcile_draft(
     net: i64,
     facts: &Facts,
 ) -> Found {
-    let mut referring = 0;
-    let mut candidates = Vec::new();
-    for invoice in existing {
-        let refers = refers(invoice, reference);
-        if refers || like(invoice, customer_id, date, net, facts) {
-            referring += usize::from(refers);
-            candidates.push(invoice.id);
-        }
-    }
+    let referring = existing.iter().filter(|i| refers(i, reference)).count();
+    let candidates: Vec<u64> = existing
+        .iter()
+        .filter(|invoice| {
+            refers(invoice, reference)
+                || like(invoice, customer_id, date, net, facts)
+                || (referring == 0 && unmarked(invoice, customer_id, facts))
+        })
+        .map(|invoice| invoice.id)
+        .collect();
     match (candidates.as_slice(), referring) {
         ([], _) => Found::Nothing,
         ([id], 1) => Found::Invoice(*id),
@@ -221,9 +227,17 @@ fn refers(invoice: &Invoice, reference: &str) -> bool {
         .is_some_and(|references| references.iter().any(|r| r == reference))
 }
 
+/// An invoice of the customer, not known to be cancelled.
+fn of_customer(invoice: &Invoice, customer_id: u64, facts: &Facts) -> bool {
+    invoice.customer_id == customer_id && facts.cancelled.as_ref() != Some(&invoice.status)
+}
+
 fn like(invoice: &Invoice, customer_id: u64, date: &str, net: i64, facts: &Facts) -> bool {
-    invoice.status != facts.cancelled
-        && invoice.customer_id == customer_id
-        && invoice.posting_date == date
-        && invoice.net == net
+    of_customer(invoice, customer_id, facts) && invoice.posting_date == date && invoice.net == net
+}
+
+/// One of the customer's that says nothing of what it refers to: no list, or an empty one.
+fn unmarked(invoice: &Invoice, customer_id: u64, facts: &Facts) -> bool {
+    of_customer(invoice, customer_id, facts)
+        && invoice.references.as_ref().is_none_or(Vec::is_empty)
 }

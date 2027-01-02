@@ -188,3 +188,90 @@ fn a_draft_read_back_with_another_total_is_reported() {
         );
     }
 }
+
+#[test]
+fn a_missing_reference_rules_no_invoice_of_the_customer_out_of_an_unknown_create() {
+    let listed = |change: &dyn Fn(&mut serde_json::Value)| {
+        let mut invoice = invoice_json();
+        change(&mut invoice);
+        read_invoice(&invoice)
+    };
+    let look = |list: &[obop_wint::Invoice]| {
+        reconcile_draft(list, "inv-0001", 77, "2027-01-05", 19_900, &facts())
+    };
+    // None, or an empty one, which may be what a list says that does not fill the field.
+    for references in [json!(null), json!([])] {
+        // The amount or the day is not written as it is here.
+        for (field, written) in [
+            ("NetAmount", json!(199.01)),
+            ("PostingDate", json!("2027-01-04T23:00:00Z")),
+        ] {
+            let there = listed(&|i| {
+                i["ExternalInvoiceReferences"] = references.clone();
+                i[field] = written.clone();
+            });
+            assert_eq!(
+                look(&[there]),
+                Found::Unclear(vec![500]),
+                "{field} {references}"
+            );
+        }
+    }
+    // What does rule an invoice out: a reference of its own, another customer, cancelled.
+    for (field, value) in [
+        ("ExternalInvoiceReferences", json!(["other"])),
+        ("CustomerId", json!(78)),
+        ("Status", json!(5)),
+    ] {
+        let there = listed(&|i| {
+            i["ExternalInvoiceReferences"] = json!(null);
+            i["NetAmount"] = json!(199.01);
+            i[field] = value.clone();
+        });
+        assert_eq!(look(&[there]), Found::Nothing, "{field}");
+    }
+    // An invoice that carries the reference is taken however many others carry none.
+    let ours = listed(&|_| {});
+    let mut other = ours.clone();
+    other.id = 501;
+    other.net = 1;
+    other.references = None;
+    assert_eq!(look(&[ours, other]), Found::Invoice(500));
+}
+
+#[test]
+fn until_the_status_of_a_cancelled_invoice_is_known_every_status_counts() {
+    let mut listed = invoice_json();
+    listed["ExternalInvoiceReferences"] = json!([]);
+    listed["Status"] = json!(5);
+    let listed = [read_invoice(&listed)];
+    assert_eq!(
+        draft(
+            &source(),
+            &settings(),
+            &customer(),
+            &listed,
+            &obop_wint::Facts::assumed()
+        ),
+        Err(Stop::Duplicate(500))
+    );
+    assert_eq!(
+        reconcile_draft(
+            &listed,
+            "inv-0001",
+            77,
+            "2027-01-05",
+            19_900,
+            &obop_wint::Facts::assumed()
+        ),
+        Found::Unclear(vec![500])
+    );
+}
+
+#[test]
+fn a_draft_body_that_does_not_ask_for_strict_validation_is_refused() {
+    let operation = draft_create().expect("well formed");
+    let mut body = value(&made(&source()).expect("maps").body);
+    body["UseStrictValidation"] = json!(false);
+    assert!(operation.check_body(&crate::support::bytes(&body)).is_err());
+}

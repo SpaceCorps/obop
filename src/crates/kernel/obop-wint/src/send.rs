@@ -4,7 +4,7 @@
 use serde_json::json;
 
 use crate::draft::Found;
-use crate::facts::Facts;
+use crate::facts::{Code, Facts};
 use crate::operations::invoice_send;
 use crate::read::{Invoice, MailOptions};
 use crate::stop::Stop;
@@ -17,6 +17,8 @@ pub struct Expected {
     pub customer_id: u64,
     /// With VAT, in hundredths.
     pub total: i64,
+    /// Wint's value for the local currency.
+    pub currency: Code,
     pub reference: String,
     /// The recipient the local record expects, when it expects one. Wint's is not replaced by
     /// it: when they differ nothing is sent.
@@ -56,6 +58,9 @@ pub fn send(
     if invoice.total != expected.total {
         return Err(Stop::Differs("total"));
     }
+    if invoice.currency.as_ref() != Some(&expected.currency) {
+        return Err(Stop::Differs("currency"));
+    }
     if !invoice
         .references
         .as_ref()
@@ -74,6 +79,14 @@ pub fn send(
         return Err(Stop::Differs("recipient"));
     }
 
+    // A person confirms the words, so there must be words.
+    if mail.subject.trim().is_empty() {
+        return Err(Stop::Unmapped("an e-mail with no subject"));
+    }
+    if mail.message.trim().is_empty() {
+        return Err(Stop::Unmapped("an e-mail with no text"));
+    }
+
     let body = json!({
         "InvoiceSendMethod": email.value(),
         "MailOptions": {
@@ -88,7 +101,7 @@ pub fn send(
             "Version": mail.version.value(),
         },
     });
-    let operation = invoice_send()?;
+    let operation = invoice_send(facts)?;
     let body = serde_json::to_vec(&body).map_err(|_| Stop::Unmapped("the body"))?;
     operation.check_body(&body)?;
     let id = expected.invoice_id.to_string();

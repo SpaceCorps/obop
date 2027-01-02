@@ -29,6 +29,8 @@ pub struct Invoice {
     pub net: i64,
     pub total: i64,
     pub status: Code,
+    /// None when Wint's answer does not say it.
+    pub currency: Option<Code>,
     /// None when Wint's answer does not carry them.
     pub references: Option<Vec<String>>,
 }
@@ -127,6 +129,10 @@ fn one_invoice(value: &Value) -> Result<Invoice, Stop> {
         ),
         Some(_) => return Err(Stop::Unreadable("ExternalInvoiceReferences")),
     };
+    let currency = match object.get("Currency") {
+        None | Some(Value::Null) => None,
+        Some(value) => Some(Code::read(value).ok_or(Stop::Unreadable("Currency"))?),
+    };
     Ok(Invoice {
         id: id(object, "Id")?,
         customer_id: id(object, "CustomerId")?,
@@ -134,6 +140,7 @@ fn one_invoice(value: &Value) -> Result<Invoice, Stop> {
         net: amount(object, "NetAmount")?,
         total: amount(object, "TotalAmount")?,
         status: code(object, "Status")?,
+        currency,
         references,
     })
 }
