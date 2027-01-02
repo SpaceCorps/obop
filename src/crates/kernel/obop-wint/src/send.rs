@@ -43,6 +43,10 @@ pub fn send(
             "the status of an invoice that is not sent",
         ));
     };
+    // Without it [`reconcile_send`] could never find that an unknown call had sent the invoice.
+    if facts.sent.is_none() {
+        return Err(Stop::Unconfirmed("the status of an invoice that is sent"));
+    }
     let Some(email) = &facts.email else {
         return Err(Stop::Unconfirmed("the send method for e-mail"));
     };

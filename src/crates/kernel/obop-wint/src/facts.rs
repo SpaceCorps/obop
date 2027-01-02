@@ -57,7 +57,8 @@ pub struct Facts {
 
 impl Facts {
     /// What is known today: none of them. Sending is refused until a test company has shown
-    /// them (Q275).
+    /// the status of an invoice that is not sent, that of a sent one and the method that means
+    /// e-mail (Q275). It does not wait for the status of a cancelled one.
     pub fn assumed() -> Self {
         Self {
             cancelled: None,

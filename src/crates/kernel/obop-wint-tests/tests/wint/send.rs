@@ -53,12 +53,22 @@ fn nothing_is_sent_while_wints_values_are_unconfirmed() {
             not_sent: None,
             ..facts()
         },
+        Facts {
+            sent: None,
+            ..facts()
+        },
     ] {
         assert!(matches!(
             send(&expected(), &invoice, &options, &facts),
             Err(Stop::Unconfirmed(_))
         ));
     }
+    // The status of a cancelled invoice is not waited for.
+    let cancelled_unknown = Facts {
+        cancelled: None,
+        ..facts()
+    };
+    assert!(send(&expected(), &invoice, &options, &cancelled_unknown).is_ok());
 }
 
 #[test]
