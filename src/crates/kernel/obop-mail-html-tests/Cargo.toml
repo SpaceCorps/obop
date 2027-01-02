@@ -9,7 +9,7 @@ license.workspace = true
 repository.workspace = true
 
 [dev-dependencies]
-obop-mail-html = { path = "../obop-mail-html" }
+obop-mail-html.workspace = true
 
 [lints]
 workspace = true
