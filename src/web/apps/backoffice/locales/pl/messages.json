@@ -3787,6 +3787,7 @@
   "You can close this and go on working. The answer will be here.": "Możesz to zamknąć i pracować dalej. Odpowiedź będzie tutaj.",
   "You can withdraw this at any time. Withdrawing disconnects the service and removes the stored credentials.": "Możesz to wycofać w dowolnym momencie. Wycofanie rozłącza usługę i usuwa zapisane dane uwierzytelniające.",
   "You cannot see the data this tile reads.": "Nie masz dostępu do danych, które odczytuje ten kafelek.",
+  "You changed a field meanwhile, so no invoice was created.": "W międzyczasie zmieniono pole, dlatego faktura nie została utworzona.",
   "You have no permission groups to give to a token.": "Nie masz grup uprawnień, które można nadać tokenowi.",
   "You have not copied the link. If you close this window now, the link is lost and you will have to make another one.": "Link nie został skopiowany. Jeśli teraz zamkniesz to okno, link przepadnie i trzeba będzie utworzyć nowy.",
   "You have unsaved changes, and the link to the signed copy is still being made. If you leave now, the changes are discarded and you will not see the link. Leave anyway?": "Masz niezapisane zmiany, a link do podpisanej kopii jest jeszcze tworzony. Jeśli teraz wyjdziesz, zmiany zostaną odrzucone i nie zobaczysz linku. Wyjść mimo to?",
