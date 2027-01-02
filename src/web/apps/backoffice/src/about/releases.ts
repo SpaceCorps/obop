@@ -50,6 +50,9 @@ export function observe(
       pending[id] = typeof from === "string" ? from : before;
     }
   }
+  // 0.2.8 is the first release with notes. Earlier versions saved no baseline.
+  // An empty string keeps the notice unread without guessing a previous version.
+  if (!previous && core === "0.2.8") pending["@core"] = "";
   return { versions, pending };
 }
 

@@ -279,7 +279,7 @@ function Panel({ status }: { status: AiStatus }) {
   const ready = useStubbedServer();
   const [s, setS] = useState(status);
   return ready ? (
-    <div style={{ inlineSize: "40rem", blockSize: "40rem", display: "flex" }}>
+    <div style={{ inlineSize: "min(40rem, 100%)", blockSize: "40rem", display: "flex" }}>
       <AiPanel token="story" status={s} layout="sheet" onClose={() => {}} onStatus={setS} />
     </div>
   ) : null;

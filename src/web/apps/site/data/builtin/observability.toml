@@ -1,7 +1,7 @@
 # Snapshot of crates/modules/obop-observability/src/lib.rs (built-in).
 [module]
 id = "observability"
-version = "0.2.7"
+version = "0.2.8"
 name = "Observability"
 description = "Monitor projects with custom metrics, events, structured logs and shared dashboards."
 summary = "Metrics, events, logs and dashboards for your projects."

@@ -23,6 +23,14 @@ const demos = new Map([
 ]);
 const highlights = new Map([
   [
+    "0.2.8",
+    {
+      title: "Show what went wrong",
+      body: "Use the bug beside Approvals to mark the page, hide sensitive details or remove the screenshot. GitHub opens a draft for you to review. Published issues are public and sharing cannot be undone. Administrators can enable reporting under Debug above.",
+      image: new URL("./report-0.2.8.jpg", import.meta.url).href,
+    },
+  ],
+  [
     "0.2.7",
     {
       title: "Find a theme faster",
