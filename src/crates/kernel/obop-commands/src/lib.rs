@@ -428,6 +428,9 @@ pub(crate) struct ModelMeta {
     module_ui: obop_registry::ModuleUi,
     module_categories: Vec<String>,
     module_maturity: String,
+    module_version: String,
+    module_changelog: String,
+    versioned_with_core: bool,
     /// The model's place in its module's declaration (`Module::models`): the interface lists
     /// models in this order, so an app opens on the model its module declares first.
     index: usize,
@@ -597,6 +600,9 @@ pub struct ModelInfo {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModuleInfo {
+    pub version: String,
+    pub changelog: String,
+    pub versioned_with_core: bool,
     pub id: String,
     pub name: String,
     /// English description; empty when the module declares none.
@@ -1067,6 +1073,11 @@ impl Dispatcher {
                 });
                 let ui = first.map(|m| m.module_ui.clone()).unwrap_or_default();
                 out.push(ModuleInfo {
+                    version: first.map(|m| m.module_version.clone()).unwrap_or_default(),
+                    changelog: first
+                        .map(|m| m.module_changelog.clone())
+                        .unwrap_or_default(),
+                    versioned_with_core: first.is_some_and(|m| m.versioned_with_core),
                     ui,
                     id: module.clone(),
                     name,
@@ -1287,6 +1298,9 @@ impl Dispatcher {
                     module_ui: module.meta.ui.clone(),
                     module_categories: module.meta.categories.clone(),
                     module_maturity: module.meta.maturity.clone(),
+                    module_version: module.meta.version.clone(),
+                    module_changelog: module.meta.changelog.clone(),
+                    versioned_with_core: module.meta.origin == obop_registry::Origin::FirstParty,
                     index,
                     translations: module.translations.clone(),
                     description: m.description,

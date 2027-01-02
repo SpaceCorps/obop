@@ -44,6 +44,7 @@ import { serverMessage } from "./serverMessage.ts";
 import { shortcut } from "./keys.ts";
 import { openShortcuts } from "./Shortcuts.tsx";
 import { notForRecord, questionOf } from "./workflow.ts";
+import { ReleaseNotice, ReportButton, reportsEnabled } from "./about/Entries.tsx";
 import { TimeReminders } from "./TimeReminders.tsx";
 import { ApprovalsButton } from "./approvals/ApprovalsEntry.tsx";
 import { approvalsHref } from "./approvals/route.ts";
@@ -184,6 +185,8 @@ export function appBlurb(app: App): string {
 }
 
 export function TopBar(props: {
+  settings?: Settings;
+  modules?: ModuleMeta[];
   apps: App[];
   current: App | undefined;
   email: string;
@@ -273,6 +276,10 @@ export function TopBar(props: {
       </button>
       <div className="systray">
         <TimeReminders worker={props.email} />
+        {props.modules && (
+          <ReleaseNotice key={props.email} owner={props.email} modules={props.modules} />
+        )}
+        {props.settings && reportsEnabled(props.settings) && <ReportButton key={props.email} />}
         {entry && <ApprovalsButton count={entry} />}
         {props.token && <AiEntry token={props.token} />}
         <Menu
@@ -284,6 +291,13 @@ export function TopBar(props: {
             { heading: props.email || t("Signed in") },
             // The Customize launcher also opens on Theme, available to every account.
             { label: t("Settings"), icon: "settings", onSelect: props.onTheme },
+            {
+              label: t("About"),
+              icon: "info",
+              onSelect: () => {
+                location.hash = href({ app: "customize", model: "about" });
+              },
+            },
             { label: t("Theme"), icon: "sun", onSelect: props.onTheme },
             languages,
             ...(entry
