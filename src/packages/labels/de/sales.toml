@@ -7,6 +7,10 @@ name = "Angebot/Auftrag"
 plural = "Angebote und Aufträge"
 description = "Ein Angebot oder bestätigter Auftrag für einen Kunden"
 
+[labels.de.model.sale_order.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
+
 [labels.de.model.sale_order.guard]
 message = "Ein bestätigter Auftrag kann nicht geändert werden. Stornieren Sie ihn, um ihn zu korrigieren."
 

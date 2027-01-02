@@ -20,6 +20,41 @@ pub struct Store {
     routes: Arc<Routed>,
 }
 
+// Only constrained, unclassified business fields can be retained as values.
+// In particular, never keep an extra copy of free text, files or references.
+fn keeps_history_values(field: &FieldDef) -> bool {
+    field.class == Some(obop_types::DataClass::None)
+        && !field.personal_data
+        && field.computed.is_none()
+        && matches!(
+            field.kind,
+            FieldKind::Select(_) | FieldKind::Bool | FieldKind::Number
+        )
+}
+
+/// Recheck the current definition before returning a stored change to a reader
+/// or the business export. A field may have changed kind or classification.
+/// The caller must first check the reader's access to the record and field.
+pub fn visible_history_values(field: &FieldDef, change: &serde_json::Value) -> bool {
+    let Some(sides) = change.as_object() else {
+        return false;
+    };
+    keeps_history_values(field)
+        && !sides.is_empty()
+        && sides.iter().all(|(key, value)| {
+            matches!(key.as_str(), "a" | "b")
+                && (value.is_null()
+                    || match &field.kind {
+                        FieldKind::Select(options) => {
+                            value.as_str().is_some_and(|s| options.contains(&s))
+                        }
+                        FieldKind::Number => value.is_i64(),
+                        FieldKind::Bool => value.is_boolean(),
+                        _ => false,
+                    })
+        })
+}
+
 impl Default for Store {
     fn default() -> Self {
         Self::new()
@@ -397,7 +432,18 @@ impl Dispatcher {
         crate::paging::prepare_counted(&eng, def, &mut q, input, &actor, false, &|| Ok(n))?;
         let db = crate::pushdown::oracle_rules(&eng);
         let (page, _) = q.apply_rules(rows, db.as_ref())?;
-        Ok(page.iter().map(|(id, f)| crud::to_row(id, f)).collect())
+        // Computed lists can read the stored documents directly. Keep system
+        // metadata private here too, without hiding an older package's own field.
+        Ok(page
+            .into_iter()
+            .map(|(id, mut f)| {
+                f.retain(|name, _| {
+                    !obop_registry::is_system_name(name)
+                        || def.fields.iter().any(|field| field.name == name)
+                });
+                crud::to_row(&id, &f)
+            })
+            .collect())
     }
 
     /// Register `get`, `list` and `search` of one model (the reads of the model engine).
@@ -465,17 +511,53 @@ impl Dispatcher {
     pub fn register_crud(&self, module: &Module, store: &Store) {
         let eng = self.engine(store);
         // A command namespace owns no records, indexes or generated guards.
-        let mut records;
-        let module = if module.models.iter().any(|d| d.ext.commands_only) {
-            records = module.clone();
-            records.models.retain(|d| !d.ext.commands_only);
-            &records
-        } else {
-            module
-        };
+        let mut records = module.clone();
+        records.models.retain(|d| !d.ext.commands_only);
+        for def in &mut records.models {
+            let compatible = def.ext.typed.is_none()
+                && !def
+                    .fields
+                    .iter()
+                    .any(|f| obop_registry::RESERVED_FIELDS.contains(&f.name))
+                && def.is_generated_command("history");
+            def.ext.history.enabled = compatible && def.ext.history.off_reason.is_none();
+            if compatible {
+                // Storage redacts everything outside this allowlist by default.
+                store.backend.track(
+                    def.name,
+                    obop_storage::Track {
+                        history: def.history_on(),
+                        fields: def
+                            .fields
+                            .iter()
+                            .filter(|f| keeps_history_values(f))
+                            .map(|f| (f.name.to_owned(), obop_storage::Treat::Plain))
+                            .collect(),
+                        preserve_nulls: true,
+                        retention_days: def.ext.history.retention_days,
+                        ..Default::default()
+                    },
+                );
+            } else {
+                store.backend.untrack(def.name);
+            }
+        }
+        let module = &records;
         for def in &module.models {
             let name = def.name;
             self.register_reads(module, def, &eng);
+            if def.history_on() {
+                let e = eng.clone();
+                self.register_generic(
+                    module,
+                    name,
+                    "history",
+                    Box::new(move |input| {
+                        let def = e.def(name).ok_or_else(|| format!("no model {name}"))?;
+                        crud::history(&e, &def, input)
+                    }),
+                );
+            }
             let e = eng.clone();
             self.register_generic(
                 module,
@@ -625,6 +707,10 @@ mod tests {
     }
 
     fn setup() -> (Dispatcher, Store, Principal) {
+        setup_with_notes(f("notes"))
+    }
+
+    fn setup_with_notes(notes: FieldDef) -> (Dispatcher, Store, Principal) {
         let model = |name, fields| ModelDef {
             name,
             description: "d",
@@ -644,7 +730,7 @@ mod tests {
                     "deal",
                     vec![
                         f("title").required(),
-                        f("notes").kind(FieldKind::LongText),
+                        notes.kind(FieldKind::LongText),
                         f("qty").kind(FieldKind::Number),
                         f("price").kind(FieldKind::Money),
                         f("due").kind(FieldKind::Date),
@@ -688,6 +774,112 @@ mod tests {
         let mut v = vec![("title", Value::text("t"))];
         v.extend(extra);
         call(d, u, "deal.create", v)
+    }
+
+    #[test]
+    fn history_exposes_only_permitted_structured_business_values() {
+        let (d, store, u) = setup();
+        let made = deal(
+            &d,
+            &u,
+            vec![("stage", Value::text("new")), ("qty", Value::Int(0))],
+        )
+        .unwrap();
+        let id = id_of(&made).unwrap();
+        let by_id = || vec![("id", Value::text(&id))];
+        let mut edit = by_id();
+        edit.extend([
+            ("title", Value::text("private")),
+            ("stage", Value::text("won")),
+            ("qty", Value::Int(1)),
+            ("won", Value::Bool(false)),
+        ]);
+        call(&d, &u, "deal.update", edit).unwrap();
+        let history = call(&d, &u, "deal.history", by_id()).unwrap().to_json();
+        assert_eq!(
+            history[0]["values"],
+            serde_json::json!({
+                "stage": {"before":"new", "after":"won"},
+                "qty": {"before":0, "after":1},
+                "won": {"after":false}
+            })
+        );
+        let agent = Principal::agent("u/agent", &["t.user"], &["t.user"]);
+        let masked = call(&d, &agent, "deal.history", by_id()).unwrap().to_json();
+        assert_eq!(masked[0]["values"], serde_json::json!({}));
+        let rows = store
+            .backend
+            .history(&obop_storage::HistoryQuery::of("deal", &id, 1))
+            .unwrap();
+        assert_eq!(
+            rows[0].changed["title"],
+            serde_json::json!({"t":"redacted"})
+        );
+        let change = &rows[0].changed["stage"];
+        let mut field = f("stage").select(&["new", "won"]);
+        assert!(visible_history_values(&field, change));
+        field.personal_data = true;
+        assert!(!visible_history_values(&field, change));
+        assert!(!visible_history_values(
+            &f("stage").select(&["unknown"]),
+            change
+        ));
+    }
+
+    #[test]
+    fn record_history_uses_the_caller_and_redacts_private_values() {
+        let (d, store, u) = setup_with_notes(FieldDef::new(
+            "notes",
+            "Private notes",
+            DataClass::ConfidentialHr,
+            true,
+            "t.user",
+        ));
+        let made = deal(&d, &u, vec![]).unwrap();
+        let id = id_of(&made).unwrap();
+        let by_id = || vec![("id", Value::text(&id))];
+        let mut edit = by_id();
+        edit.push(("notes", Value::text("private note")));
+        for _ in 0..2 {
+            call(&d, &u, "deal.update", edit.clone()).unwrap();
+        }
+        let answer = call(&d, &u, "deal.history", by_id()).unwrap().to_json();
+        assert_eq!(answer.as_array().unwrap().len(), 2);
+        assert_eq!(answer[0]["op"], "update");
+        assert_eq!(answer[0]["actor"], "u");
+        assert_eq!(answer[0]["surface"], "rest");
+        assert_eq!(answer[0]["changed"], serde_json::json!(["notes"]));
+        let stored = store
+            .backend
+            .history(&obop_storage::HistoryQuery::of("deal", &id, 20))
+            .unwrap();
+        assert_eq!(
+            stored[0].changed["notes"],
+            serde_json::json!({"t":"redacted"})
+        );
+        let mut next = by_id();
+        next.push(("after", Value::from_json(&answer[0]["seq"])));
+        let page = call(&d, &u, "deal.history", next).unwrap().to_json();
+        assert_eq!(page, serde_json::json!([answer[1]]));
+        let agent = Principal::agent("u/agent", &["t.user"], &["t.user"]);
+        let masked = call(&d, &agent, "deal.history", by_id()).unwrap().to_json();
+        assert_ne!(masked[0]["actor"], "u");
+        assert_eq!(masked[0]["changed"], serde_json::json!([]));
+        assert!(call(&d, &Principal::user("v", &[]), "deal.history", by_id()).is_err());
+        assert!(
+            call(
+                &d,
+                &u,
+                "deal.history",
+                vec![("id", Value::text(&id)), ("limit", Value::Int(201))]
+            )
+            .is_err()
+        );
+        call(&d, &u, "deal.delete", by_id()).unwrap();
+        assert!(call(&d, &u, "deal.history", by_id()).is_err());
+        let admin = Principal::user("root", &["platform.admin"]);
+        let deleted = call(&d, &admin, "deal.history", by_id()).unwrap().to_json();
+        assert_eq!(deleted[0]["op"], "delete");
     }
 
     fn rejects(r: Result<Value, String>, want: &str) {

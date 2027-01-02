@@ -29,6 +29,6 @@ A model can be marked `read_only = true` in its package file. Its records are th
 
 ## Limits
 
-Groups decide which models, fields and actions a person can use. Which records they see can be limited further by row rules, which an app declares per model (`[model.access]` in its package file). A model with no row rule shows every record to everyone who can read it. A row rule can also name groups (`see_all_group`) whose holders see every record. Apps that declare one include Expenses, Timesheets, leave requests in HR, Documents and Dashboards; CRM, Sales and Invoicing do not. A rule covers whole records, not single fields, and an administrator sees every record. A `visibility` field in an app such as Knowledge is a label, not a rule.
+Groups decide which models, fields and actions a person can use. Which records they see can be limited further by row rules, which an app declares per model (`[model.access]` in its package file). A model with no row rule shows every record to everyone who can read it. A row rule can also name groups (`see_all_group`) whose holders see every record. CRM, Sales and Invoicing restrict records by ownership and manager role. Order and invoice lines follow the parent. Shared catalogues and accounting books remain visible to the corresponding groups. In Knowledge, ordinary readers can see their own articles and those shared with the workspace or made public. Review unassigned records as a manager after upgrading.
 
 See [Create an agent token](/docs/agents/tokens/) and [Safety best practices](/docs/agents/safety/).

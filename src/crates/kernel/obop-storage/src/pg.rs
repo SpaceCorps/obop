@@ -332,6 +332,19 @@ impl Pg {
                     .map_err(e)
             }
             fn tx_get_clock(&mut self, model: &str, id: &str) -> Result<Option<Fields>> {
+                if let Some(spec) = self.typed.get(model) {
+                    // After a layout swap there is no document row to lock.
+                    // Never let a layout without stamp columns discard them.
+                    if let Some(key) = crate::sysfields::SYSTEM_KEYS
+                        .iter()
+                        .find(|key| spec.field(key).is_none())
+                    {
+                        return Err(format!("{model}: tracked layout lacks {key}"));
+                    }
+                    let row = crate::pg_typed::get(self.c, &spec, id, true).map_err(e_of)?;
+                    self.h.after_typed_lock();
+                    return Ok(row);
+                }
                 self.h.get_clock(self.c, model, id)
             }
             fn tx_now(&mut self) -> Result<i64> {

@@ -42,6 +42,10 @@ name = "Kestotilaus"
 plural = "Kestotilaukset"
 description = "Asiakkaan jatkuva tilaus yhdestä paketista"
 
+[labels.fi.model.subscriptions_subscription.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
+
 [labels.fi.model.subscriptions_subscription.guard]
 message = "Peruutettua kestotilausta ei voi muuttaa. Tee sen sijaan uusi kestotilaus."
 

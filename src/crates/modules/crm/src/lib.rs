@@ -15,7 +15,11 @@ pub fn module() -> Module {
                 description: "A prospective deal with a contact",
                 read_group: "crm.user",
                 write_group: "crm.user",
-                access: Option::None,
+                access: Some(obop_registry::Access {
+                    own: Some("salesperson"),
+                    see_all: vec!["crm.manager"],
+                    ..Default::default()
+                }),
                 fields: vec![
                     F::new(
                         "title",
@@ -209,6 +213,7 @@ pub fn seed(store: &Store) -> String {
         .insert(
             "lead",
             [
+                ("salesperson".to_string(), Value::text("dev-sales")),
                 ("title".to_string(), Value::text("Annual support contract")),
                 ("contact_name".to_string(), Value::text("Grace Example")),
                 (
@@ -255,7 +260,7 @@ mod tests {
         let (d, s) = (Dispatcher::new(), Store::new());
         register(&d, &s);
         let id = seed(&s);
-        let u = Principal::user("u", &["crm.user"]);
+        let u = Principal::user("dev-sales", &["crm.user"]);
         let i = Value::map([("id", Value::text(&id))]);
         d.call(Surface::Cli, &u, &mut Vault::new(), "lead.mark_won", &i)
             .unwrap();

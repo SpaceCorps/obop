@@ -26,7 +26,7 @@ Permissions, masking and approvals are applied for free, because they live in th
 | Bundled packages | 24 more (22 have an app page)                                                    | Plain package files (`<id>.toml`, in the `obop.toml` format) in the `packages/` directory, installed from the marketplace.            |
 | Your own         | Anything you write                                                               | Upload a file, or publish your own marketplace.                                                                                       |
 
-A package is one text file. It contains no code, so an administrator can install it at runtime. It can declare computed totals (in a small built-in expression language), numbered fields and actions that change other records. Further code tiers (CEL expressions, WebAssembly components) are planned but not built, so a package runs no code of its own and cannot declare calls to other systems. The [roadmap](/roadmap/) is honest about that.
+A package is a text manifest. It can declare computed totals, numbered fields and actions that change other records. An operator can approve a specific command to run an integer check in an isolated WebAssembly component or send selected fields to a remote app in a signed HTTPS request. Installing the manifest alone does not grant these permissions.
 
 ## Installing and removing
 

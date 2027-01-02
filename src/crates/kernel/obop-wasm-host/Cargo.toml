@@ -1,0 +1,28 @@
+[package]
+name = "obop-wasm-host"
+description = "Single-use Wasmtime host for obop extension components"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+# Keep the virtual workspace's single default `cargo run` target (obop).
+# This operator-built executable runs in a separate role, outside obop.
+autobins = false
+
+[[example]]
+name = "obop-wasm-host"
+path = "src/main.rs"
+test = true
+
+[dependencies]
+wasmtime.workspace = true
+
+[dev-dependencies]
+base64 = "0.22"
+wat = "1.254.2"
+
+[lints]
+workspace = true

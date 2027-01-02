@@ -428,6 +428,7 @@ pub struct Local {
     pub exe: std::path::PathBuf,
     pub data_dir: std::path::PathBuf,
     pub static_dir: Option<String>,
+    backups: Option<(std::path::PathBuf, String)>,
     children: Mutex<std::collections::HashMap<String, Server>>,
 }
 
@@ -455,8 +456,58 @@ impl Local {
             exe,
             data_dir,
             static_dir,
+            backups: None,
             children: Mutex::default(),
         }
+    }
+
+    pub fn with_backups(mut self, root: std::path::PathBuf, every: String) -> Self {
+        self.backups = Some((root, every));
+        self
+    }
+
+    // A name can be reused after deletion. Use a fresh directory and recovery key
+    // per instance, independent of the control plane's secrets and copy targets.
+    fn backup_settings(&self, instance: &str) -> Result<Vec<(String, String)>, String> {
+        use std::io::Write;
+        let Some((root, every)) = &self.backups else {
+            return Ok(vec![]);
+        };
+        // Preserve the link to the control plane record for a restore, and give
+        // a reprovisioning a fresh key without overwriting an earlier archive.
+        if instance.is_empty()
+            || !instance
+                .bytes()
+                .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+        {
+            return Err("invalid instance id for backups".into());
+        }
+        let id = format!("{instance}-{}", uuid::Uuid::now_v7());
+        let dir = root.join(&id);
+        std::fs::create_dir_all(root)
+            .map_err(|e| format!("cannot prepare instance backups: {e}"))?;
+        std::fs::create_dir(&dir)
+            .map_err(|e| format!("cannot create instance backup directory: {e}"))?;
+        let key = crate::sliplane::new_secret_key()?;
+        let key_path = self.data_dir.join(format!("backup-{id}.key"));
+        let mut options = std::fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.mode(0o600);
+        }
+        let mut file = options
+            .open(&key_path)
+            .map_err(|e| format!("cannot create instance backup key: {e}"))?;
+        file.write_all(key.as_bytes())
+            .and_then(|_| file.sync_all())
+            .map_err(|e| format!("cannot persist instance backup key: {e}"))?;
+        Ok(vec![
+            ("OBOP_BACKUP_KEY".into(), key),
+            ("OBOP_BACKUP_DIR".into(), dir.display().to_string()),
+            ("OBOP_BACKUP_SCHEDULE".into(), every.clone()),
+        ])
     }
 
     fn db_path(&self, slug: &str) -> std::path::PathBuf {
@@ -473,7 +524,15 @@ impl Local {
         // that inherited them would run a second scheduler into the same directory (D73).
         for own in [
             "OBOP_BACKUP_SCHEDULE",
+            "OBOP_BACKUP_DIR",
+            "OBOP_BACKUP_KEY",
+            "OBOP_BACKUP_KEY_PREVIOUS",
             "OBOP_BACKUP_COPY_DIR",
+            "OBOP_BACKUP_COPY_DELETE",
+            "OBOP_INSTANCE_BACKUP_DIR",
+            "OBOP_INSTANCE_BACKUP_SCHEDULE",
+            "OBOP_EXTENSION_GRANTS",
+            "OBOP_WASM_HOST",
             "OBOP_HOST_ID",
         ] {
             cmd.env_remove(own);
@@ -550,7 +609,7 @@ impl Provisioner for Local {
             .map_err(|e| e.to_string())?
             .port();
         let addr = format!("127.0.0.1:{port}");
-        let mut env = Vec::new();
+        let mut env = self.backup_settings(&spec.id)?;
         if !spec.update_token.is_empty() && !spec.control_url.is_empty() {
             env.push(("OBOP_UPDATE_TOKEN".to_string(), spec.update_token.clone()));
             env.push(("OBOP_UPDATE_URL".to_string(), spec.control_url.clone()));
@@ -608,4 +667,39 @@ impl Provisioner for Local {
         }
         Ok(())
     }
+}
+
+#[test]
+fn local_backup_keys_and_destinations_are_per_instance() {
+    use std::collections::BTreeMap;
+    let data = std::env::temp_dir().join(format!("obop-instance-backup-{}", uuid::Uuid::now_v7()));
+    std::fs::create_dir(&data).unwrap();
+    let local = Local::new("obop".into(), data.clone(), None);
+    assert!(local.backup_settings("a").unwrap().is_empty());
+    let local = local.with_backups(data.join("archives"), "24h".into());
+    let instance = |id| {
+        local
+            .backup_settings(id)
+            .unwrap()
+            .into_iter()
+            .collect::<BTreeMap<_, _>>()
+    };
+    let a = instance("tenant-a");
+    let b = instance("tenant-b");
+    assert!(a["OBOP_BACKUP_DIR"].contains("tenant-a-"));
+    assert!(local.backup_settings("../other").is_err());
+    assert!(a["OBOP_BACKUP_KEY"] != b["OBOP_BACKUP_KEY"]);
+    assert_ne!(a["OBOP_BACKUP_DIR"], b["OBOP_BACKUP_DIR"]);
+    for env in [a, b] {
+        let dir = std::path::Path::new(&env["OBOP_BACKUP_DIR"]);
+        let id = dir.file_name().unwrap().to_str().unwrap();
+        assert_eq!(env["OBOP_BACKUP_SCHEDULE"], "24h");
+        let path = data.join(format!("backup-{id}.key"));
+        let key = std::fs::read_to_string(&path).unwrap();
+        assert!(key.len() == 64 && key == env["OBOP_BACKUP_KEY"]);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(dir).unwrap();
+    }
+    std::fs::remove_dir(data.join("archives")).unwrap();
+    std::fs::remove_dir(data).unwrap();
 }

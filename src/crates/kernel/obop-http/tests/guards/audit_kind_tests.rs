@@ -92,7 +92,11 @@ const BUILT_FORMAT: &str = "{kind}_failed";
 
 /// Kinds that reach a writer through a constant, a `match` arm or a variable, with the file that
 /// holds the literal.
-const VIA: [(&str, &str); 17] = [
+const VIA: [(&str, &str); 21] = [
+    ("export_ready", "obop/src/business_export.rs"),
+    ("export_failed", "obop/src/business_export.rs"),
+    ("extension_succeeded", "kernel/obop-pkg/src/extensions.rs"),
+    ("extension_failed", "kernel/obop-pkg/src/extensions.rs"),
     ("plan_proposed", "kernel/obop-commands/src/plans.rs"),
     ("plan_approved", "kernel/obop-commands/src/plans.rs"),
     ("plan_rejected", "kernel/obop-commands/src/plans.rs"),

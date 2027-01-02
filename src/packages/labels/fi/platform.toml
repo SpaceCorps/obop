@@ -1359,3 +1359,52 @@ description = "status-komennon tulos, kun caller on annettu: kyseisen kutsujan k
 [labels.fi.model.route_owner.action.status]
 label = "Tila"
 description = "Vain luku: moduulien reittipuiden jokainen reitti omistajineen, viimeisten 28 päivän kutsut omistajittain (instanssi tai taustapalvelu) ja tieto siitä, puuttuuko avoimelta reitiltä osoitekohtainen raja. Anna id, jos haluat yhden reitin, ja caller, jos haluat yhden kutsujan kutsut. Reitti, jolla ei ole ollut kutsuja 28 päivään, on idle"
+
+[labels.fi.model.business]
+name = "Yritystietojen vienti"
+plural = "Yritystietojen viennit"
+description = "Yritystietojen yksityinen vienti henkilölle, jolla on api.export_owner-oikeus"
+
+[labels.fi.model.business.field.state]
+label = "Tila"
+description = "Käynnissä, valmis tai epäonnistunut"
+
+[labels.fi.model.business.field.expires_at]
+label = "Voimassaolo päättyy"
+description = "Latausmahdollisuuden päättymisaika UTC-ajassa"
+
+[labels.fi.model.business.field.chunks]
+label = "Osien määrä"
+description = "TAR-tiedoston osien lukumäärä"
+
+[labels.fi.model.business.field.part]
+label = "Osan numero"
+description = "Osan numero nollasta alkaen"
+
+[labels.fi.model.business.field.bytes]
+label = "Tiedoston koko"
+description = "TAR-tiedoston koko tavuina"
+
+[labels.fi.model.business.field.sha256]
+label = "SHA-256-tiiviste"
+description = "Koko TAR-tiedoston SHA-256-tiiviste"
+
+[labels.fi.model.business.field.data]
+label = "Osan sisältö"
+description = "Yksi osa base64-muodossa vain viennin pyytäjälle"
+
+[labels.fi.model.business.field.wait]
+label = "Odota valmistumista"
+description = "Odota viennin valmistumista tässä prosessissa"
+
+[labels.fi.model.business.action.export]
+label = "Aloita vienti"
+description = "Aloita yksityinen vienti uudessa istunnossa. Anna paikallisessa komentorivikutsussa wait=true"
+
+[labels.fi.model.business.action.status]
+label = "Tarkista tila"
+description = "Tarkista vienti tunnisteella siinä istunnossa, jossa vientiä pyydettiin"
+
+[labels.fi.model.business.action.download]
+label = "Lataa osa"
+description = "Lue osa valmiista TAR-tiedostosta tunnisteen ja nollasta alkavan osanumeron perusteella"

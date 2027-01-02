@@ -1549,6 +1549,7 @@ fn an_erasure_removes_the_values_from_the_history_and_says_so_without_values() {
                     ("phone".to_string(), Treat::Plain),
                 ]
                 .into(),
+                preserve_nulls: false,
                 keep_on_erase: ["stage".to_string()].into(),
                 retention_days: None,
             },

@@ -696,6 +696,13 @@ impl<'a> Tx<'a> {
         data.map(pg_fields).transpose()
     }
 
+    /// The typed SELECT FOR UPDATE does not return a clock. Read the
+    /// database clock on the next stamp, after the lock was acquired,
+    /// even if the same transaction previously locked another record.
+    pub(crate) fn after_typed_lock(&mut self) {
+        self.clock = None;
+    }
+
     /// `TxView::tx_now`: the clock of the last lock, or the database's if nothing was locked; at
     /// least a microsecond after the last answer.
     pub(crate) fn now(&mut self, c: &mut Client) -> Result<i64> {

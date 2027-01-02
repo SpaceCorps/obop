@@ -7,6 +7,10 @@ name = "Kundfaktura"
 plural = "Kundfakturor"
 description = "En kundfaktura; ingen åtgärd återställer en utfärdad faktura till utkast eller makulerar den"
 
+[labels.sv.model.invoice.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
+
 [labels.sv.model.invoice.guard]
 message = "En utfärdad eller makulerad faktura kan inte ändras."
 

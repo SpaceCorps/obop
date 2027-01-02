@@ -8,6 +8,10 @@ name = "Einsatz"
 plural = "Einsätze"
 description = "Ein Einsatz vor Ort bei einem Kunden"
 
+[labels.de.model.field_service_job.field.owner]
+label = "Verantwortliche Person"
+description = "Zuständig ist die zugeordnete Arbeitskraft, sofern sie verknüpft ist. Andernfalls gilt der Benutzername der Person, die den Eintrag angelegt hat."
+
 [labels.de.model.field_service_job.guard]
 message = "Ein unterschriebener, erledigter oder abgesagter Einsatz kann nicht geändert werden. Die Leitung des Außendienstes kann die Unterschrift eines unterschriebenen Einsatzes mit „Nach Unterschrift ändern“ entfernen; für einen erledigten planen Sie einen Folgeeinsatz."
 

@@ -44,14 +44,14 @@ Statusändringar är namngivna åtgärder. En åtgärd kan kräva en strängare 
 
 Alla anropar samma dispatcher, så behörighetskontroller, maskering och godkännanden är identiska.
 
-## Vad obop inte är (ännu)
+## Innan du tar obop i drift
 
-Tänk på det här innan du binder dig:
+Kontrollera behörigheter, lagring och inställningar för din installation.
 
-- Det finns inga kodnivåer utöver deklarativa paket (inga WebAssembly-komponenter och inga fjärrappar), så ett paket kör ingen egen kod och kan inte deklarera anrop till andra system, men det kan deklarera beräknade summor och åtgärder som ändrar andra poster i samma databas.
-- Bara vissa appar (till exempel Utlägg, Tidrapporter, ledighetsansökningar i Personal, Dokument och Instrumentpaneler) begränsar vilka poster en person ser. CRM, Försäljning och Fakturering gör det inte.
-- Säkerhetsloggen registrerar till exempel händelser för konton, inloggning, säkerhetsinställningar, moduler och signering, men är ingen historik över ändringar av affärsposter.
-- Det planerade exportjobbet för ett helt företags data är inte byggt. En lista kan exporteras som CSV från webbappen (upp till 20 000 poster), och `obop backup --plain` skriver databasens poster och uppladdade filer till en okrypterad fil (kortlivade värden som sessioner utelämnas; hemligheter förblir förseglade, men om du inte har satt `OBOP_SECRET_KEY` finns nyckeln som obop skapade för dem i filen).
-- Ett kontrollplan slår inte på schemalagda säkerhetskopior av de instanser det skapar (den som kör en instans själv kan slå på dem).
+- Paket kan begära att en WebAssembly-komponent kontrollerar ett heltal eller skicka valda fält till en extern app via en signerad HTTPS-webhook. Driftansvarig måste godkänna varje kommando för den aktuella paketversionen. Komponenten kräver en isolerad körmiljö.
+- I CRM, Försäljning och Fakturering styr ägare och chefsroller vem som ser posterna. Rader följer sin order eller faktura. Register och bokföring delas inom respektive roll. Tilldela äldre poster en ägare vid uppgraderingen.
+- Ändringshistoriken visar vem som ändrade vilka fält och när. Du behöver aktuell läsbehörighet för både posten och fältet. Historiken sparar och visar gamla och nya värden endast för lagrade valfält, ja/nej-fält och heltalsfält i klassen `none` utan personuppgifter. För övriga fält visas bara namnet. Agenter ser inga värden i historiken. Vanliga läsningar registreras inte. Kontohändelser visas separat i säkerhetsloggen.
+- En ägare med `api.export_owner` kan exportera poster och filer efter ny inloggning. Skydda arkivet. En lista kan exporteras som CSV med upp till 20 000 rader. Använd krypterade säkerhetskopior för återställning. `obop backup --plain` kan innehålla den genererade nyckeln om `OBOP_SECRET_KEY` saknas.
+- Kontrollplanet schemalägger dagliga säkerhetskopior när driftansvarig anger `OBOP_INSTANCE_BACKUP_DIR`. Använd beständig lagring, spara nycklarna separat och testa återställningen.
 
 [Färdplanen](/roadmap/) listar vad som är byggt och vad som inte är det.

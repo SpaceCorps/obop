@@ -1,6 +1,6 @@
 [module]
 id = "equipment"
-version = "0.2.2"
+version = "0.2.3"
 name = "Equipment"
 description = "The devices a company owns and who holds each one: numbered items in categories, handed to employees, taken back, repaired, retired or reported lost, with a history of who had each item and when. Receipts add the items bought on them, with their prices, for managers. Software tools show who has a seat and what the seats cost per month. Needs the Human Resources package."
 author = "SpaceCorps"
@@ -13,7 +13,7 @@ categories = ["productivity"]
 maturity = "beta"
 requires_core = "^0.2.2"
 home = "equipment_item"
-changelog = "0.2.2: the report of the items (Pivot) opens on what the devices of each person cost, per category; one filter shows only the items a person has, another the items without a price. 0.2.1: the filter and the message of an assigned item say Assigned, the word of the status, and the refusals of the actions are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.2.0: in the catalogue, with names in seven languages. 0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected; software tools with their seats and what they cost per month. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost."
+changelog = "0.2.2: the report of the items (Pivot) opens on what the devices of each person cost, per category; one filter shows only the items a person has, another the items without a price. 0.2.1: the filter and the message of an assigned item say Assigned, the word of the status, and the refusals of the actions are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.2.0: in the catalogue, with names in seven languages. 0.1.2: a history of who had each item and when, with the condition it came back in; a repaired item given to somebody else starts a new handover; receipts that add items with their prices, and a log of every price set or corrected; software tools with their seats and what they cost per month. 0.1.1: a new category's threshold is in the instance currency, not in euros, and a repaired item is not given back to an employee who has left: name another holder or put it back in stock. 0.1.0: categories with an asset threshold; items handed to employees, repaired, retired or lost. 0.2.3: Items and software tools remain shared with equipment users until a manager lists the logins in members. Handovers and seats follow their item or tool."
 
 [module.dependencies]
 hr = ">=0.2, <1"
@@ -129,6 +129,11 @@ description = "One device the company owns, numbered by obop, and who holds it"
 read_group = "equipment.user"
 write_group = "equipment.manager"
 
+  [model.access]
+  shared_with = "members"
+  public_field = "open_to_all"
+  see_all_group = ["equipment.manager", "equipment.approver"]
+
   [model.ui]
   title = "{number} {name}"
   subtitle = "{holder_id}"
@@ -188,6 +193,22 @@ write_group = "equipment.manager"
   [[model.ui.filter]]
   label = "No price"
   where = "price = null"
+
+  [[model.field]]
+  name = "members"
+  description = "Logins of people working on this record, separated by commas"
+  class = "internal"
+  personal_data = true
+
+  [[model.field]]
+  name = "open_to_all"
+  description = "Whether everyone with the app role may access this record"
+  class = "internal"
+  personal_data = true
+  kind = "bool"
+  computed = '!is_set(members)'
+  [model.field.ui]
+  hidden = true
 
   [[model.field]]
   name = "number"
@@ -676,6 +697,9 @@ description = "One handover of an item to an employee: who had it, from when to 
 read_group = "equipment.user"
 write_group = "equipment.user"
 
+  [model.access]
+  via = "item_id"
+
   [model.ui]
   title = "{item_id}"
   subtitle = "{employee_id}"
@@ -1087,6 +1111,11 @@ description = "Software the company pays for: the price for all its seats, how m
 read_group = "equipment.user"
 write_group = "equipment.manager"
 
+  [model.access]
+  shared_with = "members"
+  public_field = "open_to_all"
+  see_all_group = "equipment.manager"
+
   [model.ui]
   title = "{name}"
   subtitle = "{price_warning} | {vendor_id}"
@@ -1125,6 +1154,22 @@ write_group = "equipment.manager"
   [[model.ui.filter]]
   label = "Prices do not match"
   where = "price_difference != 0"
+
+  [[model.field]]
+  name = "members"
+  description = "Logins of people working on this record, separated by commas"
+  class = "internal"
+  personal_data = true
+
+  [[model.field]]
+  name = "open_to_all"
+  description = "Whether everyone with the app role may access this record"
+  class = "internal"
+  personal_data = true
+  kind = "bool"
+  computed = '!is_set(members)'
+  [model.field.ui]
+  hidden = true
 
   [[model.field]]
   name = "name"
@@ -1370,6 +1415,9 @@ name = "equipment_software_seat"
 description = "One employee's seat in a tool: what it costs per month, and from when to when"
 read_group = "equipment.user"
 write_group = "equipment.manager"
+
+  [model.access]
+  via = "tool_id"
 
   [model.ui]
   title = "{employee_id}"

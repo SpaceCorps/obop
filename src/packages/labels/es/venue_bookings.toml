@@ -23,6 +23,10 @@ name = "Reserva"
 plural = "Reservas"
 description = "Una reserva de un artista en un escenario en una fecha y hora."
 
+[labels.es.model.venue_bookings_booking.field.owner]
+label = "Responsable"
+description = "Nombre de usuario de la persona responsable. Por defecto, se asigna a quien crea el registro. Los responsables de gestión pueden reasignarlo."
+
 [labels.es.model.venue_bookings_booking.guard]
 message = "Una reserva realizada, cancelada o no presentada no se puede modificar. Usa una acción de deshacer para revertirla."
 

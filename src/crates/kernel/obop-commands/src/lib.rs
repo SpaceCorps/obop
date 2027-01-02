@@ -3,6 +3,7 @@
 //! with token scopes for agents), restores masked input tokens (D40), runs the handler and
 //! shapes the output through the masking policy.
 
+pub mod session;
 mod shared;
 pub use shared::Shared;
 mod agent_gate;
@@ -567,6 +568,7 @@ pub struct ModelInfo {
     pub can_bulk_upsert: bool,
     /// The caller may delete many records at once (D103).
     pub can_bulk_delete: bool,
+    pub can_history: bool,
     pub can_update: bool,
     pub can_delete: bool,
     pub labels: Texts,
@@ -1027,6 +1029,7 @@ impl Dispatcher {
                         .collect(),
                     actions,
                     read_only: m.def.ext.read_only,
+                    can_history: can("history") && m.def.is_generated_command("history"),
                     can_create: can("create"),
                     can_bulk_create: can("bulk_create"),
                     // A bulk write runs the guards of the single commands per row, so a model whose
@@ -1335,7 +1338,9 @@ impl Dispatcher {
                     "search" | "bulk_create" | "bulk_upsert" | "bulk_delete"
                 ),
                 actor,
-                writes: !reads && !matches!(command, "get" | "list" | "search"),
+                writes: !(reads
+                    || matches!(command, "get" | "list" | "search")
+                    || (generated && command == "history")),
                 generated,
                 document,
                 // Everything of a read-only model that is not a read is held to the publisher:
@@ -2075,6 +2080,27 @@ impl Dispatcher {
         if c.native {
             return self.plan_call(p, vault, id, input);
         }
+        if c.generated && c.id.ends_with(".history") {
+            // A module may protect records with extra guards beyond the registry rules.
+            let get = format!("{}.get", c.model);
+            if self.checked_by_its_module(&get)
+                || self
+                    .commands
+                    .read()
+                    .unwrap()
+                    .get(&get)
+                    .is_none_or(|r| !r.generated)
+            {
+                let key = store::id_of(input).map_err(CallError::Handler)?;
+                self.call(
+                    surface,
+                    p,
+                    vault,
+                    &get,
+                    &Value::Map([("id".into(), Value::Text(key))].into()),
+                )?;
+            }
+        }
         // A `_` input is the dispatcher's or a guard's own. A bulk command lets one it does not
         // know through unread, so a client's are dropped before anything looks at the call.
         let input = match input {
@@ -2175,6 +2201,25 @@ impl Dispatcher {
             )?;
             return Err(CallError::ApprovalRequired { plan_id });
         }
+        let channel = match surface {
+            Surface::Rest => "rest",
+            Surface::Mcp => "mcp",
+            Surface::Cli => "cli",
+        };
+        let mut ctx = obop_storage::ctx::current()
+            .unwrap_or_else(|| obop_storage::WriteCtx::new(account_of(&p.id), channel, id));
+        ctx.by = account_of(&p.id).to_owned();
+        // A worker or connector can dispatch through REST internally. Keep the
+        // originating route and request id of the enclosing write context.
+        if ctx.via.surface.is_empty() {
+            ctx.via.surface = channel.into();
+        }
+        ctx.via.command = id.into();
+        ctx.via.agent = p.kind == PrincipalKind::Agent;
+        if id.ends_with(".bulk_create") {
+            ctx = ctx.path("batch").batch(&uuid::Uuid::now_v7().to_string());
+        }
+        let _write_scope = obop_storage::ctx::scope(ctx);
         self.run(&c, p, vault, input, pre)
     }
 
@@ -2404,6 +2449,12 @@ impl Dispatcher {
         // A refusal is read against everything the caller sent, also the fields that go to an
         // action below and so leave the input of the update.
         let asked = (!pre.is_empty()).then(|| input.clone());
+        let _transition = (c.transition.is_some() || !pre.is_empty()).then(|| {
+            let ctx = obop_storage::ctx::current_or_system();
+            store::id_of(&input)
+                .ok()
+                .map(|id| obop_storage::ctx::scope(ctx.primary(c.model, &id)))
+        });
         let steps = self.steps_of(c, p, &mut input, pre);
         // An `update` whose handler a module wrote by hand knows nothing of the actions and
         // writes the store itself, so nothing can share a unit with it, and whichever of the
@@ -2434,7 +2485,7 @@ impl Dispatcher {
             .iter()
             .map(|(_, o)| o.clone())
             .collect();
-        if !observers.is_empty() {
+        if !(observers.is_empty() || c.generated && c.id.ends_with(".history")) {
             // Never a secret or a value shown once: an observer may forward what it sees (U46).
             let fields = self
                 .models
@@ -2450,6 +2501,19 @@ impl Dispatcher {
         }
         let mut denied = Vec::new();
         let value = match out {
+            // The history handler filters fields and typed changes. Agents receive names only.
+            Value::List(mut entries) if c.generated && c.id.ends_with(".history") => {
+                if p.kind == PrincipalKind::Agent {
+                    for entry in &mut entries {
+                        if let Value::Map(row) = entry
+                            && let Some(Value::Text(actor)) = row.get_mut("actor")
+                        {
+                            *actor = vault.mask("actor", &c.id, actor);
+                        }
+                    }
+                }
+                Value::List(entries)
+            }
             // `search`: shape the rows, keep the envelope.
             Value::Map(mut m) if c.envelope => {
                 if let Some(rows) = m.remove("rows") {

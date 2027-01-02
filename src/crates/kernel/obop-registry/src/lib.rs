@@ -568,8 +568,8 @@ impl ModelDef {
     }
 
     /// Whether the platform keeps the change history of this model and so offers the generated
-    /// command `history`: the command layer has switched it on (`ext.history.enabled`; none does
-    /// yet), the package did not turn it off, and the model has no action of its own called
+    /// command `history`: the command layer has switched it on (`ext.history.enabled`),
+    /// the package did not turn it off, and the model has no action of its own called
     /// `history` (a package installed before the name was taken keeps its action, and so has no
     /// generated command of that name).
     pub fn history_on(&self) -> bool {

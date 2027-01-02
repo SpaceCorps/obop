@@ -8,6 +8,14 @@ name = "Página"
 plural = "Páginas"
 description = "Una página del sitio web"
 
+[labels.es.model.website_page.field.owner]
+label = "Responsable"
+description = "Nombre de usuario de la persona responsable. Por defecto, se asigna a quien crea el registro. Los responsables de gestión pueden reasignarlo."
+
+[labels.es.model.website_page.field.open_to_all]
+label = "Abierto a todos"
+description = "¿Pueden acceder a este registro todas las personas con el rol correspondiente en la aplicación?"
+
 [labels.es.model.website_page.guard]
 message = "Una página archivada queda retirada para siempre. Crea una página nueva para sustituirla."
 
@@ -99,6 +107,14 @@ description = "Indica si el enlace se abre en una ventana nueva"
 name = "Entrada de blog"
 plural = "Entradas de blog"
 description = "Una entrada de blog"
+
+[labels.es.model.website_blog_post.field.owner]
+label = "Responsable"
+description = "Nombre de usuario de la persona responsable. Por defecto, se asigna a quien crea el registro. Los responsables de gestión pueden reasignarlo."
+
+[labels.es.model.website_blog_post.field.open_to_all]
+label = "Abierto a todos"
+description = "¿Pueden acceder a este registro todas las personas con el rol correspondiente en la aplicación?"
 
 [labels.es.model.website_blog_post.guard]
 message = "Una entrada archivada queda retirada para siempre. Escribe una entrada nueva para sustituirla."
@@ -203,6 +219,10 @@ description = "Estado de gestión: nuevo, atendido, spam"
 new = "Nuevo"
 handled = "Atendido"
 spam = "Spam"
+
+[labels.es.model.website_form_submission.field.owner]
+label = "Responsable"
+description = "Nombre de usuario de la persona responsable. Por defecto, se asigna a quien crea el registro. Los responsables de gestión pueden reasignarlo."
 
 [labels.es.model.website_form_submission.action.handle]
 label = "Atender"

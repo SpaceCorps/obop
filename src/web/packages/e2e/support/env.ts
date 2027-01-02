@@ -180,6 +180,8 @@ export const users = {
     password: "e2e cora password 1",
     groups: "base.user,crm.user,connectors.user",
   },
+  // A direct grant for the private business export. Deliberately not an administrator.
+  vera: { name: "vera", password: "e2e vera password 1", groups: "base.user,api.export_owner" },
 } as const;
 export type UserName = keyof typeof users;
 

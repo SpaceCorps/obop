@@ -5,6 +5,38 @@ import { expect, test } from "../support/fixtures.ts";
 // price; Confirm makes the draft invoice, which the order links to. Losing a deal asks for why.
 
 test.describe("CRM to Sales", () => {
+  test("lead history shows stage changes to the owner and omits private text", async ({
+    page,
+    api,
+    signIn,
+    uid,
+  }) => {
+    const original = uid("Old offer");
+    const lead = await api.create("sam", "lead", { title: original });
+    await api.run("sam", "lead.update", { id: lead.id, title: uid("Revised offer") });
+    await api.run("sam", "lead.qualify", { id: lead.id });
+    const hidden = await api.post("/api/lead/history", { id: lead.id }, await api.token("dana"));
+    expect(hidden.status).not.toBe(200);
+    expect(JSON.stringify(hidden.json)).not.toContain(original);
+    const events = await api.run("sam", "lead.history", { id: lead.id });
+    expect(events[0]).toMatchObject({
+      actor: "sam",
+      changed: ["stage"],
+      values: { stage: { before: "new", after: "qualified" } },
+    });
+    expect(events[1]).toMatchObject({ op: "update", actor: "sam", changed: ["title"] });
+    expect(JSON.stringify(events)).not.toContain(original);
+    await signIn("sam", `/crm/lead?id=${lead.id}`);
+    const toggle = page.getByRole("button", { name: "Change history" });
+    await toggle.click();
+    const history = page.locator(".fsec").filter({ has: toggle });
+    await expect(history.locator("time")).toHaveCount(3);
+    await expect(history).toContainText(/new\s*→\s*qualified/i);
+    await expect(history).toContainText("sam");
+    await expect(history).toContainText("Updated");
+    await expect(history).not.toContainText(original);
+  });
+
   test("an opportunity becomes a quotation, then a confirmed order with its invoice", async ({
     page,
     api,

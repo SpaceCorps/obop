@@ -53,6 +53,14 @@ planned = "Geplant"
 active = "Aktiv"
 done = "Abgeschlossen"
 
+[labels.de.model.projects_project.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
+
+[labels.de.model.projects_project.field.members]
+label = "Mitwirkende"
+description = "Benutzernamen der Personen, die an diesem Eintrag arbeiten, durch Kommas getrennt"
+
 [labels.de.model.projects_project.action.start]
 label = "Starten"
 description = "Ein geplantes Projekt auf aktiv setzen"

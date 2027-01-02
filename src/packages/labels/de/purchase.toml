@@ -37,6 +37,10 @@ name = "Bestellung"
 plural = "Bestellungen"
 description = "Eine Aufforderung an einen Lieferanten, Waren oder Dienstleistungen zu liefern"
 
+[labels.de.model.purchase_order.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
+
 [labels.de.model.purchase_order.guard]
 message = "Eine bestätigte, gelieferte oder stornierte Bestellung kann nicht geändert werden, außer Notizen, erwartetem Eingang und Wareneingangsort."
 

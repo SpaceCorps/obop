@@ -227,6 +227,14 @@ impl App {
         // The module record lists the providers the runtime has, as the commands that
         // `::connectors::register` bound offer them (the same list for the stock build).
         let mut modules = own_modules();
+        crate::business_export::register(
+            &d,
+            &store,
+            modules
+                .iter()
+                .find(|m| m.id == "platform")
+                .expect("built-in platform"),
+        );
         for m in modules.iter_mut().filter(|m| m.id == "connectors") {
             ::connectors::meta::offer_providers(m, connectors.providers());
         }

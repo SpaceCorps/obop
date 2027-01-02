@@ -6,6 +6,7 @@ pub mod brand;
 pub use obop_pkg_catalog::{check, files, marketplace, resolve};
 pub use obop_pkg_manifest::{describe, manifest, migrate, semver, spdx};
 pub mod devices;
+mod extensions;
 pub mod installer;
 mod route_owner;
 pub mod service_accounts;

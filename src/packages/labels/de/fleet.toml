@@ -61,6 +61,10 @@ in_service = "Im Einsatz"
 maintenance = "Wartung"
 retired = "Ausgemustert"
 
+[labels.de.model.fleet_vehicle.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
+
 [labels.de.model.fleet_vehicle.action.dispatch]
 label = "Einsetzen"
 description = "Ein verfügbares Fahrzeug einsetzen"
@@ -105,6 +109,10 @@ description = "Fahrerstatus: aktiv, gesperrt"
 [labels.de.model.fleet_vehicle_driver.field.state.options]
 active = "Aktiv"
 suspended = "Gesperrt"
+
+[labels.de.model.fleet_vehicle_driver.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
 
 [labels.de.model.fleet_vehicle_driver.action.suspend]
 label = "Sperren"

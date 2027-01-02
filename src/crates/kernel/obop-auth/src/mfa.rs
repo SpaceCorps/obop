@@ -849,6 +849,7 @@ impl MfaApi for Auth {
             "limited": p.mfa_limited,
             "password_change_required": u["must_change_password"].as_bool() == Some(true),
             "is_admin": p.groups.contains(ADMIN_GROUP),
+            "can_export_business": p.is_person() && p.holds_directly("api.export_owner"),
             "require_admins": self.require_mfa_for_admins().map_err(MfaError::Unavailable)?,
             "require_all": self.require_mfa_for_all().map_err(MfaError::Unavailable)?,
         }))

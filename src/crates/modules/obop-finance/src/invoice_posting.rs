@@ -887,6 +887,21 @@ pub fn currency_refusal(lang: Option<&str>, journal: Option<&str>, c: &str, home
     }
 }
 
+/// Accounting's ledger includes all posted invoices. Drafts and cancellations
+/// are private to the invoicing team member responsible for that document.
+fn check_booking_access(
+    d: &Dispatcher,
+    store: &Store,
+    actor: &Actor,
+    key: &str,
+) -> Result<(), String> {
+    let (id, invoice) = invoice_of(&*store.backend(), key)?;
+    if text(&invoice, "state") != "posted" && !d.record_visible(store, actor, "invoice", &id) {
+        return Err(format!("no invoice {key:?} (give its id or number)"));
+    }
+    Ok(())
+}
+
 /// The plan of `create_move` for a caller: needs the group; defaults from the booking settings.
 pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
     if !p.allows(GROUP) {
@@ -895,6 +910,7 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
         ));
     }
     let b = env.store.backend();
+    check_booking_access(env.d, env.store, &Actor::of(p), &i.invoice)?;
     let mut s = company_settings::section(&*b, SECTION)?;
     // The VAT account of the settings goes with the settings' tax: another tax named by the
     // caller books on its own account.
@@ -1183,8 +1199,8 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
             Ok(Value::Map(out.into_iter().map(|(k, v)| (k.to_string(), v)).collect()))
         }),
     );
-    let st = store.clone();
-    d.register(
+    let (weak, st) = (Arc::downgrade(d), store.clone());
+    d.register_with_actor(
         &m,
         MODEL,
         "get",
@@ -1197,6 +1213,8 @@ pub fn register(d: &Arc<Dispatcher>, store: &Store) {
                 _ => String::new(),
             };
             let b = st.backend();
+            let d = weak.upgrade().ok_or("the dispatcher is gone")?;
+            check_booking_access(&d, &st, &Actor::from_input(input), &key)?;
             let (iid, _) = invoice_of(&*b, &key)?;
             let mut out = vec![("id", Value::text(&iid)), ("invoice_id", Value::text(&iid))];
             // A credit note's entry is the one made with the credit.

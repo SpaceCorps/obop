@@ -1,6 +1,6 @@
 [module]
 id = "projects"
-version = "0.6.3"
+version = "0.6.4"
 name = "Projects"
 description = "Projects, milestones and tasks with assignees, deadlines and status flows. A project shows its progress, the share of its tasks that are done, and the time estimated for them."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["projects", "tasks", "milestones"]
 categories = ["services", "productivity"]
 maturity = "beta"
 requires_core = "^0.2.2"
-changelog = "Refused since 0.6.3: a project whose deadline is before its start. Refused since 0.5.1: a task added to a project that is done (pick an open project). 0.6.3: Finish on a project asks first; the lists of projects and tasks start with the deadline, the progress and the assignee. 0.6.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.6.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.6.0: a project can name its customer and its hourly rate, and Bill time on a project turns its approved, billable time into a draft invoice for that customer at that rate (one line per entry or per task). The app opens on Projects, which show their progress as a percentage and their estimate as a duration, with their milestones and tasks inside. A task picks only milestones of its own project, can be completed straight from To do, and a done or cancelled task can be reopened; a reached or missed milestone can be set back to pending."
+changelog = "Refused since 0.6.3: a project whose deadline is before its start. Refused since 0.5.1: a task added to a project that is done (pick an open project). 0.6.3: Finish on a project asks first; the lists of projects and tasks start with the deadline, the progress and the assignee. 0.6.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.6.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.6.0: a project can name its customer and its hourly rate, and Bill time on a project turns its approved, billable time into a draft invoice for that customer at that rate (one line per entry or per task). The app opens on Projects, which show their progress as a percentage and their estimate as a duration, with their milestones and tasks inside. A task picks only milestones of its own project, can be completed straight from To do, and a done or cancelled task can be reopened; a reached or missed milestone can be set back to pending. 0.6.4: Managers can see all records. Assign owner logins to existing records before ordinary users can see them. Add team logins to members to share a record and its children."
 home = "projects_project"
 
 [module.dependencies]
@@ -23,6 +23,11 @@ name = "projects_project"
 description = "A body of work with a goal"
 read_group = "projects.user"
 write_group = "projects.manager"
+
+  [model.access]
+  own = "owner"
+  see_all_group = "projects.manager"
+  shared_with = "members"
 
   [model.ui]
   title = "{code} {name} | {name}"
@@ -50,6 +55,19 @@ write_group = "projects.manager"
   key = "ends_after_start"
   expr = "!is_set(start_on) || !is_set(deadline) || deadline >= start_on"
   message = "The deadline is before the start: set a deadline on or after the first day"
+
+  [[model.field]]
+  name = "owner"
+  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  class = "internal"
+  personal_data = true
+  default = "$user"
+
+  [[model.field]]
+  name = "members"
+  description = "Logins of people working on this record, separated by commas"
+  class = "internal"
+  personal_data = true
 
   [[model.field]]
   name = "name"
@@ -170,6 +188,9 @@ description = "A checkpoint in a project"
 read_group = "projects.user"
 write_group = "projects.manager"
 
+  [model.access]
+  via = "project_id"
+
   [model.ui]
   title = "{name}"
   subtitle = "{project_id}"
@@ -263,6 +284,11 @@ description = "A unit of work inside a project"
 read_group = "projects.user"
 write_group = "projects.user"
 
+  [model.access]
+  via = "project_id"
+  own = "assignee"
+  see_all_group = "projects.manager"
+
   [model.ui]
   title = "{title}"
   subtitle = "{project_id}"
@@ -308,7 +334,8 @@ write_group = "projects.user"
 
   [[model.field]]
   name = "assignee"
-  description = "Name of the person responsible"
+  description = "Login of the person responsible, who can see this task even without a project"
+  default = "$user"
   class = "internal"
   personal_data = true
 

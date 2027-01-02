@@ -1359,3 +1359,52 @@ description = "Resultat av status när caller anges: den anroparens anrop de sen
 [labels.sv.model.route_owner.action.status]
 label = "Status"
 description = "Bara läsning: varje rutt i modulernas rutträd med sin ägare, sina anrop de senaste 28 dagarna per ägare (instansen eller uppströmstjänsten) och om en öppen rutt saknar gräns per adress. Med id för en rutt, med caller för en anropares anrop. En rutt utan anrop på 28 dagar är idle"
+
+[labels.sv.model.business]
+name = "Företagsexport"
+plural = "Företagsexporter"
+description = "Privat export av företagets uppgifter för den som har behörigheten api.export_owner"
+
+[labels.sv.model.business.field.state]
+label = "Exportstatus"
+description = "Pågår, klar eller misslyckad"
+
+[labels.sv.model.business.field.expires_at]
+label = "Giltig till"
+description = "Tidpunkt i UTC då nedladdningen upphör att vara tillgänglig"
+
+[labels.sv.model.business.field.chunks]
+label = "Antal delar"
+description = "Antalet delar i TAR-filen"
+
+[labels.sv.model.business.field.part]
+label = "Delnummer"
+description = "Delens nummer, räknat från noll"
+
+[labels.sv.model.business.field.bytes]
+label = "Filstorlek"
+description = "TAR-filens storlek i byte"
+
+[labels.sv.model.business.field.sha256]
+label = "SHA-256-kontrollsumma"
+description = "SHA-256-kontrollsumman för hela TAR-filen"
+
+[labels.sv.model.business.field.data]
+label = "Delens innehåll"
+description = "En del i base64, endast för den som begärde exporten"
+
+[labels.sv.model.business.field.wait]
+label = "Vänta tills exporten är klar"
+description = "Vänta i den här processen tills exporten är klar"
+
+[labels.sv.model.business.action.export]
+label = "Starta export"
+description = "Starta en privat export med en ny session. Ange wait=true vid ett lokalt anrop från kommandoraden"
+
+[labels.sv.model.business.action.status]
+label = "Kontrollera export"
+description = "Kontrollera exporten med dess id i den session där den begärdes"
+
+[labels.sv.model.business.action.download]
+label = "Ladda ned en del"
+description = "Läs en del av den färdiga TAR-filen med hjälp av id och delnummer, räknat från noll"

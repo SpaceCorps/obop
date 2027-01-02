@@ -460,6 +460,8 @@ pub struct Config {
     /// operator sets it (OBOP_INSTANCE_BACKUP_DIR on the control plane). Creating the volume is
     /// the operator's step: the provisioner passes the path and does not make storage.
     pub backup_dir: Option<String>,
+    /// An independent timer for each service with durable storage. "off" disables it.
+    pub backup_schedule: String,
     /// How often to ask Sliplane whether the service is live, and how long to wait.
     pub poll: std::time::Duration,
     pub timeout: std::time::Duration,
@@ -571,6 +573,19 @@ impl Sliplane {
     pub fn with_health(mut self, health: Arc<dyn Health>) -> Self {
         self.health = health;
         self
+    }
+
+    // A managed service has its own persistent mount and its own OBOP_SECRET_KEY.
+    // Reuse the instance key on upgrade. Never put a backup key in process arguments.
+    fn backup_env(&self, args: &mut Vec<String>) {
+        if let Some(dir) = &self.cfg.backup_dir {
+            args.extend([
+                "--env".into(),
+                format!("OBOP_BACKUP_DIR={dir}"),
+                "--env".into(),
+                format!("OBOP_BACKUP_SCHEDULE={}", self.cfg.backup_schedule),
+            ]);
+        }
     }
 
     fn service_name(slug: &str) -> String {
@@ -744,9 +759,7 @@ impl Sliplane {
         upd.extend(["--env".into(), "OBOP_AUTO_MIGRATE=1".into()]);
         // Instances created before the control plane knew its backup directory get it with the
         // next upgrade (D73): merged in like the line above, so nothing else is replaced.
-        if let Some(d) = &self.cfg.backup_dir {
-            upd.extend(["--env".into(), format!("OBOP_BACKUP_DIR={d}")]);
-        }
+        self.backup_env(&mut upd);
         // The secrets go beside the arguments, never among them (D117).
         let mut secrets: Vec<Secret> = Vec::new();
         for (k, v, secret) in vars {
@@ -812,7 +825,7 @@ impl Sliplane {
 }
 
 /// 32 random bytes as 64 hex digits, for `OBOP_SECRET_KEY`.
-fn new_secret_key() -> Result<String, String> {
+pub(crate) fn new_secret_key() -> Result<String, String> {
     let mut b = [0u8; 32];
     getrandom::fill(&mut b).map_err(|e| format!("no operating system randomness: {e}"))?;
     Ok(b.iter().map(|x| format!("{x:02x}")).collect())
@@ -879,9 +892,7 @@ impl Provisioner for Sliplane {
             if let Some(m) = &self.cfg.marketplace_url {
                 args.extend(["--env".into(), format!("OBOP_MARKETPLACE_URL={m}")]);
             }
-            if let Some(d) = &self.cfg.backup_dir {
-                args.extend(["--env".into(), format!("OBOP_BACKUP_DIR={d}")]);
-            }
+            self.backup_env(&mut args);
             // D63: the instance may ask this control plane to upgrade it (and nothing else)
             // with its own token, which is a secret like the key above.
             if !spec.update_token.is_empty() && !spec.control_url.is_empty() {
@@ -1306,6 +1317,7 @@ mod tests {
             source,
             marketplace_url: None,
             backup_dir: None,
+            backup_schedule: "24h".into(),
             poll: std::time::Duration::ZERO,
             timeout: std::time::Duration::from_secs(5),
             check_reachable: false,
@@ -1710,7 +1722,8 @@ mod tests {
             .unwrap();
         let args = runner.calls.lock().unwrap()[0].join(" ");
         assert!(
-            args.contains("--env OBOP_BACKUP_DIR=/data/backups"),
+            args.contains("--env OBOP_BACKUP_DIR=/data/backups")
+                && args.contains("--env OBOP_BACKUP_SCHEDULE=24h"),
             "{args}"
         );
         assert!(args.contains(
@@ -2145,12 +2158,14 @@ mod tests {
         ]);
         let mut c = cfg(Source::Image("ghcr.io/spacecorps/obop:old".into()));
         c.backup_dir = Some("/data/backups".into());
+        c.backup_schedule = "90m".into();
         let s = Sliplane::new(c, runner.clone(), Arc::new(FakeCell::default()))
             .with_health(Arc::new(Healthy(Mutex::default(), Ok(()))));
         s.upgrade("acme", "service_9", IMG, &|_| {}).unwrap();
         let update = runner.calls.lock().unwrap()[1].join(" ");
         assert!(
-            update.contains("--env OBOP_BACKUP_DIR=/data/backups"),
+            update.contains("--env OBOP_BACKUP_DIR=/data/backups")
+                && update.contains("--env OBOP_BACKUP_SCHEDULE=90m"),
             "{update}"
         );
         assert!(update.contains("--merge-env") && !update.contains("--replace-env"));
@@ -2174,7 +2189,7 @@ mod tests {
         assert!(
             !runner2.calls.lock().unwrap()[1]
                 .join(" ")
-                .contains("OBOP_BACKUP_DIR")
+                .contains("OBOP_BACKUP_")
         );
     }
 

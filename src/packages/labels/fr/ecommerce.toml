@@ -208,6 +208,10 @@ name = "Commande en ligne"
 plural = "Commandes en ligne"
 description = "Une commande passée en ligne"
 
+[labels.fr.model.ecommerce_order.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."
+
 [labels.fr.model.ecommerce_order.guard]
 message = "Une commande livrée, annulée ou remboursée ne peut pas être modifiée, sauf son contact et son numéro de suivi."
 

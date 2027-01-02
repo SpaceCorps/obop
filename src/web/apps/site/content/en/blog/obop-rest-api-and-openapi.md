@@ -56,7 +56,7 @@ Three commands write many records at once: `bulk_create`, `bulk_upsert` and `bul
 - `idempotency_key` makes a repeated call return the first answer for 24 hours instead of creating the rows again.
 - `source` notes which source id each created record came from, so a second import skips what exists.
 
-Every row gets the same checks as the single command, so a bulk call is refused wherever the single write is. A person may start 12 `bulk_create` calls a minute by default, set with `OBOP_BULK_PER_MINUTE`, and the limit answers 429 with `Retry-After: 60`. History and the security log get one entry per changed record with field names and never values. Bulk upsert does not write a row whose fields already equal the stored ones.
+Every row gets the same checks as the single command, so a bulk call is refused wherever the single write is. A person may start 12 `bulk_create` calls a minute by default, set with `OBOP_BULK_PER_MINUTE`, and the limit answers 429 with `Retry-After: 60`. The security log lists field names for each changed record. Tracked records also get a [history entry](/docs/reference/rest-api/) that can include permitted old and new values. Bulk upsert does not write a row whose fields already equal the stored ones.
 
 ## What is the OpenAPI document?
 

@@ -150,6 +150,8 @@ pub const USAGE: &str = "usage: obop <command>
                                                 vouch for it. --structure-only checks a sealed file without a key (integrity, not
                                                 authenticity). --canary TEXT fails if the text is in a sealed file as stored, and always
                                                 for a plain backup (nothing is hidden in it)
+  business export --output PATH.tar [--wait]    save a private, unencrypted archive with a recent personal session and api.export_owner
+  business verify PATH.tar                      verify the file digests offline, without extracting anything
   restore --db URL --from FILE [--force] [--dry-run] [--allow-plain]
                                                 restore into an empty database (--force replaces what is there); a sealed backup
                                                 needs its key (exit 3, restore_key_required, and nothing is written, not even the

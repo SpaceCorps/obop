@@ -1359,3 +1359,52 @@ description = "Resultado de status si se indica caller: las llamadas de ese prog
 [labels.es.model.route_owner.action.status]
 label = "Estado"
 description = "Solo lectura: cada ruta de los árboles de rutas de los módulos con su propietario, sus llamadas de los últimos 28 días por propietario (la instancia o el servicio externo) y si una ruta abierta no tiene límite por dirección. Indica id para una sola ruta y caller para las llamadas de un programa. Una ruta sin llamadas en 28 días aparece como idle"
+
+[labels.es.model.business]
+name = "Exportación de la empresa"
+plural = "Exportaciones de la empresa"
+description = "Exportación privada de los datos de la empresa para la persona con el permiso api.export_owner"
+
+[labels.es.model.business.field.state]
+label = "Estado"
+description = "En curso, lista o fallida"
+
+[labels.es.model.business.field.expires_at]
+label = "Caducidad"
+description = "Hora de caducidad de la descarga en UTC"
+
+[labels.es.model.business.field.chunks]
+label = "Número de partes"
+description = "Cantidad de partes del archivo TAR"
+
+[labels.es.model.business.field.part]
+label = "Número de parte"
+description = "Número de la parte, empezando por cero"
+
+[labels.es.model.business.field.bytes]
+label = "Tamaño del archivo"
+description = "Tamaño del archivo TAR en bytes"
+
+[labels.es.model.business.field.sha256]
+label = "Suma de comprobación SHA-256"
+description = "Suma de comprobación SHA-256 del archivo TAR completo"
+
+[labels.es.model.business.field.data]
+label = "Contenido de la parte"
+description = "Una parte en base64, solo para quien solicitó la exportación"
+
+[labels.es.model.business.field.wait]
+label = "Esperar a que termine"
+description = "Esperar en este proceso hasta que termine la exportación"
+
+[labels.es.model.business.action.export]
+label = "Iniciar exportación"
+description = "Iniciar una exportación privada con una sesión nueva. Para una llamada local desde la línea de comandos, indicar wait=true"
+
+[labels.es.model.business.action.status]
+label = "Consultar estado"
+description = "Consultar la exportación por su identificador en la sesión en la que se solicitó"
+
+[labels.es.model.business.action.download]
+label = "Descargar una parte"
+description = "Leer una parte del archivo TAR listo mediante el identificador y el número de parte, empezando por cero"
