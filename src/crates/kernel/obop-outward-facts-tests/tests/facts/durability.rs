@@ -113,8 +113,7 @@ fn a_record_written_before_a_blocking_call_survives_a_killed_process() {
     assert_eq!(stored.len(), 1, "the claim is there after the restart");
     assert_eq!(stored[0].1["key"], "invoice-1");
 
-    let module = claims();
-    ensure_unique_indexes(&*backend, "probe", &module.models);
+    // Nothing here makes the unique index again: what refuses is what the killed process left.
     let second = backend.insert("probe_claim", "a-second-claim", &claim_of("invoice-1"));
     assert!(second.is_err(), "a second claim of one record is refused");
     backend
