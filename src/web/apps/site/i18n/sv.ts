@@ -225,7 +225,7 @@ export const sv: Messages = {
     openPoints: [
       {
         title: "Prova utan egen server",
-        body: "Prova obop gratis på en server hos SpaceCorps: en provinstans utan kort som raderas när provperioden är slut. Den är till för att prova obop, inte för riktiga uppgifter. Betald hosting på dedikerade servrar är planerad och erbjuds inte ännu.",
+        body: "Prova obop gratis på en server hos SpaceCorps: en provinstans utan kort som raderas när provperioden är slut. Den är till för att prova obop, inte för riktiga uppgifter. Betald hosting på delade och dedikerade virtuella maskiner är planerad och erbjuds inte ännu.",
       },
       {
         title: "Egen drift",
@@ -237,9 +237,9 @@ export const sv: Messages = {
       },
     ],
     pricingTitle: "Gratis att använda. Hosting planeras.",
-    pricingSub: `obop är gratis och öppen källkod: kör det själv på din egen server. Vill du hellre slippa det planerar vi dedikerad hosting från ${eur(HOSTING.servers[0].eur)} i månaden. Inget debiteras i dag.`,
+    pricingSub: `Planerade månadspriser från ${eur(HOSTING.servers[0].sharedEur)} för en delad virtuell maskin och ${eur(HOSTING.servers[0].eur)} för en dedikerad.`,
     pricingFine:
-      "Planerade priser per server och månad, exklusive moms. Hosting varken erbjuds eller debiteras ännu.",
+      "Planerade priser per instans och månad, exklusive moms. Hosting varken erbjuds eller debiteras ännu.",
     pricingCta: "Se de planerade hostingpriserna",
     faqTitle: "Frågor",
     faq: [
@@ -253,7 +253,7 @@ export const sv: Messages = {
       },
       {
         q: "Vad kostar det?",
-        a: `obop är gratis att använda och köra själv. Dedikerad hosting på en egen server är planerad från ${eur(HOSTING.servers[0].eur)} i månaden, plus ${eur(HOSTING.extraStorage.eur)} för varje extra ${HOSTING.extraStorage.blockGb} GB lagring, men tjänsten varken erbjuds eller debiteras ännu och priserna kan ändras.`,
+        a: `Båda alternativen kör obop och PostgreSQL. Planerade månadspriser från ${eur(HOSTING.servers[0].sharedEur)} för en delad virtuell maskin och ${eur(HOSTING.servers[0].eur)} för en dedikerad. Alla planer inkluderar ${HOSTING.servers[0].storageGb} GB NVMe-lagring. Varje extra ${HOSTING.extraStorage.blockGb} GB kostar ${eur(HOSTING.extraStorage.eur)} per månad exklusive moms.`,
       },
       {
         q: "Var finns mina data?",
@@ -297,6 +297,10 @@ export const sv: Messages = {
     hosted: "Drift hos oss",
     hostedLead:
       "Varje server har en månadspott med AI-krediter för hela teamet. Inga avgifter per användare. Priser exklusive moms.",
+    sharedVm: "Delad virtuell maskin",
+    dedicatedVm: "Dedikerad virtuell maskin",
+    vmGuide:
+      "På en delad virtuell maskin körs er obop-instans tillsammans med andra företags instanser. En dedikerad maskin är bara till för ert företag.",
     serverTitle: "Jämför månadspriser",
     guidance:
       "Varje server har en månadspott med AI-krediter för hela teamet. Inga avgifter per användare. Priser exklusive moms.",
@@ -368,14 +372,14 @@ export const sv: Messages = {
       ],
     }),
     plannedBadge: "Planerat, varken erbjuds eller debiteras ännu",
-    note: `Planerade priser i euro per server och månad, exklusive moms. Extra NVMe-lagring: ${eur(HOSTING.extraStorage.eur)} per ${HOSTING.extraStorage.blockGb} GB och månad. Det här är planer, inte ett erbjudande eller ett avtal.`,
+    note: `Alla planer inkluderar ${HOSTING.servers[0].storageGb} GB NVMe-lagring. Varje extra ${HOSTING.extraStorage.blockGb} GB kostar ${eur(HOSTING.extraStorage.eur)} per månad exklusive moms.`,
     selfHostBody:
       "obop har ingen betald utgåva och håller inte tillbaka några funktioner: alla appar, REST-API:et, MCP och kommandoraden ingår i den kostnadsfria AGPL-3.0-only-utgåvan. Du kör det själv med SQLite eller PostgreSQL.",
     faqTitle: "Frågor om priser",
     faq: [
       {
         q: "Vad ingår i varje server?",
-        a: `Teamet får en egen server med obop och PostgreSQL. Alla storlekar har ${HOSTING.servers[0].storageGb} GB NVMe-lagring, alla appar och AI-krediter varje månad. Inga avgifter per användare.`,
+        a: `Båda alternativen kör obop och PostgreSQL. Alla storlekar har ${HOSTING.servers[0].storageGb} GB NVMe-lagring, alla appar och AI-krediter varje månad. Inga avgifter per användare.`,
       },
       {
         q: "Hur fungerar AI-krediter?",

@@ -40,7 +40,7 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
       <h2>
         {{ p.hosted }} <span class="pricing-status pill warn">{{ p.plannedBadge }}</span>
       </h2>
-      <p>{{ p.guidance }}</p>
+      <p>{{ p.vmGuide }} {{ p.guidance }}</p>
     </div>
 
     <div class="calculator">
@@ -71,8 +71,8 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
                     <th scope="col">{{ p.traffic }}</th>
                     <th scope="col">{{ p.tokens }}</th>
                     <th scope="col">{{ p.coverage }}</th>
-                    <th scope="col">{{ p.monthly }}</th>
-                    <th scope="col">{{ p.perPerson }}</th>
+                    <th scope="col">{{ p.sharedVm }}</th>
+                    <th scope="col">{{ p.dedicatedVm }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -83,23 +83,11 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
                     :data-name="s.name"
                     :data-team="s.team"
                     :data-visitors="s.traffic"
-                    :data-price="s.price"
                     :data-tokens="s.credits"
                   >
                     <th scope="row">
-                      <label class="server-choice">
-                        <input
-                          type="radio"
-                          name="server"
-                          :value="s.team"
-                          :checked="s === selected"
-                          disabled
-                          :aria-label="
-                            [s.name, p.team, s.team, p.traffic, s.traffic, s.price].join(' ')
-                          "
-                        />
-                        <span>{{ s.name }} · {{ s.team }}</span>
-                      </label>
+                      <strong>{{ s.name }}</strong> · <small>{{ p.team }}</small
+                      >{{ s.team }}
                     </th>
                     <td>
                       <small>{{ p.traffic }}</small
@@ -116,26 +104,41 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
                         Math.floor(s.credits / rates.regular)
                       }}</span>
                     </td>
-                    <td>
-                      <small>{{ p.monthly }}</small
-                      ><strong>{{ s.price }}</strong>
-                    </td>
-                    <td>
-                      <small>{{ p.perPerson }}</small
-                      ><span class="average">{{ s.perPerson }}</span>
+                    <td v-for="offer in s.offers" :key="offer.kind">
+                      <label class="server-choice">
+                        <small>{{ offer.label }}</small>
+                        <span>
+                          <input
+                            type="radio"
+                            name="server"
+                            :value="offer.kind + '-' + s.team"
+                            :checked="s === selected && offer.kind === 'shared'"
+                            disabled
+                            :data-price="offer.price"
+                            :data-vm="offer.label"
+                            :data-average="offer.perPerson"
+                            :aria-label="
+                              [s.name, offer.label, p.monthly, offer.price, p.team, s.team].join(
+                                ' ',
+                              )
+                            "
+                          />
+                          <strong>{{ offer.price }}</strong>
+                        </span>
+                      </label>
                     </td>
                   </tr>
                 </tbody>
               </table>
             </div>
             <p class="fine">{{ p.basis }}</p>
+            <p class="fine">{{ p.note }}</p>
             <details class="technical">
-              <summary>{{ p.details }}</summary>
+              <summary>{{ p.dedicatedVm }} · {{ p.details }}</summary>
               <p v-for="s in choices" :key="s.team">
                 <strong>{{ s.name }}</strong> · {{ s.vcpu }} vCPU · {{ s.ram }} RAM ·
                 {{ s.storage }} NVMe · {{ s.credits }} {{ p.tokens }}
               </p>
-              <p>{{ p.note }}</p>
             </details>
           </section>
           <section class="addons" aria-labelledby="tokens-title">
@@ -163,7 +166,8 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
           <div aria-live="polite" aria-atomic="true">
             <div class="estimate">
               <h3>{{ p.estimate }}</h3>
-              <p class="amount">{{ selected.price }}</p>
+              <p class="amount">{{ selected.offers[0].price }}</p>
+              <strong class="vm-type">{{ p.sharedVm }}</strong>
               <p class="line pack-price" hidden>
                 <span>{{ p.oneTime }}</span
                 ><strong></strong>
@@ -173,6 +177,10 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
                 <strong class="team-size">{{ selected.team }}</strong> · {{ p.traffic }}
                 <strong class="traffic">{{ selected.traffic }}</strong>
               </p>
+              <div class="line">
+                <span>{{ p.perPerson }}</span
+                ><strong class="average">{{ selected.offers[0].perPerson }}</strong>
+              </div>
               <div class="line">
                 <span>{{ p.includedTokens }}</span
                 ><strong class="base-tokens">{{ selected.credits }}</strong>
@@ -371,20 +379,37 @@ table small {
   box-shadow: inset 0.2rem 0 var(--accent-fill);
 }
 .server-choice {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.6rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: flex-end;
+  min-block-size: 2.75rem;
+  padding-inline: 0.5rem;
+  border-radius: var(--radius-md);
   font: inherit;
 }
-tbody tr:has(:enabled),
+.server-choice span {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+}
 .server-choice:has(:enabled) {
   cursor: pointer;
 }
-tbody tr:not(.selected):has(:enabled):hover {
+.server-choice:has(:enabled):hover {
   background: var(--surface-2);
 }
-tbody tr {
-  transition: background-color var(--dur-1) var(--ease-out);
+.server-choice:has(:checked) {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 2px var(--accent-fill);
+}
+.server-choice:has(:disabled) {
+  cursor: not-allowed;
+}
+@media (min-width: 48.01rem) {
+  td:has(.server-choice) {
+    padding-block: 0.4rem;
+  }
 }
 .technical summary {
   color: var(--accent-ink);
@@ -582,6 +607,16 @@ select:disabled {
     padding: 0;
     border: 0;
     text-align: start;
+  }
+  .server-choice {
+    align-items: flex-start;
+    padding: 0.5rem;
+    border: 1px solid var(--border-strong);
+    gap: 0.25rem;
+    block-size: 100%;
+  }
+  tbody td:nth-child(4) {
+    grid-column: 1/-1;
   }
   tbody th {
     grid-column: 1/-1;

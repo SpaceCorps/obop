@@ -23,6 +23,7 @@ export function hostedPlans(w: HostingWords): Plan[] {
     ...HOSTING.servers.map((s) => ({
       name: s.name,
       price: w.eur(s.eur),
+      sharedPrice: w.eur(s.sharedEur),
       period: w.period,
       blurb: w.serverBlurb,
       features: w.serverFeatures(s.storageGb),

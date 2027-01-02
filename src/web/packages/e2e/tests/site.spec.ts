@@ -300,13 +300,13 @@ test.describe("website without JavaScript", () => {
     await expect(page.locator("#apps .app.market")).toHaveCount(21);
     await expect(
       page.getByText(
-        "Planned prices per server and month, excluding VAT. Hosting is not offered or charged yet.",
+        "Planned prices per instance and month, excluding VAT. Hosting is not offered or charged yet.",
       ),
     ).toBeVisible();
-    const plans = servers(messages.en).slice(0, 3);
+    const plans = servers(messages.en);
     await expect(page.locator("#pricing dt span")).toHaveText(plans.map((plan) => plan.name));
-    await expect(page.locator("#pricing dd")).toHaveText(
-      plans.map((plan, i) => plan.price + messages.en.pricing.plans[i + 1]!.period),
+    await expect(page.locator("#pricing dd span")).toHaveText(
+      plans.flatMap((plan) => plan.offers.map((o) => o.label + " " + o.price)),
     );
     await expect(page.locator("#faq details")).toHaveCount(8);
     await page.locator("#faq summary").first().click();
@@ -1762,10 +1762,14 @@ test.describe("website without JavaScript", () => {
       await expect(
         page.locator(".own").getByRole("link", { name: m.discovery.question }),
       ).toHaveAttribute("href", `${prefix}/apps/crm/#lead-to-invoice`);
-      await expect(page.locator(".servers tbody tr")).toHaveCount(3);
-      await expect(page.locator(".servers .selected input")).toBeChecked();
+      await expect(page.locator(".servers tbody tr")).toHaveCount(5);
+      await expect(page.locator(".servers .selected input:checked")).toHaveValue("shared-15");
       await expect(page.locator(".packs .pack")).toHaveCount(6);
-      await expect(page.locator(".estimate")).toContainText(m.pricing.plans[2]!.price);
+      await expect(page.locator(".estimate")).toContainText(m.pricing.plans[2]!.sharedPrice!);
+      await expect(page.locator(".servers .server-choice strong")).toHaveText(
+        servers(m).flatMap((s) => s.offers.map((o) => o.price)),
+      );
+      await expect(page.locator(".pricing")).toContainText(m.pricing.note);
       // textContent joins adjacent table cells ("Par personne" + "Team" contains "sonnet").
       await expect(page.locator(".pricing")).not.toContainText(/sliplane|haiku|sonnet|US\$/i, {
         useInnerText: true,
@@ -1970,18 +1974,21 @@ test.describe("website behaviour with JavaScript", () => {
     const price = page.locator(".amount");
     const total = page.locator(".total strong");
     const packs = page.locator(".pack input");
-    await expect(price).toHaveText("€79");
+    await expect(price).toHaveText("€49");
     await expect(total).toHaveText("≈ 15");
     await expect(page.locator(".balance")).toHaveText(messages.en.pricing.enough);
-    for (const [index, size, fee] of [
-      [0, 5, 29],
-      [2, 50, 199],
-      [1, 15, 79],
-    ] as const) {
-      await rows.nth(index).locator("td:last-child").click();
-      await expect(page.locator(".servers .selected input")).toHaveValue(String(size));
-      await expect(price).toHaveText("€" + fee);
+    for (const [i, server] of servers(messages.en).entries()) {
+      for (const [j, offer] of server.offers.entries()) {
+        await rows.nth(i).locator(".server-choice").nth(j).click();
+        await expect(price).toHaveText(offer.price);
+        await expect(page.locator(".vm-type")).toHaveText(offer.label);
+        await expect(page.locator(".plan-name")).toHaveText(server.name);
+        await expect(page.locator(".average")).toHaveText(offer.perPerson);
+        await expect(page.locator(".base-tokens")).toHaveText(String(server.credits));
+      }
     }
+    await rows.nth(2).locator("input").first().check();
+    await expect(price).toHaveText("€129");
     await page.locator(".servers input:checked").press("ArrowDown");
     await expect(price).toHaveText("€199");
     await page.getByLabel("AI use per person").selectOption("5");
@@ -1997,7 +2004,7 @@ test.describe("website behaviour with JavaScript", () => {
     await packs.first().uncheck();
     await expect(page.locator(".pack-price")).toBeHidden();
     await expect(page.locator(".addon-cost")).toBeHidden();
-    await expect(page.locator(".servers .average")).toHaveText(["€5.80", "€5.27", "€3.98"]);
+    await expect(page.locator(".average")).toHaveText("€3.98");
     await expect(page.locator(".custom")).toBeVisible();
   });
   test("blog archive search includes older posts and clears back to the page", async ({ page }) => {

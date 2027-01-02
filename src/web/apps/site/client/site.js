@@ -389,14 +389,12 @@
     const rows = Array.from(pricing.querySelectorAll("tbody tr"));
     const packs = pricing.querySelectorAll(".pack");
     const balance = find(".balance");
-    for (const row of rows) {
-      row.addEventListener("click", (event) => {
-        if (!event.target.closest("input,label")) row.querySelector("input").click();
-      });
-    }
     const updateEstimate = () => {
-      const active = find("input[name=server]:checked")?.closest("tr");
+      const offer = find("input[name=server]:checked");
+      const active = offer?.closest("tr");
       if (!active) return;
+      find(".vm-type").textContent = offer.dataset.vm;
+      find(".average").textContent = offer.dataset.average;
       const server = active.dataset;
       const staff = Number(server.team);
       const coverage = (tokens) => Math.floor(tokens / Number(pace.value));
@@ -419,7 +417,7 @@
         }
       }
       const users = coverage(Number(server.tokens) + extra);
-      find(".amount").textContent = server.price;
+      find(".amount").textContent = offer.dataset.price;
       find(".pack-price").hidden = !usd;
       find(".pack-price strong").textContent = "$" + usd;
       find(".base-tokens").textContent = server.tokens;

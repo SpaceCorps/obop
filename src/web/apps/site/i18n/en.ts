@@ -224,7 +224,7 @@ export const en: Messages = {
     openPoints: [
       {
         title: "Try it hosted",
-        body: "Try obop on a SpaceCorps server for free: a trial instance with no card needed, deleted when the trial ends. It is for trying obop, not for real data. Paid hosting on dedicated servers is planned and not offered yet.",
+        body: "Try obop on a SpaceCorps server for free: a trial instance with no card needed, deleted when the trial ends. It is for trying obop, not for real data. Paid hosting on shared and dedicated virtual machines is planned and not offered yet.",
       },
       {
         title: "Self-hosted",
@@ -236,9 +236,9 @@ export const en: Messages = {
       },
     ],
     pricingTitle: "Free to use. Hosting planned.",
-    pricingSub: `obop is free and open source: run it yourself on your own server. If you would rather not, dedicated hosting is planned from ${eur(HOSTING.servers[0].eur)} a month. Nothing is charged today.`,
+    pricingSub: `We plan to offer shared virtual machines from ${eur(HOSTING.servers[0].sharedEur)} and dedicated virtual machines from ${eur(HOSTING.servers[0].eur)} per month.`,
     pricingFine:
-      "Planned prices per server and month, excluding VAT. Hosting is not offered or charged yet.",
+      "Planned prices per instance and month, excluding VAT. Hosting is not offered or charged yet.",
     pricingCta: "See the planned hosting prices",
     faqTitle: "Good to know",
     faq: [
@@ -252,7 +252,7 @@ export const en: Messages = {
       },
       {
         q: "How much does it cost?",
-        a: `obop is free to use and to self-host. Dedicated hosting on a server of its own is planned from ${eur(HOSTING.servers[0].eur)} a month, plus ${eur(HOSTING.extraStorage.eur)} for each extra ${HOSTING.extraStorage.blockGb} GB of storage, but it is not offered or charged yet and the prices may change.`,
+        a: `Both options run obop and PostgreSQL. We plan to offer shared virtual machines from ${eur(HOSTING.servers[0].sharedEur)} and dedicated virtual machines from ${eur(HOSTING.servers[0].eur)} per month. Each plan includes ${HOSTING.servers[0].storageGb} GB of NVMe storage. Each extra ${HOSTING.extraStorage.blockGb} GB costs ${eur(HOSTING.extraStorage.eur)} per month, excluding VAT.`,
       },
       {
         q: "Where does my data live?",
@@ -295,10 +295,14 @@ export const en: Messages = {
     ownGuide: "Set up your AI connection",
     hosted: "Managed hosting",
     hostedLead:
-      "Each server includes monthly credits for the whole team. No per-user fees. Prices exclude VAT.",
+      "Each plan includes monthly credits for the whole team. No per-user fees. Prices exclude VAT.",
+    sharedVm: "Shared virtual machine",
+    dedicatedVm: "Dedicated virtual machine",
+    vmGuide:
+      "With a shared VM, several businesses run separate obop instances on one virtual machine. A dedicated VM is yours alone.",
     serverTitle: "Compare monthly prices",
     guidance:
-      "Each server includes monthly credits for the whole team. No per-user fees. Prices exclude VAT.",
+      "Each plan includes monthly credits for the whole team. No per-user fees. Prices exclude VAT.",
     staff: "Team members",
     clients: "Clients or visitors per month",
     visitorsHint: "Count people who use your portal or website. Skip contacts you only store.",
@@ -316,7 +320,7 @@ export const en: Messages = {
     more: "more AI users",
     details: "Server details and AI credits",
     basis:
-      "Each average uses the example team in that row. Team sizes and traffic are estimates for steady usage. Peaks may need more capacity.",
+      "The per-person estimate divides the monthly price by the example team size. Team sizes and traffic are estimates. Peaks may need more capacity.",
     invalid: "Enter whole numbers with at least one team member and zero or more visitors.",
     fits: "This is the smallest example that fits your team and traffic.",
     byTeam: "Your team size puts you above the smaller option.",
@@ -366,14 +370,14 @@ export const en: Messages = {
       ],
     }),
     plannedBadge: "Planned, not yet offered or charged",
-    note: `Each server includes ${HOSTING.servers[0].storageGb} GB of NVMe storage. Extra storage costs ${eur(HOSTING.extraStorage.eur)} per ${HOSTING.extraStorage.blockGb} GB per month. Server prices exclude VAT.`,
+    note: `Each plan includes ${HOSTING.servers[0].storageGb} GB of NVMe storage. Each extra ${HOSTING.extraStorage.blockGb} GB costs ${eur(HOSTING.extraStorage.eur)} per month, excluding VAT.`,
     selfHostBody:
       "Run obop on your own hardware with SQLite or PostgreSQL. All apps, the REST API, MCP and the command line are included under AGPL-3.0-only.",
     faqTitle: "Pricing questions",
     faq: [
       {
-        q: "What does each server include?",
-        a: `A dedicated server runs obop and PostgreSQL for your team. All sizes include ${HOSTING.servers[0].storageGb} GB of NVMe storage, all apps and a monthly AI credit allowance. There are no per-user fees.`,
+        q: "What does each plan include?",
+        a: `Both options run obop and PostgreSQL. All sizes include ${HOSTING.servers[0].storageGb} GB of NVMe storage, all apps and a monthly AI credit allowance. There are no per-user fees.`,
       },
       {
         q: "How do AI credits work?",
