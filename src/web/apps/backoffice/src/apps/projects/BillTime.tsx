@@ -17,6 +17,7 @@ import { DateInput } from "../../inputs/DateInput.tsx";
 import { encodeState } from "../../query.ts";
 import { href, parse } from "../../route.ts";
 import { openTime, serverMessage, unbilledPeriod } from "../../serverMessage.ts";
+import { useLateAnswer } from "../../sessionGuard.ts";
 import { Button, Dialog, Input, Segmented } from "../../ui.tsx";
 import "../supply.css";
 import "./projects.css";
@@ -139,14 +140,7 @@ function BillDialog({
   }, [plan]);
 
   // The page can be left while the server works, also by signing out: then nobody else is told.
-  const here = useRef(true);
-  useEffect(() => {
-    here.current = true;
-    return () => {
-      here.current = false;
-    };
-  }, []);
-  const signedIn = () => here.current || sessionStorage.getItem("obop-token") === d.token;
+  const { here, signedIn } = useLateAnswer(d.token);
 
   const minor = rate.trim() ? fmt.parseMoney(rate, cur)?.minor : undefined;
   const body = (dry: boolean, period: Period) => {
