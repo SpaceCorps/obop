@@ -466,10 +466,18 @@ fn min_words(min: usize) -> String {
 fn print_applied(done: &serde_json::Value, min: usize) {
     for a in done["applied"].as_array().into_iter().flatten() {
         println!(
-            "  {}: added {}; removed {}{}",
+            "  {}: added {}; removed {}{}{}",
             a["user"].as_str().unwrap_or(""),
             words_of(&a["added"]),
             words_of(&a["removed"]),
+            if a["kept"].as_array().is_some_and(|k| !k.is_empty()) {
+                format!(
+                    "; kept {} (last enabled administrator)",
+                    words_of(&a["kept"])
+                )
+            } else {
+                String::new()
+            },
             if a["held"].as_array().is_some_and(|h| !h.is_empty()) {
                 format!(
                     "; held back {} (fewer than {} break-glass administrators)",

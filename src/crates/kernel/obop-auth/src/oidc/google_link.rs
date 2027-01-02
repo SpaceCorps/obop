@@ -213,6 +213,12 @@ impl Auth {
             .find(|(k, _)| k.starts_with("sub:")))
     }
 
+    /// Whether the account can sign in with Google now: it is connected and the client is on.
+    pub(super) fn google_signs_in(&self, user: &str) -> Result<bool, SsoError> {
+        Ok(self.google_connected(user).map_err(unavailable)?.is_some()
+            && self.google_record()?.is_some_and(|r| view(&r).enabled))
+    }
+
     /// Whether the account has no password of its own and signs in with Google: the steps that ask
     /// for a password say so instead of "wrong password".
     pub(crate) fn refuse_without_password(&self, name: &str) -> Result<(), MfaError> {
@@ -544,6 +550,14 @@ impl Auth {
             return Err(invalid(
                 "your own account has no password, so disconnecting Google would lock you out: another administrator must set you a temporary password first",
             ));
+        }
+        // With no break-glass number the last administrator anybody can sign in as keeps its way
+        // in, also at the command line.
+        if let Some(why) = self
+            .strands_administrator(&user, &u, actor_user, super::OutsideBinding::Google)
+            .map_err(of_mfa)?
+        {
+            return Err(invalid(why));
         }
         let previous = self
             .owe_revocation(&user, "google_unbind", None)

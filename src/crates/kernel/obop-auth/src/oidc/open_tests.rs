@@ -5,6 +5,7 @@
 //! `soft.rs`; nothing here is Entra. The HTTP round trip is in `crates/obop/tests/identity/sso_tests/open.rs`,
 //! and the command line with a backup and a restore in `crates/obop/tests/sso_cli.rs`.
 
+use super::google_link::GOOGLE_LINK_TABLE;
 use super::open::{GRANT_TABLE, SIGN_IN_ACTOR};
 use super::soft::StandIn;
 use super::verify::AUTHORITY;
@@ -13,8 +14,9 @@ use crate::mfa::EVENT_TABLE;
 use crate::mfa_tests::{PW, Rig, T0, enforcing, enrol, rig_with, user_with};
 use crate::{Auth, AuthConfig};
 use obop_commands::{
-    ADMIN_GROUP, AccountsApi, Authenticator, BREAK_GLASS_MIN, LoginOutcome, MfaApi, MfaError,
-    Principal, SsoApi, SsoError, SsoGrantRow, SsoIdentity, SsoOpenChange, break_glass_min_from,
+    ADMIN_GROUP, AccountsApi, Authenticator, BREAK_GLASS_MIN, GoogleSsoChange, LoginOutcome,
+    MfaApi, MfaError, Principal, SsoApi, SsoError, SsoGrantRow, SsoIdentity, SsoOpenChange,
+    break_glass_min_from,
 };
 use serde_json::{Value as J, json};
 
@@ -898,6 +900,7 @@ fn with_a_number_of_zero_the_open_sign_in_needs_no_local_administrator() {
     let s = r.a.operator_sso_status().unwrap();
     assert_eq!(s["break_glass"], json!([]));
     assert_eq!(s["break_glass_enough"], true);
+    assert_eq!(s["break_glass_min"], 0);
     assert_eq!(accounts(&r), 2);
     assert!(
         r.b.list("auth_user")
@@ -1091,9 +1094,8 @@ fn an_administrator_without_a_password_counts_only_with_a_number_of_zero() {
         user_with(&r.a, n, &[ADMIN_GROUP]);
     }
     // As an account is that has no password and signs in with Google (D125).
-    let mut f = obop_storage::Fields::new();
-    f.insert("passwordless".into(), J::Bool(true));
-    assert!(r.b.update("auth_user", "gina", &f).unwrap());
+    without_password(&r, "gina");
+    connected_to_google(&r, "gina");
 
     let e = r.a.operator_set_disabled("solo", true).unwrap_err();
     assert!(e.contains("last enabled administrator"), "{e}");
@@ -1112,6 +1114,185 @@ fn an_administrator_without_a_password_counts_only_with_a_number_of_zero() {
         assert!(m.contains("last enabled administrator"), "{m}");
     }
     assert!(groups(&r, "gina").contains(&ADMIN_GROUP.to_string()));
+}
+
+/// `name` as an account is that has no password of its own.
+fn without_password(r: &Rig, name: &str) {
+    let mut f = obop_storage::Fields::new();
+    f.insert("password_hash".into(), J::Null);
+    f.insert("passwordless".into(), J::Bool(true));
+    assert!(r.b.update("auth_user", name, &f).unwrap());
+}
+
+/// Connect `user` to a Google account as the first Google sign-in leaves it (D125): the client on,
+/// and the binding pinned to Google's `sub`.
+fn connected_to_google(r: &Rig, user: &str) {
+    r.a.operator_google_configure(&GoogleSsoChange {
+        client_secret: Some(SECRET.into()),
+        enabled: Some(true),
+        ..GoogleSsoChange::of("123-abc.apps.googleusercontent.com")
+    })
+    .unwrap();
+    let mut l = obop_storage::Fields::new();
+    l.insert("user".into(), J::from(user));
+    l.insert("sub".into(), J::from(format!("of-{user}")));
+    l.insert("email".into(), J::from(format!("{user}@example.test")));
+    r.b.insert(GOOGLE_LINK_TABLE, &format!("sub:of-{user}"), &l)
+        .unwrap();
+}
+
+/// A number of 0, the open sign-in on with its trust, and no account yet.
+fn zero_and_open() -> Rig {
+    let r = rig_with(AuthConfig::insecure_dev());
+    r.a.operator_sso_configure(TENANT, CLIENT, Some(SECRET), Some(true))
+        .unwrap();
+    r.a.set_break_glass_min_for_test(0);
+    set_open(
+        &r,
+        SsoOpenChange {
+            auto_create: Some(true),
+            allowed_domains: Some(vec!["example.test".into()]),
+            default_groups: None,
+            trust_idp_for_admins: Some(true),
+        },
+    )
+    .unwrap();
+    r
+}
+
+/// The one administrator of an instance, made by the open sign-in and so without a password, with
+/// "Microsoft only" turned off again: the binding is its only way in.
+fn only_administrator_with_no_password() -> Rig {
+    let r = zero_and_open();
+    grant(&r, ADA, &[ADMIN_GROUP]);
+    sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
+    r.a.operator_sso_only(ADA_LOGIN, false).unwrap();
+    r
+}
+
+#[test]
+fn with_zero_the_binding_that_is_the_last_administrators_only_way_in_stays() {
+    let r = only_administrator_with_no_password();
+    // The account itself, another administrator's call and the command line: all refused.
+    for actor in [ADA_LOGIN, "somebody"] {
+        let refusal = sso(&r).unbind(&admin(actor), ADA_LOGIN);
+        let m = format!("{:?}", refusal.unwrap_err());
+        assert!(m.contains("no way to sign in afterwards"), "{m}");
+    }
+    let e = r.a.operator_sso_unbind(ADA_LOGIN).unwrap_err();
+    assert!(e.contains("no other administrator can sign in"), "{e}");
+    assert_eq!(r.b.list(LINK_TABLE).unwrap().len(), 1);
+    // With an administrator who has a password beside it, one's own way in still stays...
+    user_with(&r.a, "root", &[ADMIN_GROUP]);
+    let refusal = sso(&r).unbind(&admin(ADA_LOGIN), ADA_LOGIN);
+    let m = format!("{:?}", refusal.unwrap_err());
+    assert!(m.contains("your own account"), "{m}");
+    // ...the People list says who has no password...
+    let users = r.a.users(&admin("root")).unwrap();
+    let has = |name: &str| {
+        users["users"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|u| u["name"] == name)
+            .unwrap()["has_password"]
+            .clone()
+    };
+    assert_eq!((has(ADA_LOGIN), has("root")), (json!(false), json!(true)));
+    // ...and the other one may remove it.
+    sso(&r).unbind(&admin("root"), ADA_LOGIN).unwrap();
+
+    // With 2, the default, nothing is asked here, as before.
+    let r = only_administrator_with_no_password();
+    r.a.set_break_glass_min_for_test(2);
+    r.a.operator_sso_unbind(ADA_LOGIN).unwrap();
+}
+
+#[test]
+fn with_zero_the_google_connection_that_is_the_last_way_in_stays() {
+    let r = rig_with(AuthConfig::insecure_dev());
+    user_with(&r.a, "gina", &[ADMIN_GROUP]);
+    without_password(&r, "gina");
+    connected_to_google(&r, "gina");
+    r.a.set_break_glass_min_for_test(0);
+    let e = r.a.operator_google_unbind("gina").unwrap_err();
+    assert!(e.contains("no way to sign in afterwards"), "{e}");
+    user_with(&r.a, "root", &[ADMIN_GROUP]);
+    r.a.operator_google_unbind("gina").unwrap();
+}
+
+#[test]
+fn with_zero_an_administrator_nobody_can_sign_in_to_does_not_count() {
+    let r = only_administrator_with_no_password();
+    // Another account with platform.admin and no way in: no password, binding or connection.
+    user_with(&r.a, "ghost", &[ADMIN_GROUP]);
+    without_password(&r, "ghost");
+    // The list does not take the role from the one somebody can sign in to, and says so.
+    let done = r.a.operator_grant_remove(ADA).unwrap();
+    assert_eq!(done["applied"][0]["kept"], json!([ADMIN_GROUP]));
+    assert_eq!(done["applied"][0]["removed"], json!([]));
+    assert!(groups(&r, ADA_LOGIN).contains(&ADMIN_GROUP.to_string()));
+    // Nor may that one be disabled, offboarded or taken out of the group.
+    let to_base = ["base.user".to_string()];
+    for refusal in [
+        r.a.operator_set_disabled(ADA_LOGIN, true),
+        r.a.operator_offboard(ADA_LOGIN, "").map(|_| ()),
+        r.a.operator_set_groups(ADA_LOGIN, &to_base, &known())
+            .map(|_| ()),
+    ] {
+        let m = refusal.unwrap_err();
+        assert!(
+            m.contains("last enabled administrator") && m.contains("no way to sign in"),
+            "{m}"
+        );
+    }
+    // With a temporary password the other one can be signed in to, and counts.
+    r.a.reset_user_password(&admin(ADA_LOGIN), "ghost", "a temporary passphrase")
+        .unwrap();
+    r.a.operator_set_disabled(ADA_LOGIN, true).unwrap();
+}
+
+#[test]
+fn with_zero_a_microsoft_only_administrator_counts_while_the_provider_is_on() {
+    let r = solo_and_two_microsoft_only_administrators();
+    r.a.operator_sso_configure(TENANT, CLIENT, None, Some(false))
+        .unwrap();
+    let e = r.a.operator_set_disabled("solo", true).unwrap_err();
+    assert!(e.contains("last enabled administrator"), "{e}");
+    r.a.operator_sso_configure(TENANT, CLIENT, None, Some(true))
+        .unwrap();
+    r.a.operator_set_disabled("solo", true).unwrap();
+}
+
+#[test]
+fn with_zero_a_kept_role_goes_when_another_administrator_signs_in() {
+    // The role moves to somebody who has no account yet: ada keeps it until that one is there.
+    let r = zero_and_open();
+    let is_admin = |u: &str| groups(&r, u).contains(&ADMIN_GROUP.to_string());
+    grant(&r, ADA, &[ADMIN_GROUP]);
+    sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
+    grant(&r, BOB, &[ADMIN_GROUP]);
+    let done = r.a.operator_grant_remove(ADA).unwrap();
+    assert_eq!(done["applied"][0]["kept"], json!([ADMIN_GROUP]));
+    assert!(is_admin(ADA_LOGIN));
+    let (bob, _) = sign_in(&r, &person(&r, BOB_OID, BOB)).unwrap();
+    assert!(is_admin(&bob));
+    assert!(!is_admin(ADA_LOGIN), "the list no longer names ada");
+    assert!(events(&r, "user_groups").iter().any(|(user, _, d)| {
+        user == ADA_LOGIN && d.contains("another administrator signed in")
+    }));
+
+    // The same when the other one has an account already, and only signs in.
+    let r = zero_and_open();
+    let is_admin = |u: &str| groups(&r, u).contains(&ADMIN_GROUP.to_string());
+    grant(&r, ADA, &[ADMIN_GROUP]);
+    sign_in(&r, &person(&r, ADA_OID, ADA)).unwrap();
+    let (bob, _) = sign_in(&r, &person(&r, BOB_OID, BOB)).unwrap();
+    r.a.operator_grant_remove(ADA).unwrap();
+    grant(&r, BOB, &[ADMIN_GROUP]);
+    assert!(is_admin(ADA_LOGIN) && is_admin(&bob));
+    sign_in(&r, &person(&r, BOB_OID, BOB)).unwrap();
+    assert!(!is_admin(ADA_LOGIN) && is_admin(&bob));
 }
 
 #[test]
@@ -1176,6 +1357,7 @@ fn another_number_behaves_as_two_did() {
         r.a.operator_sso_status().unwrap()["break_glass_enough"],
         false
     );
+    assert_eq!(r.a.operator_sso_status().unwrap()["break_glass_min"], 3);
     user_with(&r.a, "root3", &[ADMIN_GROUP]);
     enrol(&r.a, "root3");
     set_open(&r, on).unwrap();

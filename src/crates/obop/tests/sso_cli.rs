@@ -784,3 +784,78 @@ fn the_break_glass_number_of_the_environment_reaches_the_command_line() {
         "{s}"
     );
 }
+
+/// With `OBOP_SSO_BREAK_GLASS_MIN` 0 the list leaves `platform.admin` on the last enabled
+/// administrator, and the command says so.
+#[test]
+fn a_kept_administrator_is_named_by_the_command_that_would_have_taken_the_role() {
+    let dir = Dir::new("kept");
+    let url = dir.url();
+    ok(obop(
+        &url,
+        &[
+            "admin",
+            "sso",
+            "configure",
+            "--tenant",
+            TENANT,
+            "--client-id",
+            CLIENT,
+            "--secret-stdin",
+        ],
+        Some(&format!("{SECRET}\n")),
+    ));
+    // An account as the open sign-in leaves one that the list made an administrator.
+    {
+        let store = obop_storage::open(&url).unwrap();
+        let record = |v: serde_json::Value| v.as_object().unwrap().clone();
+        store
+            .insert(
+                "auth_user",
+                "ms.0f0f0f0f",
+                &record(serde_json::json!({
+                    "groups": ["platform.admin"],
+                    "sso_managed_groups": ["platform.admin"],
+                    "sso_only": true,
+                })),
+            )
+            .unwrap();
+        store
+            .insert(
+                "auth_sso_link",
+                "link-of-ada",
+                &record(serde_json::json!({
+                    "user": "ms.0f0f0f0f",
+                    "tid": TENANT,
+                    "oid": OID,
+                    "open": true,
+                    "email": "ada@example.test",
+                })),
+            )
+            .unwrap();
+    }
+    let zero = [("OBOP_SSO_BREAK_GLASS_MIN", "0")];
+    ok(obop_with(
+        &url,
+        &[
+            "admin",
+            "sso",
+            "grants",
+            "add",
+            "ada@example.test",
+            "platform.admin",
+        ],
+        None,
+        &zero,
+    ));
+    let s = ok(obop_with(
+        &url,
+        &["admin", "sso", "grants", "remove", "ada@example.test"],
+        None,
+        &zero,
+    ));
+    assert!(
+        s.contains("removed (none); kept platform.admin (last enabled administrator)"),
+        "{s}"
+    );
+}

@@ -601,6 +601,10 @@ impl Auth {
                     "google_state": google.get(&name).map(|g| g.0),
                     "google_email": google.get(&name).map(|g| g.1.as_str()),
                     "passwordless": u.get("passwordless").and_then(J::as_bool) == Some(true),
+                    // No password at all, or one nobody knows (an account the open Microsoft
+                    // sign-in made has neither the hash nor the `passwordless` flag).
+                    "has_password": u.get("password_hash").is_some_and(J::is_string)
+                        && u.get("passwordless").and_then(J::as_bool) != Some(true),
                     "name": name,
                     "groups": str_list(&u["groups"]),
                     "admin": str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP),

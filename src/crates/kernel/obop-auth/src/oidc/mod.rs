@@ -194,6 +194,18 @@ fn invalid(m: impl Into<String>) -> SsoError {
     SsoError::Invalid(m.into())
 }
 
+/// Enabled and in the administrator group.
+fn enabled_admin(u: &J) -> bool {
+    str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP) && u["disabled"].as_bool() != Some(true)
+}
+
+/// A binding to an outside provider that a change is about to take away.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OutsideBinding {
+    Microsoft,
+    Google,
+}
+
 /// The key of a binding: the SHA-256 of `issuer|tenant|oid`, so the store's unique key is the rule.
 pub fn link_key(issuer: &str, tenant: &str, oid: &str) -> String {
     hex(&sha256(
@@ -396,32 +408,39 @@ impl Auth {
             && self.working_second_factor(name, u)
     }
 
-    /// What the refusals of the "last administrator" rule add while enabled administrators sign in
-    /// with Microsoft only: they are not counted, and how to give one a password again. Nothing
-    /// with `OBOP_SSO_BREAK_GLASS_MIN` 0, where the rule counts them.
+    /// What the refusals of the "last administrator" rule add while enabled administrators are
+    /// not counted by it, and how to give one a password again. With
+    /// `OBOP_SSO_BREAK_GLASS_MIN` 0 the only ones left out are those nobody can sign in to.
     pub(crate) fn microsoft_only_admins_note(&self) -> String {
-        if self.break_glass_min() == 0 {
+        let Ok(users) = self.backend.list("auth_user") else {
             return String::new();
+        };
+        let admins: Vec<(String, J)> = users
+            .into_iter()
+            .map(|(name, u)| (name, J::Object(u)))
+            .filter(|(_, u)| enabled_admin(u))
+            .collect();
+        if self.break_glass_min() == 0 {
+            let unreachable = admins
+                .iter()
+                .any(|(name, u)| self.can_sign_in(name, u, None).is_ok_and(|can| !can));
+            return if unreachable {
+                " (administrator accounts that have no way to sign in now are not counted)".into()
+            } else {
+                String::new()
+            };
         }
-        let any = self.backend.list("auth_user").is_ok_and(|us| {
-            us.iter().any(|(_, u)| {
-                str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP)
-                    && u.get("disabled").and_then(J::as_bool) != Some(true)
-                    && u.get("sso_only").and_then(J::as_bool) == Some(true)
-            })
-        });
-        let without = self.backend.list("auth_user").is_ok_and(|us| {
-            us.iter().any(|(_, u)| {
-                str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP)
-                    && u.get("disabled").and_then(J::as_bool) != Some(true)
-                    && u.get("passwordless").and_then(J::as_bool) == Some(true)
-            })
-        });
         let mut note = String::new();
-        if any {
+        if admins
+            .iter()
+            .any(|(_, u)| u["sso_only"].as_bool() == Some(true))
+        {
             note.push_str(" (administrators who sign in with Microsoft only are not counted: `obop admin sso only NAME off` gives one of them its password back)");
         }
-        if without {
+        if admins
+            .iter()
+            .any(|(_, u)| u["passwordless"].as_bool() == Some(true))
+        {
             note.push_str(" (administrators without a password, who sign in with Google, are not counted: set one a temporary password)");
         }
         note
@@ -434,26 +453,103 @@ impl Auth {
     /// An administrator whose group the grant list of the open sign-in gave (D106) is not counted
     /// either: the list, and so Microsoft, decides whether it stays one. With
     /// `OBOP_SSO_BREAK_GLASS_MIN` 0 no local sign-in is asked for, and every enabled
-    /// administrator account of any kind counts: the rule then keeps one administrator.
+    /// administrator somebody can sign in as counts, by whatever way ([`Auth::can_sign_in`]): the
+    /// rule then keeps one administrator.
     pub(crate) fn other_admins(&self, except: &str) -> Result<usize, MfaError> {
-        let any_kind = self.break_glass_min() == 0;
-        Ok(self
+        let any_way = self.break_glass_min() == 0;
+        let mut count = 0;
+        for (name, u) in self
             .backend
             .list("auth_user")
             .map_err(MfaError::Unavailable)?
-            .into_iter()
-            .filter(|(name, u)| {
-                name != except
-                    && str_list(&u["groups"]).iter().any(|g| g == ADMIN_GROUP)
-                    && u.get("disabled").and_then(J::as_bool) != Some(true)
-                    && (any_kind
-                        || (u.get("sso_only").and_then(J::as_bool) != Some(true)
-                            && u.get("passwordless").and_then(J::as_bool) != Some(true)
-                            && !str_list(open::managed_of(u).unwrap_or(&J::Null))
-                                .iter()
-                                .any(|g| g == ADMIN_GROUP)))
-            })
-            .count())
+        {
+            let u = J::Object(u);
+            if name == except || !enabled_admin(&u) {
+                continue;
+            }
+            let counts = if any_way {
+                self.can_sign_in(&name, &u, None)?
+            } else {
+                u["sso_only"].as_bool() != Some(true)
+                    && u["passwordless"].as_bool() != Some(true)
+                    && !open::managed_admin(&u)
+            };
+            count += usize::from(counts);
+        }
+        Ok(count)
+    }
+
+    /// Whether somebody can sign in to the account `u` of `name` as things are now, `without` that
+    /// outside binding if one is named. An account that signs in with Microsoft only has its
+    /// Microsoft binding and nothing else. Any other may have a password, a binding to a provider
+    /// that is on, an identity the sign-up vouched for (a control plane), or a passkey that signs
+    /// in by itself. A lookup the store refused is the error (the guards that ask fail closed).
+    fn can_sign_in(
+        &self,
+        name: &str,
+        u: &J,
+        without: Option<OutsideBinding>,
+    ) -> Result<bool, MfaError> {
+        let trouble = |e| MfaError::Unavailable(describe_sso(e));
+        let microsoft = || -> Result<bool, MfaError> {
+            if without == Some(OutsideBinding::Microsoft) {
+                return Ok(false);
+            }
+            let Some((_, link)) = self.link_of(name).map_err(trouble)? else {
+                return Ok(false);
+            };
+            Ok(self
+                .provider_record()
+                .map_err(trouble)?
+                .map(|p| Self::view(&p))
+                .is_some_and(|v| v.enabled && link["tid"].as_str() == Some(v.tenant.as_str())))
+        };
+        if u["sso_only"].as_bool() == Some(true) {
+            return microsoft();
+        }
+        let password = u["passwordless"].as_bool() != Some(true) && u["password_hash"].is_string();
+        Ok(password
+            || microsoft()?
+            || (without != Some(OutsideBinding::Google)
+                && self.google_signs_in(name).map_err(trouble)?)
+            || u["external"].is_string()
+            || (u["passkey_login"].as_bool() == Some(true)
+                && self
+                    .passkeys_checked(name)?
+                    .iter()
+                    .any(|(_, k)| k["user_verified"].as_bool() == Some(true))))
+    }
+
+    /// With `OBOP_SSO_BREAK_GLASS_MIN` 0: why the `going` binding of the enabled administrator
+    /// `user` may not be taken away. It is the last way to sign in to the account, and the
+    /// account is the actor's own, or no other administrator can sign in. With any other number
+    /// nothing is asked here.
+    pub(crate) fn strands_administrator(
+        &self,
+        user: &str,
+        u: &J,
+        actor_user: Option<&str>,
+        going: OutsideBinding,
+    ) -> Result<Option<String>, MfaError> {
+        // A Microsoft-only account never had Google as a way in.
+        let never_a_way = going == OutsideBinding::Google && u["sso_only"].as_bool() == Some(true);
+        if self.break_glass_min() != 0
+            || never_a_way
+            || !enabled_admin(u)
+            || self.can_sign_in(user, u, Some(going))?
+        {
+            return Ok(None);
+        }
+        let why = if actor_user == Some(user) {
+            "it is your own account"
+        } else if self.other_admins(user)? == 0 {
+            "no other administrator can sign in"
+        } else {
+            return Ok(None);
+        };
+        Ok(Some(format!(
+            "{user} would have no way to sign in afterwards, and {why}: have an administrator set it a temporary password first, or add another administrator who can sign in"
+        )))
     }
 
     /// Whether taking away the local sign-in of `target` (the account is disabled, offboarded,
@@ -635,7 +731,7 @@ impl Auth {
     }
 
     pub fn operator_sso_unbind(&self, user: &str) -> Result<J, String> {
-        self.unbind_as("operator", user).map_err(describe_sso)
+        self.unbind_as("operator", None, user).map_err(describe_sso)
     }
 
     pub fn operator_sso_only(&self, user: &str, on: bool) -> Result<J, String> {
@@ -865,7 +961,7 @@ impl Auth {
         Ok(json!({"user": user, "oid": oid, "tenant": tenant}))
     }
 
-    fn unbind_as(&self, actor: &str, user: &str) -> Result<J, SsoError> {
+    fn unbind_as(&self, actor: &str, actor_user: Option<&str>, user: &str) -> Result<J, SsoError> {
         let user = user.trim().to_lowercase();
         let _g = self
             .mfa_guard()
@@ -898,6 +994,14 @@ impl Auth {
                 "{user} is not bound to a Microsoft identity"
             )));
         };
+        // With no break-glass number the binding may be the only way in (an account the open
+        // sign-in made has no password, and turning "Microsoft only" off gives it none).
+        if let Some(why) = self
+            .strands_administrator(&user, &u, actor_user, OutsideBinding::Microsoft)
+            .map_err(|e| unavailable(format!("{e:?}")))?
+        {
+            return Err(invalid(why));
+        }
         // What a binding gave the account (sessions, and a sign-in in the air) ends with it. The
         // note is written first, the credential epoch must change (a code issued before this
         // cannot be spent after it), then the binding goes and the sessions end.
@@ -1110,6 +1214,7 @@ impl Auth {
             "accounts": rows,
             "break_glass": bg,
             "break_glass_enough": bg.len() >= self.break_glass_min(),
+            "break_glass_min": self.break_glass_min(),
         }))
     }
 }
@@ -1719,8 +1824,8 @@ impl SsoApi for Auth {
     }
 
     fn unbind(&self, admin: &Principal, user: &str) -> Result<J, SsoError> {
-        let (actor, _) = self.sso_admin(admin)?;
-        self.unbind_as(actor, user)
+        let (actor, account) = self.sso_admin(admin)?;
+        self.unbind_as(actor, Some(account), user)
     }
 
     fn set_sso_only(&self, admin: &Principal, user: &str, on: bool) -> Result<J, SsoError> {

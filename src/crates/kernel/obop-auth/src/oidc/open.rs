@@ -187,12 +187,15 @@ pub struct Applied {
     /// Groups the list wants that were not given: `platform.admin` while too few break-glass
     /// administrators would remain.
     pub held: Vec<String>,
+    /// Groups the list no longer wants that the account keeps: `platform.admin` of the last
+    /// enabled administrator, with `OBOP_SSO_BREAK_GLASS_MIN` 0.
+    pub kept: Vec<String>,
     pub changed: bool,
 }
 
 impl Applied {
     fn json(&self) -> J {
-        json!({"user": self.user, "added": self.added, "removed": self.removed, "held": self.held, "changed": self.changed})
+        json!({"user": self.user, "added": self.added, "removed": self.removed, "held": self.held, "kept": self.kept, "changed": self.changed})
     }
 }
 
@@ -496,6 +499,7 @@ impl Auth {
             && self.other_admins(user).map_err(mfa_to_sso)? == 0;
         if kept_admin {
             out.removed.retain(|g| g != ADMIN_GROUP);
+            out.kept.push(ADMIN_GROUP.to_string());
         }
         let mut groups: Vec<String> = held
             .iter()
@@ -671,6 +675,39 @@ impl Auth {
         Ok(out)
     }
 
+    /// With no break-glass number an account may still hold `platform.admin` that the list no
+    /// longer gives it, because it was kept as the last administrator. When another
+    /// administrator signs in, the list is applied to such an account again (lock held).
+    fn release_kept_admins(&self, signed_in: &str, open: &Open) -> Result<(), SsoError> {
+        if self.break_glass_min() != 0
+            || !super::enabled_admin(&self.user_record(signed_in).map_err(mfa_to_sso)?)
+        {
+            return Ok(());
+        }
+        for (_, l) in self.governed()? {
+            let Some(user) = l["user"].as_str().filter(|n| *n != signed_in) else {
+                continue;
+            };
+            let want = self.desired(open, l["email"].as_str())?;
+            if want.iter().any(|g| g == ADMIN_GROUP) {
+                continue;
+            }
+            match self.user_record(user) {
+                Ok(other) if managed_admin(&other) => {
+                    self.apply_to(
+                        user,
+                        &want,
+                        SIGN_IN_ACTOR,
+                        "another administrator signed in",
+                    )?;
+                }
+                Ok(_) | Err(MfaError::NotFound) => {}
+                Err(e) => return Err(mfa_to_sso(e)),
+            }
+        }
+        Ok(())
+    }
+
     // ---- at a sign-in ------------------------------------------------------------------------
 
     /// A sign-in of a bound identity while the provider's open sign-in is on: record the address
@@ -738,7 +775,7 @@ impl Auth {
         if !admin_first {
             self.apply_to(&user, &want, SIGN_IN_ACTOR, "a sign-in")?;
         }
-        Ok(())
+        self.release_kept_admins(&user, open)
     }
 
     /// A verified identity nobody is bound to, under a provider with `auto_create` on: admit it,
@@ -855,6 +892,7 @@ impl Auth {
             ),
         );
         self.take_address(&email, &id, open)?;
+        self.release_kept_admins(&user, open)?;
         Ok(Found {
             user,
             link: id,
