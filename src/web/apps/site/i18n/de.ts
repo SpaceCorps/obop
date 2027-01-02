@@ -312,7 +312,7 @@ export const de: Messages = {
     onPrem: "Komplett vor Ort",
     onPremBody:
       "Betreiben Sie obop und die Datenbank auf Ihrer eigenen Infrastruktur. Sprechen Sie mit uns über Installation, Support und ein individuelles Angebot.",
-    onPremCta: "Kontakt aufnehmen",
+    onPremCta: "30-minütiges Gespräch buchen",
     serverTitle: "Monatspreise vergleichen",
     guidance:
       "Alle im Team teilen sich die monatlichen KI-Credits des Servers. Keine Gebühren pro Person. Preise zzgl. MwSt.",

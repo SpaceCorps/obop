@@ -149,7 +149,7 @@ const selected = computed(() => choices.value.find((s) => s.team === example.tea
               <h3 id="on-prem-title">{{ p.onPrem }}</h3>
               <p>{{ p.onPremBody }}</p>
             </div>
-            <a class="btn" :href="href('/contact/#on-premises')">{{ p.onPremCta }} →</a>
+            <BookingLink />
           </section>
           <section class="addons" aria-labelledby="tokens-title">
             <h3 id="tokens-title">{{ p.aiTitle }}</h3>
@@ -443,10 +443,6 @@ table small {
 }
 .on-prem p {
   margin-block-start: 0.35rem;
-}
-.on-prem a {
-  white-space: normal;
-  max-inline-size: 100%;
 }
 .addons {
   margin-block-start: 1.4rem;

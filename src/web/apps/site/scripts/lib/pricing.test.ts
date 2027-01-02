@@ -58,7 +58,7 @@ describe("monthly estimates", () => {
         p.vmGuide,
         p.onPrem,
         p.onPremBody,
-        `[${p.onPremCta}](/contact/#on-premises)`,
+        `[${p.onPremCta}](https://calendar.app.google/CDzAfkLyurVYpe6R6)`,
         p.aiTitle,
         p.basis,
         p.usage,

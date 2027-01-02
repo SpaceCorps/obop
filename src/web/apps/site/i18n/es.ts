@@ -311,7 +311,7 @@ export const es: Messages = {
     onPrem: "Instalación local completa",
     onPremBody:
       "Ejecuta obop y su base de datos en tu propia infraestructura. Hablemos de la instalación, el soporte y un presupuesto a medida.",
-    onPremCta: "Habla con nosotros",
+    onPremCta: "Reservar una llamada de 30 min",
     serverTitle: "Compara precios mensuales",
     guidance:
       "Cada servidor incluye créditos de IA mensuales para todo el equipo. Sin cargos por usuario. Precios sin IVA.",

@@ -183,7 +183,7 @@ const ownership = [
           <div class="on-prem">
             <h3>{{ m.pricing.onPrem }}</h3>
             <p>{{ m.pricing.onPremBody }}</p>
-            <a :href="href('/contact/#on-premises')">{{ m.pricing.onPremCta }} →</a>
+            <BookingLink />
           </div>
         </div>
         <div class="hosted">

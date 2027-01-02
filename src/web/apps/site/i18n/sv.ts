@@ -304,7 +304,7 @@ export const sv: Messages = {
     onPrem: "Helt i egen drift",
     onPremBody:
       "Kör obop och databasen i er egen infrastruktur. Kontakta oss för att diskutera installation, support och offert.",
-    onPremCta: "Prata med oss",
+    onPremCta: "Boka ett möte på 30 minuter",
     serverTitle: "Jämför månadspriser",
     guidance:
       "Varje server har en månadspott med AI-krediter för hela teamet. Inga avgifter per användare. Priser exklusive moms.",

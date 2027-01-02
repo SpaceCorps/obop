@@ -1,9 +1,14 @@
+import { BOOKING_URL } from "../../data/booking.ts";
 import { servers, rates, additions } from "../../data/pricing.ts";
 import type { Messages } from "../../i18n/types.ts";
 import { appName, type App } from "./apps.ts";
 
+export function bookingLink(p: Messages["pricing"]) {
+  return `[${p.onPremCta}](${BOOKING_URL}) · Google Calendar`;
+}
+
 function onPremises(p: Messages["pricing"]) {
-  return [`### ${p.onPrem}`, "", p.onPremBody, "", `[${p.onPremCta}](/contact/#on-premises)`, ""];
+  return [`### ${p.onPrem}`, "", p.onPremBody, "", bookingLink(p), ""];
 }
 
 /** Plain Markdown equivalents of the pages that are drawn from data (home, apps index, pricing). */
