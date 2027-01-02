@@ -1,0 +1,19 @@
+[package]
+name = "obop-blob-read-tests"
+description = "Tests of the file a record holds, read to be sent (BlobService::file_for_sending)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dev-dependencies]
+obop-agent-policy.workspace = true
+obop-commands.workspace = true
+obop-registry.workspace = true
+obop-storage.workspace = true
+obop-types.workspace = true
+
+[lints]
+workspace = true

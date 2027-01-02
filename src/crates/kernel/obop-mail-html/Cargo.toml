@@ -1,0 +1,17 @@
+[package]
+name = "obop-mail-html"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "The HTML and plain text of a mail, from plain text or Markdown, with its layout"
+
+[dependencies]
+pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+ammonia = "4.2.9"
+url = "2.5.8"
+
+[lints]
+workspace = true

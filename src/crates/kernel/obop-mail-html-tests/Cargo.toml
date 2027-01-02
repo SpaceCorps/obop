@@ -1,0 +1,15 @@
+[package]
+name = "obop-mail-html-tests"
+description = "Tests of obop-mail-html: raw HTML, links, template values, layouts and the plain part"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dev-dependencies]
+obop-mail-html.workspace = true
+
+[lints]
+workspace = true

@@ -348,7 +348,7 @@ pub struct Dispatcher {
     route_facts: Arc<std::sync::RwLock<Vec<route_owner::RouteFacts>>>,
     /// What the instance lets agents do (D124, `agent_gate`); unset, they are held by their groups
     /// and the commands' approval only.
-    agent_gate: std::sync::RwLock<Option<Arc<dyn AgentGate>>>,
+    agent_gate: agent_gate::GateSlot,
 }
 
 /// What the route trees (D102 R1) need to know about a command before they bind a route to it.
@@ -3064,7 +3064,9 @@ pub mod route_owner;
 pub mod sign;
 pub mod store;
 
-pub use blobs::{BlobError, BlobService, Served, clean_filename, disposition};
+pub use blobs::{
+    BlobError, BlobService, SendFile, SendFileError, Served, clean_filename, disposition,
+};
 pub use brand::{DEFAULT_TITLE as DEFAULT_SITE_TITLE, FAVICON_KEY as SITE_FAVICON_KEY, SiteRead};
 pub use engine::bulk::has_stored_answer;
 /// For a module's own guard or wrapper of a write: whether the call sent `model.field` as a value

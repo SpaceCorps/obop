@@ -1,0 +1,17 @@
+[package]
+name = "obop-mail-mime-tests"
+description = "Tests of obop-mail-mime: the exact bytes, the MIME structures and the sizes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[dev-dependencies]
+obop-mail-mime = { path = "../obop-mail-mime" }
+obop-media.workspace = true
+base64 = "0.22"
+
+[lints]
+workspace = true

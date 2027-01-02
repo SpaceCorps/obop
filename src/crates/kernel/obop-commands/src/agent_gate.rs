@@ -10,6 +10,7 @@
 use crate::{CallError, Dispatcher, Registered, errors};
 use obop_agent_policy::{Effect, Rules, Verdict, effect_of};
 use obop_command_api::{AGENT_OF, ASSISTANT_OF, Principal, PrincipalKind, Value};
+use std::sync::{Arc, RwLock};
 
 /// Why an agent may do nothing at all.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -31,6 +32,32 @@ pub trait AgentGate: Send + Sync {
 /// The rules of one agent, or why it may do nothing; `None` for a principal no rule is about.
 pub(crate) type Ruled = Option<Result<Rules, NoRules>>;
 
+/// Where the gate sits once it is installed. The dispatcher shares it with what reads for an agent
+/// outside a command (`BlobService`, which the dispatcher owns and so cannot hold it).
+#[derive(Clone, Default)]
+pub(crate) struct GateSlot(Arc<RwLock<Option<Arc<dyn AgentGate>>>>);
+
+impl GateSlot {
+    pub(crate) fn rules(&self, p: &Principal) -> Ruled {
+        if !governed_by_rules(p) {
+            return None;
+        }
+        let gate = self.0.read().unwrap_or_else(|e| e.into_inner()).clone()?;
+        Some(gate.rules(p))
+    }
+
+    /// Whether `p` may read in the app `module` outside a command, as the `get` of a model of
+    /// that app would let it. `Err` is why not. Anyone who is no agent may.
+    pub(crate) fn may_read(&self, p: &Principal, module: &str) -> Result<(), NoRules> {
+        match self.rules(p).transpose()? {
+            Some(rules) if rules.verdict(module, Effect::Read) == Verdict::Refuse => {
+                Err(NoRules::Refused(NOT_ALLOWED_HERE.into()))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
 /// Whether the rules are about `p`. The principal of an inbound data flow (`connector:<id>`) is of
 /// the agent kind, so that a change that needs approval waits, but it is no one's agent: the
 /// connection's own policy governs it.
@@ -43,20 +70,12 @@ fn governed_by_rules(p: &Principal) -> bool {
 
 impl Dispatcher {
     /// Ask `gate` about every call of an agent from now on; a second one replaces the first.
-    pub fn set_agent_gate(&self, gate: std::sync::Arc<dyn AgentGate>) {
-        *self.agent_gate.write().unwrap_or_else(|e| e.into_inner()) = Some(gate);
+    pub fn set_agent_gate(&self, gate: Arc<dyn AgentGate>) {
+        *self.agent_gate.0.write().unwrap_or_else(|e| e.into_inner()) = Some(gate);
     }
 
     pub(crate) fn agent_rules(&self, p: &Principal) -> Ruled {
-        if !governed_by_rules(p) {
-            return None;
-        }
-        let gate = self
-            .agent_gate
-            .read()
-            .unwrap_or_else(|e| e.into_inner())
-            .clone()?;
-        Some(gate.rules(p))
+        self.agent_gate.rules(p)
     }
 
     /// Whether command `id` exists for a person at the keyboard only (`person_only`).

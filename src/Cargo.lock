@@ -2015,6 +2015,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-blob-read-tests"
+version = "0.2.7"
+dependencies = [
+ "obop-agent-policy",
+ "obop-commands",
+ "obop-registry",
+ "obop-storage",
+ "obop-types",
+]
+
+[[package]]
 name = "obop-blob-route"
 version = "0.2.8"
 dependencies = [
@@ -2471,6 +2482,7 @@ dependencies = [
  "base64 0.22.1",
  "obop-commands",
  "obop-connectors",
+ "obop-mail-mime",
  "obop-registry",
  "obop-storage",
  "obop-types",
@@ -2482,6 +2494,39 @@ dependencies = [
  "url",
  "uuid",
  "webpki-roots 1.0.11",
+]
+
+[[package]]
+name = "obop-mail-html"
+version = "0.2.7"
+dependencies = [
+ "ammonia",
+ "pulldown-cmark",
+ "url",
+]
+
+[[package]]
+name = "obop-mail-html-tests"
+version = "0.2.7"
+dependencies = [
+ "obop-mail-html",
+]
+
+[[package]]
+name = "obop-mail-mime"
+version = "0.2.7"
+dependencies = [
+ "base64 0.22.1",
+ "getrandom 0.4.3",
+]
+
+[[package]]
+name = "obop-mail-mime-tests"
+version = "0.2.7"
+dependencies = [
+ "base64 0.22.1",
+ "obop-mail-mime",
+ "obop-media",
 ]
 
 [[package]]
@@ -2602,6 +2647,13 @@ version = "0.2.8"
 dependencies = [
  "ureq",
  "url",
+]
+
+[[package]]
+name = "obop-outbound-limit-tests"
+version = "0.2.7"
+dependencies = [
+ "obop-outbound",
 ]
 
 [[package]]

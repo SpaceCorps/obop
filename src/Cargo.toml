@@ -53,6 +53,8 @@ obop-jobs = { path = "crates/kernel/obop-jobs" }
 obop-jobs-module = { path = "crates/kernel/obop-jobs-module" }
 obop-keys = { path = "crates/kernel/obop-keys" }
 obop-mail = { path = "crates/kernel/obop-mail" }
+obop-mail-html = { path = "crates/kernel/obop-mail-html" }
+obop-mail-mime = { path = "crates/kernel/obop-mail-mime" }
 obop-masking = { path = "crates/kernel/obop-masking" }
 obop-mcp = { path = "crates/kernel/obop-mcp" }
 obop-media = { path = "crates/kernel/obop-media" }
