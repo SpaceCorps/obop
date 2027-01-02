@@ -137,7 +137,7 @@ fn an_effect_on_a_guarded_record_is_refused_when_it_runs() {
         Value::Map(
             pairs
                 .iter()
-                .map(|(k, v)| (k.to_string(), Value::text(*v)))
+                .map(|(k, v)| (k.to_string(), Value::text(v)))
                 .collect(),
         )
     };
