@@ -2253,6 +2253,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "obop-effect-guard-tests"
+version = "0.2.7"
+dependencies = [
+ "obop",
+ "obop-commands",
+ "obop-registry",
+ "obop-types",
+]
+
+[[package]]
 name = "obop-fair-queue"
 version = "0.2.7"
 

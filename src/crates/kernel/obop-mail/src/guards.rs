@@ -4,7 +4,7 @@
 //! an agent only proposes a change to a mail server, and `outbound_mail` is written only by
 //! `send` (no generated `create`, `update` or `bulk_create`).
 
-use crate::meta::{OUTBOUND, SERVER};
+use crate::meta::{OUTBOUND, SERVER, TEMPLATE};
 use crate::{Mail, address, check_kind};
 use obop_commands::{Dispatcher, Guard, Value, Verdict};
 use obop_connectors::Engine;
@@ -351,4 +351,10 @@ pub fn install(d: &Arc<Dispatcher>, mail: &Arc<Mail>) {
     d.add_guard("mail", "mail_template.create", false, template_input());
     d.add_guard("mail", "mail_template.update", false, template_input());
     d.add_guard("mail", "mail_template.delete", false, agent_proposes());
+    // An action effect of a package runs none of the rules above, so none writes these records:
+    // a server's password is sealed and its network switch set by a person, a message is queued
+    // by `outbound_mail.send` alone, and an agent only proposes a server or a template.
+    for model in [SERVER, OUTBOUND, TEMPLATE] {
+        d.refuse_effects(model);
+    }
 }

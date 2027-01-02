@@ -123,6 +123,8 @@ A person with `connectors.user` sees the catalogue entries an administrator enab
 
 Everything above is a command of the one dispatcher, so MCP tools exist without any extra work (`connection__create`, `connection__connect`, `privacy_preview__render`, `processing_register__export_csv`, ...) and an agent token is held to its scopes. `connection.connect`, `pause`, `resume`, `retry` and `revoke`, `connection.sync`, `consent.withdraw`, `egress_policy.purge`, every `delete`, and any change to a connection's policy that exposes more than the defaults are **approval-required**: the agent gets `approval_required` and a `plan_id`, a human with the group approves, and the guards run again at approval. Credentials never appear in a tool result (the field is listed as withheld). An agent acting for a person owns what that person owns.
 
+**Not through an action of a package.** An action effect writes through the engine and runs none of these guards, so no effect writes a `connection`, a `provider_policy` or a `consent`: the install gate refuses a package that declares one, and the engine refuses the write of a package installed before, whoever runs the action (MODULES.md 3.8; test crate `obop-effect-guard-tests`).
+
 ## 7. Retention, erasure, register
 
 - **Retention.** `retention_days` per connection (default 90) applies to its flow log rows and runs. `obop connectors purge` (also run daily by `obop serve`, and available as `egress_policy.purge`, approval-required for agents) removes older rows, dead letters that gave up longer ago than the retention of their connection, and expired webhook ids and OAuth states.

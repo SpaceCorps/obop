@@ -741,7 +741,7 @@ pub(crate) fn create_all_checked(
     let mut unit = eng.unit();
     for (model, id, input) in records {
         let def = eng.def(model).ok_or_else(|| format!("no model {model}"))?;
-        if !eng.effects_may_write(def.name) {
+        if !eng.has_generated_writes(def.name) {
             return Err(format!("{} is changed by its own commands only", def.name));
         }
         if !actor.may_write(&def) {
