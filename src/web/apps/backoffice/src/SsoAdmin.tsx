@@ -34,8 +34,11 @@ export type SsoProvider = {
   secret_set: boolean;
   /** The administrators who still sign in with a password and a second step, separated by commas. */
   break_glass: string;
-  /** Whether there are at least two of them, which Microsoft only for an account needs. */
+  /** Whether there are as many of them as are asked for (`break_glass_min`). */
   break_glass_enough: boolean;
+  /** How many of them the server asks for before an account is made Microsoft only: 2, unless
+      its `OBOP_SSO_BREAK_GLASS_MIN` says another number. */
+  break_glass_min: number;
 };
 
 export type SsoState =
@@ -72,6 +75,8 @@ export async function readSso(token: string): Promise<SsoState> {
       secret_set: row.secret_set === true,
       break_glass: String(row.break_glass ?? ""),
       break_glass_enough: row.break_glass_enough === true,
+      // A server that does not say asks for two.
+      break_glass_min: typeof row.break_glass_min === "number" ? row.break_glass_min : 2,
     },
   };
 }

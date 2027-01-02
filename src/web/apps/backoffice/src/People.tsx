@@ -52,6 +52,8 @@ type Person = {
   google_email?: string | null;
   /** The account has no password of its own. */
   passwordless?: boolean;
+  /** False when there is no password to sign in with at all. */
+  has_password?: boolean;
 };
 
 function sortGroups(all: string[]): string[] {

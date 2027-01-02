@@ -4216,5 +4216,8 @@
   "All models ({count})": "Wszystkie modele ({count})",
   "New proxy": "Nowy serwer proxy",
   "Primary service": "Usługa główna",
-  "Proxy name": "Nazwa serwera proxy"
+  "Proxy name": "Nazwa serwera proxy",
+  "The account then refuses its password and its passkeys. The person must have signed in with the Microsoft button once. Ends the person's sessions.": "Konto nie przyjmie już wtedy swojego hasła ani kluczy dostępu. Ta osoba musi najpierw choć raz zalogować się przyciskiem Microsoft. Sesje tej osoby zostaną zakończone.",
+  "The account then refuses its password and its passkeys. The person must have signed in with the Microsoft button once. Other administrators with a password and a second step needed: {count}. Ends the person's sessions.": "Konto nie przyjmie już wtedy swojego hasła ani kluczy dostępu. Ta osoba musi najpierw choć raz zalogować się przyciskiem Microsoft. Wymagana liczba innych administratorów z hasłem i drugim składnikiem: {count}. Sesje tej osoby zostaną zakończone.",
+  "Too few other administrators keep a password and a second step to make an account Microsoft only. Needed: {count}.": "Zbyt mało innych administratorów zachowuje hasło i drugi składnik, aby ustawić konto na „Tylko Microsoft”. Wymagana liczba: {count}."
 }

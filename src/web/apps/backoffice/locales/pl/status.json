@@ -4216,5 +4216,8 @@
   "All models ({count})": "machine-drafted",
   "New proxy": "machine-drafted",
   "Primary service": "machine-drafted",
-  "Proxy name": "machine-drafted"
+  "Proxy name": "machine-drafted",
+  "The account then refuses its password and its passkeys. The person must have signed in with the Microsoft button once. Ends the person's sessions.": "machine-drafted",
+  "The account then refuses its password and its passkeys. The person must have signed in with the Microsoft button once. Other administrators with a password and a second step needed: {count}. Ends the person's sessions.": "machine-drafted",
+  "Too few other administrators keep a password and a second step to make an account Microsoft only. Needed: {count}.": "machine-drafted"
 }

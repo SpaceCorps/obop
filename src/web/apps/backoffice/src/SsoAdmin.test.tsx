@@ -27,6 +27,8 @@ type Provider = {
   secret_set: boolean;
   break_glass: string;
   break_glass_enough: boolean;
+  /** Absent: the server does not say, and two are asked for. */
+  break_glass_min?: number;
 };
 type User = {
   name: string;
@@ -39,6 +41,7 @@ type User = {
   sessions: number;
   sso_only: boolean;
   sso_oid: string | null;
+  has_password?: boolean;
 };
 
 let container: HTMLDivElement;
@@ -1096,6 +1099,46 @@ describe("People: Microsoft, the questions and the rules", () => {
     await mountPeople();
     await click(microsoftButton("ada"));
     expect(field("Microsoft only")!.disabled).toBe(false);
+  });
+
+  it("asks for as many other administrators as the server's number says", async () => {
+    const open = async (min: number, breakGlass: string) => {
+      await act(async () => root.unmount());
+      root = createRoot(container);
+      server.provider = stored({ break_glass: breakGlass, break_glass_min: min });
+      server.users = [bound()];
+      await mountPeople();
+      await click(microsoftButton("ada"));
+    };
+    // 0: none is asked for, and the hint does not speak of any.
+    await open(0, "");
+    expect(field("Microsoft only")!.disabled).toBe(false);
+    expect(dialog()!.textContent).toContain(
+      "The person must have signed in with the Microsoft button once. Ends the person's sessions.",
+    );
+    expect(dialog()!.textContent).not.toContain("administrators");
+    // 1: one other is enough.
+    await open(1, "root1");
+    expect(field("Microsoft only")!.disabled).toBe(false);
+    // 3: two others are too few.
+    await open(3, "root1, root2");
+    expect(field("Microsoft only")!.disabled).toBe(true);
+    expect(dialog()!.textContent).toContain(
+      "Too few other administrators keep a password and a second step to make an account Microsoft only. Needed: 3.",
+    );
+  });
+
+  it("removing the binding of an account without a password does not promise one", async () => {
+    server.provider = stored();
+    server.users = [bound({ has_password: false })];
+    await mountPeople();
+    await click(microsoftButton("ada"));
+    await click(button("Remove binding", dialog()!));
+    const ask = alertDialog()!;
+    expect(ask.textContent).not.toContain("Their password still works.");
+    expect(ask.textContent).toContain(
+      "The account has no password. Afterwards use Reset password, or the person cannot sign in.",
+    );
   });
 
   it("the disabled Remove binding has its reason tied to it", async () => {

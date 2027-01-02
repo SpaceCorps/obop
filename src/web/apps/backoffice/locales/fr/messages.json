@@ -4216,5 +4216,8 @@
   "All models ({count})": "Tous les modèles ({count})",
   "New proxy": "Nouveau proxy",
   "Primary service": "Service principal",
-  "Proxy name": "Nom du proxy"
+  "Proxy name": "Nom du proxy",
+  "The account then refuses its password and its passkeys. The person must have signed in with the Microsoft button once. Ends the person's sessions.": "Le compte refuse alors son mot de passe et ses clés d’accès. La personne doit s’être connectée une fois avec le bouton Microsoft. Met fin aux sessions de la personne.",
+  "The account then refuses its password and its passkeys. The person must have signed in with the Microsoft button once. Other administrators with a password and a second step needed: {count}. Ends the person's sessions.": "Le compte refuse alors son mot de passe et ses clés d’accès. La personne doit s’être connectée une fois avec le bouton Microsoft. Nombre d’autres administrateurs avec un mot de passe et un second facteur requis : {count}. Met fin aux sessions de la personne.",
+  "Too few other administrators keep a password and a second step to make an account Microsoft only. Needed: {count}.": "Trop peu d’autres administrateurs conservent un mot de passe et un second facteur pour passer un compte en « Microsoft uniquement ». Nombre requis : {count}."
 }

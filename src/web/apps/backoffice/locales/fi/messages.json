@@ -4216,5 +4216,8 @@
   "All models ({count})": "Kaikki mallit ({count})",
   "New proxy": "Uusi välityspalvelin",
   "Primary service": "Ensisijainen palvelu",
-  "Proxy name": "Välityspalvelimen nimi"
+  "Proxy name": "Välityspalvelimen nimi",
+  "The account then refuses its password and its passkeys. The person must have signed in with the Microsoft button once. Ends the person's sessions.": "Tilin salasana ja pääsyavaimet eivät sen jälkeen enää kelpaa. Henkilön on pitänyt kirjautua kerran Microsoft-painikkeella. Henkilön istunnot päättyvät.",
+  "The account then refuses its password and its passkeys. The person must have signed in with the Microsoft button once. Other administrators with a password and a second step needed: {count}. Ends the person's sessions.": "Tilin salasana ja pääsyavaimet eivät sen jälkeen enää kelpaa. Henkilön on pitänyt kirjautua kerran Microsoft-painikkeella. Tarvittava määrä muita ylläpitäjiä, joilla on salasana ja toinen vaihe: {count}. Henkilön istunnot päättyvät.",
+  "Too few other administrators keep a password and a second step to make an account Microsoft only. Needed: {count}.": "Liian harvalla muulla ylläpitäjällä on salasana ja toinen vaihe, jotta tili voitaisiin asettaa tilaan Vain Microsoft. Tarvittava määrä: {count}."
 }

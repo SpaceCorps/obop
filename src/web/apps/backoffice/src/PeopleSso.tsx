@@ -10,11 +10,48 @@ import { isGuid, type SsoState } from "./SsoAdmin.tsx";
 /* People: one person's Microsoft sign-in (D91). Bind the account to the person's object id at
    Microsoft, remove the binding, and make the account sign in with Microsoft only. The commands are
    `user_account.bind_sso`, `unbind_sso` and `set_sso_only`; the server decides every rule (a provider
-   first, a person who has signed in once, two other administrators with a password and a second
+   first, a person who has signed in once, enough other administrators with a password and a second
    step) and this dialog shows its sentence when it refuses. */
 
 /** What the People list knows of a person's Microsoft binding. */
-export type PersonSso = { name: string; sso_only?: boolean; sso_oid?: string | null };
+export type PersonSso = {
+  name: string;
+  sso_only?: boolean;
+  sso_oid?: string | null;
+  /** False when the account has no password; absent when the server does not say. */
+  has_password?: boolean;
+  /** `connected` when the account can sign in with Google too. */
+  google_state?: string | null;
+};
+
+/** What the "Microsoft only" checkbox does, with the number of other administrators the server
+    asks for (2 unless it says another, 0 for none). */
+function onlyHint(min: number): string {
+  if (min === 0)
+    return t(
+      "The account then refuses its password and its passkeys. The person must have signed in with the Microsoft button once. Ends the person's sessions.",
+    );
+  if (min === 2)
+    return t(
+      "The account then refuses its password and its passkeys. The person must have signed in with the Microsoft button once, and two other administrators must keep a password and a second step. Ends the person's sessions.",
+    );
+  return t(
+    "The account then refuses its password and its passkeys. The person must have signed in with the Microsoft button once. Other administrators with a password and a second step needed: {count}. Ends the person's sessions.",
+    { count: min },
+  );
+}
+
+/** Why the checkbox is off when too few other administrators keep a sign-in of their own. */
+function tooFewHint(min: number): string {
+  return min === 2
+    ? t(
+        "At least two other administrators with a password and a second step are needed before an account can be made Microsoft only.",
+      )
+    : t(
+        "Too few other administrators keep a password and a second step to make an account Microsoft only. Needed: {count}.",
+        { count: min },
+      );
+}
 
 /** The server's refusal worded in the language shown now (D9), or the fallback when it said nothing. */
 function refusal(r: { kind: string; message?: string }, fallback: () => string): string {
@@ -67,7 +104,8 @@ export function MicrosoftDialog({
       : undefined;
   // Turning Microsoft only on needs a provider that is on; the server refuses it otherwise.
   const providerOff = sso.kind === "none" || (sso.kind === "set" && !sso.provider.enabled);
-  // ...and two OTHER administrators with a password and a second step (the server counts others).
+  // ...and as many OTHER administrators with a password and a second step as the server asks for
+  // (the server counts others).
   const others =
     sso.kind === "set"
       ? sso.provider.break_glass
@@ -75,7 +113,8 @@ export function MicrosoftDialog({
           .map((n) => n.trim().toLowerCase())
           .filter((n) => n !== "" && n !== person.name.trim().toLowerCase()).length
       : 0;
-  const tooFew = sso.kind === "set" && others < 2;
+  const min = sso.kind === "set" ? sso.provider.break_glass_min : 2;
+  const tooFew = sso.kind === "set" && others < min;
   useEffect(() => {
     if (attempt > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
   }, [attempt]);
@@ -242,9 +281,7 @@ export function MicrosoftDialog({
           <p className="sso-bound">{t("Bound to {oid}", { oid: person.sso_oid ?? "" })}</p>
           <Checkbox
             label={t("Microsoft only")}
-            hint={`${t(
-              "The account then refuses its password and its passkeys. The person must have signed in with the Microsoft button once, and two other administrators must keep a password and a second step. Ends the person's sessions.",
-            )}${providerOff && !only ? ` ${t("Turn Microsoft sign-in on first (Customize, Security).")}` : ""}${tooFew && !only ? ` ${t("At least two other administrators with a password and a second step are needed before an account can be made Microsoft only.")}` : ""}`}
+            hint={`${onlyHint(min)}${providerOff && !only ? ` ${t("Turn Microsoft sign-in on first (Customize, Security).")}` : ""}${tooFew && !only ? ` ${tooFewHint(min)}` : ""}`}
             checked={only}
             disabled={busy || ((providerOff || tooFew) && !only)}
             onChange={(e) => (e.target.checked ? setConfirm("only") : void setOnly(false))}
@@ -312,10 +349,21 @@ export function MicrosoftDialog({
         >
           <div className="stack">
             <p>
-              {t(
-                "Their sessions and phone sign-ins end. Agent tokens and connected apps stay valid until the end date each one already has. Their password still works.",
-              )}
+              {person.has_password === false
+                ? t(
+                    "Their sessions and phone sign-ins end. Agent tokens and connected apps stay valid until the end date each one already has.",
+                  )
+                : t(
+                    "Their sessions and phone sign-ins end. Agent tokens and connected apps stay valid until the end date each one already has. Their password still works.",
+                  )}
             </p>
+            {person.has_password === false && person.google_state !== "connected" && (
+              <p>
+                {t(
+                  "The account has no password. Afterwards use Reset password, or the person cannot sign in.",
+                )}
+              </p>
+            )}
             {own && <p>{t("This is your own account: you are signed out at once.")}</p>}
             {/* Here and not as the question's own `error`, so that it takes the focus. */}
             {error && <Refusal message={error} />}

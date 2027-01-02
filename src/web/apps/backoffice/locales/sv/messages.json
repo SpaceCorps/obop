@@ -4216,5 +4216,8 @@
   "All models ({count})": "Alla modeller ({count})",
   "New proxy": "Ny proxy",
   "Primary service": "Primär tjänst",
-  "Proxy name": "Proxynamn"
+  "Proxy name": "Proxynamn",
+  "The account then refuses its password and its passkeys. The person must have signed in with the Microsoft button once. Ends the person's sessions.": "Kontots lösenord och passkeys godtas då inte längre. Personen måste ha loggat in en gång med Microsoft-knappen. Personens sessioner avslutas.",
+  "The account then refuses its password and its passkeys. The person must have signed in with the Microsoft button once. Other administrators with a password and a second step needed: {count}. Ends the person's sessions.": "Kontots lösenord och passkeys godtas då inte längre. Personen måste ha loggat in en gång med Microsoft-knappen. Andra administratörer med lösenord och ett andra steg som behövs: {count}. Personens sessioner avslutas.",
+  "Too few other administrators keep a password and a second step to make an account Microsoft only. Needed: {count}.": "För få andra administratörer behåller lösenord och ett andra steg för att ett konto ska kunna begränsas till Microsoft. Det behövs: {count}."
 }
