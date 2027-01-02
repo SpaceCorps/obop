@@ -17,7 +17,8 @@ also read cached release notes for the running version.
 
 Settings → About shows the current software and previous highlights. After a successful metadata
 refresh, the bell links to upgrades since the previous visit by this account in this browser.
-The first visit establishes a baseline. Opening About clears the unread badge.
+The first visit establishes a baseline. Version 0.2.8 also shows one notice on that first
+visit because earlier versions saved no history. Opening About clears the unread badge.
 
 Under Debug an administrator can enable the bug shortcut for everyone with
 `bug_reports` in the instance settings. Its default is on only at `spacecorps-obop.sliplane.app`.

@@ -4,6 +4,14 @@ import { issueLink } from "./capture.ts";
 
 describe("release notifications", () => {
   const mod = (version: string) => ({ id: "inventory", name: "Inventory", models: [], version });
+  it("shows the first illustrated release once even without a stored version", () => {
+    const first = observe(undefined, "0.2.8", []);
+    expect(first.pending).toEqual({ "@core": "" });
+    const reload = observe(first, "0.2.8", []);
+    expect(reload.pending).toEqual(first.pending);
+    expect(observe({ ...reload, pending: {} }, "0.2.8", []).pending).toEqual({});
+    expect(observe(undefined, "0.2.9", []).pending).toEqual({});
+  });
   it("uses the first visit as baseline, keeps unread upgrades across reloads, ignores installs and rollbacks", () => {
     const first = observe(undefined, "0.2.7", [mod("0.8.1")]);
     expect(first.pending).toEqual({});
