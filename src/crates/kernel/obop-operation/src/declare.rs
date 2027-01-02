@@ -269,13 +269,16 @@ fn is_id(text: &str) -> bool {
         })
 }
 
-/// A DNS name in lower case with at least one dot: no scheme, port, path, wildcard or address.
+/// A DNS name in lower case with at least one dot: no scheme, port, path or wildcard, no
+/// `localhost` and no address, which in every spelling ends in a label that starts with a digit.
+/// This judges the writing only: what a name resolves to is for the transport to check.
 fn is_host(text: &str) -> bool {
+    let last = text.rsplit_once('.').map(|(_, last)| last);
     text.len() <= 253
-        && text.contains('.')
-        && text.bytes().any(|b| b.is_ascii_lowercase())
+        && last.is_some_and(|last| last.starts_with(|c: char| c.is_ascii_lowercase()))
         && text.split('.').all(|label| {
             !label.is_empty()
+                && label != "localhost"
                 && !label.starts_with('-')
                 && !label.ends_with('-')
                 && label

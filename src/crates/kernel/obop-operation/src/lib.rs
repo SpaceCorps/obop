@@ -15,7 +15,7 @@ mod outcome;
 mod path;
 mod refusal;
 
-pub use body::{Field, Kind, Shape, is_date};
+pub use body::{Constant, Field, Kind, Shape, is_date};
 pub use declare::{
     AmountRule, DEFAULT_MAX_REQUEST, Declaration, Operation, Proof, REQUEST_CEILING,
 };

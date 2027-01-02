@@ -1,4 +1,7 @@
-use obop_operation::{Declaration, Operation, Why, decimal_number, read_decimal};
+use obop_operation::{
+    Constant, Declaration, Field, Kind, Operation, Why, decimal_number, read_decimal, set_hash,
+};
+use obop_types::DataClass;
 use serde_json::{Value, json};
 
 use crate::support::{bytes, declaration, good_body, operation};
@@ -224,5 +227,110 @@ fn numbers_are_held_exactly() {
         assert_eq!(read_decimal(&written, 2), Some(units), "{written}");
         let again: Value = serde_json::from_str(&written.to_string()).expect("json");
         assert_eq!(again.to_string(), written.to_string());
+    }
+}
+
+#[test]
+fn a_character_that_is_not_drawn_or_turns_the_text_is_refused_in_a_line_and_a_text() {
+    for hidden in [
+        '\u{ad}',
+        '\u{34f}',
+        '\u{61c}',
+        '\u{180e}',
+        '\u{200b}',
+        '\u{200f}',
+        '\u{2028}',
+        '\u{202e}',
+        '\u{2060}',
+        '\u{2066}',
+        '\u{2069}',
+        '\u{3164}',
+        '\u{feff}',
+        '\u{e0041}',
+    ] {
+        let text = json!(format!("a{hidden}b"));
+        let mut subject = good_body();
+        subject["Subject"] = text.clone();
+        assert_eq!(
+            refusal(&subject),
+            ("Subject".into(), Why::OutOfRange),
+            "{hidden:?}"
+        );
+        let mut described = good_body();
+        described["Rows"][0]["Description"] = text;
+        assert_eq!(refusal(&described).1, Why::OutOfRange, "{hidden:?}");
+    }
+    // Letters outside ASCII, accents written apart and an emoji are all drawn.
+    let mut drawn = good_body();
+    drawn["Rows"][0]["Description"] = json!("Å\u{301} 語 🙂");
+    assert!(operation().check_body(&bytes(&drawn)).is_ok());
+}
+
+#[test]
+fn a_stated_value_is_the_only_one_a_body_may_hold() {
+    let stating = |constant: Constant| {
+        let mut declaration = declaration();
+        declaration.body.push(Field::value(
+            "Method",
+            Kind::Fixed(constant),
+            DataClass::None,
+        ));
+        declaration
+    };
+    for (constant, stated, others) in [
+        (
+            Constant::Boolean(true),
+            json!(true),
+            [json!(false), json!("true"), json!(1)],
+        ),
+        (
+            Constant::Number(2),
+            json!(2),
+            [json!(999), json!("2"), json!(2.0)],
+        ),
+        (
+            Constant::Word("Email".into()),
+            json!("Email"),
+            [json!("Post"), json!("email"), json!(null)],
+        ),
+    ] {
+        let operation = Operation::declare(stating(constant)).expect("well formed");
+        let mut body = good_body();
+        body["Method"] = stated;
+        operation
+            .check_body(&bytes(&body))
+            .expect("the stated value");
+        for other in others {
+            body["Method"] = other.clone();
+            let refused = operation.check_body(&bytes(&body)).expect_err("refused");
+            assert_eq!(
+                (refused.at.as_str(), refused.why),
+                ("Method", Why::NotStated),
+                "{other}"
+            );
+        }
+    }
+    let hash = |constant| {
+        let operation = Operation::declare(stating(constant)).expect("well formed");
+        set_hash(&[&operation])
+    };
+    let hashes = [
+        hash(Constant::Boolean(true)),
+        hash(Constant::Boolean(false)),
+        hash(Constant::Number(1)),
+        hash(Constant::Number(2)),
+        hash(Constant::Word("1".into())),
+        hash(Constant::Word("Email".into())),
+    ];
+    for (index, one) in hashes.iter().enumerate() {
+        assert!(!hashes[index + 1..].contains(one), "hash {index}");
+    }
+    for word in ["", "two words", &"a".repeat(33)] {
+        let refused = Operation::declare(stating(Constant::Word(word.into())));
+        assert_eq!(
+            refused.expect_err("refused").why,
+            Why::BadDeclaration,
+            "{word:?}"
+        );
     }
 }

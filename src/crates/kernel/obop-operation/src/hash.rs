@@ -5,7 +5,7 @@
 
 use sha2::{Digest, Sha256};
 
-use crate::body::{Field, Kind, Shape};
+use crate::body::{Constant, Field, Kind, Shape};
 use crate::declare::{AmountRule, Declaration, Operation, Proof};
 use crate::path::Call;
 
@@ -82,6 +82,23 @@ impl Canon {
                     Kind::Boolean => self.text("boolean"),
                     Kind::Date => self.text("date"),
                     Kind::Code => self.text("code"),
+                    Kind::Fixed(constant) => {
+                        self.text("fixed");
+                        match constant {
+                            Constant::Boolean(value) => {
+                                self.text("boolean");
+                                self.number(i128::from(*value));
+                            }
+                            Constant::Number(value) => {
+                                self.text("number");
+                                self.number(i128::from(*value));
+                            }
+                            Constant::Word(value) => {
+                                self.text("word");
+                                self.text(value);
+                            }
+                        }
+                    }
                 }
             }
             Shape::Object(fields) => {

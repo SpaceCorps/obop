@@ -22,6 +22,8 @@ pub enum Why {
     WrongType,
     TooLong,
     OutOfRange,
+    /// Another value than the one the declaration states.
+    NotStated,
     TooFew,
     TooMany,
     /// The whole body is larger than the operation may send.
@@ -45,6 +47,7 @@ impl fmt::Display for Refusal {
             Why::WrongType => "has the wrong type",
             Why::TooLong => "is too long",
             Why::OutOfRange => "is out of range",
+            Why::NotStated => "is not the value the operation states",
             Why::TooFew => "has too few entries",
             Why::TooMany => "has too many entries",
             Why::TooLarge => "is larger than the operation may send",

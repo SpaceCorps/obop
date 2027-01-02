@@ -6,14 +6,24 @@ use serde_json::Value;
 use crate::number::read_decimal;
 use crate::refusal::{Refusal, Why};
 
+/// A value the declaration states itself: the other side gets this one and no other, and the
+/// hash covers it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Constant {
+    Boolean(bool),
+    Number(u64),
+    /// A short word, as [`Kind::Code`] takes one.
+    Word(String),
+}
+
 /// What one value of a body is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Kind {
-    /// One line of text, with no control character.
+    /// One line of text, with no control character and none that is not drawn.
     Line {
         max_chars: usize,
     },
-    /// Text that may have line breaks and tabs.
+    /// Text that may have line breaks and tabs, and otherwise is as a line.
     Text {
         max_chars: usize,
     },
@@ -32,6 +42,8 @@ pub enum Kind {
     Date,
     /// A value from the other side's own list: a whole number from zero, or a short word.
     Code,
+    /// The one value the declaration states.
+    Fixed(Constant),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -114,7 +126,8 @@ fn shape_well_formed(shape: &Shape, depth: usize) -> bool {
             Kind::Line { max_chars } | Kind::Text { max_chars } => *max_chars > 0,
             Kind::Integer { min, max } => min <= max,
             Kind::Decimal { decimals, min, max } => *decimals <= 6 && min <= max,
-            Kind::Boolean | Kind::Date | Kind::Code => true,
+            Kind::Fixed(Constant::Word(word)) => is_word(word),
+            Kind::Boolean | Kind::Date | Kind::Code | Kind::Fixed(_) => true,
         },
         Shape::Object(fields) => !fields.is_empty() && well_formed(fields, depth + 1),
         Shape::List {
@@ -219,10 +232,9 @@ fn check_value(kind: &Kind, value: &Value, path: &str) -> Result<(), Refusal> {
                 return refuse(Why::TooLong);
             }
             let lines = matches!(kind, Kind::Text { .. });
-            if text
-                .chars()
-                .any(|c| c.is_control() && !(lines && matches!(c, '\n' | '\r' | '\t')))
-            {
+            if text.chars().any(|c| {
+                is_not_drawn(c) || (c.is_control() && !(lines && matches!(c, '\n' | '\r' | '\t')))
+            }) {
                 return refuse(Why::OutOfRange);
             }
         }
@@ -257,18 +269,52 @@ fn check_value(kind: &Kind, value: &Value, path: &str) -> Result<(), Refusal> {
         }
         Kind::Code => {
             let number = value.as_u64().is_some();
-            let word = value.as_str().is_some_and(|word| {
-                (1..=32).contains(&word.len())
-                    && word
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
-            });
-            if !number && !word {
+            if !number && !value.as_str().is_some_and(is_word) {
                 return refuse(Why::WrongType);
+            }
+        }
+        Kind::Fixed(constant) => {
+            let stated = match constant {
+                Constant::Boolean(stated) => value.as_bool() == Some(*stated),
+                Constant::Number(stated) => value.as_u64() == Some(*stated),
+                Constant::Word(stated) => value.as_str() == Some(stated),
+            };
+            if !stated {
+                return refuse(Why::NotStated);
             }
         }
     }
     Ok(())
+}
+
+fn is_word(word: &str) -> bool {
+    (1..=32).contains(&word.len())
+        && word
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
+}
+
+/// Characters that are not seen, or that turn the order of what is seen: zero-width and
+/// direction characters, line and paragraph separators, invisible operators, fillers and tags.
+/// A person who confirms a text has to read what is sent.
+fn is_not_drawn(c: char) -> bool {
+    matches!(
+        c,
+        '\u{ad}'
+            | '\u{34f}'
+            | '\u{61c}'
+            | '\u{115f}'
+            | '\u{1160}'
+            | '\u{180e}'
+            | '\u{200b}'..='\u{200f}'
+            | '\u{2028}'..='\u{202e}'
+            | '\u{2060}'..='\u{206f}'
+            | '\u{3164}'
+            | '\u{feff}'
+            | '\u{ffa0}'
+            | '\u{fff9}'..='\u{fffb}'
+            | '\u{e0000}'..='\u{e007f}'
+    )
 }
 
 /// `YYYY-MM-DD` naming a day that exists.

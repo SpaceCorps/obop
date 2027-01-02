@@ -241,3 +241,36 @@ fn the_hash_ignores_words_and_order_and_sees_everything_else() {
     assert_eq!(set_hash(&[&first, &second]), set_hash(&[&second, &first]));
     assert_ne!(set_hash(&[&first, &second]), set_hash(&[&first]));
 }
+
+#[test]
+fn a_host_is_a_name_and_not_an_address_however_written_or_this_machine() {
+    for host in [
+        "0x7f.0.0.1",
+        "127.0.0.0x1",
+        "0177.0.0.1",
+        "api.example.1com",
+        "a.localhost",
+        "localhost.localdomain",
+    ] {
+        let declaration = Declaration {
+            host: host.into(),
+            ..declaration()
+        };
+        assert_eq!(
+            refused(declaration),
+            ("host".into(), Why::BadDeclaration),
+            "{host}"
+        );
+    }
+    for host in [
+        "api.example.test",
+        "1.example.test",
+        "localhost-1.example.xn--p1ai",
+    ] {
+        let declaration = Declaration {
+            host: host.into(),
+            ..declaration()
+        };
+        assert!(Operation::declare(declaration).is_ok(), "{host}");
+    }
+}
