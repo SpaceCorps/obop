@@ -232,7 +232,7 @@ export const es: Messages = {
     openPoints: [
       {
         title: "Pruébalo en nuestros servidores",
-        body: "Prueba obop gratis en un servidor de SpaceCorps: una instancia de prueba sin tarjeta, que se elimina al terminar la prueba. Sirve para probar obop, no para datos reales. El alojamiento de pago en servidores dedicados está previsto y aún no se ofrece.",
+        body: "Prueba obop gratis en un servidor de SpaceCorps: una instancia de prueba sin tarjeta, que se elimina al terminar la prueba. Sirve para probar obop, no para datos reales. El alojamiento de pago en máquinas virtuales compartidas y dedicadas está previsto y aún no se ofrece.",
       },
       {
         title: "Autoalojado",
@@ -244,9 +244,9 @@ export const es: Messages = {
       },
     ],
     pricingTitle: "Uso gratuito. Alojamiento previsto.",
-    pricingSub: `obop es gratuito y de código abierto: ejecútalo en tu propio servidor. Si prefieres no hacerlo, está previsto un alojamiento dedicado desde ${eur(HOSTING.servers[0].eur)} al mes. Hoy no se cobra nada.`,
+    pricingSub: `Precios mensuales previstos desde ${eur(HOSTING.servers[0].sharedEur)} por una máquina virtual compartida y desde ${eur(HOSTING.servers[0].eur)} por una dedicada.`,
     pricingFine:
-      "Precios previstos por servidor y mes, sin IVA. El alojamiento aún no se ofrece ni se cobra.",
+      "Precios previstos por instancia y mes, sin IVA. El alojamiento aún no se ofrece ni se cobra.",
     pricingCta: "Ver los precios de alojamiento previstos",
     faqTitle: "Preguntas",
     faq: [
@@ -260,7 +260,7 @@ export const es: Messages = {
       },
       {
         q: "¿Cuánto cuesta?",
-        a: `Usar obop y alojarlo por tu cuenta es gratis. El alojamiento dedicado en un servidor propio está previsto desde ${eur(HOSTING.servers[0].eur)} al mes, más ${eur(HOSTING.extraStorage.eur)} por cada ${HOSTING.extraStorage.blockGb} GB adicionales de almacenamiento, pero aún no se ofrece ni se cobra y los precios pueden cambiar.`,
+        a: `Ambas opciones incluyen obop y PostgreSQL. Precios mensuales previstos desde ${eur(HOSTING.servers[0].sharedEur)} por una máquina virtual compartida y desde ${eur(HOSTING.servers[0].eur)} por una dedicada. Todos los planes incluyen ${HOSTING.servers[0].storageGb} GB de almacenamiento NVMe. Cada bloque adicional de ${HOSTING.extraStorage.blockGb} GB cuesta ${eur(HOSTING.extraStorage.eur)} al mes, sin IVA.`,
       },
       {
         q: "¿Dónde se guardan mis datos?",
@@ -304,6 +304,10 @@ export const es: Messages = {
     hosted: "Alojamiento gestionado",
     hostedLead:
       "Cada servidor incluye créditos de IA mensuales para todo el equipo. Sin cargos por usuario. Precios sin IVA.",
+    sharedVm: "Máquina virtual compartida",
+    dedicatedVm: "Máquina virtual dedicada",
+    vmGuide:
+      "En una máquina compartida, tu instancia de obop funciona junto a las de otras empresas. Una máquina dedicada es solo para tu empresa.",
     serverTitle: "Compara precios mensuales",
     guidance:
       "Cada servidor incluye créditos de IA mensuales para todo el equipo. Sin cargos por usuario. Precios sin IVA.",
@@ -376,14 +380,14 @@ export const es: Messages = {
       ],
     }),
     plannedBadge: "Previsto, aún no se ofrece ni se cobra",
-    note: `Precios previstos en euros por servidor y mes, sin IVA. Almacenamiento NVMe adicional: ${eur(HOSTING.extraStorage.eur)} por ${HOSTING.extraStorage.blockGb} GB y mes. Son planes, no una oferta ni un contrato.`,
+    note: `Todos los planes incluyen ${HOSTING.servers[0].storageGb} GB de almacenamiento NVMe. Cada bloque adicional de ${HOSTING.extraStorage.blockGb} GB cuesta ${eur(HOSTING.extraStorage.eur)} al mes, sin IVA.`,
     selfHostBody:
       "obop no tiene edición de pago ni funciones reservadas: todas las aplicaciones, la API REST, MCP y la línea de comandos están en la versión gratuita con licencia AGPL-3.0-only. Lo ejecutas por tu cuenta con SQLite o PostgreSQL.",
     faqTitle: "Preguntas sobre precios",
     faq: [
       {
         q: "¿Qué incluye cada servidor?",
-        a: `Tu equipo tiene un servidor dedicado con obop y PostgreSQL. Todos los tamaños incluyen ${HOSTING.servers[0].storageGb} GB de almacenamiento NVMe, todas las aplicaciones y créditos de IA mensuales. Sin cargos por usuario.`,
+        a: `Ambas opciones incluyen obop y PostgreSQL. Todos los tamaños incluyen ${HOSTING.servers[0].storageGb} GB de almacenamiento NVMe, todas las aplicaciones y créditos de IA mensuales. Sin cargos por usuario.`,
       },
       {
         q: "¿Cómo funcionan los créditos de IA?",

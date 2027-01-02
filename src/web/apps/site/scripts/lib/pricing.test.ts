@@ -6,13 +6,16 @@ import { pricingMirror } from "./mirror.ts";
 describe("monthly estimates", () => {
   test("Team server prices, monthly credits and one-time packs", () => {
     const choices = servers(messages.en);
-    expect(choices.map((s) => [s.name, s.price, s.credits, s.perPerson])).toEqual([
-      ["Team S", "€29", 10, "€5.80"],
-      ["Team M", "€79", 30, "€5.27"],
-      ["Team L", "€199", 90, "€3.98"],
+    expect(choices.map((s) => [s.name, s.credits, ...s.offers.map((o) => o.price)])).toEqual([
+      ["Team S", 10, "€19", "€29"],
+      ["Team M", 30, "€49", "€79"],
+      ["Team L", 90, "€129", "€199"],
+      ["Team XL", 180, "€229", "€349"],
+      ["Team XXL", 350, "€449", "€699"],
     ]);
-    expect(choices.map((s) => s.team)).toEqual([5, 15, 50]);
-    expect(choices.map((s) => s.visitors)).toEqual([5000, 20000, 100000]);
+    expect(choices.map((s) => s.team)).toEqual([5, 15, 50, 100, 200]);
+    expect(choices.map((s) => s.visitors)).toEqual([5000, 20000, 100000, 250000, 500000]);
+    expect(messages.en.pricing.note).toContain("50 GB costs €10 per month");
     expect(choices[1]?.name).toBe(example.name);
     expect(additions.map((a) => [a.credits, a.usd, a.discount])).toEqual([
       [10, 10, 0],
@@ -30,6 +33,7 @@ describe("monthly estimates", () => {
       const prices = servers(messages[locale]);
       for (const text of [
         p.serverTitle,
+        p.vmGuide,
         p.aiTitle,
         p.basis,
         p.usage,
@@ -49,12 +53,15 @@ describe("monthly estimates", () => {
       expect(md.indexOf(p.ownAI)).toBeLessThan(md.indexOf(p.hosted));
       expect(md).not.toContain("$0");
       expect(md).toContain("/docs/assistant/");
-      expect(md.indexOf(p.plannedBadge)).toBeLessThan(md.indexOf(prices[0]!.price));
+      expect(md.indexOf(p.plannedBadge)).toBeLessThan(md.indexOf(prices[0]!.offers[0].price));
       for (const s of prices) {
         expect(md).toContain(s.name);
-        expect(md).toContain(s.perPerson);
         expect(md).toContain(s.traffic);
-        expect(md).toContain(s.credits + " " + p.tokens + " · " + s.price + p.plans[1]!.period);
+        expect(md).toContain(s.credits + " " + p.tokens);
+        for (const offer of s.offers) {
+          expect(md).toContain(offer.label + " · " + offer.price + p.plans[1]!.period);
+          expect(md).toContain(offer.perPerson);
+        }
         expect(md).toContain(s.storage + " NVMe");
       }
       for (const a of additions) expect(md).toContain("$" + a.usd + " (" + p.oneTime + ")");

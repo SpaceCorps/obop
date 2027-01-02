@@ -711,6 +711,15 @@ main:has(.industry-story, .industry-directory) {
   margin-block: 1.5rem 1rem;
   border-block-end: 1px solid var(--studio-line);
 }
+.hosted dd span {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0 1rem;
+  font-size: 1rem;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
 .hosted dt small {
   display: block;
   color: var(--studio-muted);

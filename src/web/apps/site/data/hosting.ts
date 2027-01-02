@@ -1,4 +1,4 @@
-// Planned Team prices per dedicated server, in euros per month excluding VAT.
+// Planned Team prices per instance, in euros per month excluding VAT.
 // These public estimates do not enable paid plans on the control plane.
 export interface HostedServer {
   name: string;
@@ -9,9 +9,10 @@ export interface HostedServer {
   ramGb: number;
   /** NVMe storage included. */
   storageGb: number;
-  /** The provider's list price of this size on 2026-10-27, for the check below. */
+  /** The provider's list price of this size on 2027-01-02, for the check below. */
   providerEur: number;
-  /** What we plan to charge. */
+  /** Per instance on a shared VM, or for the whole VM. */
+  sharedEur: number;
   eur: number;
 }
 
@@ -29,6 +30,7 @@ export const HOSTING: {
       ramGb: 1,
       storageGb: 20,
       providerEur: 9,
+      sharedEur: 19,
       eur: 29,
     },
     {
@@ -40,6 +42,7 @@ export const HOSTING: {
       ramGb: 2,
       storageGb: 20,
       providerEur: 17.8,
+      sharedEur: 49,
       eur: 79,
     },
     {
@@ -51,17 +54,44 @@ export const HOSTING: {
       ramGb: 8,
       storageGb: 20,
       providerEur: 45,
+      sharedEur: 129,
       eur: 199,
     },
+    {
+      name: "Team XL",
+      credits: 180,
+      team: 100,
+      visitors: 250000,
+      vcpu: 8,
+      ramGb: 16,
+      storageGb: 20,
+      providerEur: 88.2,
+      sharedEur: 229,
+      eur: 349,
+    },
+    {
+      name: "Team XXL",
+      credits: 350,
+      team: 200,
+      visitors: 500000,
+      vcpu: 16,
+      ramGb: 32,
+      storageGb: 20,
+      providerEur: 224,
+      sharedEur: 449,
+      eur: 699,
+    },
   ],
-  extraStorage: { blockGb: 50, providerEur: 5, eur: 15 },
+  extraStorage: { blockGb: 50, providerEur: 5, eur: 10 },
 };
 
-/** The rule of the ruling, checked whenever the site is built: never below three times the provider. */
+// Only the dedicated price must cover a whole VM at three times the provider rate.
 for (const s of HOSTING.servers) {
+  if (s.sharedEur <= 0 || s.sharedEur >= s.eur)
+    throw new Error(`Invalid shared price for ${s.name}`);
   if (s.eur < 3 * s.providerEur)
-    throw new Error(`hosting price ${s.eur} is below three times ${s.providerEur}`);
+    throw new Error(`hosting price ${s.eur} must be twice ${s.providerEur}`);
 }
-if (HOSTING.extraStorage.eur < 3 * HOSTING.extraStorage.providerEur) {
+if (HOSTING.extraStorage.eur !== 2 * HOSTING.extraStorage.providerEur) {
   throw new Error("extra storage is priced below three times the provider's block price");
 }

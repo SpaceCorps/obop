@@ -229,7 +229,7 @@ export const pl: Messages = {
     openPoints: [
       {
         title: "Wypróbuj na naszym serwerze",
-        body: "Wypróbuj obop za darmo na serwerze SpaceCorps: instancja próbna bez podawania karty, usuwana po zakończeniu okresu próbnego. Służy do wypróbowania obop, nie do prawdziwych danych. Płatny hosting na dedykowanych serwerach jest planowany, ale jeszcze nie jest oferowany.",
+        body: "Wypróbuj obop za darmo na serwerze SpaceCorps: instancja próbna bez podawania karty, usuwana po zakończeniu okresu próbnego. Służy do wypróbowania obop, nie do prawdziwych danych. Płatny hosting na współdzielonych i dedykowanych maszynach wirtualnych jest planowany, ale jeszcze nie jest oferowany.",
       },
       {
         title: "Własny hosting",
@@ -241,9 +241,9 @@ export const pl: Messages = {
       },
     ],
     pricingTitle: "Za darmo. Hosting planowany.",
-    pricingSub: `obop jest darmowy i ma otwarty kod źródłowy: uruchom go na własnym serwerze. Jeśli wolisz tego nie robić, planujemy dedykowany hosting od ${eur(HOSTING.servers[0].eur)} miesięcznie. Dziś nie pobieramy żadnych opłat.`,
+    pricingSub: `Planowane ceny miesięczne zaczynają się od ${eur(HOSTING.servers[0].sharedEur)} za współdzieloną maszynę wirtualną i od ${eur(HOSTING.servers[0].eur)} za dedykowaną.`,
     pricingFine:
-      "Planowane ceny za serwer miesięcznie, bez VAT. Hostingu jeszcze nie oferujemy i nic za niego nie pobieramy.",
+      "Planowane ceny za instancję miesięcznie, bez VAT. Hostingu jeszcze nie oferujemy i nic za niego nie pobieramy.",
     pricingCta: "Zobacz planowane ceny hostingu",
     faqTitle: "Pytania",
     faq: [
@@ -257,7 +257,7 @@ export const pl: Messages = {
       },
       {
         q: "Ile to kosztuje?",
-        a: `obop można używać i uruchamiać na własnym serwerze za darmo. Planujemy też hosting na osobnym serwerze dla każdej firmy od ${eur(HOSTING.servers[0].eur)} miesięcznie, plus ${eur(HOSTING.extraStorage.eur)} za każde dodatkowe ${HOSTING.extraStorage.blockGb} GB miejsca, ale jeszcze go nie oferujemy i nic za niego nie pobieramy, a ceny mogą się zmienić.`,
+        a: `Obie opcje obejmują obop i PostgreSQL. Planowane ceny miesięczne zaczynają się od ${eur(HOSTING.servers[0].sharedEur)} za współdzieloną maszynę wirtualną i od ${eur(HOSTING.servers[0].eur)} za dedykowaną. Każdy plan obejmuje ${HOSTING.servers[0].storageGb} GB miejsca na dysku NVMe. Każde dodatkowe ${HOSTING.extraStorage.blockGb} GB kosztuje ${eur(HOSTING.extraStorage.eur)} miesięcznie bez VAT.`,
       },
       {
         q: "Gdzie są moje dane?",
@@ -301,6 +301,10 @@ export const pl: Messages = {
     hosted: "Hosting zarządzany",
     hostedLead:
       "Każdy serwer obejmuje miesięczną pulę kredytów AI dla całego zespołu. Bez opłat za użytkownika. Ceny netto.",
+    sharedVm: "Współdzielona maszyna wirtualna",
+    dedicatedVm: "Dedykowana maszyna wirtualna",
+    vmGuide:
+      "Na współdzielonej maszynie Twoja instancja obop działa obok instancji innych firm. Maszyna dedykowana jest tylko dla Twojej firmy.",
     serverTitle: "Porównaj ceny miesięczne",
     guidance:
       "Każdy serwer obejmuje miesięczną pulę kredytów AI dla całego zespołu. Bez opłat za użytkownika. Ceny netto.",
@@ -374,14 +378,14 @@ export const pl: Messages = {
       ],
     }),
     plannedBadge: "Planowane, na razie bez oferty i bez opłat",
-    note: `Planowane ceny w euro za serwer miesięcznie, bez VAT. Dodatkowe miejsce NVMe: ${eur(HOSTING.extraStorage.eur)} za ${HOSTING.extraStorage.blockGb} GB miesięcznie. To plany, a nie oferta ani umowa.`,
+    note: `Każdy plan obejmuje ${HOSTING.servers[0].storageGb} GB miejsca na dysku NVMe. Każde dodatkowe ${HOSTING.extraStorage.blockGb} GB kosztuje ${eur(HOSTING.extraStorage.eur)} miesięcznie bez VAT.`,
     selfHostBody:
       "obop nie ma płatnej edycji ani zablokowanych funkcji: wszystkie aplikacje, REST API, MCP i wiersz poleceń są w darmowym wydaniu na licencji AGPL-3.0-only. Uruchamiasz go samodzielnie, z bazą SQLite lub PostgreSQL.",
     faqTitle: "Pytania o cennik",
     faq: [
       {
         q: "Co obejmuje cena serwera?",
-        a: `Na dedykowanym serwerze zespołu działają obop i PostgreSQL. Każdy wariant obejmuje ${HOSTING.servers[0].storageGb} GB przestrzeni NVMe, wszystkie aplikacje i miesięczną pulę tokenów. Bez opłat za użytkownika.`,
+        a: `Obie opcje obejmują obop i PostgreSQL. Każdy wariant obejmuje ${HOSTING.servers[0].storageGb} GB przestrzeni NVMe, wszystkie aplikacje i miesięczną pulę tokenów. Bez opłat za użytkownika.`,
       },
       {
         q: "Jak działają kredyty AI?",
