@@ -1,0 +1,73 @@
+[labels.fr.module]
+name = "Calendrier"
+description = "Agenda personnel, disponibilités de l’équipe et suggestions de créneaux."
+summary = "Planifier des réunions et trouver des disponibilités"
+
+[labels.fr.model.calendar]
+name = "Calendrier"
+plural = "Calendriers"
+description = "Mon calendrier et les disponibilités partagées"
+
+[labels.fr.model.calendar.field.profile]
+label = "Profil"
+description = "Horaires, fuseau horaire et partage"
+
+[labels.fr.model.calendar.field.directory]
+label = "Annuaire"
+description = "Personnes partageant leurs disponibilités"
+
+[labels.fr.model.calendar.field.people]
+label = "Participants"
+description = "Comptes des autres participants"
+
+[labels.fr.model.calendar.field.day]
+label = "Premier jour"
+description = "Première date locale au format AAAA-MM-JJ"
+
+[labels.fr.model.calendar.field.duration]
+label = "Durée"
+description = "Durée de la réunion en minutes"
+
+[labels.fr.model.calendar.field.start]
+label = "Début"
+description = "Début en secondes Unix"
+
+[labels.fr.model.calendar.field.title]
+label = "Titre"
+description = "Titre de la réunion"
+
+[labels.fr.model.calendar.field.agenda]
+label = "Liste des événements"
+description = "Mes événements et les indisponibilités partagées"
+
+[labels.fr.model.calendar.field.slots]
+label = "Créneaux"
+description = "Débuts possibles en secondes Unix"
+
+[labels.fr.model.calendar.field.unavailable]
+label = "Non vérifiés"
+description = "Calendriers impossibles à vérifier"
+
+[labels.fr.model.calendar.field.account]
+label = "Compte"
+description = "Nom du compte"
+
+[labels.fr.model.calendar.action.settings]
+label = "Paramètres"
+description = "Afficher mon profil et les personnes qui partagent leurs disponibilités"
+
+[labels.fr.model.calendar.action.configure]
+label = "Configurer"
+description = "Définir le fuseau, les horaires en minutes depuis minuit et le partage incluant Google"
+
+[labels.fr.model.calendar.action.week]
+label = "Semaine"
+description = "Afficher sept jours et des créneaux adaptés à la durée et aux participants"
+
+[labels.fr.model.calendar.action.book]
+label = "Réserver"
+description = "Revérifier tous les calendriers et réserver la réunion"
+
+[labels.fr.model.calendar.action.cancel]
+label = "Annuler"
+description = "Annuler ma réunion par identifiant"

@@ -2011,6 +2011,11 @@ async fn every_command_of_every_installed_module_is_a_tool() {
     let d = &w.app.dispatcher;
     let person = Principal::user("root", &["platform.admin"]);
     let cat = catalogue::build(d, &person, 2, &[]);
+    assert!(
+        !cat.offered
+            .keys()
+            .any(|name| name.starts_with("calendar__"))
+    );
     // What `meta` says the person can do, model by model, minus what is never the agent's.
     let mut want = std::collections::BTreeSet::new();
     // A model need not have all three reads (a few computed ones have only `list`).

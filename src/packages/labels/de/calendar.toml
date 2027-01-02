@@ -1,0 +1,73 @@
+[labels.de.module]
+name = "Kalender"
+description = "Persönliche Termine, Teamverfügbarkeit und Zeitvorschläge."
+summary = "Besprechungen planen und freie Zeiten finden"
+
+[labels.de.model.calendar]
+name = "Kalender"
+plural = "Kalender"
+description = "Mein Kalender und geteilte Verfügbarkeit"
+
+[labels.de.model.calendar.field.profile]
+label = "Kalenderprofil"
+description = "Arbeitszeiten, Zeitzone und Freigabe"
+
+[labels.de.model.calendar.field.directory]
+label = "Verzeichnis"
+description = "Personen, die ihre Verfügbarkeit teilen"
+
+[labels.de.model.calendar.field.people]
+label = "Teilnehmende"
+description = "Kontonamen der weiteren Teilnehmenden"
+
+[labels.de.model.calendar.field.day]
+label = "Erster Tag"
+description = "Erstes lokales Datum im Format JJJJ-MM-TT"
+
+[labels.de.model.calendar.field.duration]
+label = "Dauer"
+description = "Dauer der Besprechung in Minuten"
+
+[labels.de.model.calendar.field.start]
+label = "Beginn"
+description = "Beginn in Unix-Sekunden"
+
+[labels.de.model.calendar.field.title]
+label = "Titel"
+description = "Titel der Besprechung"
+
+[labels.de.model.calendar.field.agenda]
+label = "Terminliste"
+description = "Meine Termine und geteilte Belegungszeiten"
+
+[labels.de.model.calendar.field.slots]
+label = "Freie Zeiten"
+description = "Mögliche Anfangszeiten in Unix-Sekunden"
+
+[labels.de.model.calendar.field.unavailable]
+label = "Unbekannte Verfügbarkeit"
+description = "Kalender, die nicht geprüft werden konnten"
+
+[labels.de.model.calendar.field.account]
+label = "Konto"
+description = "Kontoname"
+
+[labels.de.model.calendar.action.settings]
+label = "Einstellungen"
+description = "Mein Profil und verfügbare Kollegen anzeigen"
+
+[labels.de.model.calendar.action.configure]
+label = "Einrichten"
+description = "Zeitzone, Arbeitszeiten in Minuten ab Mitternacht und Freigabe einschließlich Google festlegen"
+
+[labels.de.model.calendar.action.week]
+label = "Wochenansicht"
+description = "Sieben Tage mit passenden Zeiten für Dauer und Teilnehmende anzeigen"
+
+[labels.de.model.calendar.action.book]
+label = "Buchen"
+description = "Alle Kalender erneut prüfen und die Besprechung buchen"
+
+[labels.de.model.calendar.action.cancel]
+label = "Absagen"
+description = "Meine Besprechung anhand der Kennung absagen"

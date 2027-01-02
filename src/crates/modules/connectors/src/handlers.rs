@@ -22,7 +22,7 @@ type Rows = Arc<dyn Fn(&M) -> Vec<(String, Fields)> + Send + Sync>;
 
 /// A read-only model over computed rows: `get`, `list` and `search`, with the same filter, order
 /// and paging as the generated commands.
-fn virtual_model(d: &Dispatcher, m: &Module, model: &'static str, rows: Rows) {
+pub(crate) fn virtual_model(d: &Dispatcher, m: &Module, model: &'static str, rows: Rows) {
     let def = m
         .models
         .iter()

@@ -409,11 +409,13 @@ dependencies = [
  "base",
  "crm",
  "invoicing",
+ "jiff",
  "obop-commands",
  "obop-connectors",
  "obop-registry",
  "obop-storage",
  "obop-types",
+ "serde",
  "serde_json",
  "uuid",
 ]

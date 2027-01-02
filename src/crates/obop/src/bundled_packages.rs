@@ -1417,7 +1417,10 @@ fn every_label_file_passes_the_check_command() {
             }
         }
     }
-    assert_eq!(files.len(), 6 * 40);
+    assert_eq!(
+        files.len(),
+        LANGS.len() * (App::new().modules.len() + all_manifests().len())
+    );
     let refs: Vec<&str> = files.iter().map(String::as_str).collect();
     assert!(modules_check_files(&refs, true).is_ok());
 }
