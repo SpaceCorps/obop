@@ -896,6 +896,8 @@ pub const MATURITIES: [&str; 3] = ["stable", "beta", "experimental"];
 /// "not declared".
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ModuleMeta {
+    /// Public release notes of this version, displayed alongside the module summary.
+    pub changelog: String,
     /// Semantic version. Built-in modules version with the core.
     pub version: String,
     /// One line for the card, at most 140 characters.
@@ -965,6 +967,7 @@ impl ModuleMeta {
         let (major, minor) = (parts.next().unwrap_or("0"), parts.next().unwrap_or("0"));
         Self {
             version: v.to_string(),
+            changelog: String::new(),
             summary: summary.to_string(),
             author: "SpaceCorps".into(),
             authors: Vec::new(),

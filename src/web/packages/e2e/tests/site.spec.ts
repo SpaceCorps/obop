@@ -304,9 +304,7 @@ test.describe("website without JavaScript", () => {
       ),
     ).toBeVisible();
     const plans = servers(messages.en).slice(0, 3);
-    await expect(page.locator("#pricing dt span")).toHaveText(
-      plans.map((plan) => messages.en.pricing.team + " · " + plan.team),
-    );
+    await expect(page.locator("#pricing dt span")).toHaveText(plans.map((plan) => plan.name));
     await expect(page.locator("#pricing dd")).toHaveText(
       plans.map((plan, i) => plan.price + messages.en.pricing.plans[i + 1]!.period),
     );
@@ -1754,7 +1752,7 @@ test.describe("website without JavaScript", () => {
     }
   });
 
-  test("pricing comparison shows the planned server fees separately from monthly tokens", async ({
+  test("pricing comparison shows the planned server fees separately from one-time packs", async ({
     page,
   }) => {
     for (const [lang, m] of Object.entries(messages)) {
@@ -1764,11 +1762,17 @@ test.describe("website without JavaScript", () => {
       await expect(
         page.locator(".own").getByRole("link", { name: m.discovery.question }),
       ).toHaveAttribute("href", `${prefix}/apps/crm/#lead-to-invoice`);
-      await expect(page.locator(".servers tbody tr")).toHaveCount(6);
+      await expect(page.locator(".servers tbody tr")).toHaveCount(3);
       await expect(page.locator(".servers .selected input")).toBeChecked();
-      await expect(page.locator(".packs .pack")).toHaveCount(4);
+      await expect(page.locator(".packs .pack")).toHaveCount(6);
       await expect(page.locator(".estimate")).toContainText(m.pricing.plans[2]!.price);
-      await expect(page.locator(".pricing")).not.toContainText(/sliplane|haiku|sonnet|US\$/i);
+      // textContent joins adjacent table cells ("Par personne" + "Team" contains "sonnet").
+      await expect(page.locator(".pricing")).not.toContainText(/sliplane|haiku|sonnet|US\$/i, {
+        useInnerText: true,
+      });
+      await expect(page.locator(".pack").last()).toContainText("500 " + m.pricing.tokens);
+      await expect(page.locator(".pack").last()).toContainText("$400");
+      await expect(page.locator(".pack").last()).toContainText("−20%");
       await expect(page.locator(".custom")).toContainText(m.pricing.custom);
       await expect(page.locator(".own")).toContainText(m.pricing.plans[0]!.price);
       await expect(page.locator(".pricing section").first()).toContainText(m.pricing.ownAI);
@@ -1966,42 +1970,34 @@ test.describe("website behaviour with JavaScript", () => {
     const price = page.locator(".amount");
     const total = page.locator(".total strong");
     const packs = page.locator(".pack input");
-    await expect(price).toHaveText("€59");
-    await expect(total).toHaveText("≈ 5");
-    for (const [size, fee] of [
-      [5, 29],
-      [15, 59],
-      [50, 139],
-      [100, 269],
-      [300, 679],
-      [25, 89],
+    await expect(price).toHaveText("€79");
+    await expect(total).toHaveText("≈ 15");
+    await expect(page.locator(".balance")).toHaveText(messages.en.pricing.enough);
+    for (const [index, size, fee] of [
+      [0, 5, 29],
+      [2, 50, 199],
+      [1, 15, 79],
     ] as const) {
-      const row = rows.locator("td:last-child").nth([5, 15, 25, 50, 100, 300].indexOf(size));
-      await row.click();
+      await rows.nth(index).locator("td:last-child").click();
       await expect(page.locator(".servers .selected input")).toHaveValue(String(size));
       await expect(price).toHaveText("€" + fee);
     }
     await page.locator(".servers input:checked").press("ArrowDown");
-    await expect(price).toHaveText("€139");
+    await expect(price).toHaveText("€199");
     await page.getByLabel("AI use per person").selectOption("5");
-    await expect(total).toHaveText("≈ 6");
-    await expect(page.locator(".pack strong").last()).toHaveText("≈ 100");
+    await expect(total).toHaveText("≈ 18");
+    await expect(page.locator(".pack-coverage").last()).toContainText("≈ 100");
     await packs.first().check();
-    await packs.nth(1).check();
-    await expect(price).toHaveText("€139 + $70");
-    await expect(total).toHaveText("≈ 20");
-    await packs.nth(1).press("Space");
+    await packs.last().check();
+    await expect(price).toHaveText("€199");
+    await expect(page.locator(".pack-price strong")).toHaveText("$410");
+    await expect(page.locator(".addon-cost strong")).toHaveText("+510");
+    await expect(total).toHaveText("≈ 120");
+    await packs.last().press("Space");
     await packs.first().uncheck();
-    await expect(price).toHaveText("€139");
+    await expect(page.locator(".pack-price")).toBeHidden();
     await expect(page.locator(".addon-cost")).toBeHidden();
-    await expect(page.locator(".servers .average")).toHaveText([
-      "€5.80",
-      "€3.93",
-      "€3.56",
-      "€2.78",
-      "€2.69",
-      "€2.26",
-    ]);
+    await expect(page.locator(".servers .average")).toHaveText(["€5.80", "€5.27", "€3.98"]);
     await expect(page.locator(".custom")).toBeVisible();
   });
   test("blog archive search includes older posts and clears back to the page", async ({ page }) => {

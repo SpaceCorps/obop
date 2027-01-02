@@ -591,6 +591,8 @@ export function App() {
     >
       <div className="canvas">
         <TopBar
+          settings={settings}
+          modules={modules}
           apps={apps}
           current={app}
           email={email}
