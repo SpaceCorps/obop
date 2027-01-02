@@ -199,8 +199,15 @@ fn a_missing_reference_rules_no_invoice_of_the_customer_out_of_an_unknown_create
     let look = |list: &[obop_wint::Invoice]| {
         reconcile_draft(list, "inv-0001", 77, "2027-01-05", 19_900, &facts())
     };
-    // None, or an empty one, which may be what a list says that does not fill the field.
-    for references in [json!(null), json!([])] {
+    // None, an empty one or blank ones, which may be what a list says that does not fill the
+    // field.
+    for references in [
+        json!(null),
+        json!([]),
+        json!([""]),
+        json!([" "]),
+        json!(["", " \t\n"]),
+    ] {
         // The amount or the day is not written as it is here.
         for (field, written) in [
             ("NetAmount", json!(199.01)),
@@ -220,6 +227,7 @@ fn a_missing_reference_rules_no_invoice_of_the_customer_out_of_an_unknown_create
     // What does rule an invoice out: a reference of its own, another customer, cancelled.
     for (field, value) in [
         ("ExternalInvoiceReferences", json!(["other"])),
+        ("ExternalInvoiceReferences", json!(["", "other"])),
         ("CustomerId", json!(78)),
         ("Status", json!(5)),
     ] {

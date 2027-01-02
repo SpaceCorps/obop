@@ -178,8 +178,8 @@ pub fn duplicate(
 ///
 /// [`Found::Nothing`] lets a person release the claim, so it is said only when nothing there can
 /// be the invoice. When none carries the reference, an invoice of the customer that comes with no
-/// reference at all may be it, however its date or amount is written: nothing has shown that
-/// Wint's list carries them.
+/// reference at all (blank ones are none) may be it, however its date or amount is written:
+/// nothing has shown that Wint's list carries them.
 pub fn reconcile_draft(
     existing: &[Invoice],
     reference: &str,
@@ -236,8 +236,12 @@ fn like(invoice: &Invoice, customer_id: u64, date: &str, net: i64, facts: &Facts
     of_customer(invoice, customer_id, facts) && invoice.posting_date == date && invoice.net == net
 }
 
-/// One of the customer's that says nothing of what it refers to: no list, or an empty one.
+/// One of the customer's that says nothing of what it refers to: no list, or one with nothing
+/// but blank references, if any.
 fn unmarked(invoice: &Invoice, customer_id: u64, facts: &Facts) -> bool {
     of_customer(invoice, customer_id, facts)
-        && invoice.references.as_ref().is_none_or(Vec::is_empty)
+        && invoice
+            .references
+            .as_ref()
+            .is_none_or(|references| references.iter().all(|r| r.trim().is_empty()))
 }
