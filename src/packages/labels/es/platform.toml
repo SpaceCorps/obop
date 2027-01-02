@@ -717,7 +717,7 @@ description = "Quitar el vínculo de una cuenta con una identidad de Microsoft. 
 
 [labels.es.model.user_account.action.set_sso_only]
 label = "Definir Solo Microsoft"
-description = "Hacer que una cuenta inicie sesión solo con Microsoft (ya no sirven por sí solas su contraseña ni su clave de acceso) o desactivarlo. Indica id y sso_only (true o false). La cuenta debe estar vinculada y haber entrado después una vez con el botón, y deben quedar al menos otros dos administradores que inicien sesión localmente con un segundo factor. Cierra las sesiones de la cuenta"
+description = "Hacer que una cuenta inicie sesión solo con Microsoft o desactivarlo. Indica id y sso_only (true o false). Debe estar vinculada y haber entrado después una vez con el botón, y deben quedar otros administradores que inicien sesión localmente con un segundo factor (dos, salvo que OBOP_SSO_BREAK_GLASS_MIN diga otro número). Cierra las sesiones de la cuenta"
 
 [labels.es.model.user_account.field.sso_email]
 label = "Dirección de inicio de sesión de Microsoft"
@@ -766,7 +766,11 @@ description = "Los administradores que inician sesión localmente con contraseñ
 
 [labels.es.model.sso_provider.field.break_glass_enough]
 label = "Suficientes administradores de emergencia"
-description = "Indica si hay suficientes (al menos dos) para que una cuenta inicie sesión solo con Microsoft"
+description = "Indica si hay tantos como se piden, lo que hace falta para que una cuenta inicie sesión solo con Microsoft"
+
+[labels.es.model.sso_provider.field.break_glass_min]
+label = "Administradores de emergencia exigidos"
+description = "Cuántos se piden: OBOP_SSO_BREAK_GLASS_MIN del servidor, 2 salvo que indique otro número, 0 para ninguno"
 
 [labels.es.model.sso_provider.action.configure]
 label = "Configurar"
@@ -794,7 +798,7 @@ description = "Indica si un inicio de sesión con Microsoft basta para un admini
 
 [labels.es.model.sso_provider.action.set_open]
 label = "Configurar el inicio de sesión abierto"
-description = "Cambiar el inicio de sesión abierto: auto_create (requiere dos administradores que inicien sesión localmente con un segundo factor), allowed_domains (si está vacío, no se admite a nadie), default_groups y trust_idp_for_admins. Lo que no se indica conserva su valor. Se rechaza para agentes"
+description = "Cambiar el inicio de sesión abierto: auto_create (requiere los administradores locales con segundo factor que pida OBOP_SSO_BREAK_GLASS_MIN, por defecto dos), allowed_domains (si está vacío, no se admite a nadie), default_groups y trust_idp_for_admins. Lo que no se indica conserva su valor. Se rechaza para agentes"
 
 [labels.es.model.user_account.field.email]
 label = "Dirección de Google"
@@ -892,7 +896,7 @@ description = "Resultado de remove, import y apply: qué cambió, en palabras"
 
 [labels.es.model.sso_grant.action.add]
 label = "Añadir"
-description = "Dar sus grupos a una dirección de inicio de sesión (la lista completa; una entrada existente se sustituye). Se aplica al instante a la cuenta gestionada de esa dirección. platform.admin solo se da mientras queden dos administradores que inicien sesión localmente con un segundo factor. Indica email y groups"
+description = "Dar sus grupos a una dirección de inicio de sesión (la lista completa; una entrada existente se sustituye). Se aplica al instante a la cuenta gestionada de esa dirección. platform.admin solo se da mientras queden suficientes administradores locales con segundo factor (dos, salvo que OBOP_SSO_BREAK_GLASS_MIN diga otro número). Indica email y groups"
 
 [labels.es.model.sso_grant.action.remove]
 label = "Quitar"
@@ -908,7 +912,7 @@ description = "Toda la lista de asignaciones como texto CSV (columnas email y gr
 
 [labels.es.model.sso_grant.action.apply]
 label = "Aplicar"
-description = "Aplicar ahora la lista de asignaciones y los grupos predeterminados a todas las cuentas que gestiona el inicio de sesión abierto (tras una restauración o cuando vuelva a haber dos administradores locales)"
+description = "Aplicar ahora la lista de asignaciones y los grupos predeterminados a todas las cuentas que gestiona el inicio de sesión abierto (tras una restauración o cuando vuelva a haber suficientes administradores locales)"
 
 [labels.es.model.instance_brand]
 name = "Marca de la instancia"

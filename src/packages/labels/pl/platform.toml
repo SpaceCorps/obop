@@ -717,7 +717,7 @@ description = "Usuwa powiązanie konta z tożsamością Microsoft. Niemożliwe, 
 
 [labels.pl.model.user_account.action.set_sso_only]
 label = "Ustaw „Tylko Microsoft”"
-description = "Ustawia, że konto loguje się tylko przez Microsoft (nie wystarcza wtedy samo hasło ani sam klucz dostępu), albo to wyłącza. Podaj id i sso_only (true lub false). Konto musi być powiązane i po powiązaniu choć raz zalogowane przyciskiem Microsoft, a co najmniej dwóch innych administratorów musi logować się lokalnie z drugim składnikiem. Kończy sesje konta"
+description = "Ustawia, że konto loguje się tylko przez Microsoft (nie wystarcza wtedy samo hasło ani sam klucz dostępu), albo to wyłącza. Podaj id i sso_only (true lub false). Konto musi być powiązane i po powiązaniu choć raz zalogowane przyciskiem Microsoft, a inni administratorzy (dwóch, jeśli OBOP_SSO_BREAK_GLASS_MIN nie mówi inaczej) muszą logować się lokalnie z drugim składnikiem. Kończy sesje konta"
 
 [labels.pl.model.user_account.field.sso_email]
 label = "Adres logowania Microsoft"
@@ -766,7 +766,11 @@ description = "Administratorzy, którzy logują się lokalnie hasłem i drugim s
 
 [labels.pl.model.sso_provider.field.break_glass_enough]
 label = "Wystarczająco administratorów awaryjnych"
-description = "Czy jest ich wystarczająco wielu (co najmniej dwóch), aby konto mogło logować się tylko przez Microsoft"
+description = "Czy jest ich tylu, ilu się wymaga; jest to potrzebne, aby konto mogło logować się tylko przez Microsoft"
+
+[labels.pl.model.sso_provider.field.break_glass_min]
+label = "Wymagana liczba administratorów awaryjnych"
+description = "Ilu się wymaga: OBOP_SSO_BREAK_GLASS_MIN serwera, 2, jeśli nie podaje innej liczby, 0 oznacza żadnego"
 
 [labels.pl.model.sso_provider.action.configure]
 label = "Skonfiguruj"
@@ -794,7 +798,7 @@ description = "Czy logowanie przez Microsoft wystarcza administratorowi z listy 
 
 [labels.pl.model.sso_provider.action.set_open]
 label = "Ustaw otwarte logowanie"
-description = "Zmienia otwarte logowanie: auto_create (true wymaga dwóch administratorów logujących się lokalnie z drugim składnikiem), allowed_domains (dopuszczane domeny; puste: nikt), default_groups i trust_idp_for_admins. Czego nie podasz, zachowuje wartość. Niedostępne dla agentów"
+description = "Zmienia otwarte logowanie: auto_create (true wymaga tylu administratorów logujących się lokalnie z drugim składnikiem, ile każe OBOP_SSO_BREAK_GLASS_MIN, domyślnie dwóch), allowed_domains (dopuszczane domeny; puste: nikt), default_groups i trust_idp_for_admins. Czego nie podasz, zachowuje wartość. Niedostępne dla agentów"
 
 [labels.pl.model.user_account.field.email]
 label = "Adres Google"
@@ -892,7 +896,7 @@ description = "Wynik remove, import i apply: opis tego, co się zmieniło"
 
 [labels.pl.model.sso_grant.action.add]
 label = "Dodaj"
-description = "Nadaje adresowi logowania jego grupy (pełna lista; istniejący wpis jest zastępowany). Działa od razu na konto podlegające otwartemu logowaniu pod tym adresem. Grupę platform.admin można nadać tylko, dopóki zostaje dwóch administratorów logujących się lokalnie z drugim składnikiem. Podaj email i groups"
+description = "Nadaje adresowi logowania jego grupy (pełna lista; istniejący wpis jest zastępowany). Działa od razu na konto podlegające otwartemu logowaniu pod tym adresem. Grupę platform.admin można nadać tylko, dopóki zostaje dość administratorów logujących się lokalnie z drugim składnikiem (dwóch, chyba że OBOP_SSO_BREAK_GLASS_MIN mówi inaczej). Podaj email i groups"
 
 [labels.pl.model.sso_grant.action.remove]
 label = "Usuń"
@@ -908,7 +912,7 @@ description = "Cała lista uprawnień jako tekst CSV (kolumny email i groups), w
 
 [labels.pl.model.sso_grant.action.apply]
 label = "Zastosuj"
-description = "Stosuje listę uprawnień i grupy domyślne do wszystkich kont podlegających teraz otwartemu logowaniu (po przywróceniu kopii zapasowej albo gdy znów jest dwóch lokalnych administratorów)"
+description = "Stosuje listę uprawnień i grupy domyślne do wszystkich kont podlegających teraz otwartemu logowaniu (po przywróceniu kopii zapasowej albo gdy znów jest dość lokalnych administratorów)"
 
 [labels.pl.model.instance_brand]
 name = "Marka instancji"

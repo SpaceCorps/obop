@@ -717,7 +717,7 @@ description = "Die Bindung eines Kontos an eine Microsoft-Identität entfernen. 
 
 [labels.de.model.user_account.action.set_sso_only]
 label = "Nur Microsoft festlegen"
-description = "Ein Konto nur mit Microsoft anmelden lassen (Passwort und Passkey allein lehnt es dann ab) oder das ausschalten. Angeben: id und sso_only (true oder false). Das Konto muss gebunden sein und sich danach einmal über die Schaltfläche angemeldet haben (belegt die Objekt-ID); mindestens zwei andere Administratoren müssen sich weiter lokal mit zweitem Faktor anmelden. Beendet die Sitzungen des Kontos"
+description = "Ein Konto nur mit Microsoft anmelden lassen oder das ausschalten. Angeben: id, sso_only (true/false). Es muss gebunden sein und sich danach einmal mit dem Knopf angemeldet haben; andere Administratoren müssen sich lokal mit zweitem Faktor anmelden (zwei, wenn OBOP_SSO_BREAK_GLASS_MIN nichts anderes sagt). Beendet die Sitzungen des Kontos"
 
 [labels.de.model.user_account.field.sso_email]
 label = "Microsoft-Anmeldeadresse"
@@ -766,7 +766,11 @@ description = "Die Administratoren, die sich lokal mit Passwort und zweitem Fakt
 
 [labels.de.model.sso_provider.field.break_glass_enough]
 label = "Genug Notfall-Administratoren"
-description = "Ob es genug davon gibt (mindestens zwei), um ein Konto nur mit Microsoft anmelden zu lassen"
+description = "Ob es so viele davon gibt, wie verlangt werden, was nötig ist, um ein Konto nur mit Microsoft anmelden zu lassen"
+
+[labels.de.model.sso_provider.field.break_glass_min]
+label = "Verlangte Notfall-Administratoren"
+description = "Wie viele davon verlangt werden: OBOP_SSO_BREAK_GLASS_MIN des Servers, 2, sofern er keine andere Zahl nennt, 0 für keine"
 
 [labels.de.model.sso_provider.action.configure]
 label = "Einrichten"
@@ -794,7 +798,7 @@ description = "Ob eine Microsoft-Anmeldung für einen Administrator aus der Bere
 
 [labels.de.model.sso_provider.action.set_open]
 label = "Offene Anmeldung einstellen"
-description = "Die offene Anmeldung ändern: auto_create (neue Personen des Mandanten erhalten von selbst ein Konto; braucht zwei Administratoren mit lokaler Anmeldung und zweitem Faktor), allowed_domains (zugelassene Domänen; leer: niemand), default_groups (Gruppen jedes verwalteten Kontos), trust_idp_for_admins (Microsoft genügt für Administratoren der Berechtigungsliste). Der Rest bleibt. Für Agenten abgelehnt"
+description = "Die offene Anmeldung ändern: auto_create (neue Personen erhalten selbst ein Konto; braucht so viele lokale Administratoren, wie OBOP_SSO_BREAK_GLASS_MIN verlangt, sonst zwei), allowed_domains (leer: niemand), default_groups (Gruppen verwalteter Konten), trust_idp_for_admins (Microsoft genügt für Administratoren der Liste). Der Rest bleibt. Für Agenten abgelehnt"
 
 [labels.de.model.user_account.field.email]
 label = "Google-Adresse"
@@ -892,7 +896,7 @@ description = "Ergebnis von remove, import und apply: was sich geändert hat, in
 
 [labels.de.model.sso_grant.action.add]
 label = "Eintragen"
-description = "Einer Anmeldeadresse ihre Gruppen geben (die vollständige Liste; ein vorhandener Eintrag wird ersetzt). Gilt sofort für das Konto, das die offene Anmeldung unter dieser Adresse verwaltet. platform.admin wird nur vergeben, solange zwei Administratoren bleiben, die sich lokal mit einem zweiten Faktor anmelden. Angeben: email und groups"
+description = "Einer Anmeldeadresse ihre Gruppen geben (die vollständige Liste; ein vorhandener Eintrag wird ersetzt). Gilt sofort für das Konto, das die offene Anmeldung unter dieser Adresse verwaltet. platform.admin wird nur vergeben, solange genug Administratoren mit lokaler Anmeldung und zweitem Faktor bleiben (zwei, sofern OBOP_SSO_BREAK_GLASS_MIN nichts anderes sagt). Angeben: email und groups"
 
 [labels.de.model.sso_grant.action.remove]
 label = "Entfernen"
@@ -908,7 +912,7 @@ description = "Die ganze Liste als CSV-Text (Spalten email und groups), in der F
 
 [labels.de.model.sso_grant.action.apply]
 label = "Anwenden"
-description = "Die Berechtigungsliste und die Standardgruppen jetzt auf jedes Konto anwenden, das die offene Anmeldung verwaltet (nach einer Wiederherstellung oder wenn es wieder zwei lokale Administratoren gibt)"
+description = "Die Berechtigungsliste und die Standardgruppen jetzt auf jedes Konto anwenden, das die offene Anmeldung verwaltet (nach einer Wiederherstellung oder wenn es wieder genug lokale Administratoren gibt)"
 
 [labels.de.model.instance_brand]
 name = "Marke der Instanz"

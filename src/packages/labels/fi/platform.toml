@@ -717,7 +717,7 @@ description = "Poista tilin sidos Microsoft-identiteettiin. Estetään, kun tili
 
 [labels.fi.model.user_account.action.set_sso_only]
 label = "Aseta vain Microsoft"
-description = "Aseta tili kirjautumaan vain Microsoftilla (se hylkää silloin pelkän salasanan ja pelkän pääsyavaimen) tai poista asetus. Anna id ja sso_only (true tai false). Tilin on oltava sidottu, sillä on pitänyt kirjautua painikkeella kerran sitomisen jälkeen, ja vähintään kahden muun ylläpitäjän on voitava kirjautua paikallisesti ja kaksivaiheisesti. Päättää tilin istunnot"
+description = "Aseta tili kirjautumaan vain Microsoftilla tai poista asetus. Anna id ja sso_only (true tai false). Tilin on oltava sidottu ja kirjautunut painikkeella kerran sitomisen jälkeen, ja muiden ylläpitäjien (kahden, ellei OBOP_SSO_BREAK_GLASS_MIN muuta sano) on voitava kirjautua paikallisesti ja kaksivaiheisesti. Päättää tilin istunnot"
 
 [labels.fi.model.user_account.field.sso_email]
 label = "Microsoft-kirjautumisosoite"
@@ -766,7 +766,11 @@ description = "Ylläpitäjät, jotka kirjautuvat paikallisesti salasanalla ja ka
 
 [labels.fi.model.sso_provider.field.break_glass_enough]
 label = "Varaylläpitäjiä riittävästi"
-description = "Onko heitä tarpeeksi (vähintään kaksi), jotta tilin voi asettaa kirjautumaan vain Microsoftilla"
+description = "Onko heitä niin monta kuin vaaditaan; sitä tarvitaan, jotta tilin voi asettaa kirjautumaan vain Microsoftilla"
+
+[labels.fi.model.sso_provider.field.break_glass_min]
+label = "Vaadittu varaylläpitäjien määrä"
+description = "Kuinka monta vaaditaan: palvelimen OBOP_SSO_BREAK_GLASS_MIN, 2 ellei se ilmoita muuta, 0 ei yhtään"
 
 [labels.fi.model.sso_provider.action.configure]
 label = "Määritä"
@@ -794,7 +798,7 @@ description = "Riittääkö Microsoft-kirjautuminen ylläpitäjälle, jonka oike
 
 [labels.fi.model.sso_provider.action.set_open]
 label = "Aseta avoin kirjautuminen"
-description = "Muuta avointa kirjautumista: auto_create (ensimmäinen kirjautuminen luo tilin; vaatii kaksi paikallisesti ja kaksivaiheisesti kirjautuvaa ylläpitäjää), allowed_domains (hyväksytyt verkkotunnukset pilkuilla erotettuina; tyhjä: ei ketään), default_groups (kaikkien tilien ryhmät) ja trust_idp_for_admins (Microsoft riittää luettelon ylläpitäjälle). Muut säilyttävät arvonsa. Ei agenteille"
+description = "Muuta avointa kirjautumista: auto_create (ensikirjautuminen luo tilin; vaatii OBOP_SSO_BREAK_GLASS_MIN-määrän paikallisia ylläpitäjiä, oletus kaksi), allowed_domains (hyväksytyt verkkotunnukset; tyhjä: ei ketään), default_groups (kaikkien tilien ryhmät) ja trust_idp_for_admins (Microsoft riittää luettelon ylläpitäjälle). Muut säilyttävät arvonsa. Ei agenteille"
 
 [labels.fi.model.user_account.field.email]
 label = "Google-osoite"
@@ -892,7 +896,7 @@ description = "remove-, import- ja apply-komentojen tulos: mikä muuttui, sanall
 
 [labels.fi.model.sso_grant.action.add]
 label = "Lisää"
-description = "Anna kirjautumisosoitteelle sen ryhmät (täydellinen luettelo; olemassa oleva merkintä korvataan). Tulee heti voimaan tilillä, jota avoin kirjautuminen hallitsee tällä osoitteella. platform.admin annetaan vain, kun jäljellä on kaksi ylläpitäjää, jotka kirjautuvat paikallisesti ja kaksivaiheisesti. Anna email ja groups"
+description = "Anna kirjautumisosoitteelle sen ryhmät (täydellinen luettelo; olemassa oleva merkintä korvataan). Tulee heti voimaan tilillä, jota avoin kirjautuminen hallitsee tällä osoitteella. platform.admin annetaan vain, kun jäljellä on tarpeeksi paikallisesti ja kaksivaiheisesti kirjautuvia ylläpitäjiä (kaksi, ellei OBOP_SSO_BREAK_GLASS_MIN sano muuta). Anna email ja groups"
 
 [labels.fi.model.sso_grant.action.remove]
 label = "Poista"
@@ -908,7 +912,7 @@ description = "Koko käyttöoikeusluettelo CSV-tekstinä (sarakkeet email ja gro
 
 [labels.fi.model.sso_grant.action.apply]
 label = "Ota käyttöön"
-description = "Ota käyttöoikeusluettelo ja oletusryhmät käyttöön kaikilla tileillä, joita avoin kirjautuminen nyt hallitsee (palautuksen jälkeen tai kun paikallisia ylläpitäjiä on taas kaksi)"
+description = "Ota käyttöoikeusluettelo ja oletusryhmät käyttöön kaikilla tileillä, joita avoin kirjautuminen nyt hallitsee (palautuksen jälkeen tai kun paikallisia ylläpitäjiä on taas tarpeeksi)"
 
 [labels.fi.model.instance_brand]
 name = "Instanssin brändi"

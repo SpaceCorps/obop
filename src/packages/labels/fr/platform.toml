@@ -717,7 +717,7 @@ description = "Supprime la liaison d’un compte avec une identité Microsoft. R
 
 [labels.fr.model.user_account.action.set_sso_only]
 label = "Régler « Microsoft uniquement »"
-description = "Impose à un compte la connexion avec Microsoft (son mot de passe et ses clés d’accès sont alors refusés), ou lève cette obligation. Indiquez id et sso_only (true ou false). Le compte doit être lié, s’être connecté une fois avec le bouton depuis, et il faut au moins deux autres administrateurs qui se connectent localement avec un second facteur. Met fin aux sessions du compte"
+description = "Impose à un compte la connexion avec Microsoft (son mot de passe et ses clés d’accès sont alors refusés), ou lève cette obligation. Indiquez id et sso_only (true ou false). Le compte doit être lié, s’être connecté une fois avec le bouton depuis, et il faut d’autres administrateurs locaux avec second facteur (deux, sauf autre OBOP_SSO_BREAK_GLASS_MIN). Met fin aux sessions du compte"
 
 [labels.fr.model.user_account.field.sso_email]
 label = "Adresse de connexion Microsoft"
@@ -766,7 +766,11 @@ description = "Les administrateurs qui se connectent localement avec un mot de p
 
 [labels.fr.model.sso_provider.field.break_glass_enough]
 label = "Assez d’administrateurs de secours"
-description = "Indique s’ils sont assez nombreux (au moins deux) pour qu’un compte puisse se connecter uniquement avec Microsoft"
+description = "Indique s’ils sont aussi nombreux que demandé, ce qu’il faut pour qu’un compte puisse se connecter uniquement avec Microsoft"
+
+[labels.fr.model.sso_provider.field.break_glass_min]
+label = "Administrateurs de secours demandés"
+description = "Combien il en faut : OBOP_SSO_BREAK_GLASS_MIN du serveur, 2 sauf s’il indique un autre nombre, 0 pour aucun"
 
 [labels.fr.model.sso_provider.action.configure]
 label = "Configurer"
@@ -794,7 +798,7 @@ description = "Indique si une connexion Microsoft suffit pour un administrateur 
 
 [labels.fr.model.sso_provider.action.set_open]
 label = "Configurer la connexion ouverte"
-description = "Modifie la connexion ouverte : auto_create (true : une première connexion crée un compte « Microsoft uniquement » ; il faut deux administrateurs locaux avec un second facteur), allowed_domains (domaines admis ; vide : personne), default_groups (groupes des comptes gérés), trust_idp_for_admins (true : Microsoft suffit pour un administrateur de la liste). Le reste garde sa valeur. Refusé aux agents"
+description = "Modifie la connexion ouverte : auto_create (true : la première connexion crée un compte ; il faut les administrateurs locaux qu’exige OBOP_SSO_BREAK_GLASS_MIN, deux par défaut), allowed_domains (vide : personne), default_groups (groupes des comptes gérés), trust_idp_for_admins (true : Microsoft suffit pour un administrateur de la liste). Le reste ne change pas. Refusé aux agents"
 
 [labels.fr.model.user_account.field.email]
 label = "Adresse Google"
@@ -892,7 +896,7 @@ description = "Résultat de remove, import et apply : ce qui a changé, en clai
 
 [labels.fr.model.sso_grant.action.add]
 label = "Ajouter"
-description = "Attribue ses groupes à une adresse de connexion (la liste complète ; une entrée existante est remplacée). S’applique aussitôt au compte que la connexion ouverte gère pour cette adresse. platform.admin n’est accordé que s’il reste deux administrateurs qui se connectent localement avec un second facteur. Indiquez email et groups"
+description = "Attribue ses groupes à une adresse de connexion (la liste complète ; une entrée existante est remplacée). S’applique aussitôt au compte que la connexion ouverte gère pour cette adresse. platform.admin n’est accordé que s’il reste assez d’administrateurs locaux avec second facteur (deux, sauf autre OBOP_SSO_BREAK_GLASS_MIN). Indiquez email et groups"
 
 [labels.fr.model.sso_grant.action.remove]
 label = "Retirer"
@@ -908,7 +912,7 @@ description = "Donne toute la liste d’attribution en texte CSV (colonnes email
 
 [labels.fr.model.sso_grant.action.apply]
 label = "Appliquer"
-description = "Applique maintenant la liste d’attribution et les groupes par défaut à chaque compte géré par la connexion ouverte (après une restauration, ou quand il y a de nouveau deux administrateurs locaux)"
+description = "Applique maintenant la liste d’attribution et les groupes par défaut à chaque compte géré par la connexion ouverte (après une restauration, ou quand il y a de nouveau assez d’administrateurs locaux)"
 
 [labels.fr.model.instance_brand]
 name = "Identité de l’instance"
