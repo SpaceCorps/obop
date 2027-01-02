@@ -855,7 +855,7 @@ fn a_kept_administrator_is_named_by_the_command_that_would_have_taken_the_role()
         &zero,
     ));
     assert!(
-        s.contains("removed (none); kept platform.admin (last enabled administrator)"),
+        s.contains("removed none; kept platform.admin (last enabled administrator)"),
         "{s}"
     );
 }
