@@ -3,6 +3,8 @@
 [![CI](https://github.com/SpaceCorps/obop/actions/workflows/ci.yml/badge.svg)](https://github.com/SpaceCorps/obop/actions/workflows/ci.yml)
 [![Licence AGPL-3.0-only](https://img.shields.io/badge/license-AGPL--3.0--only-blue)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/SpaceCorps/obop)](https://github.com/SpaceCorps/obop/releases)
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-spacecorps-obop-0ded5e31/badge.svg)](https://www.tensorblock.co/mcp/servers/github-spacecorps-obop-0ded5e31)
+
 
 **obop is an open-source business operating system for teams and AI agents.** It brings CRM, sales, invoicing, inventory and project work into one free, self-hostable ERP written in Rust. Use the same customer and product records across apps, whether you work in the browser, automate a task with the CLI or ask an AI assistant to do it.
 
