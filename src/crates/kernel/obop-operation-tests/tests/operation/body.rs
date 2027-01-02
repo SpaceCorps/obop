@@ -230,40 +230,62 @@ fn numbers_are_held_exactly() {
     }
 }
 
+/// Unicode's `Default_Ignorable_Code_Point` (DerivedCoreProperties.txt), with the line and
+/// paragraph separators (U+2028, U+2029) and the annotation marks (U+FFF9 to U+FFFB). U+FE0F,
+/// which asks for an emoji in colour, is among them.
+const NOT_DRAWN: [(char, char); 17] = [
+    ('\u{ad}', '\u{ad}'),
+    ('\u{34f}', '\u{34f}'),
+    ('\u{61c}', '\u{61c}'),
+    ('\u{115f}', '\u{1160}'),
+    ('\u{17b4}', '\u{17b5}'),
+    ('\u{180b}', '\u{180f}'),
+    ('\u{200b}', '\u{200f}'),
+    ('\u{2028}', '\u{202e}'),
+    ('\u{2060}', '\u{206f}'),
+    ('\u{3164}', '\u{3164}'),
+    ('\u{fe00}', '\u{fe0f}'),
+    ('\u{feff}', '\u{feff}'),
+    ('\u{ffa0}', '\u{ffa0}'),
+    ('\u{fff0}', '\u{fffb}'),
+    ('\u{1bca0}', '\u{1bca3}'),
+    ('\u{1d173}', '\u{1d17a}'),
+    ('\u{e0000}', '\u{e0fff}'),
+];
+
 #[test]
 fn a_character_that_is_not_drawn_or_turns_the_text_is_refused_in_a_line_and_a_text() {
-    for hidden in [
-        '\u{ad}',
-        '\u{34f}',
-        '\u{61c}',
-        '\u{180e}',
-        '\u{200b}',
-        '\u{200f}',
-        '\u{2028}',
-        '\u{202e}',
-        '\u{2060}',
-        '\u{2066}',
-        '\u{2069}',
-        '\u{3164}',
-        '\u{feff}',
-        '\u{e0041}',
-    ] {
+    let operation = operation();
+    let refused = |body: &Value| {
+        let refusal = operation.check_body(&bytes(body)).err();
+        refusal.map(|r| (r.at, r.why))
+    };
+    let mut subject = good_body();
+    let mut described = good_body();
+    for hidden in NOT_DRAWN.iter().flat_map(|&(first, last)| first..=last) {
         let text = json!(format!("a{hidden}b"));
-        let mut subject = good_body();
         subject["Subject"] = text.clone();
-        assert_eq!(
-            refusal(&subject),
-            ("Subject".into(), Why::OutOfRange),
-            "{hidden:?}"
-        );
-        let mut described = good_body();
         described["Rows"][0]["Description"] = text;
-        assert_eq!(refusal(&described).1, Why::OutOfRange, "{hidden:?}");
+        for (body, at) in [(&subject, "Subject"), (&described, "Rows[].Description")] {
+            assert_eq!(
+                refused(body),
+                Some((at.to_owned(), Why::OutOfRange)),
+                "{hidden:?}"
+            );
+        }
     }
-    // Letters outside ASCII, accents written apart and an emoji are all drawn.
-    let mut drawn = good_body();
-    drawn["Rows"][0]["Description"] = json!("Å\u{301} 語 🙂");
-    assert!(operation().check_body(&bytes(&drawn)).is_ok());
+    // Letters outside ASCII, accents written apart, emoji without a variation selector and
+    // what stands next to the ranges above are all drawn.
+    for drawn in [
+        "Å\u{301} 語 🙂 \u{2764}",
+        "\u{ae}\u{350}\u{61b}\u{1161}",
+        "\u{17b6}\u{180a}\u{1810}\u{2010}",
+        "\u{2070}\u{3165}\u{fe10}\u{ffa1}",
+        "\u{fffc}\u{1d172}\u{1d17b}",
+    ] {
+        described["Rows"][0]["Description"] = json!(drawn);
+        assert_eq!(refused(&described), None, "{drawn:?}");
+    }
 }
 
 #[test]

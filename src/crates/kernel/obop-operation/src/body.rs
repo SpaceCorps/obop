@@ -296,26 +296,33 @@ fn is_word(word: &str) -> bool {
             .all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_')
 }
 
-/// Characters that are not seen, or that turn the order of what is seen: zero-width and
-/// direction characters, line and paragraph separators, invisible operators, fillers and tags.
-/// A person who confirms a text has to read what is sent.
+/// Characters that are not seen, or that turn the order of what is seen. A person who confirms a
+/// text has to read what is sent.
+///
+/// These are the ones Unicode calls default-ignorable (`Default_Ignorable_Code_Point`: among
+/// them zero-width and direction characters, invisible operators, fillers, tags, variation
+/// selectors and the places kept for more of them), with the line and paragraph separators and
+/// the interlinear annotation marks. U+FE0F, which asks for an emoji in colour, is one of them.
 fn is_not_drawn(c: char) -> bool {
     matches!(
         c,
         '\u{ad}'
             | '\u{34f}'
             | '\u{61c}'
-            | '\u{115f}'
-            | '\u{1160}'
-            | '\u{180e}'
+            | '\u{115f}'..='\u{1160}'
+            | '\u{17b4}'..='\u{17b5}'
+            | '\u{180b}'..='\u{180f}'
             | '\u{200b}'..='\u{200f}'
             | '\u{2028}'..='\u{202e}'
             | '\u{2060}'..='\u{206f}'
             | '\u{3164}'
+            | '\u{fe00}'..='\u{fe0f}'
             | '\u{feff}'
             | '\u{ffa0}'
-            | '\u{fff9}'..='\u{fffb}'
-            | '\u{e0000}'..='\u{e007f}'
+            | '\u{fff0}'..='\u{fffb}'
+            | '\u{1bca0}'..='\u{1bca3}'
+            | '\u{1d173}'..='\u{1d17a}'
+            | '\u{e0000}'..='\u{e0fff}'
     )
 }
 
