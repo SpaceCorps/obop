@@ -4,8 +4,8 @@
 //! Effects run with the caller's permissions and never more: creating or changing a record of
 //! another model needs that model's write group, a `set_state` effect needs the group of the
 //! action it starts and goes through that action's own checks, assertions and effects, and every
-//! record involved must be visible to the caller under the row-level rules. A `set_state` effect
-//! therefore cannot do what the caller could not have done by pressing that button.
+//! record involved must be visible to the caller under the row-level rules. What a module's guard
+//! or wrapper adds to that button is not part of this (see below).
 //!
 //! An effect writes a record the way the generated `create` and `update` do, so it reaches only a
 //! model that has them. A model whose commands are hand-registered (the branding, the single
