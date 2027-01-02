@@ -22,8 +22,8 @@ export function hostedPlans(w: HostingWords): Plan[] {
     w.selfHost,
     ...HOSTING.servers.map((s) => ({
       name: s.name,
-      price: w.eur(s.eur),
-      sharedPrice: w.eur(s.sharedEur),
+      price: w.eur(s.privateVm.eur),
+      dedicatedPrice: w.eur(s.dedicatedVm.eur),
       period: w.period,
       blurb: w.serverBlurb,
       features: w.serverFeatures(s.storageGb),

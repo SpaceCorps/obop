@@ -2,7 +2,8 @@
 // What a person can do about a refused bill (U225, U226): the entries to approve are linked, the
 // period that has unbilled time is offered, and a period that runs backwards is not asked. A message
 // goes with the field it is about, and an answer to what was asked before a change is not shown.
-// The invoice is made only when it is still what the preview on the screen says.
+// The invoice is made only when it is still what the preview on the screen says, and a press counts
+// once that preview was there for a moment. Whoever pressed hears what became of it, also elsewhere.
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
@@ -46,6 +47,14 @@ const press = async (text: string) => {
     await new Promise((done) => setTimeout(done, 0));
   });
 };
+/** Preview, and wait until a press counts for it. */
+const look = async () => {
+  vi.useFakeTimers();
+  act(() => button("Preview").click());
+  // First the answer, then the moment that begins once it is on the screen.
+  for (const ms of [0, 1000]) await act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  vi.useRealTimers();
+};
 const type = (id: string, value: string) => {
   const box = document.getElementById(id) as HTMLInputElement;
   const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
@@ -59,6 +68,7 @@ let root: Root;
 let container: HTMLDivElement;
 
 beforeEach(() => {
+  sessionStorage.setItem("obop-token", "t");
   data.run.mockReset();
   data.notify.mockReset();
   data.linkTo
@@ -81,6 +91,7 @@ beforeEach(() => {
 afterEach(() => {
   act(() => root.unmount());
   container.remove();
+  sessionStorage.clear();
 });
 
 const refused = (message: string) => ({ kind: "error", message });
@@ -256,7 +267,7 @@ describe("a change while the server works", () => {
 
   it("still closes and opens the invoice once it is made", async () => {
     data.run.mockResolvedValueOnce(bill);
-    await press("Preview");
+    await look();
     data.linkTo.mockReturnValue("#/invoicing/invoice?id=i1");
     data.run.mockResolvedValueOnce(bill);
     const answer = await ask("Create draft invoice");
@@ -270,7 +281,7 @@ describe("a change while the server works", () => {
 
   it("says in a toast that the invoice was refused, not beside the new values", async () => {
     data.run.mockResolvedValueOnce(bill);
-    await press("Preview");
+    await look();
     const answer = await ask("Create draft invoice");
     type("bill-rate", "120");
     await answer(refused("the project is closed"));
@@ -284,6 +295,7 @@ describe("a change while the server works", () => {
 
 describe("the invoice that the preview shows", () => {
   const CHANGED = "The preview has changed, so no invoice was created. Check it and try again.";
+  const EDITED = "You changed a field meanwhile, so no invoice was created.";
   const BILLED =
     "no approved, billable, unbilled time entries of this project in the period; all approved, billable time is billed already";
   const value = {
@@ -327,10 +339,11 @@ describe("the invoice that the preview shows", () => {
     held = [];
     data.run.mockImplementation(async (_: string, b: { dry_run: boolean }) => {
       if (hold) await new Promise<void>((done) => held.push(done));
-      const r = bill as { kind: string; value: object };
+      const r = structuredClone(bill) as { kind: string; value: object };
       return r.kind === "ok" && !b.dry_run ? ok({ ...r.value, invoice_id: "i1" }) : r;
     });
     await click("Preview");
+    await pass(1000);
     data.run.mockClear();
   });
   afterEach(() => {
@@ -427,6 +440,7 @@ describe("the invoice that the preview shows", () => {
   ])("is not asked for when %s", async (_, raw, text) => {
     type("bill-rate", "80");
     await click("Preview");
+    await pass(1000);
     data.run.mockClear();
     bill = refused(raw);
     await click("Create draft invoice");
@@ -456,6 +470,7 @@ describe("the invoice that the preview shows", () => {
     expect(preview()).toBeNull();
     expect(button("Preview").disabled).toBe(false);
     expect(document.querySelector<HTMLInputElement>("#bill-rate")!.value).toBe("120");
+    expect(data.notify.mock.calls).toEqual([[EDITED, "info"]]);
   });
 
   it("says no longer that the preview changed once a field is changed", async () => {
@@ -495,8 +510,180 @@ describe("the invoice that the preview shows", () => {
     data.run.mockClear();
     await click(`Use ${formatDate("2026-12-14")} to ${formatDate("2026-12-23")}`);
     await click("Create draft invoice");
+    expect(asked()).toEqual(["preview"]);
+    await pass(1000);
+    await click("Create draft invoice");
     expect(asked()).toEqual(["preview", "preview", "create"]);
     for (const [, b] of data.run.mock.calls)
       expect(b).toMatchObject({ from: "2026-12-14", to: "2026-12-23", hourly_rate_minor: 8000 });
+  });
+
+  const submit = async () => {
+    act(() => document.querySelector<HTMLFormElement>(".prj-bill-form")!.requestSubmit());
+    await pass(0);
+  };
+  const notReady = () => button("Create draft invoice").getAttribute("aria-disabled") === "true";
+
+  it("is not made by the second of two quick presses on Preview, or of two Enters", async () => {
+    type("bill-rate", "80");
+    await click("Preview");
+    data.run.mockClear();
+    await pass(900);
+    await click("Create draft invoice");
+    await submit();
+    expect(asked()).toEqual([]);
+    expect(notReady()).toBe(true);
+    await pass(100);
+    expect(notReady()).toBe(false);
+    await submit();
+    expect(asked()).toEqual(["preview", "create"]);
+  });
+
+  it("waits for the moment of its own preview, not of one before a change", async () => {
+    type("bill-rate", "80");
+    await click("Preview");
+    await pass(600);
+    type("bill-rate", "85");
+    expect(button("Preview").disabled).toBe(false);
+    await click("Preview");
+    data.run.mockClear();
+    await pass(600);
+    await click("Create draft invoice");
+    expect(asked()).toEqual([]);
+    await pass(400);
+    await click("Create draft invoice");
+    expect(asked()).toEqual(["preview", "create"]);
+  });
+
+  it("leaves the focus on its button while that gets ready", async () => {
+    type("bill-rate", "80");
+    await click("Preview");
+    const create = button("Create draft invoice");
+    act(() => create.focus());
+    expect(document.activeElement).toBe(create);
+    await pass(1000);
+    expect(document.activeElement).toBe(create);
+  });
+
+  it("can be closed in that moment", async () => {
+    type("bill-rate", "80");
+    await click("Preview");
+    await click("Cancel");
+    expect(dialog()).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+    expect(asked()).toEqual(["preview"]);
+  });
+
+  it("is not asked for again while the lists are read after it was made", async () => {
+    let read!: () => void;
+    data.changed.mockImplementationOnce(() => new Promise((done) => (read = done)));
+    await click("Create draft invoice");
+    await click("Create draft invoice");
+    await submit();
+    expect(asked()).toEqual(["preview", "create"]);
+    await act(async () => read());
+    expect(dialog()).toBeNull();
+    expect(data.notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("brings into view that the preview changed, each time, and leaves the focus", async () => {
+    const scrolled: [string | null, unknown][] = [];
+    Object.defineProperty(Element.prototype, "scrollIntoView", {
+      configurable: true,
+      value(this: Element, how: unknown) {
+        scrolled.push([this.textContent, how]);
+      },
+    });
+    try {
+      type("bill-rate", "80");
+      await click("Preview");
+      await pass(1000);
+      expect(scrolled).toEqual([]);
+      const rate = document.getElementById("bill-rate")!;
+      act(() => rate.focus());
+      for (const [times, next] of [more, value].entries()) {
+        bill = ok(next);
+        await click("Create draft invoice");
+        await pass(1000);
+        expect(scrolled).toEqual(Array(times + 1).fill([CHANGED, { block: "nearest" }]));
+      }
+      expect(document.activeElement).toBe(rate);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
+  describe("when the page is left while the preview is asked again", () => {
+    const leave = () => {
+      act(() => root.render(null));
+      location.hash = "#/crm/lead";
+    };
+    beforeEach(async () => {
+      data.linkTo.mockReturnValue("#/invoicing/invoice?id=i1");
+      hold = true;
+      await click("Create draft invoice");
+    });
+
+    it.each(["before", "after"])("is made, said and linked (left %s the check)", async (when) => {
+      if (when === "before") leave();
+      await release();
+      if (when === "after") leave();
+      await release();
+      expect(asked()).toEqual(["preview", "create"]);
+      expect(data.notify.mock.calls).toEqual([
+        [
+          "Draft invoice created",
+          "ok",
+          { action: { label: "Open", href: "#/invoicing/invoice?id=i1" } },
+        ],
+      ]);
+      expect(location.hash).toBe("#/crm/lead");
+    });
+
+    it.each([
+      ["the preview changed", () => (bill = ok(more)), CHANGED, "info"],
+      ["a field was changed", () => type("bill-rate", "120"), EDITED, "info"],
+      ["the server refuses", () => (bill = refused("the project is closed")), "closed", "error"],
+      ["the connection is lost", () => (bill = refused("no answer")), "no answer", "error"],
+    ])("is not made when %s, and that is said", async (_, change, text, tone) => {
+      change();
+      leave();
+      await release();
+      expect(asked()).toEqual(["preview"]);
+      expect(data.notify.mock.calls).toEqual([[expect.stringContaining(text), tone]]);
+      expect(location.hash).toBe("#/crm/lead");
+    });
+
+    it.each(["", "another"])("says nothing to the next person (session: %j)", async (token) => {
+      leave();
+      sessionStorage.setItem("obop-token", token);
+      await release();
+      expect(asked()).toEqual(["preview"]);
+      expect(data.notify).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["made", () => {}],
+      ["refused", () => (bill = refused("the project is closed"))],
+    ])("says nothing to the next person once it is %s", async (_, change) => {
+      await release();
+      change();
+      leave();
+      sessionStorage.clear();
+      await release();
+      expect(asked()).toEqual(["preview", "create"]);
+      expect(data.notify).not.toHaveBeenCalled();
+      expect(location.hash).toBe("#/crm/lead");
+    });
+  });
+
+  it("says nothing of a first preview that nobody waits for any more", async () => {
+    type("bill-rate", "80");
+    hold = true;
+    await click("Preview");
+    bill = refused("the project is closed");
+    act(() => root.render(null));
+    await release();
+    expect(data.notify).not.toHaveBeenCalled();
   });
 });

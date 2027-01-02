@@ -8,7 +8,7 @@
 
 [Explore the apps](https://obop.dev/apps/) · [Try it locally](#try-it-locally) · [Connect an AI agent](#ai-and-approvals) · [Read the docs](https://obop.dev/docs/) · [Build from source](#build-from-source)
 
-![CRM board with leads grouped by stage, expected revenue and overdue closing dates](src/web/apps/site/public/pictures/apps/crm.png)
+![Marking a sample €5,000 lead as won on the CRM board](docs/crm.gif)
 
 ## From a lead to an invoice
 
@@ -26,13 +26,7 @@ For example, an AI agent can ask the MCP server to post that €800 invoice. The
 
 Every instance includes Contacts, Products, CRM, Sales, Invoicing, HR and Equipment. Use Equipment for company assets such as laptops assigned to employees. Add Inventory for goods you stock and sell. Retail and other stock-based industry presets include it. Install more apps from **Customize → Modules → Marketplace** as you need them.
 
-| Dashboards · Sales overview | Equipment · Company assets |
-| --- | --- |
-| ![Sales pipeline with totals and charts by stage](src/web/apps/site/public/pictures/apps/dashboards.png) | ![Company equipment register with assignments and status](src/web/apps/site/public/pictures/apps/equipment.png) |
-
-| Inventory · Stock by location | Appointments · Weekly calendar |
-| --- | --- |
-| ![Inventory showing products, quantities on hand and reorder levels at each location](src/web/apps/site/public/pictures/apps/inventory.png) | ![Appointments calendar showing a week of studio bookings by person](src/web/apps/site/public/pictures/apps/appointments.png) |
+[Explore the apps and their workflows](https://obop.dev/apps/)
 
 | Area | What you can do | Apps |
 | --- | --- | --- |
@@ -50,16 +44,7 @@ Every instance includes Contacts, Products, CRM, Sales, Invoicing, HR and Equipm
 
 AI is optional. Ask **“Which leads are still open, and what are they worth together?”** Then ask the assistant to create a €4,800 lead for new café tables. At the **Assistant** level, every change waits for approval. Review the title, stage and amount before the lead exists. Only a person can approve the request.
 
-![Assistant chat with the lead summary and a request awaiting approval](src/web/apps/site/public/blog/the-ai-agent-inside-obop/ai-panel-chat-and-proposal.png)
-
-<details>
-<summary>See the conversation and the approval request</summary>
-
-| Ask the assistant | Review the proposed record |
-| --- | --- |
-| ![Assistant summarising open leads and proposing a new lead for Café Nordlicht](src/web/apps/site/public/pictures/assistant/chat.en.png) | ![Approval request showing expected revenue, stage and title with Reject and Approve and create buttons](src/web/apps/site/public/pictures/assistant/approval.en.png) |
-
-</details>
+[Follow the conversation and review the proposed lead](https://obop.dev/blog/the-ai-agent-inside-obop/)
 
 - **In the back office**, [connect a model](https://obop.dev/docs/assistant/) and press <kbd>Ctrl</kbd> + <kbd>J</kbd> or <kbd>⌘</kbd> + <kbd>J</kbd>. Administrators choose one of four autonomy levels for the instance.
 - **For an external agent**, use a [scoped token](https://obop.dev/docs/agents/tokens/) with [Model Context Protocol (MCP)](https://obop.dev/docs/agents/mcp/) over HTTP at `/mcp` or locally over standard input and output with `obop mcp`.

@@ -1,0 +1,16 @@
+[package]
+name = "obop-mail-mime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "A mail message as it goes out: RFC 5322 headers, the MIME parts, attached file names and the size"
+
+[dependencies]
+base64 = "0.22"
+getrandom = "0.4"
+
+[lints]
+workspace = true

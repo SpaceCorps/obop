@@ -15,6 +15,12 @@ eyebrow: "Contact"
 
 We will add a mailbox here when the project has one. Until then, please do not send sensitive information through public channels.
 
+## On-premises
+
+For a custom deployment on your own infrastructure, [start a commercial inquiry on GitHub](https://github.com/SpaceCorps/obop/issues/new?title=Commercial%20%E2%80%94%20On-premises%20deployment). A short request for a private conversation is enough.
+
+**GitHub issues are public.** Leave out contact details, server information and customer data. Discuss your requirements and pricing privately with the team.
+
 ## What helps us answer quickly
 
 - The version of obop and how you run it (Docker, local).

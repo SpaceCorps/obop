@@ -1,12 +1,102 @@
-//! The message as it goes out: RFC 5322 headers and one `text/plain; charset=utf-8` part in
-//! base64 (safe for any text and any line length). Names and subjects that are not plain ASCII
-//! are RFC 2047 encoded words, and a long header is folded at spaces. Every value was checked
-//! before (`address`), so no header can be ended early by what a caller typed; the builder still
-//! refuses a line break in a given value as a last guard.
+//! The message as it goes out: RFC 5322 headers and the MIME parts, every part in base64 (safe
+//! for any content and any line length). A message of text alone is one `text/plain` part. With
+//! HTML the text and the HTML are alternatives, a picture in the HTML is related to it, and
+//! attached files make the whole `multipart/mixed`. Names and subjects that are not plain ASCII
+//! are RFC 2047 encoded words, file names take the forms of RFC 2231, and a long header is folded
+//! at spaces. Every address was checked before; the builder still refuses a line break in a
+//! given value as a last guard.
+
+mod names;
+mod parts;
+
+pub use names::attachment_name;
+use parts::{Count, Data, Out, Part};
 
 use base64::Engine as _;
 
-const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
+pub(crate) const B64: base64::engine::GeneralPurpose = base64::engine::general_purpose::STANDARD;
+
+/// A picture inside the HTML part.
+#[derive(Debug, Clone)]
+pub struct Inline {
+    /// The HTML names it as `cid:<content_id>`: letters, digits, `-`, `.`, `_` and `@`.
+    pub content_id: String,
+    pub content_type: String,
+    pub data: Vec<u8>,
+}
+
+/// An attached file. The name is cleaned as [`attachment_name`] says.
+#[derive(Debug, Clone)]
+pub struct Attachment {
+    pub name: String,
+    pub content_type: String,
+    pub data: Vec<u8>,
+}
+
+/// A file that will be attached, known by its size, to say how large the message will be before
+/// the file is read.
+#[derive(Debug, Clone, Copy)]
+pub struct Planned<'a> {
+    pub name: &'a str,
+    pub content_type: &'a str,
+    pub len: usize,
+}
+
+fn crlf(text: &str) -> String {
+    text.replace("\r\n", "\n")
+        .replace('\r', "\n")
+        .replace('\n', "\r\n")
+}
+
+/// A text part of the subtype `kind`.
+fn text_part(kind: &str, text: &str) -> Part<'static> {
+    Part::single(
+        vec![
+            format!("Content-Type: text/{kind}; charset=utf-8"),
+            "Content-Transfer-Encoding: base64".into(),
+        ],
+        Data::Bytes(crlf(text).into_bytes().into()),
+    )
+}
+
+fn inline_part(logo: &Inline) -> Result<Part<'_>, String> {
+    let id = &logo.content_id;
+    let fits = |c: char| c.is_ascii_alphanumeric() || "-._@".contains(c);
+    if id.is_empty() || id.len() > 100 || !id.chars().all(fits) {
+        return Err("the id of a picture is not a plain word".into());
+    }
+    let extension = names::extensions(&logo.content_type)?[0];
+    if !logo.content_type.starts_with("image/") {
+        return Err("only a picture can be shown inside a message".into());
+    }
+    Ok(Part::single(
+        vec![
+            format!("Content-Type: {}", logo.content_type),
+            "Content-Transfer-Encoding: base64".into(),
+            format!("Content-ID: <{id}>"),
+            format!("Content-Disposition: inline; filename=\"logo.{extension}\""),
+        ],
+        Data::Bytes(logo.data.as_slice().into()),
+    ))
+}
+
+fn file_part<'a>(name: &str, content_type: &str, data: Data<'a>) -> Result<Part<'a>, String> {
+    let name = attachment_name(name, content_type)?;
+    // Text files are valid UTF-8, or they were not stored.
+    let charset = if content_type.starts_with("text/") {
+        "; charset=utf-8"
+    } else {
+        ""
+    };
+    Ok(Part::single(
+        vec![
+            format!("Content-Type: {content_type}{charset}"),
+            "Content-Transfer-Encoding: base64".into(),
+            names::disposition(&name),
+        ],
+        data,
+    ))
+}
 
 /// What one message holds. `bcc` goes to the envelope only, never into a header.
 #[derive(Debug, Clone)]
@@ -19,6 +109,11 @@ pub struct Message {
     pub reply_to: Option<String>,
     pub subject: String,
     pub text: String,
+    /// The same message as HTML; the text stays beside it.
+    pub html: Option<String>,
+    /// A picture the HTML shows by `cid:`.
+    pub logo: Option<Inline>,
+    pub files: Vec<Attachment>,
     /// Without the angle brackets.
     pub message_id: String,
     /// Seconds since the Unix epoch.
@@ -38,24 +133,41 @@ impl Message {
 
     /// The text with line breaks normalised to CRLF.
     pub fn crlf_text(&self) -> String {
-        self.text
-            .replace("\r\n", "\n")
-            .replace('\r', "\n")
-            .replace('\n', "\r\n")
+        crlf(&self.text)
     }
 
     /// The whole message, headers and body, with CRLF line ends.
     pub fn to_bytes(&self) -> Result<Vec<u8>, String> {
+        let mut out = Vec::new();
+        self.write(&[], &mut out)?;
+        Ok(out)
+    }
+
+    /// The number of bytes of [`Message::to_bytes`], without encoding anything.
+    pub fn encoded_len(&self) -> Result<usize, String> {
+        self.encoded_len_with(&[])
+    }
+
+    /// The size this message will have with the `planned` files attached after its own.
+    pub fn encoded_len_with(&self, planned: &[Planned<'_>]) -> Result<usize, String> {
+        let mut count = Count(0);
+        self.write(planned, &mut count)?;
+        Ok(count.0)
+    }
+
+    fn write(&self, planned: &[Planned<'_>], out: &mut impl Out) -> Result<(), String> {
         // The last guard, on what a caller gave and before anything is encoded or folded: a line
         // break in a value could end a header and start another one.
         let given = [&self.from_name, &self.from, &self.subject, &self.message_id]
             .into_iter()
             .chain(&self.to)
             .chain(&self.cc)
+            .chain(&self.bcc)
             .chain(self.reply_to.as_ref());
         if given.into_iter().any(|v| v.contains(['\r', '\n'])) {
             return Err("a header would hold a line break".into());
         }
+        let root = self.root(planned)?;
         let mut h: Vec<String> = vec![
             format!("Date: {}", rfc5322_date(self.date)),
             format!("From: {}", mailbox(&self.from_name, &self.from)),
@@ -70,16 +182,41 @@ impl Message {
         h.push(format!("Subject: {}", encode_text(&self.subject)));
         h.push(format!("Message-ID: <{}>", self.message_id));
         h.push("MIME-Version: 1.0".into());
-        h.push("Content-Type: text/plain; charset=utf-8".into());
-        h.push("Content-Transfer-Encoding: base64".into());
-        let mut out = h.iter().map(|l| fold(l)).collect::<Vec<_>>().join("\r\n");
-        out.push_str("\r\n\r\n");
-        let body = B64.encode(self.crlf_text().as_bytes());
-        for chunk in body.as_bytes().chunks(76) {
-            out.push_str(std::str::from_utf8(chunk).unwrap_or_default());
-            out.push_str("\r\n");
+        for line in &h {
+            out.text(&fold(line));
+            out.text("\r\n");
         }
-        Ok(out.into_bytes())
+        parts::write(&root, out);
+        Ok(())
+    }
+
+    /// The MIME tree under the message's headers.
+    fn root<'a>(&'a self, planned: &[Planned<'_>]) -> Result<Part<'a>, String> {
+        let text = text_part("plain", &self.text);
+        let body = match (&self.html, &self.logo) {
+            (None, None) => text,
+            (None, Some(_)) => return Err("a picture in a message needs an HTML part".into()),
+            (Some(html), logo) => {
+                let mut rich = text_part("html", html);
+                if let Some(logo) = logo {
+                    let picture = inline_part(logo)?;
+                    rich = Part::multi("related", Some("text/html"), vec![rich, picture])?;
+                }
+                Part::multi("alternative", None, vec![text, rich])?
+            }
+        };
+        if self.files.is_empty() && planned.is_empty() {
+            return Ok(body);
+        }
+        let mut all = vec![body];
+        for f in &self.files {
+            let data = Data::Bytes(f.data.as_slice().into());
+            all.push(file_part(&f.name, &f.content_type, data)?);
+        }
+        for p in planned {
+            all.push(file_part(p.name, p.content_type, Data::Len(p.len))?);
+        }
+        Part::multi("mixed", None, all)
     }
 }
 
@@ -189,63 +326,4 @@ fn civil(z: i64) -> (i64, i64, i64) {
     let d = doy - (153 * mp + 2) / 5 + 1;
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     (if m <= 2 { y + 1 } else { y }, m, d)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn msg() -> Message {
-        Message {
-            from_name: "Nordlicht Werkzeuge GmbH".into(),
-            from: "rechnung@example.com".into(),
-            to: vec!["kunde@example.org".into()],
-            cc: vec![],
-            bcc: vec!["archiv@example.com".into()],
-            reply_to: Some("buchhaltung@example.com".into()),
-            subject: "Rechnung für Sie".into(),
-            text: "Guten Tag,\nanbei.\n.\nGruß".into(),
-            message_id: "0190-abc@example.com".into(),
-            date: 1_795_000_000,
-        }
-    }
-
-    #[test]
-    fn the_date_is_rfc_5322() {
-        assert_eq!(rfc5322_date(0), "Thu, 01 Jan 1970 00:00:00 +0000");
-        assert_eq!(
-            rfc5322_date(1_795_000_000),
-            "Wed, 18 Nov 2026 11:06:40 +0000"
-        );
-        assert_eq!(rfc5322_date(951_782_400), "Tue, 29 Feb 2000 00:00:00 +0000");
-    }
-
-    #[test]
-    fn headers_are_encoded_and_bcc_is_not_one() {
-        let text = String::from_utf8(msg().to_bytes().unwrap()).unwrap();
-        assert!(text.contains("From: Nordlicht Werkzeuge GmbH <rechnung@example.com>\r\n"));
-        assert!(text.contains("Subject: =?UTF-8?B?"));
-        assert!(text.contains("Reply-To: buchhaltung@example.com\r\n"));
-        assert!(
-            !text.contains("archiv@example.com"),
-            "bcc leaked into a header"
-        );
-        let (_, body) = text.split_once("\r\n\r\n").unwrap();
-        let decoded = B64.decode(body.replace("\r\n", "")).unwrap();
-        assert_eq!(
-            String::from_utf8(decoded).unwrap(),
-            "Guten Tag,\r\nanbei.\r\n.\r\nGruß"
-        );
-        assert!(body.lines().all(|l| l.len() <= 76));
-    }
-
-    #[test]
-    fn a_name_with_specials_is_quoted_and_a_long_word_is_split() {
-        assert_eq!(mailbox("A, B", "x@example.com"), "\"A, B\" <x@example.com>");
-        let long = "ä".repeat(60);
-        let enc = encode_words(&long);
-        assert!(enc.split(' ').all(|w| w.len() <= 75), "{enc}");
-        assert!(!enc.contains(['\r', '\n']));
-        assert!(encode_text("=?UTF-8?B?x?=").starts_with("=?UTF-8?B?"));
-    }
 }

@@ -152,7 +152,8 @@ async function askAll(questions: (LeaveQuestion & { save?: string })[]): Promise
   return true;
 }
 
-export type Go = (r: Partial<Route>, opts?: { replace?: boolean }) => void;
+/** `stays`: the page goes on with all it holds under the new address, so nothing waits or is asked. */
+export type Go = (r: Partial<Route>, opts?: { replace?: boolean; stays?: boolean }) => void;
 
 // One route for the page, however many components read it: the shell and an open record both do
 // (App.tsx, RecordPanel.tsx). A change of the address is one departure, so it is guarded once, and
@@ -289,7 +290,7 @@ const go: Go = (r, opts) => {
   };
   // Going to the address that is already shown (saving a record goes to its own address) leaves
   // nothing behind, so nothing is asked.
-  const leaving = !sameRoute(h, location.hash);
+  const leaving = !opts?.stays && !sameRoute(h, location.hash);
   // A save is on its way: go when it is over (see `nav.saving`).
   const saving = leaving ? nav.saving?.() : null;
   if (saving) {

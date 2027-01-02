@@ -1,19 +1,22 @@
 // Planned Team prices per instance, in euros per month excluding VAT.
 // These public estimates do not enable paid plans on the control plane.
+export interface Machine {
+  vcpu: number;
+  ramGb: number;
+  /** Monthly App Runtime price in Finland and Germany, checked 2027-01-02. */
+  providerEur: number;
+  eur: number;
+}
+
 export interface HostedServer {
   name: string;
   credits: number;
   team: number;
   visitors: number;
-  vcpu: number;
-  ramGb: number;
-  /** NVMe storage included. */
   storageGb: number;
-  /** The provider's list price of this size on 2027-01-02, for the check below. */
-  providerEur: number;
-  /** Per instance on a shared VM, or for the whole VM. */
-  sharedEur: number;
-  eur: number;
+  /** One VM per customer in both cases. Only the CPU allocation differs in kind. */
+  privateVm: Machine;
+  dedicatedVm: Machine;
 }
 
 export const HOSTING: {
@@ -26,72 +29,58 @@ export const HOSTING: {
       credits: 10,
       team: 5,
       visitors: 5000,
-      vcpu: 1,
-      ramGb: 1,
       storageGb: 20,
-      providerEur: 9,
-      sharedEur: 19,
-      eur: 29,
+      privateVm: { vcpu: 1, ramGb: 1, providerEur: 9, eur: 29 },
+      dedicatedVm: { vcpu: 2, ramGb: 8, providerEur: 54, eur: 169 },
     },
     {
       name: "Team M",
       credits: 30,
       team: 15,
       visitors: 20000,
-      vcpu: 2,
-      ramGb: 2,
       storageGb: 20,
-      providerEur: 17.8,
-      sharedEur: 49,
-      eur: 79,
+      privateVm: { vcpu: 2, ramGb: 2, providerEur: 17.8, eur: 79 },
+      dedicatedVm: { vcpu: 4, ramGb: 16, providerEur: 100.7, eur: 309 },
     },
     {
       name: "Team L",
       credits: 90,
       team: 50,
       visitors: 100000,
-      vcpu: 4,
-      ramGb: 8,
       storageGb: 20,
-      providerEur: 45,
-      sharedEur: 129,
-      eur: 199,
+      privateVm: { vcpu: 4, ramGb: 8, providerEur: 45, eur: 199 },
+      dedicatedVm: { vcpu: 8, ramGb: 32, providerEur: 199.5, eur: 599 },
     },
     {
       name: "Team XL",
       credits: 180,
       team: 100,
       visitors: 250000,
-      vcpu: 8,
-      ramGb: 16,
       storageGb: 20,
-      providerEur: 88.2,
-      sharedEur: 229,
-      eur: 349,
+      privateVm: { vcpu: 8, ramGb: 16, providerEur: 88.2, eur: 349 },
+      dedicatedVm: { vcpu: 16, ramGb: 64, providerEur: 397.1, eur: 1199 },
     },
     {
       name: "Team XXL",
       credits: 350,
       team: 200,
       visitors: 500000,
-      vcpu: 16,
-      ramGb: 32,
       storageGb: 20,
-      providerEur: 224,
-      sharedEur: 449,
-      eur: 699,
+      privateVm: { vcpu: 16, ramGb: 32, providerEur: 224, eur: 699 },
+      dedicatedVm: { vcpu: 32, ramGb: 128, providerEur: 792.3, eur: 2399 },
     },
   ],
   extraStorage: { blockGb: 50, providerEur: 5, eur: 10 },
 };
 
-// Only the dedicated price must cover a whole VM at three times the provider rate.
+// Each offer must cover a full VM of the right CPU type at 3× its monthly rate.
 for (const s of HOSTING.servers) {
-  if (s.sharedEur <= 0 || s.sharedEur >= s.eur)
-    throw new Error(`Invalid shared price for ${s.name}`);
-  if (s.eur < 3 * s.providerEur)
-    throw new Error(`hosting price ${s.eur} must be twice ${s.providerEur}`);
+  if (s.privateVm.eur >= s.dedicatedVm.eur) throw new Error(`Invalid VM price order for ${s.name}`);
+  for (const vm of [s.privateVm, s.dedicatedVm]) {
+    if (vm.eur < 3 * vm.providerEur)
+      throw new Error(`${s.name} price ${vm.eur} is below three times ${vm.providerEur}`);
+  }
 }
 if (HOSTING.extraStorage.eur !== 2 * HOSTING.extraStorage.providerEur) {
-  throw new Error("extra storage is priced below three times the provider's block price");
+  throw new Error("Extra storage must cost twice the provider's block price");
 }

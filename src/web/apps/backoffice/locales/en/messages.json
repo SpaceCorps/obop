@@ -4280,6 +4280,7 @@
   "You can withdraw this at any time. Withdrawing disconnects the service and removes the stored credentials.": "You can withdraw this at any time. Withdrawing disconnects the service and removes the stored credentials.",
   "You cannot see the data this tile reads.": "You cannot see the data this tile reads.",
   "You cannot take administrator access from yourself; ask another administrator.": "You cannot take administrator access from yourself; ask another administrator.",
+  "You changed a field meanwhile, so no invoice was created.": "You changed a field meanwhile, so no invoice was created.",
   "You have no permission groups to give to a token.": "You have no permission groups to give to a token.",
   "You have not copied the link. If you close this window now, the link is lost and you will have to make another one.": "You have not copied the link. If you close this window now, the link is lost and you will have to make another one.",
   "You have unsaved changes, and the link to the signed copy is still being made. If you leave now, the changes are discarded and you will not see the link. Leave anyway?": "You have unsaved changes, and the link to the signed copy is still being made. If you leave now, the changes are discarded and you will not see the link. Leave anyway?",

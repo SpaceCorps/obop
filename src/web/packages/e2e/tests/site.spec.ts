@@ -425,7 +425,7 @@ test.describe("website without JavaScript", () => {
     // What it works with is a count (the names are the "Works with" section below the strip).
     await expect(page.locator(".app-facts dd")).toHaveText([
       "Stable",
-      "0.2.7",
+      "0.2.8",
       "2 apps",
       "AGPL-3.0-only",
     ]);
@@ -533,7 +533,7 @@ test.describe("website without JavaScript", () => {
     await expect(page.locator(".app-info")).not.toContainText("^0.2");
     // A built-in app's version moves with obop itself, said so without the word "core".
     await expect(page.locator(".app-info")).toContainText(
-      s.sameAsObop.replace("{version}", "0.2.7"),
+      s.sameAsObop.replace("{version}", "0.2.8"),
     );
     await expect(page.locator(".app-info")).not.toContainText(/core/i);
     await expect(page.locator(".app-info dt", { hasText: s.source })).toBeVisible();
@@ -1763,12 +1763,17 @@ test.describe("website without JavaScript", () => {
         page.locator(".own").getByRole("link", { name: m.discovery.question }),
       ).toHaveAttribute("href", `${prefix}/apps/crm/#lead-to-invoice`);
       await expect(page.locator(".servers tbody tr")).toHaveCount(5);
-      await expect(page.locator(".servers .selected input:checked")).toHaveValue("shared-15");
+      await expect(page.locator(".servers .selected input:checked")).toHaveValue("private-15");
       await expect(page.locator(".packs .pack")).toHaveCount(6);
-      await expect(page.locator(".estimate")).toContainText(m.pricing.plans[2]!.sharedPrice!);
+      await expect(page.locator(".estimate")).toContainText(m.pricing.plans[2]!.price);
       await expect(page.locator(".servers .server-choice strong")).toHaveText(
         servers(m).flatMap((s) => s.offers.map((o) => o.price)),
       );
+      await expect(page.locator(".servers .server-choice .spec")).toHaveText(
+        servers(m).flatMap((s) => s.offers.map((o) => `${o.vcpu} vCPU · ${o.ram} RAM`)),
+      );
+      await expect(page.locator(".on-prem")).toContainText(m.pricing.onPrem);
+      await expect(page.locator(".on-prem a")).toHaveAttribute("href", "/contact/#on-premises");
       await expect(page.locator(".pricing")).toContainText(m.pricing.note);
       // textContent joins adjacent table cells ("Par personne" + "Team" contains "sonnet").
       await expect(page.locator(".pricing")).not.toContainText(/sliplane|haiku|sonnet|US\$/i, {
@@ -1967,6 +1972,16 @@ test.describe("website behaviour with JavaScript", () => {
     await expect(page.locator(".doc-markdown a")).toHaveAttribute("href", "/docs/agents/mcp.md");
   });
 
+  test("on-premises quotes go to the commercial contact instructions", async ({ page }) => {
+    for (const path of ["/", "/pricing/"]) {
+      await page.goto(base() + path);
+      await page.locator(".on-prem a").click();
+      await expect(page).toHaveURL(base() + "/contact/#on-premises");
+      await expect(page.locator("#on-premises")).toBeVisible();
+      await expect(page.getByText("GitHub issues are public.", { exact: true })).toBeVisible();
+    }
+  });
+
   test("pricing uses the chosen team size and a separate shared AI budget", async ({ page }) => {
     await page.goto(base() + "/pricing/");
     await expect(page.locator('.calculator input[type="number"]')).toHaveCount(0);
@@ -1974,7 +1989,7 @@ test.describe("website behaviour with JavaScript", () => {
     const price = page.locator(".amount");
     const total = page.locator(".total strong");
     const packs = page.locator(".pack input");
-    await expect(price).toHaveText("€49");
+    await expect(price).toHaveText("€79");
     await expect(total).toHaveText("≈ 15");
     await expect(page.locator(".balance")).toHaveText(messages.en.pricing.enough);
     for (const [i, server] of servers(messages.en).entries()) {
@@ -1988,15 +2003,15 @@ test.describe("website behaviour with JavaScript", () => {
       }
     }
     await rows.nth(2).locator("input").first().check();
-    await expect(price).toHaveText("€129");
-    await page.locator(".servers input:checked").press("ArrowDown");
     await expect(price).toHaveText("€199");
+    await page.locator(".servers input:checked").press("ArrowDown");
+    await expect(price).toHaveText("€599");
     await page.getByLabel("AI use per person").selectOption("5");
     await expect(total).toHaveText("≈ 18");
     await expect(page.locator(".pack-coverage").last()).toContainText("≈ 100");
     await packs.first().check();
     await packs.last().check();
-    await expect(price).toHaveText("€199");
+    await expect(price).toHaveText("€599");
     await expect(page.locator(".pack-price strong")).toHaveText("$410");
     await expect(page.locator(".addon-cost strong")).toHaveText("+510");
     await expect(total).toHaveText("≈ 120");
@@ -2004,7 +2019,7 @@ test.describe("website behaviour with JavaScript", () => {
     await packs.first().uncheck();
     await expect(page.locator(".pack-price")).toBeHidden();
     await expect(page.locator(".addon-cost")).toBeHidden();
-    await expect(page.locator(".average")).toHaveText("€3.98");
+    await expect(page.locator(".average")).toHaveText("€11.98");
     await expect(page.locator(".custom")).toBeVisible();
   });
   test("blog archive search includes older posts and clears back to the page", async ({ page }) => {

@@ -224,7 +224,7 @@ export const en: Messages = {
     openPoints: [
       {
         title: "Try it hosted",
-        body: "Try obop on a SpaceCorps server for free: a trial instance with no card needed, deleted when the trial ends. It is for trying obop, not for real data. Paid hosting on shared and dedicated virtual machines is planned and not offered yet.",
+        body: "Try obop on a SpaceCorps server for free: a trial instance with no card needed, deleted when the trial ends. It is for trying obop, not for real data. Paid hosting on private and dedicated VMs is planned and not offered yet.",
       },
       {
         title: "Self-hosted",
@@ -236,7 +236,7 @@ export const en: Messages = {
       },
     ],
     pricingTitle: "Free to use. Hosting planned.",
-    pricingSub: `We plan to offer shared virtual machines from ${eur(HOSTING.servers[0].sharedEur)} and dedicated virtual machines from ${eur(HOSTING.servers[0].eur)} per month.`,
+    pricingSub: `Planned monthly prices start at ${eur(HOSTING.servers[0].privateVm.eur)} for a Private VM and ${eur(HOSTING.servers[0].dedicatedVm.eur)} for a Dedicated VM.`,
     pricingFine:
       "Planned prices per instance and month, excluding VAT. Hosting is not offered or charged yet.",
     pricingCta: "See the planned hosting prices",
@@ -252,7 +252,7 @@ export const en: Messages = {
       },
       {
         q: "How much does it cost?",
-        a: `Both options run obop and PostgreSQL. We plan to offer shared virtual machines from ${eur(HOSTING.servers[0].sharedEur)} and dedicated virtual machines from ${eur(HOSTING.servers[0].eur)} per month. Each plan includes ${HOSTING.servers[0].storageGb} GB of NVMe storage. Each extra ${HOSTING.extraStorage.blockGb} GB costs ${eur(HOSTING.extraStorage.eur)} per month, excluding VAT.`,
+        a: `Self-hosting is free. Planned monthly prices start at ${eur(HOSTING.servers[0].privateVm.eur)} for a Private VM and ${eur(HOSTING.servers[0].dedicatedVm.eur)} for a Dedicated VM. Each plan includes ${HOSTING.servers[0].storageGb} GB of NVMe storage. Each extra ${HOSTING.extraStorage.blockGb} GB costs ${eur(HOSTING.extraStorage.eur)} per month, excluding VAT. Run obop and its database on your own infrastructure. Talk to us about deployment, support and a custom quote.`,
       },
       {
         q: "Where does my data live?",
@@ -296,10 +296,14 @@ export const en: Messages = {
     hosted: "Managed hosting",
     hostedLead:
       "Each plan includes monthly credits for the whole team. No per-user fees. Prices exclude VAT.",
-    sharedVm: "Shared virtual machine",
-    dedicatedVm: "Dedicated virtual machine",
+    privateVm: "Private VM",
+    dedicatedVm: "Dedicated VM",
     vmGuide:
-      "With a shared VM, several businesses run separate obop instances on one virtual machine. A dedicated VM is yours alone.",
+      "Each business gets its own virtual machine. A Private VM shares CPU capacity with other VMs. A Dedicated VM reserves CPU cores for your business.",
+    onPrem: "Fully on-premises",
+    onPremBody:
+      "Run obop and its database on your own infrastructure. Talk to us about deployment, support and a custom quote.",
+    onPremCta: "Talk to us",
     serverTitle: "Compare monthly prices",
     guidance:
       "Each plan includes monthly credits for the whole team. No per-user fees. Prices exclude VAT.",

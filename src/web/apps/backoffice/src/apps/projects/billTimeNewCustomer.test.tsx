@@ -102,6 +102,15 @@ const press = async (text: string) => {
   await settle();
 };
 
+/** Preview, and wait until a press counts for it. */
+const look = async () => {
+  vi.useFakeTimers();
+  act(() => button("Preview")!.click());
+  // First the answer, then the moment that begins once it is on the screen.
+  for (const ms of [0, 1000]) await act(async () => void (await vi.advanceTimersByTimeAsync(ms)));
+  vi.useRealTimers();
+};
+
 /** Type a name nobody has, choose "Create and edit…" and save the form that opens. */
 async function makeCustomer(name: string) {
   await act(async () => {
@@ -200,7 +209,7 @@ describe("a new customer made from the customer box", () => {
   }, 60_000);
 
   it("while the invoice is made, makes no second one", async () => {
-    await press("Preview");
+    await look();
     hold = true;
     await press("Create draft invoice");
     await makeCustomer("Gamma");
@@ -218,7 +227,7 @@ describe("a new customer made from the customer box", () => {
   it("is billed once, after a preview of its own", async () => {
     await press("Preview");
     await makeCustomer("Gamma");
-    await press("Preview");
+    await look();
     expect(preview()).not.toBeNull();
     await press("Create draft invoice");
     expect(sent).toEqual([
@@ -233,13 +242,13 @@ describe("a new customer made from the customer box", () => {
 
 describe("Bill time", () => {
   it("makes one invoice, for the customer on the screen", async () => {
-    await press("Preview");
+    await look();
     await press("Create draft invoice");
     expect(sent).toEqual(["preview for c1", "preview for c1", "create for c1"]);
   });
 
   it("does nothing at a submit of its own form while the invoice is made", async () => {
-    await press("Preview");
+    await look();
     hold = true;
     await press("Create draft invoice");
     expect(button("Create draft invoice")!.disabled).toBe(true);

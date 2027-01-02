@@ -13,7 +13,7 @@ pub mod api;
 mod guards;
 mod handlers;
 pub mod meta;
-pub mod mime;
+pub use obop_mail_mime as mime;
 pub mod smtp;
 
 #[cfg(test)]
@@ -600,6 +600,9 @@ impl Mail {
             reply_to,
             subject: text(f, "subject").into(),
             text: text_body,
+            html: None,
+            logo: None,
+            files: Vec::new(),
             message_id: text(f, "message_id").into(),
             date: self.now(),
         };
@@ -783,6 +786,9 @@ impl Mail {
                 .map(str::to_string),
             subject: subject.clone(),
             text: body,
+            html: None,
+            logo: None,
+            files: Vec::new(),
             message_id: format!("{id}@{domain}"),
             date: now,
         };

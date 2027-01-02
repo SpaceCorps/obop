@@ -3787,6 +3787,7 @@
   "You can close this and go on working. The answer will be here.": "Voit sulkea tämän ja jatkaa työtäsi. Vastaus löytyy täältä.",
   "You can withdraw this at any time. Withdrawing disconnects the service and removes the stored credentials.": "Voit peruuttaa tämän milloin tahansa. Peruuttaminen katkaisee palvelun yhteyden ja poistaa tallennetut tunnistetiedot.",
   "You cannot see the data this tile reads.": "Et voi nähdä tietoja, joita tämä ruutu lukee.",
+  "You changed a field meanwhile, so no invoice was created.": "Muutit kenttää sillä välin, joten laskua ei luotu.",
   "You have no permission groups to give to a token.": "Sinulla ei ole käyttöoikeusryhmiä, joita voisit antaa tunnisteelle.",
   "You have not copied the link. If you close this window now, the link is lost and you will have to make another one.": "Et ole kopioinut linkkiä. Jos suljet tämän ikkunan nyt, linkki katoaa ja joudut luomaan uuden.",
   "You have unsaved changes, and the link to the signed copy is still being made. If you leave now, the changes are discarded and you will not see the link. Leave anyway?": "Sinulla on tallentamattomia muutoksia, ja linkkiä allekirjoitettuun kopioon luodaan vielä. Jos poistut nyt, muutokset hylätään etkä näe linkkiä. Poistutaanko silti?",

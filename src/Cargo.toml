@@ -6,7 +6,7 @@ members = ["crates/kernel/*", "crates/modules/*", "crates/obop"]
 edition = "2024"
 rust-version = "1.99"
 publish = false
-version = "0.2.7"
+version = "0.2.8"
 license = "AGPL-3.0-only"
 repository = "https://github.com/SpaceCorps/obop"
 
@@ -53,6 +53,8 @@ obop-jobs = { path = "crates/kernel/obop-jobs" }
 obop-jobs-module = { path = "crates/kernel/obop-jobs-module" }
 obop-keys = { path = "crates/kernel/obop-keys" }
 obop-mail = { path = "crates/kernel/obop-mail" }
+obop-mail-html = { path = "crates/kernel/obop-mail-html" }
+obop-mail-mime = { path = "crates/kernel/obop-mail-mime" }
 obop-masking = { path = "crates/kernel/obop-masking" }
 obop-operation = { path = "crates/kernel/obop-operation" }
 obop-mcp = { path = "crates/kernel/obop-mcp" }

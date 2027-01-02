@@ -229,7 +229,7 @@ export const fi: Messages = {
     openPoints: [
       {
         title: "Kokeile meidän palvelimellamme",
-        body: "Kokeile obopia ilmaiseksi SpaceCorpsin palvelimella: saat kokeiluinstanssin ilman maksukorttia, ja se poistetaan kokeilun päätyttyä. Se on tarkoitettu kokeiluun, ei oikeille tiedoille. Suunnittelemme maksullista ylläpitopalvelua, jossa voi valita jaetun tai oman virtuaalikoneen, mutta sitä ei vielä tarjota.",
+        body: "Kokeile obopia ilmaiseksi SpaceCorpsin palvelimella: saat kokeiluinstanssin ilman maksukorttia, ja se poistetaan kokeilun päätyttyä. Se on tarkoitettu kokeiluun, ei oikeille tiedoille. Suunnittelemme maksullista ylläpitopalvelua, jossa voi valita yksityisen tai dedikoidun virtuaalikoneen, mutta sitä ei vielä tarjota.",
       },
       {
         title: "Omalla palvelimella",
@@ -241,7 +241,7 @@ export const fi: Messages = {
       },
     ],
     pricingTitle: "Käyttö on ilmaista. Ylläpitopalvelu on suunnitteilla.",
-    pricingSub: `Jaetun virtuaalikoneen suunniteltu kuukausihinta on alkaen ${eur(HOSTING.servers[0].sharedEur)} ja oman virtuaalikoneen alkaen ${eur(HOSTING.servers[0].eur)}.`,
+    pricingSub: `Yksityisen virtuaalikoneen suunniteltu kuukausihinta on alkaen ${eur(HOSTING.servers[0].privateVm.eur)} ja dedikoidun virtuaalikoneen alkaen ${eur(HOSTING.servers[0].dedicatedVm.eur)}.`,
     pricingFine:
       "Suunnitellut hinnat instanssia ja kuukautta kohti, ilman arvonlisäveroa. Ylläpitopalvelua ei vielä tarjota eikä veloiteta.",
     pricingCta: "Katso suunnitellut hinnat",
@@ -257,7 +257,7 @@ export const fi: Messages = {
       },
       {
         q: "Paljonko se maksaa?",
-        a: `Molemmissa vaihtoehdoissa toimivat obop ja PostgreSQL. Jaetun virtuaalikoneen suunniteltu kuukausihinta on alkaen ${eur(HOSTING.servers[0].sharedEur)} ja oman virtuaalikoneen alkaen ${eur(HOSTING.servers[0].eur)}. Jokaiseen vaihtoehtoon sisältyy ${HOSTING.servers[0].storageGb} GB NVMe-tallennustilaa. Lisätila maksaa ${eur(HOSTING.extraStorage.eur)} kuukaudessa jokaista ${HOSTING.extraStorage.blockGb} GB kohti ilman arvonlisäveroa.`,
+        a: `obopin käyttö omalla palvelimella on maksutonta. Yksityisen virtuaalikoneen suunniteltu kuukausihinta on alkaen ${eur(HOSTING.servers[0].privateVm.eur)} ja dedikoidun virtuaalikoneen alkaen ${eur(HOSTING.servers[0].dedicatedVm.eur)}. Jokaiseen vaihtoehtoon sisältyy ${HOSTING.servers[0].storageGb} GB NVMe-tallennustilaa. Lisätila maksaa ${eur(HOSTING.extraStorage.eur)} kuukaudessa jokaista ${HOSTING.extraStorage.blockGb} GB kohti ilman arvonlisäveroa. Käytä obopia ja sen tietokantaa omassa ympäristössäsi. Ota yhteyttä ja pyydä tarjous asennuksesta ja tuesta.`,
       },
       {
         q: "Missä tietoni sijaitsevat?",
@@ -302,10 +302,14 @@ export const fi: Messages = {
     hosted: "Ylläpidetty palvelin",
     hostedLead:
       "Jokainen palvelin sisältää kuukausittaiset tekoälykrediitit koko tiimille. Ei käyttäjäkohtaisia maksuja. Hintoihin lisätään alv.",
-    sharedVm: "Jaettu virtuaalikone",
-    dedicatedVm: "Oma virtuaalikone",
+    privateVm: "Yksityinen VM",
+    dedicatedVm: "Dedikoitu VM",
     vmGuide:
-      "Jaetulla virtuaalikoneella toimii myös muiden yritysten obop-instansseja. Oma virtuaalikone on vain yrityksesi käytössä.",
+      "Jokainen yritys saa oman virtuaalikoneen. Yksityinen VM jakaa suoritintehon muiden virtuaalikoneiden kanssa. Dedikoidun virtuaalikoneen suoritinytimet on varattu yrityksellesi.",
+    onPrem: "Kokonaan omissa tiloissa",
+    onPremBody:
+      "Käytä obopia ja sen tietokantaa omassa ympäristössäsi. Ota yhteyttä ja pyydä tarjous asennuksesta ja tuesta.",
+    onPremCta: "Ota yhteyttä",
     serverTitle: "Vertaa kuukausihintoja",
     guidance:
       "Jokainen palvelin sisältää kuukausittaiset tekoälykrediitit koko tiimille. Ei käyttäjäkohtaisia maksuja. Hintoihin lisätään alv.",

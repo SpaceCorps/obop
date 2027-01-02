@@ -7,11 +7,33 @@ describe("monthly estimates", () => {
   test("Team server prices, monthly credits and one-time packs", () => {
     const choices = servers(messages.en);
     expect(choices.map((s) => [s.name, s.credits, ...s.offers.map((o) => o.price)])).toEqual([
-      ["Team S", 10, "€19", "€29"],
-      ["Team M", 30, "€49", "€79"],
-      ["Team L", 90, "€129", "€199"],
-      ["Team XL", 180, "€229", "€349"],
-      ["Team XXL", 350, "€449", "€699"],
+      ["Team S", 10, "€29", "€169"],
+      ["Team M", 30, "€79", "€309"],
+      ["Team L", 90, "€199", "€599"],
+      ["Team XL", 180, "€349", "€1199"],
+      ["Team XXL", 350, "€699", "€2399"],
+    ]);
+    expect(choices.map((s) => s.offers.map((o) => [o.vcpu, o.ram]))).toEqual([
+      [
+        [1, "1 GB"],
+        [2, "8 GB"],
+      ],
+      [
+        [2, "2 GB"],
+        [4, "16 GB"],
+      ],
+      [
+        [4, "8 GB"],
+        [8, "32 GB"],
+      ],
+      [
+        [8, "16 GB"],
+        [16, "64 GB"],
+      ],
+      [
+        [16, "32 GB"],
+        [32, "128 GB"],
+      ],
     ]);
     expect(choices.map((s) => s.team)).toEqual([5, 15, 50, 100, 200]);
     expect(choices.map((s) => s.visitors)).toEqual([5000, 20000, 100000, 250000, 500000]);
@@ -34,6 +56,9 @@ describe("monthly estimates", () => {
       for (const text of [
         p.serverTitle,
         p.vmGuide,
+        p.onPrem,
+        p.onPremBody,
+        `[${p.onPremCta}](/contact/#on-premises)`,
         p.aiTitle,
         p.basis,
         p.usage,
@@ -60,7 +85,7 @@ describe("monthly estimates", () => {
         expect(md).toContain(s.credits + " " + p.tokens);
         for (const offer of s.offers) {
           expect(md).toContain(offer.label + " · " + offer.price + p.plans[1]!.period);
-          expect(md).toContain(offer.perPerson);
+          expect(md).toContain(`${offer.perPerson} · ${offer.vcpu} vCPU · ${offer.ram} RAM`);
         }
         expect(md).toContain(s.storage + " NVMe");
       }
