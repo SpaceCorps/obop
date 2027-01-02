@@ -22,6 +22,11 @@ const listen = async (server) => {
 const probe = createServer();
 const origin = await listen(probe);
 probe.close();
+const nextMonday = new Date();
+nextMonday.setUTCDate(nextMonday.getUTCDate() + 8 - (nextMonday.getUTCDay() || 7));
+nextMonday.setUTCHours(9, 0, 0, 0);
+const day = nextMonday.toISOString().slice(0, 10);
+const start = nextMonday.getTime() / 1000;
 let callback;
 let refresh = 0;
 let readAttachment = false;
@@ -114,8 +119,20 @@ const fake = createServer(async (req, res) => {
     readAttachment = true;
     return json({ data: Buffer.from("Office monitor SN-17 1200 SEK").toString("base64url") });
   }
-  if (path === "/calendar/v3/calendars/primary/events")
-    return json({ items: [{ summary: "Equipment check" }] });
+  if (path === "/calendar/v3/calendars/primary/events") {
+    const event = {
+      summary: "Equipment check",
+      start: { dateTime: day + "T09:00:00Z" },
+      end: { dateTime: day + "T10:00:00Z" },
+    };
+    if (args.get("maxResults") !== "250") return json({ items: [event] });
+    const first = !args.get("pageToken");
+    return json({
+      timeZone: "UTC",
+      ...(first ? { nextPageToken: "second" } : {}),
+      items: first ? [] : [event],
+    });
+  }
   res.writeHead(404);
   res.end();
 });
@@ -238,6 +255,51 @@ try {
   );
   assert.ok(evidence, JSON.stringify(chat).slice(0, 2000));
   assert.ok(!JSON.stringify(chat).includes("Office monitor SN-17"));
+  // An opt-in team calendar, a second Google page, and the same meeting
+  // viewed by its organiser and guest. An admin gets no private event titles.
+  const calendar = (user, cmd, data = {}) => post("calendar/" + cmd, data, user);
+  const profile = { zone: "UTC", open: 540, close: 1020, shared: true };
+  for (const user of [alice, bob])
+    assert.equal((await calendar(user, "configure", { profile })).value.profile.shared, true);
+  const query = { day, duration: 30, people: ["alice"] };
+  const shared = (await calendar(bob, "week", query)).value;
+  assert.equal(shared.slots[0], start + 3600);
+  assert.ok(!JSON.stringify(shared).includes("Equipment check"));
+  assert.equal(shared.agenda[0].details, null);
+  const conflict = await calendar(bob, "book", { ...query, start, title: "Taken" });
+  assert.ok(!conflict.value);
+  await page.goto(origin + "/#/calendar/team");
+  await page.getByRole("checkbox", { name: "bob" }).check();
+  await page.getByLabel("First day", { exact: true }).fill(day);
+  const slot = page.locator(".tc-slots button").first();
+  await page
+    .locator(".tc-slots button")
+    .filter({ hasText: day.slice(5) + " 10:00" })
+    .waitFor();
+  await slot.click();
+  await page.getByLabel("Meeting title").fill("Design review");
+  await page.getByRole("button", { name: "Book meeting" }).click();
+  await page.locator(".tg-ev").filter({ hasText: "Design review" }).first().waitFor();
+  const invited = (await calendar(bob, "week", { day, duration: 30 })).value;
+  assert.equal(invited.agenda[0].details.title, "Design review");
+  assert.equal(invited.agenda[0].start, start + 3600);
+  const id = invited.agenda[0].details.id;
+  assert.ok(!(await calendar(bob, "cancel", { id })).value);
+  if (process.env.GOOGLE_SHOT)
+    await page.screenshot({ path: join(process.env.GOOGLE_SHOT, "calendar.png") });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(origin + "/#/calendar/calendar");
+  await page.getByLabel("First day", { exact: true }).fill(day);
+  await page.locator(".tc-entry").filter({ hasText: "Design review" }).click();
+  await page.getByRole("button", { name: "Cancel meeting" }).click();
+  const cancelled = page.waitForResponse(
+    (response) => new URL(response.url()).pathname === "/api/calendar/cancel" && response.ok(),
+  );
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cancel meeting" }).click();
+  await cancelled;
+  await page.locator(".tc-entry").filter({ hasText: "Equipment check" }).waitFor();
+  assert.equal((await calendar(bob, "week", { day, duration: 30 })).value.agenda.length, 0);
+  await page.goto(origin + "/#/customize/security");
   await page.getByRole("button", { name: "Disconnect Google" }).click();
   await button.waitFor();
   assert.equal((await call("status")).value.connected, false);

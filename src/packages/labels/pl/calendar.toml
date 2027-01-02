@@ -1,0 +1,73 @@
+[labels.pl.module]
+name = "Kalendarz"
+description = "Własny harmonogram, dostępność zespołu i proponowane terminy."
+summary = "Planuj spotkania i znajdź wolne terminy"
+
+[labels.pl.model.calendar]
+name = "Kalendarz"
+plural = "Kalendarze"
+description = "Mój kalendarz i udostępniona dostępność"
+
+[labels.pl.model.calendar.field.profile]
+label = "Profil"
+description = "Godziny pracy, strefa czasowa i udostępnianie"
+
+[labels.pl.model.calendar.field.directory]
+label = "Katalog"
+description = "Osoby udostępniające dostępność"
+
+[labels.pl.model.calendar.field.people]
+label = "Uczestnicy"
+description = "Nazwy kont pozostałych uczestników"
+
+[labels.pl.model.calendar.field.day]
+label = "Pierwszy dzień"
+description = "Pierwsza data lokalna w formacie RRRR-MM-DD"
+
+[labels.pl.model.calendar.field.duration]
+label = "Czas trwania"
+description = "Czas spotkania w minutach"
+
+[labels.pl.model.calendar.field.start]
+label = "Początek"
+description = "Początek w sekundach Unix"
+
+[labels.pl.model.calendar.field.title]
+label = "Tytuł"
+description = "Tytuł spotkania"
+
+[labels.pl.model.calendar.field.agenda]
+label = "Plan dnia"
+description = "Moje wydarzenia i udostępnione zajęte terminy"
+
+[labels.pl.model.calendar.field.slots]
+label = "Wolne terminy"
+description = "Możliwe terminy rozpoczęcia w sekundach Unix"
+
+[labels.pl.model.calendar.field.unavailable]
+label = "Niezweryfikowane"
+description = "Kalendarze, których nie udało się sprawdzić"
+
+[labels.pl.model.calendar.field.account]
+label = "Konto"
+description = "Nazwa konta"
+
+[labels.pl.model.calendar.action.settings]
+label = "Ustawienia"
+description = "Pokaż mój profil i osoby udostępniające dostępność"
+
+[labels.pl.model.calendar.action.configure]
+label = "Konfiguruj"
+description = "Ustaw strefę, godziny w minutach od północy i udostępnianie z danymi Google"
+
+[labels.pl.model.calendar.action.week]
+label = "Tydzień"
+description = "Pokaż siedem dni i propozycje dla wybranego czasu i uczestników"
+
+[labels.pl.model.calendar.action.book]
+label = "Zarezerwuj"
+description = "Ponownie sprawdź kalendarze i umów spotkanie"
+
+[labels.pl.model.calendar.action.cancel]
+label = "Odwołaj"
+description = "Odwołaj moje spotkanie według identyfikatora"

@@ -915,6 +915,12 @@ read_group = "*"
 write_group = "*"
 
 [[model.field]]
+name = "calendar_only"
+description = "Request only Calendar access when connecting"
+class = "none"
+kind = "bool"
+
+[[model.field]]
 name = "query"
 description = "Gmail search expression"
 class = "none"

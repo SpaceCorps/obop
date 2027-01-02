@@ -5,6 +5,7 @@
 //! MCP, the CLI and the backoffice are generated), the guards that scope every record to its
 //! owner, and the handlers that call the engines.
 
+pub mod calendar;
 mod guards;
 mod h;
 mod handlers;

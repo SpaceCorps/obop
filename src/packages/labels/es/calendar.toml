@@ -1,0 +1,73 @@
+[labels.es.module]
+name = "Calendario"
+description = "Agenda personal, disponibilidad del equipo y horas sugeridas."
+summary = "Planifica reuniones y busca horas libres"
+
+[labels.es.model.calendar]
+name = "Calendario"
+plural = "Calendarios"
+description = "Mi calendario y disponibilidad compartida"
+
+[labels.es.model.calendar.field.profile]
+label = "Perfil"
+description = "Horario, zona horaria y uso compartido"
+
+[labels.es.model.calendar.field.directory]
+label = "Directorio"
+description = "Personas que comparten su disponibilidad"
+
+[labels.es.model.calendar.field.people]
+label = "Participantes"
+description = "Nombres de cuenta de otros participantes"
+
+[labels.es.model.calendar.field.day]
+label = "Primer día"
+description = "Primera fecha local en formato AAAA-MM-DD"
+
+[labels.es.model.calendar.field.duration]
+label = "Duración"
+description = "Duración de la reunión en minutos"
+
+[labels.es.model.calendar.field.start]
+label = "Inicio"
+description = "Inicio en segundos Unix"
+
+[labels.es.model.calendar.field.title]
+label = "Título"
+description = "Título de la reunión"
+
+[labels.es.model.calendar.field.agenda]
+label = "Lista de eventos"
+description = "Mis eventos y horas ocupadas compartidas"
+
+[labels.es.model.calendar.field.slots]
+label = "Horas libres"
+description = "Inicios disponibles en segundos Unix"
+
+[labels.es.model.calendar.field.unavailable]
+label = "Sin verificar"
+description = "Calendarios que no se pudieron comprobar"
+
+[labels.es.model.calendar.field.account]
+label = "Cuenta"
+description = "Nombre de cuenta"
+
+[labels.es.model.calendar.action.settings]
+label = "Ajustes"
+description = "Ver mi perfil y las personas que comparten disponibilidad"
+
+[labels.es.model.calendar.action.configure]
+label = "Configurar"
+description = "Configura la zona, las horas en minutos desde medianoche y el uso compartido con datos de Google"
+
+[labels.es.model.calendar.action.week]
+label = "Semana"
+description = "Ver siete días y horarios para la duración y los participantes indicados"
+
+[labels.es.model.calendar.action.book]
+label = "Reservar"
+description = "Comprobar de nuevo todos los calendarios y reservar la reunión"
+
+[labels.es.model.calendar.action.cancel]
+label = "Cancelar"
+description = "Cancelar mi reunión por identificador"

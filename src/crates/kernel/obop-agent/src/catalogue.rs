@@ -36,7 +36,7 @@ pub use obop_agent_policy::{Effect, Rules, Verdict, effect_of};
 
 /// Models whose commands the agent never gets, at any level: people and access, keys and tokens,
 /// sign-in providers, devices, the security log, connections (they hold secrets), billing, and the
-/// agent's own history.
+/// agent's own history and the private calendar directory.
 const EXCLUDED_MODELS: &[&str] = &[
     "user_account",
     "service_account",
@@ -51,6 +51,7 @@ const EXCLUDED_MODELS: &[&str] = &[
     "oauth_grant",
     "security_event",
     "connection",
+    "calendar",
     "ai",
     "ai_session",
     "ai_message",

@@ -93,6 +93,7 @@ const TILE: Record<string, [number, number, number]> = {
   knowledge: [0.57, 0.11, 118],
   appointments: [0.55, 0.13, 215],
   expenses: [0.58, 0.12, 92],
+  calendar: [0.52, 0.14, 240],
   connectors: [0.53, 0.12, 192],
   mileage: [0.56, 0.12, 105],
   customize: [0.5, 0.04, 265],

@@ -1,0 +1,73 @@
+[labels.sv.module]
+name = "Kalender"
+description = "Personligt schema, teamets tillgänglighet och mötesförslag."
+summary = "Planera möten och se lediga tider"
+
+[labels.sv.model.calendar]
+name = "Kalender"
+plural = "Kalendrar"
+description = "Min kalender och delad tillgänglighet"
+
+[labels.sv.model.calendar.field.profile]
+label = "Profil"
+description = "Arbetstid, tidszon och delning"
+
+[labels.sv.model.calendar.field.directory]
+label = "Katalog"
+description = "Personer som delar sin tillgänglighet"
+
+[labels.sv.model.calendar.field.people]
+label = "Deltagare"
+description = "Övriga deltagares kontonamn"
+
+[labels.sv.model.calendar.field.day]
+label = "Första dagen"
+description = "Första lokala datum i formatet ÅÅÅÅ-MM-DD"
+
+[labels.sv.model.calendar.field.duration]
+label = "Längd"
+description = "Mötets längd i minuter"
+
+[labels.sv.model.calendar.field.start]
+label = "Starttid"
+description = "Starttid i Unix-sekunder"
+
+[labels.sv.model.calendar.field.title]
+label = "Rubrik"
+description = "Mötesrubrik"
+
+[labels.sv.model.calendar.field.agenda]
+label = "Dagordning"
+description = "Mina händelser och delade upptagna tider"
+
+[labels.sv.model.calendar.field.slots]
+label = "Lediga tider"
+description = "Möjliga starttider i Unix-sekunder"
+
+[labels.sv.model.calendar.field.unavailable]
+label = "Okänd tillgänglighet"
+description = "Kalendrar som inte kunde kontrolleras"
+
+[labels.sv.model.calendar.field.account]
+label = "Konto"
+description = "Kontonamn"
+
+[labels.sv.model.calendar.action.settings]
+label = "Inställningar"
+description = "Visa min profil och personer som delar sin tillgänglighet"
+
+[labels.sv.model.calendar.action.configure]
+label = "Konfigurera"
+description = "Ange tidszon, arbetstid i minuter från midnatt och delning inklusive Google"
+
+[labels.sv.model.calendar.action.week]
+label = "Vecka"
+description = "Visa sju dagar med förslag utifrån längd och deltagare"
+
+[labels.sv.model.calendar.action.book]
+label = "Boka"
+description = "Kontrollera alla kalendrar igen och boka mötet"
+
+[labels.sv.model.calendar.action.cancel]
+label = "Ställ in"
+description = "Ställ in mitt möte med angivet id"
