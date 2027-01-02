@@ -7,8 +7,7 @@
 //!   transaction, only when the provider has `auto_create` on and the token passes every rule of
 //!   [`Auth::admit`]: not a guest or external account (`idp`, `acct`, `#EXT#`), a sign-in address
 //!   (`preferred_username`) whose domain is on the provider's `allowed_domains` (an empty list
-//!   admits nobody), and at least [`BREAK_GLASS_MIN`] break-glass administrators (D91 decision 6:
-//!   the account is made Microsoft-only). Everything is checked before anything is written.
+//!   admits nobody). Everything is checked before anything is written.
 //! - **The account.** Microsoft-only (`sso_only`), no password, no obop second factor, the login
 //!   `ms.<8 hex of the object id>` (12, 16, ... 32 hex digits when that name is taken). The
 //!   binding carries the admitted address (`email`) and the `name` claim, and `open: true`: the
@@ -20,16 +19,15 @@
 //!   away by the list. A group the account already held by hand is left as a hand grant (no
 //!   adopt rule). Accounts without a binding, and bindings that never had an open sign-in, are
 //!   never touched.
-//! - **Administrators from the list.** `platform.admin` is given only while at least
-//!   [`BREAK_GLASS_MIN`] break-glass administrators remain besides the account (it is held back
-//!   otherwise, and the log says so). Such an administrator never counts as a local or
-//!   break-glass administrator. A Microsoft sign-in is enough for one that is Microsoft-only only
-//!   when the provider has `trust_idp_for_admins` on.
+//! - **Administrators from the list.** A named grant can give an account administrator access.
+//!   The last enabled administrator keeps that access until another administrator is available.
+//!   Microsoft-only administrators still need the configured second factor or explicit trust in
+//!   the provider via `trust_idp_for_admins`.
 //! - **The epoch.** Every change of groups writes a new credential epoch (as `set_groups` does).
 //!   At a sign-in the list is applied before the epoch the sign-in compares is read, so a sign-in
 //!   that grants `platform.admin` gives a working session at once.
 
-use super::{BREAK_GLASS_MIN, Found, LINK_TABLE, PROVIDER_ID, PROVIDER_TABLE, link_key};
+use super::{Found, LINK_TABLE, PROVIDER_ID, PROVIDER_TABLE, link_key};
 use crate::admin::clean_groups;
 use crate::{Auth, Change, bump_epoch, epoch_of, str_list};
 use obop_commands::{ADMIN_GROUP, MfaError, SsoError, SsoGrantRow, SsoIdentity, SsoOpenChange};
@@ -182,8 +180,7 @@ pub struct Applied {
     pub user: String,
     pub added: Vec<String>,
     pub removed: Vec<String>,
-    /// Groups the list wants that were not given: `platform.admin` while too few break-glass
-    /// administrators would remain.
+    /// Kept for older clients. No groups depend on a local recovery account count.
     pub held: Vec<String>,
     pub changed: bool,
 }
@@ -289,17 +286,6 @@ impl Auth {
         }
         if let Some(v) = change.trust_idp_for_admins {
             after.trust_admins = v;
-        }
-        // D91 decision 6: the accounts an open sign-in makes are Microsoft-only, so it is switched
-        // on only while two administrators keep a local sign-in (and a second factor).
-        if after.auto_create && !before.auto_create {
-            let bg = self.break_glass(None)?;
-            if bg.len() < BREAK_GLASS_MIN {
-                return Err(invalid(format!(
-                    "the open sign-in makes accounts that sign in with Microsoft only, so at least {BREAK_GLASS_MIN} administrators must keep signing in locally (password and an authenticator app or a passkey, not Microsoft-only, not from the grant list) before it is switched on; there are {} now",
-                    bg.len()
-                )));
-            }
         }
         let mut f = Fields::new();
         f.insert("auto_create".into(), J::Bool(after.auto_create));
@@ -432,13 +418,6 @@ impl Auth {
         Ok(d)
     }
 
-    /// Whether `platform.admin` may be given to `user` by the list: at least
-    /// [`BREAK_GLASS_MIN`] break-glass administrators other than the account remain (D91
-    /// decision 6 for an administrator who signs in with Microsoft).
-    fn admin_grant_ok(&self, user: &str) -> Result<bool, SsoError> {
-        Ok(self.break_glass(Some(user))?.len() >= BREAK_GLASS_MIN)
-    }
-
     /// Make the groups of `user` agree with `desired` (call with the lock held). Only groups the
     /// list or the defaults gave are removed; a group held by hand is never touched, and a
     /// wanted group the account already holds by hand stays a hand grant. A change writes the
@@ -472,17 +451,20 @@ impl Auth {
             if held.contains(g) {
                 continue;
             }
-            if g == ADMIN_GROUP && !self.admin_grant_ok(user)? {
-                out.held.push(g.clone());
-            } else {
-                out.added.push(g.clone());
-            }
+            out.added.push(g.clone());
         }
         out.removed = managed
             .iter()
             .filter(|g| !desired.contains(g))
             .cloned()
             .collect();
+        // A bulk update or a sign-in must never remove the last administrator.
+        let kept_admin = out.removed.iter().any(|g| g == ADMIN_GROUP)
+            && u["disabled"].as_bool() != Some(true)
+            && self.other_admins(user).map_err(mfa_to_sso)? == 0;
+        if kept_admin {
+            out.removed.retain(|g| g != ADMIN_GROUP);
+        }
         let mut groups: Vec<String> = held
             .iter()
             .filter(|g| !out.removed.contains(g))
@@ -525,13 +507,12 @@ impl Auth {
                 ));
             }
         }
-        if !out.held.is_empty() {
+        if kept_admin {
             if detail.is_empty() {
                 detail = format!("the grant list of the Microsoft sign-in ({why})");
             }
             detail.push_str(&format!(
-                "; held back: {} (it is given only while at least {BREAK_GLASS_MIN} administrators who sign in locally with a second factor remain besides this account)",
-                list(&out.held)
+                "; kept: {ADMIN_GROUP} (the last enabled administrator keeps it)"
             ));
         }
         if !detail.is_empty() {
@@ -580,11 +561,18 @@ impl Auth {
         open: &Open,
     ) -> Result<Vec<Applied>, SsoError> {
         let mut out = Vec::new();
+        let mut todo = Vec::new();
         for (_, l) in self.governed()? {
             let Some(user) = l["user"].as_str() else {
                 continue;
             };
             let want = self.desired(open, l["email"].as_str())?;
+            todo.push((user.to_string(), want));
+        }
+        // Grant a replacement before demoting the previous administrator.
+        todo.sort_by_key(|(_, want)| !want.iter().any(|g| g == ADMIN_GROUP));
+        for (user, want) in todo {
+            let user = user.as_str();
             let a = self.apply_to(user, &want, actor, why)?;
             if !a.changed {
                 // A change of the trust alone changes no group, but it changes what the sessions
@@ -692,11 +680,18 @@ impl Auth {
                 .update(LINK_TABLE, link_id, &p)
                 .map_err(unavailable)?;
         }
+        let want = self.desired(open, email.as_deref())?;
+        // Transfer an address only after granting its new holder administrator access.
+        let admin_first = want.iter().any(|g| g == ADMIN_GROUP);
+        if admin_first {
+            self.apply_to(&user, &want, SIGN_IN_ACTOR, "a sign-in")?;
+        }
         if let Some(e) = &email {
             self.take_address(e, link_id, open)?;
         }
-        let want = self.desired(open, email.as_deref())?;
-        self.apply_to(&user, &want, SIGN_IN_ACTOR, "a sign-in")?;
+        if !admin_first {
+            self.apply_to(&user, &want, SIGN_IN_ACTOR, "a sign-in")?;
+        }
         Ok(())
     }
 
@@ -730,29 +725,11 @@ impl Auth {
                 epoch: epoch_of(&u),
             });
         }
-        // D91 decision 6: an account is made Microsoft-only only while two administrators keep
-        // a local sign-in. Checked here as well as when the switch is turned on.
-        let bg = self.break_glass(None)?;
-        if bg.len() < BREAK_GLASS_MIN {
-            return Err(refuse(&format!(
-                "fewer than {BREAK_GLASS_MIN} administrators sign in locally with a second factor ({} now), and the account would sign in with Microsoft only",
-                bg.len()
-            )));
-        }
         let user = self.login_for(&identity.oid).map_err(|e| match e {
             SsoError::Refused(why) => refuse(&why),
             other => other,
         })?;
-        let mut groups: Vec<String> = Vec::new();
-        let mut held: Vec<String> = Vec::new();
-        for g in self.desired(open, Some(&email))? {
-            // The account does not exist yet, so every break-glass administrator is another one.
-            if g == ADMIN_GROUP && bg.len() < BREAK_GLASS_MIN {
-                held.push(g);
-            } else {
-                groups.push(g);
-            }
-        }
+        let groups = self.desired(open, Some(&email))?;
         let now = self.now();
         let mut u = Fields::new();
         u.insert("groups".into(), json!(groups));
@@ -790,16 +767,8 @@ impl Auth {
             "user_create",
             SIGN_IN_ACTOR,
             &format!(
-                "account created at the first Microsoft sign-in (open sign-in); signs in with Microsoft only; groups: {}{}",
-                list(&groups),
-                if held.is_empty() {
-                    String::new()
-                } else {
-                    format!(
-                        "; held back: {} (fewer than {BREAK_GLASS_MIN} administrators sign in locally with a second factor)",
-                        list(&held)
-                    )
-                }
+                "account created at the first Microsoft sign-in (open sign-in); signs in with Microsoft only; groups: {}",
+                list(&groups)
             ),
         );
         self.sso_event(

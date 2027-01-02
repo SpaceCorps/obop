@@ -1,11 +1,11 @@
 //! Sign-in with Microsoft at the level of the identity provider (D91): configuration, bindings, the
-//! break-glass rule, the one-time code and what the session is for each kind of account. The token
+//! recovery account list, the one-time code and what the session is for each kind of account. The token
 //! checks themselves are in `verify_tests`; the browser round trip is in `obop-http` and the
 //! tests of `crates/obop`.
 
 use super::soft::StandIn;
 use super::verify::AUTHORITY;
-use super::{BREAK_GLASS_MIN, CODE_SECS, LINK_TABLE, PROVIDER_TABLE, code_key, link_key};
+use super::{CODE_SECS, LINK_TABLE, PROVIDER_TABLE, code_key, link_key};
 use crate::mfa::EVENT_TABLE;
 use crate::mfa_tests::{
     PW, Rig, T0, code_at, enforcing, enrol, mfa_token, rig, rig_with, session, user_with,
@@ -14,8 +14,8 @@ use crate::passkey_tests::{ORIGIN, add, ctx, pw};
 use crate::webauthn::soft::SoftAuthenticator;
 use crate::{Auth, AuthConfig, SESSION_SECS, bump_epoch, token_hash};
 use obop_commands::{
-    ADMIN_GROUP, AccountsApi, AnonGroup, AnonLine, Authenticator, LoginOutcome, MfaApi, MfaError,
-    PasskeyApi, Principal, SsoError, SsoIdentity,
+    ADMIN_GROUP, AnonGroup, AnonLine, Authenticator, LoginOutcome, MfaApi, MfaError, PasskeyApi,
+    Principal, SsoError, SsoIdentity,
 };
 use obop_storage::Fields;
 use serde_json::{Value as J, json};
@@ -935,7 +935,7 @@ fn an_sso_only_account_does_not_sign_in_with_a_passkey_alone() {
 }
 
 #[test]
-fn an_account_is_made_sso_only_only_with_a_binding_a_provider_and_break_glass_administrators() {
+fn sso_only_requires_a_verified_binding_and_enabled_provider() {
     // Two administrators, one with a second factor and one without.
     let r = rig();
     for n in ["root1", "root2"] {
@@ -951,33 +951,33 @@ fn an_account_is_made_sso_only_only_with_a_binding_a_provider_and_break_glass_ad
     // Bound, but the person never signed in with the button: the object id is untried.
     assert!(invalid(sso_only(&r, "ada", true)).contains("never signed in"));
     signed_in_once(&r, ADA_OID);
-    // One administrator with a second factor is not enough; the one without does not count.
-    let m = invalid(sso_only(&r, "ada", true));
-    assert!(m.contains(&format!("at least {BREAK_GLASS_MIN}")) && m.contains("there are 1 now"));
-    assert!(m.contains("root1") && !m.contains("root2"));
+    assert_eq!(
+        sso_only(&r, "ada", true).unwrap()["break_glass"],
+        json!(["root1"])
+    );
     // A disabled administrator does not count, whatever second factor it holds.
     user_with(&r.a, "root3", &[ADMIN_GROUP]);
     enrol(&r.a, "root3");
     r.a.operator_set_disabled("root3", true).unwrap();
-    assert!(invalid(sso_only(&r, "ada", true)).contains("there are 1 now"));
+    assert_eq!(
+        sso(&r).bindings(&admin("root1")).unwrap()["break_glass"],
+        json!(["root1"])
+    );
     r.a.operator_set_disabled("root3", false).unwrap();
     // An administrator with a passkey and no app counts.
     let (token, p) = session(&r.a, "root2");
     let mut key = SoftAuthenticator::es256();
     add(&r, &token, &p, &mut key, "Key").unwrap();
-    assert_eq!(sso_only(&r, "ada", true).unwrap()["changed"], true);
     let status = sso(&r).bindings(&admin("root1")).unwrap();
     assert_eq!(status["break_glass"], json!(["root1", "root2", "root3"]));
     assert_eq!(status["break_glass_enough"], true);
-    // An administrator who is SSO-only does not count as one that signs in locally: after root1
-    // only root2 and root3 remain, which is enough; after root2 only root3 would.
+    // SSO-only accounts are not listed as local recovery options.
     r.a.operator_sso_bind("root1", BOB_OID).unwrap();
     signed_in_once(&r, BOB_OID);
     assert_eq!(sso_only(&r, "root1", true).unwrap()["changed"], true);
     r.a.operator_sso_bind("root2", ROOT2_OID).unwrap();
     signed_in_once(&r, ROOT2_OID);
-    let m = invalid(sso_only(&r, "root2", true));
-    assert!(m.contains("there are 1 now") && m.contains("root3"), "{m}");
+    assert_eq!(sso_only(&r, "root2", true).unwrap()["changed"], true);
     // Provider off: nothing can be made SSO-only.
     r.a.operator_sso_configure(TENANT, CLIENT, None, Some(false))
         .unwrap();
@@ -997,7 +997,7 @@ fn an_account_is_made_sso_only_only_with_a_binding_a_provider_and_break_glass_ad
     assert_eq!(row("ada")["sso_only"], true);
     assert_eq!(row("ada")["oid"], ADA_OID);
     assert_eq!(row("bob")["bound"], false);
-    assert_eq!(status["break_glass"], json!(["root2", "root3"]));
+    assert_eq!(status["break_glass"], json!(["root3"]));
     assert_eq!(status["break_glass_enough"], true);
 }
 
@@ -1294,11 +1294,7 @@ fn the_client_secret_survives_a_key_rotation() {
     );
 }
 
-// ---- the break-glass rule on every way of taking a local sign-in away (D91 Decision 6) --------
-
-/// root1, root2 and root3 (administrators with an authenticator app), `ada` bound, signed in once
-/// and Microsoft-only, and root3 disabled: exactly [`BREAK_GLASS_MIN`] local administrators are
-/// left, root1 and root2. Returns the rig and the secret of root2's app.
+/// Two local administrators with MFA and a Microsoft-only user.
 fn depending_world() -> (Rig, Vec<u8>) {
     let r = rig();
     let mut secret2 = Vec::new();
@@ -1325,93 +1321,8 @@ fn depending_world() -> (Rig, Vec<u8>) {
     (r, secret2)
 }
 
-fn shortfall<T: std::fmt::Debug>(r: Result<T, MfaError>) -> String {
-    match r {
-        Err(MfaError::Invalid(m)) => {
-            assert!(
-                m.contains("sign in with Microsoft only") && m.contains("fewer than 2"),
-                "{m}"
-            );
-            m
-        }
-        other => panic!("expected the break-glass refusal, got {other:?}"),
-    }
-}
-
-fn known() -> Vec<String> {
-    vec!["base.user".into(), ADMIN_GROUP.into(), "sales.user".into()]
-}
-
 #[test]
-fn an_administrator_is_not_disabled_offboarded_or_demoted_below_two_local_ones() {
-    let (r, _) = depending_world();
-    let root = admin("root1");
-    shortfall(r.a.set_user_disabled(&root, "root2", true));
-    shortfall(r.a.offboard_user(&root, "root2", "left"));
-    shortfall(r.a.set_user_groups(&root, "root2", &["base.user".to_string()], &known()));
-    // Nothing was done by any of them.
-    let u = r.b.get("auth_user", "root2").unwrap().unwrap();
-    assert_ne!(u.get("disabled"), Some(&json!(true)));
-    assert!(
-        u["groups"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|g| g == ADMIN_GROUP)
-    );
-    // Changes that take no local sign-in away pass: another group for the same administrator,
-    // and an account that is not a break-glass administrator.
-    let with_sales = vec![
-        "base.user".to_string(),
-        ADMIN_GROUP.to_string(),
-        "sales.user".to_string(),
-    ];
-    r.a.set_user_groups(&root, "root2", &with_sales, &known())
-        .unwrap();
-    user_with(&r.a, "carol", &["base.user"]);
-    r.a.set_user_disabled(&root, "carol", true).unwrap();
-    r.a.offboard_user(&root, "carol", "left").unwrap();
-    // A third local administrator makes room for one of them again.
-    user_with(&r.a, "root4", &[ADMIN_GROUP]);
-    enrol(&r.a, "root4");
-    r.a.set_user_disabled(&root, "root2", true).unwrap();
-}
-
-#[test]
-fn the_last_administrator_rule_does_not_count_microsoft_only_administrators() {
-    let r = rig();
-    user_with(&r.a, "solo", &[ADMIN_GROUP]);
-    user_with(&r.a, "boss", &[ADMIN_GROUP]);
-    // `boss` signs in with Microsoft only (the state, as the flag leaves it).
-    let mut f = Fields::new();
-    f.insert("sso_only".into(), json!(true));
-    r.b.update("auth_user", "boss", &f).unwrap();
-    let boss = admin("boss");
-    for refusal in [
-        r.a.set_user_disabled(&boss, "solo", true),
-        r.a.offboard_user(&boss, "solo", "left").map(|_| ()),
-        r.a.set_user_groups(&boss, "solo", &["base.user".to_string()], &known())
-            .map(|_| ()),
-    ] {
-        match refusal {
-            Err(MfaError::Invalid(m)) => {
-                assert!(m.contains("last enabled administrator"), "{m}");
-                // The way out is named, because the list of administrators shows others.
-                assert!(
-                    m.contains("not counted") && m.contains("obop admin sso only NAME off"),
-                    "{m}"
-                );
-            }
-            other => panic!("expected the last-administrator refusal, got {other:?}"),
-        }
-    }
-    // A second local administrator and it is allowed.
-    user_with(&r.a, "root2", &[ADMIN_GROUP]);
-    r.a.set_user_disabled(&boss, "solo", true).unwrap();
-}
-
-#[test]
-fn turning_the_authenticator_app_off_or_an_administrators_reset_keeps_two_local_ones() {
+fn a_user_can_turn_off_an_optional_factor_while_others_use_microsoft() {
     let (r, secret2) = depending_world();
     // root2 turns the app off for itself: it is the only second factor it has.
     r.a.set_clock_for_test(T0 + 60);
@@ -1422,22 +1333,16 @@ fn turning_the_authenticator_app_off_or_an_administrators_reset_keeps_two_local_
     );
     let p = r.a.resolve(&token).unwrap();
     r.a.set_clock_for_test(T0 + 120);
-    shortfall(r.a.disable(&p, PW, Some(&code_at(&secret2, T0 + 120)), None));
-    // Another administrator resets it for them.
-    shortfall(r.a.admin_reset(&admin("root1"), "root2"));
-    // root2 still has the app and still counts.
+    r.a.disable(&p, PW, Some(&code_at(&secret2, T0 + 120)), None)
+        .unwrap();
     assert_eq!(
         sso(&r).bindings(&admin("root1")).unwrap()["break_glass"],
-        json!(["root1", "root2"])
+        json!(["root1"])
     );
-    // With a third local administrator the same request goes through.
-    user_with(&r.a, "root4", &[ADMIN_GROUP]);
-    enrol(&r.a, "root4");
-    r.a.admin_reset(&admin("root1"), "root2").unwrap();
 }
 
 #[test]
-fn removing_the_last_passkey_of_a_local_administrator_keeps_two_local_ones() {
+fn removing_an_optional_passkey_is_independent_of_other_users_sign_in_methods() {
     let r = rig();
     for n in ["root1", "root3"] {
         user_with(&r.a, n, &[ADMIN_GROUP]);
@@ -1465,24 +1370,10 @@ fn removing_the_last_passkey_of_a_local_administrator_keeps_two_local_ones() {
         r.a.proof(&p, &ctx(), &key.get(&opts, ORIGIN)).unwrap();
     };
     prove(&mut key);
-    shortfall(r.a.remove(&p, &token, &id, &pw()));
-    assert_eq!(
-        r.a.list(&p, &ctx()).unwrap()["passkeys"]
-            .as_array()
-            .unwrap()
-            .len(),
-        1
-    );
-    // With Microsoft no longer needed by anyone, it is allowed.
-    sso_only(&r, "ada", false).unwrap();
-    prove(&mut key);
     r.a.remove(&p, &token, &id, &pw()).unwrap();
+    assert_eq!(r.a.list(&p, &ctx()).unwrap()["passkeys"], json!([]));
 }
 
-/// The rule refuses only a change that leaves an administrator with no second factor (N20 b): with
-/// exactly two break-glass administrators, one that holds an authenticator app and a passkey may
-/// remove the passkey, and then, with a passkey again, turn the app off; the last factor is not
-/// removed.
 #[test]
 fn a_break_glass_administrator_with_two_second_factors_may_drop_one_of_them() {
     let (r, secret2) = depending_world();
@@ -1537,48 +1428,8 @@ fn a_break_glass_administrator_with_two_second_factors_may_drop_one_of_them() {
         json!(["root1", "root2"]),
         "the passkey keeps root2 a break-glass administrator"
     );
-    // The last one stays.
     prove(&mut key);
-    shortfall(r.a.remove(&p, &token, &first_id(&r), &pw()));
-}
-
-#[test]
-fn the_operator_is_warned_not_stopped_and_the_line_says_what_was_left() {
-    let (r, _) = depending_world();
-    r.a.operator_reset_mfa("root2").unwrap();
-    let reset = events(&r, "reset");
-    assert!(
-        reset
-            .iter()
-            .any(|d| d.contains("WARNING") && d.contains("fewer than 2")),
-        "{reset:?}"
-    );
-    r.a.operator_set_disabled("root1", true).unwrap();
-    assert!(
-        events(&r, "user_disable")
-            .iter()
-            .any(|d| d.contains("WARNING"))
-    );
-    // The operator's groups command and offboarding warn the same way.
-    user_with(&r.a, "root5", &[ADMIN_GROUP]);
-    enrol(&r.a, "root5");
-    user_with(&r.a, "root6", &[ADMIN_GROUP]);
-    enrol(&r.a, "root6");
-    r.a.operator_set_groups("root5", &["base.user".to_string()], &known())
-        .unwrap();
-    assert!(
-        events(&r, "user_groups")
-            .iter()
-            .any(|d| d.contains("WARNING")),
-        "{:?}",
-        events(&r, "user_groups")
-    );
-    r.a.operator_offboard("root6", "left").unwrap();
-    assert!(
-        events(&r, "user_offboard")
-            .iter()
-            .any(|d| d.contains("WARNING"))
-    );
+    r.a.remove(&p, &token, &first_id(&r), &pw()).unwrap();
 }
 
 #[test]
@@ -1596,7 +1447,7 @@ fn a_replaced_server_key_leaves_an_authenticator_app_that_does_not_count() {
     );
     assert_eq!(
         sso(&r).bindings(&admin("root1")).unwrap()["break_glass_enough"],
-        false
+        true
     );
 }
 
