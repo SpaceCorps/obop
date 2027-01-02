@@ -2,13 +2,16 @@
 //! sees who is calling, and it runs for every row of a bulk write too, so a gate there can refuse
 //! everyone who is no person. Consent takes no bulk write at all.
 //!
-//! What is not true: that those guards see every write. An action of a package can create such a
-//! record as one of its effects, and an effect runs no command guard. D130 therefore asks the
-//! engine to close that way before a gate is built.
+//! An action effect runs no command guard, so it would pass such a gate by. The app therefore
+//! refuses action effects on these records (`Dispatcher::refuse_effects`), as D130 asks: the
+//! install gate refuses a package that declares one, and the engine refuses the write when an
+//! effect runs.
 
 use crate::support::{account, agent, app, call, session};
 use obop::app::App;
 use obop_commands::{Principal, PrincipalKind, Verdict};
+use obop_registry::{CommandDef, Effect, FieldDef, ModelDef, Module};
+use obop_types::DataClass;
 use serde_json::{Value as J, json};
 use std::sync::{Arc, Mutex};
 
@@ -239,45 +242,91 @@ write_group = "probe_pkg.user"
     map = { connection = "$created.link", purpose = "made by an effect", legal_basis = "contract" }
 "#;
 
+/// The records of [`PACKAGE`]'s effects, each with the name of an action that creates one.
+const REFUSED: [(&str, &str); 3] = [
+    ("provider_policy", "allow"),
+    ("connection", "link"),
+    ("consent", "agree"),
+];
+
+/// One action for each of these records, in a module registered around the install gate, as a
+/// package stored before the gate would be.
+fn register_around_the_gate(app: &App) {
+    let g = "probe_pkg.user";
+    let field = |name: &'static str| FieldDef::new(name, "d", DataClass::None, false, g);
+    let module = Module {
+        id: "forced".to_string(),
+        name: "Forced".to_string(),
+        models: vec![ModelDef {
+            name: "forced_note",
+            description: "A note",
+            read_group: g,
+            write_group: g,
+            access: None,
+            fields: vec![field("title"), field("state").select(&["new", "done"])],
+            commands: REFUSED
+                .into_iter()
+                .map(|(target, action)| {
+                    CommandDef::new(action, "Write a record of the connectors app", g)
+                        .transition("state", Some("new"), "done")
+                        .effect(Effect::create(target, &[]))
+                })
+                .collect(),
+            ext: Default::default(),
+        }],
+        ..Module::default()
+    };
+    app.dispatcher.register_crud(&module, &app.store);
+    for (_, action) in REFUSED {
+        app.dispatcher
+            .register_transition(&module, "forced_note", action, &app.store);
+    }
+}
+
 #[test]
-fn an_action_effect_of_a_package_writes_connector_records_past_their_guards() {
+fn an_action_effect_of_a_package_cannot_write_connector_records() {
     let app = app();
-    app.installer
+    let refused = app
+        .installer
         .install(PACKAGE, "upload", "root")
-        .expect("the package is accepted at install");
+        .expect_err("the package is refused at install");
+    for (model, _) in REFUSED {
+        assert!(
+            refused.contains(&format!(
+                "writes {model}, which is changed by its own commands only"
+            )),
+            "{model}: {refused}"
+        );
+    }
+
+    // The engine refuses the same writes when such an effect runs, for an agent that holds the
+    // write group of each record.
+    register_around_the_gate(&app);
     let auth = account(&app, "ada", &GROUPS);
     let person = session(&auth, "ada");
     let bot = agent(&auth, &person, &GROUPS);
-    let seen = watch(&app);
-
     let note = call(
         &app,
         &bot,
-        "probe_pkg_note.create",
+        "forced_note.create",
         json!({"title": "x", "state": "new"}),
     )
     .expect("a note");
     let note = note.value.to_json().to_string();
     let note: J = serde_json::from_str(&note).expect("json");
-    call(
-        &app,
-        &bot,
-        "probe_pkg_note.finish",
-        json!({"id": note["id"]}),
-    )
-    .expect("the agent runs the action");
-
-    let backend = app.store.backend();
-    for model in ["provider_policy", "connection", "consent"] {
-        assert_eq!(
-            backend.list(model).expect("read").len(),
-            1,
-            "the effect of an agent's call wrote {model}"
+    for (model, action) in REFUSED {
+        // A refused effect leaves the note as it was, so each action starts from `new`.
+        let e = call(
+            &app,
+            &bot,
+            &format!("forced_note.{action}"),
+            json!({"id": note["id"]}),
+        )
+        .expect_err(action);
+        assert!(
+            format!("{e:?}").contains(&format!("{model} is changed by its own commands only")),
+            "{model}: {e:?}"
         );
+        assert_eq!(app.store.count(model), 0, "{model}");
     }
-    assert_eq!(
-        *seen.lock().unwrap(),
-        Vec::<Hit>::new(),
-        "and no guard of those records ran"
-    );
 }
