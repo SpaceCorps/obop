@@ -347,7 +347,7 @@ pub struct Dispatcher {
     route_facts: Arc<std::sync::RwLock<Vec<route_owner::RouteFacts>>>,
     /// What the instance lets agents do (D124, `agent_gate`); unset, they are held by their groups
     /// and the commands' approval only.
-    agent_gate: std::sync::RwLock<Option<Arc<dyn AgentGate>>>,
+    agent_gate: agent_gate::GateSlot,
 }
 
 /// What the route trees (D102 R1) need to know about a command before they bind a route to it.

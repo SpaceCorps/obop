@@ -9,6 +9,7 @@ license.workspace = true
 repository.workspace = true
 
 [dev-dependencies]
+obop-agent-policy.workspace = true
 obop-commands.workspace = true
 obop-registry.workspace = true
 obop-storage.workspace = true

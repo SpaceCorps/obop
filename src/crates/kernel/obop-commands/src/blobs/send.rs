@@ -9,7 +9,7 @@ use super::BlobService;
 use crate::engine::Actor;
 use crate::engine::access::Gate;
 use crate::engine::unit::{Plain, Reads as _};
-use crate::{Principal, mode_for};
+use crate::{NoRules, Principal, mode_for};
 use obop_storage::blob::{self, Blobs};
 use obop_types::{DataClass, MaskMode};
 
@@ -32,7 +32,8 @@ pub enum SendFileError {
     NotAFileField,
     /// No such record, or one the caller may not read: the two look the same.
     NotFound,
-    /// The data class of the field keeps its files out of a message of this caller.
+    /// The data class of the field keeps its files out of a message of this caller, or the
+    /// settings for AI agents keep this agent out of the record's app.
     Refused,
     /// The record holds no file in the field.
     Empty,
@@ -111,8 +112,9 @@ fn extension(content_type: &str) -> &'static str {
 impl BlobService {
     /// The file in `file` (`model/record/field`), of at most `max` bytes, for `p` to send.
     ///
-    /// In this order: `p` holds the read group of the model and the group of the field, and sees
-    /// the record under the model's row rules; then the data class of the field lets a message of
+    /// In this order: for an agent, the settings for AI agents let it read in the model's app
+    /// (D124); `p` holds the read group of the model and the group of the field, and sees the
+    /// record under the model's row rules; then the data class of the field lets a message of
     /// `p` carry it (`secret` never, and for an agent no sensitive class either, which no
     /// approval lifts since an approved call runs as the agent). Only then is the file looked at,
     /// and its bytes are refused unless their hash is the one the record names.
@@ -162,11 +164,18 @@ impl BlobService {
         record: &str,
         field: &str,
     ) -> Result<String, SendFileError> {
-        let models = self.models.read().unwrap();
-        let def = models
+        let (def, module) = self
+            .models
+            .read()
+            .unwrap()
             .get(model)
-            .map(|m| m.def.clone())
+            .map(|m| (m.def.clone(), m.module.clone()))
             .ok_or(SendFileError::NotAFileField)?;
+        // Asked before the record is looked at, and with no lock held: the gate reads the store.
+        self.agents.may_read(p, &module).map_err(|no| match no {
+            NoRules::Refused(_) => SendFileError::Refused,
+            NoRules::Unread(why) => SendFileError::Storage(why),
+        })?;
         let f = def
             .fields
             .iter()
@@ -177,6 +186,7 @@ impl BlobService {
         }
         let reads = Plain(&*self.store.backend);
         let actor = Actor::of(p);
+        let models = self.models.read().unwrap();
         let lookup = |n: &str| models.get(n).map(|m| m.def.clone());
         let gate = Gate::new(&reads, &lookup, &actor);
         let rec = reads

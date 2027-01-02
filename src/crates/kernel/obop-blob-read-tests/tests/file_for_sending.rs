@@ -6,8 +6,10 @@ use std::io::Read;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use obop_agent_policy::Rules;
 use obop_commands::{
-    BlobService, Dispatcher, Principal, SendFile, SendFileError, Store, Surface, Value, Vault,
+    AgentGate, BlobService, Dispatcher, NoRules, Principal, SendFile, SendFileError, Store,
+    Surface, Value, Vault,
 };
 use obop_registry::{Access, FieldDef, FieldKind, ModelDef, Module};
 use obop_storage::blob::{self, BlobBytes, Catalog, MemoryBytes};
@@ -388,4 +390,50 @@ fn what_cannot_be_sent_says_why() {
         Err(SendFileError::TooLarge(max))
     );
     assert!(e.files.file_for_sending(&ann, &reference, max + 1).is_ok());
+}
+
+/// The settings for AI agents, as the test sets them.
+struct Settings(Mutex<Result<Rules, NoRules>>);
+
+impl AgentGate for Settings {
+    fn rules(&self, _: &Principal) -> Result<Rules, NoRules> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+#[test]
+fn an_agent_gets_no_file_from_an_app_that_the_settings_close_to_it() {
+    let e = env();
+    let id = e.holding("letter", "plain", PDF, "a.pdf");
+    let reference = format!("letter/{id}/plain");
+    let settings = Arc::new(Settings(Mutex::new(Ok(Rules::default()))));
+    e.d.set_agent_gate(settings.clone());
+    let set = |rules| *settings.0.lock().unwrap() = rules;
+    let bot = Principal::agent("bot", &["t.user"], &["t.user"]);
+    assert!(e.send(&bot, &reference).is_ok());
+
+    set(Ok(Rules {
+        apps_off: ["t".to_string()].into(),
+        ..Rules::default()
+    }));
+    // Nothing is told about the record: a missing one answers the same.
+    e.refuses(&bot, &reference, SendFileError::Refused);
+    e.refuses(&bot, "letter/no-such-record/plain", SendFileError::Refused);
+    // The settings are about agents only.
+    assert!(e.send(&plain_user("bo"), &reference).is_ok());
+
+    // The person the agent acts for may not use AI.
+    set(Err(NoRules::Refused("not for this person".into())));
+    e.refuses(&bot, &reference, SendFileError::Refused);
+    // Settings that could not be read are no permission.
+    let busy = "the store is busy".to_string();
+    set(Err(NoRules::Unread(busy.clone())));
+    e.refuses(&bot, &reference, SendFileError::Storage(busy));
+
+    // Another app closed and the lowest level: an agent still reads here.
+    set(Ok(Rules {
+        apps_off: ["other".to_string()].into(),
+        ..Rules::at(0)
+    }));
+    assert!(e.send(&bot, &reference).is_ok());
 }

@@ -1688,6 +1688,7 @@ dependencies = [
 name = "obop-blob-read-tests"
 version = "0.2.7"
 dependencies = [
+ "obop-agent-policy",
  "obop-commands",
  "obop-registry",
  "obop-storage",
