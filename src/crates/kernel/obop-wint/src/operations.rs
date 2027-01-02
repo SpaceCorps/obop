@@ -156,7 +156,7 @@ pub fn draft_create() -> Result<Operation, Refusal> {
             )
             .optional(),
             line("CustomerReference", 100, DataClass::Internal).optional(),
-            Field::list(
+            Field::list_of(
                 "ExternalInvoiceReferences",
                 1,
                 1,
@@ -167,7 +167,7 @@ pub fn draft_create() -> Result<Operation, Refusal> {
             ),
             // Wint checks the draft in full, and the operation states that it must.
             fixed("UseStrictValidation", Constant::Boolean(true)),
-            Field::list("Rows", 1, 100, row),
+            Field::list_of("Rows", 1, 100, row),
         ],
         max_request: DEFAULT_MAX_REQUEST,
         reads: vec![reads::company(), reads::customer(), reads::invoice_list()],

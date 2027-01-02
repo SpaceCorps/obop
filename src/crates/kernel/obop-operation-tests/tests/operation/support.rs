@@ -45,7 +45,7 @@ pub fn declaration() -> Declaration {
             Field::value("Subject", Kind::Line { max_chars: 5 }, DataClass::Financial).optional(),
             Field::value("Strict", Kind::Boolean, DataClass::None).optional(),
             Field::value("Language", Kind::Code, DataClass::None).optional(),
-            Field::list("Rows", 1, 2, row),
+            Field::list_of("Rows", 1, 2, row),
         ],
         max_request: DEFAULT_MAX_REQUEST,
         reads: vec![Call::get("/api/Customer/{id}")],

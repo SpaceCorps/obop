@@ -143,9 +143,9 @@ fn a_body_declaration_has_names_once_and_lists_with_limits() {
         vec![Field::new("*", text())],
         vec![Field::new("", text())],
         vec![Field::object("a", Vec::new())],
-        vec![Field::list("a", 0, 0, text())],
-        vec![Field::list("a", 2, 1, text())],
-        vec![Field::list("a", 0, 100_000, text())],
+        vec![Field::list_of("a", 0, 0, text())],
+        vec![Field::list_of("a", 2, 1, text())],
+        vec![Field::list_of("a", 0, 100_000, text())],
     ];
     for body in bad {
         let declaration = Declaration {

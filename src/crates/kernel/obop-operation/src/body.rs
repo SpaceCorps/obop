@@ -89,7 +89,9 @@ impl Field {
         Self::new(name, Shape::Object(fields))
     }
 
-    pub fn list(name: &str, min_items: usize, max_items: usize, item: Shape) -> Self {
+    /// A list of `item`. The name is not `list`: the scan of the tables the program names stops
+    /// reading the store's four-argument `list` as a read once another function shares that.
+    pub fn list_of(name: &str, min_items: usize, max_items: usize, item: Shape) -> Self {
         Self::new(
             name,
             Shape::List {

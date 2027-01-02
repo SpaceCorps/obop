@@ -52,7 +52,7 @@ pub fn company(answer: &[u8]) -> Result<Company, Stop> {
     let value = json(answer)?;
     let object = object(&value, "company")?;
     Ok(Company {
-        id: id(object, "Id")?,
+        id: positive(object, "Id")?,
         organisation_number: text(object, "OrganizationNumber")?,
         name: text(object, "Name")?,
     })
@@ -74,7 +74,7 @@ pub fn customer(answer: &[u8], asked: u64) -> Result<Customer, Stop> {
     let value = json(answer)?;
     let object = object(&value, "customer")?;
     let customer = Customer {
-        id: id(object, "Id")?,
+        id: positive(object, "Id")?,
         name: text(object, "Name")?,
     };
     if customer.id != asked {
@@ -134,8 +134,8 @@ fn one_invoice(value: &Value) -> Result<Invoice, Stop> {
         Some(value) => Some(Code::read(value).ok_or(Stop::Unreadable("Currency"))?),
     };
     Ok(Invoice {
-        id: id(object, "Id")?,
-        customer_id: id(object, "CustomerId")?,
+        id: positive(object, "Id")?,
+        customer_id: positive(object, "CustomerId")?,
         posting_date: day(&text(object, "PostingDate")?).ok_or(Stop::Unreadable("PostingDate"))?,
         net: amount(object, "NetAmount")?,
         total: amount(object, "TotalAmount")?,
@@ -171,7 +171,8 @@ fn text(object: &Map<String, Value>, name: &'static str) -> Result<String, Stop>
         .ok_or(Stop::Unreadable(name))
 }
 
-fn id(object: &Map<String, Value>, name: &'static str) -> Result<u64, Stop> {
+/// An id: a whole number above zero. Not named `id`, for the same reason as `Field::list_of`.
+fn positive(object: &Map<String, Value>, name: &'static str) -> Result<u64, Stop> {
     field(object, name)?
         .as_u64()
         .filter(|id| *id > 0)
