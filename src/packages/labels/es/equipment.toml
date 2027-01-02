@@ -586,6 +586,9 @@ label = "Licencias sin usar"
 [labels.es.model.equipment_software_tool.filter.prices_do_not_match]
 label = "Los precios no cuadran"
 
+[labels.es.model.equipment_software_tool.filter.seats_at_an_old_price]
+label = "Licencias a un precio antiguo"
+
 [labels.es.model.equipment_software_tool.field.name]
 label = "Nombre"
 description = "Cómo se llama la herramienta"
@@ -666,6 +669,26 @@ description = "Si la herramienta se paga: activa, cancelada"
 active = "Activa"
 cancelled = "Cancelada"
 
+[labels.es.model.equipment_software_tool.field.price_followed]
+label = "Precio aplicado"
+description = "Si las licencias asignadas tienen el precio actual de la herramienta"
+
+[labels.es.model.equipment_software_tool.field.seats_followed]
+label = "Número de licencias aplicado"
+description = "Si las licencias asignadas tienen el número actual de licencias de la herramienta"
+
+[labels.es.model.equipment_software_tool.field.billing_followed]
+label = "Facturación aplicada"
+description = "Si las licencias asignadas tienen la facturación actual de la herramienta"
+
+[labels.es.model.equipment_software_tool.field.seats_behind]
+label = "Licencias con un precio antiguo"
+description = "Si las licencias asignadas siguen con un precio antiguo de la herramienta"
+
+[labels.es.model.equipment_software_tool.field.seat_warning]
+label = "Aviso de licencias"
+description = "Lo indica cuando las licencias asignadas siguen con un precio antiguo de la herramienta"
+
 [labels.es.model.equipment_software_tool.action.give_seat]
 label = "Dar una licencia"
 description = "Dar a un empleado una licencia desde hoy; sigue el precio de la herramienta"
@@ -691,6 +714,15 @@ message = "Todavía hay personas con una plaza: finalice primero sus plazas."
 label = "Reanudar"
 description = "Volver a pagar una herramienta cancelada"
 done = "La herramienta vuelve a estar activa"
+
+[labels.es.model.equipment_software_tool.action.change_price]
+label = "Cambiar precio"
+description = "Cambiar el precio, la facturación o el número de licencias; las licencias asignadas lo siguen"
+confirm = "Las licencias que las personas tienen ahora siguen el nuevo precio, salvo un precio fijado para una persona. Las licencias finalizadas conservan lo que costaron."
+done = "El precio se ha cambiado"
+
+[labels.es.model.equipment_software_tool.action.change_price.assert.paying_for_price]
+message = "La herramienta está cancelada: reábrala primero."
 
 [labels.es.model.equipment_software_seat]
 name = "Licencia de software"
@@ -723,6 +755,58 @@ description = "La herramienta a la que corresponde la licencia"
 [labels.es.model.equipment_software_seat.field.own_price]
 label = "Precio propio"
 description = "Lo que cuesta al mes la licencia de esta persona, cuando es distinto. Vacío: la licencia sigue el precio de la herramienta"
+
+[labels.es.model.equipment_software_seat.field.tool_total]
+label = "Precio total de la herramienta"
+description = "El precio de la herramienta por todas sus licencias, tal como la licencia lo tomó por última vez"
+
+[labels.es.model.equipment_software_seat.field.tool_seats]
+label = "Licencias de la herramienta"
+description = "Por cuántas licencias pagaba la herramienta, tal como la licencia lo tomó por última vez"
+
+[labels.es.model.equipment_software_seat.field.tool_billing]
+label = "Facturación de la herramienta"
+description = "Con qué frecuencia se facturaba la herramienta, tal como la licencia lo tomó por última vez: mensual, anual"
+
+[labels.es.model.equipment_software_seat.field.tool_billing.options]
+monthly = "Mensual"
+yearly = "Anual"
+
+[labels.es.model.equipment_software_seat.field.cost]
+label = "Coste"
+description = "Lo que cuesta la licencia al mes, o lo que costaba cuando terminó: el importe que suma el informe"
+
+[labels.es.model.equipment_software_seat.field.cost_now]
+label = "Coste actual"
+description = "Lo que cuesta la licencia al mes ahora: su precio mientras la persona la tiene, nada una vez finalizada"
+
+[labels.es.model.equipment_software_seat.field.open_tool_id]
+label = "Herramienta, mientras está asignada"
+description = "La herramienta, mientras la persona tiene la licencia"
+
+[labels.es.model.equipment_software_seat.field.tool_name]
+label = "Nombre de la herramienta en la actualización"
+description = "El nombre de la herramienta cuando se actualizó el paquete; se usa una vez, para vincular las licencias anteriores a su herramienta"
+
+[labels.es.model.equipment_software_seat.field.ended_total]
+label = "Precio total al finalizar"
+description = "El precio de la herramienta por todas sus licencias el día en que finalizó la licencia"
+
+[labels.es.model.equipment_software_seat.field.ended_seats]
+label = "Licencias al finalizar"
+description = "Por cuántas licencias pagaba la herramienta el día en que finalizó la licencia"
+
+[labels.es.model.equipment_software_seat.field.ended_billing]
+label = "Facturación al finalizar"
+description = "Con qué frecuencia se facturaba la herramienta el día en que finalizó la licencia: mensual, anual"
+
+[labels.es.model.equipment_software_seat.field.ended_billing.options]
+monthly = "Mensual"
+yearly = "Anual"
+
+[labels.es.model.equipment_software_seat.field.price]
+label = "Precio"
+description = "Lo que cuesta la licencia al mes: el precio fijado para esta persona o, si no lo hay, el precio de una licencia de la herramienta"
 
 [labels.es.model.equipment_software_seat.field.price_source]
 label = "Origen del precio"

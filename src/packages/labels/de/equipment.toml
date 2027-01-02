@@ -586,6 +586,9 @@ label = "Ungenutzte Lizenzen"
 [labels.de.model.equipment_software_tool.filter.prices_do_not_match]
 label = "Preise stimmen nicht überein"
 
+[labels.de.model.equipment_software_tool.filter.seats_at_an_old_price]
+label = "Lizenzen zum alten Preis"
+
 [labels.de.model.equipment_software_tool.field.name]
 label = "Name"
 description = "Wie das Tool heißt"
@@ -666,6 +669,26 @@ description = "Ob das Tool bezahlt wird: aktiv, gekündigt"
 active = "Aktiv"
 cancelled = "Gekündigt"
 
+[labels.de.model.equipment_software_tool.field.price_followed]
+label = "Preis übernommen"
+description = "Ob die vergebenen Lizenzen den aktuellen Preis des Tools tragen"
+
+[labels.de.model.equipment_software_tool.field.seats_followed]
+label = "Lizenzzahl übernommen"
+description = "Ob die vergebenen Lizenzen die aktuelle Anzahl der Lizenzen des Tools tragen"
+
+[labels.de.model.equipment_software_tool.field.billing_followed]
+label = "Abrechnung übernommen"
+description = "Ob die vergebenen Lizenzen die aktuelle Abrechnung des Tools tragen"
+
+[labels.de.model.equipment_software_tool.field.seats_behind]
+label = "Lizenzen mit altem Preis"
+description = "Ob vergebene Lizenzen noch einen alten Preis des Tools tragen"
+
+[labels.de.model.equipment_software_tool.field.seat_warning]
+label = "Lizenzwarnung"
+description = "Weist darauf hin, wenn die vergebenen Lizenzen noch einen alten Preis des Tools haben"
+
 [labels.de.model.equipment_software_tool.action.give_seat]
 label = "Lizenz vergeben"
 description = "Einem Mitarbeiter ab heute eine Lizenz geben; sie folgt dem Preis des Tools"
@@ -691,6 +714,15 @@ message = "Es sind noch Plätze belegt: Beenden Sie diese zuerst."
 label = "Wieder aufnehmen"
 description = "Ein gekündigtes Tool wieder bezahlen"
 done = "Das Tool ist wieder aktiv"
+
+[labels.de.model.equipment_software_tool.action.change_price]
+label = "Preis ändern"
+description = "Preis, Abrechnung oder Anzahl der Lizenzen ändern; die vergebenen Lizenzen folgen"
+confirm = "Die Lizenzen, die Personen jetzt haben, folgen dem neuen Preis, außer einem Preis, der für eine Person festgelegt wurde. Beendete Lizenzen behalten, was sie gekostet haben."
+done = "Der Preis ist geändert"
+
+[labels.de.model.equipment_software_tool.action.change_price.assert.paying_for_price]
+message = "Das Tool ist gekündigt: Aktivieren Sie es zuerst wieder."
 
 [labels.de.model.equipment_software_seat]
 name = "Softwarelizenz"
@@ -723,6 +755,58 @@ description = "Das Tool, zu dem die Lizenz gehört"
 [labels.de.model.equipment_software_seat.field.own_price]
 label = "Eigener Preis"
 description = "Was die Lizenz dieser Person pro Monat kostet, wenn es abweicht. Leer: Die Lizenz folgt dem Preis des Tools"
+
+[labels.de.model.equipment_software_seat.field.tool_total]
+label = "Gesamtpreis des Tools"
+description = "Der Preis des Tools für alle seine Lizenzen, wie die Lizenz ihn zuletzt übernommen hat"
+
+[labels.de.model.equipment_software_seat.field.tool_seats]
+label = "Lizenzen des Tools"
+description = "Für wie viele Lizenzen das Tool bezahlt hat, wie die Lizenz es zuletzt übernommen hat"
+
+[labels.de.model.equipment_software_seat.field.tool_billing]
+label = "Abrechnung des Tools"
+description = "Wie oft das Tool abgerechnet wurde, wie die Lizenz es zuletzt übernommen hat: monatlich, jährlich"
+
+[labels.de.model.equipment_software_seat.field.tool_billing.options]
+monthly = "Monatlich"
+yearly = "Jährlich"
+
+[labels.de.model.equipment_software_seat.field.cost]
+label = "Kosten"
+description = "Was die Lizenz pro Monat kostet oder bei ihrem Ende gekostet hat: der Betrag, den der Bericht addiert"
+
+[labels.de.model.equipment_software_seat.field.cost_now]
+label = "Kosten jetzt"
+description = "Was die Lizenz jetzt pro Monat kostet: ihr Preis, solange die Person sie hat, nichts, sobald sie beendet ist"
+
+[labels.de.model.equipment_software_seat.field.open_tool_id]
+label = "Tool, solange vergeben"
+description = "Das Tool, solange die Person die Lizenz hat"
+
+[labels.de.model.equipment_software_seat.field.tool_name]
+label = "Name des Tools bei der Aktualisierung"
+description = "Der Name des Tools, als das Paket aktualisiert wurde; einmal verwendet, um ältere Lizenzen ihrem Tool zuzuordnen"
+
+[labels.de.model.equipment_software_seat.field.ended_total]
+label = "Gesamtpreis bei Ende"
+description = "Der Preis des Tools für alle seine Lizenzen an dem Tag, an dem die Lizenz endete"
+
+[labels.de.model.equipment_software_seat.field.ended_seats]
+label = "Lizenzen bei Ende"
+description = "Für wie viele Lizenzen das Tool an dem Tag bezahlt hat, an dem die Lizenz endete"
+
+[labels.de.model.equipment_software_seat.field.ended_billing]
+label = "Abrechnung bei Ende"
+description = "Wie oft das Tool an dem Tag abgerechnet wurde, an dem die Lizenz endete: monatlich, jährlich"
+
+[labels.de.model.equipment_software_seat.field.ended_billing.options]
+monthly = "Monatlich"
+yearly = "Jährlich"
+
+[labels.de.model.equipment_software_seat.field.price]
+label = "Preis"
+description = "Was die Lizenz pro Monat kostet: der für diese Person festgelegte Preis, sonst der Preis einer Lizenz des Tools"
 
 [labels.de.model.equipment_software_seat.field.price_source]
 label = "Preisquelle"

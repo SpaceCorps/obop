@@ -586,6 +586,9 @@ label = "Nieużywane licencje"
 [labels.pl.model.equipment_software_tool.filter.prices_do_not_match]
 label = "Ceny się nie zgadzają"
 
+[labels.pl.model.equipment_software_tool.filter.seats_at_an_old_price]
+label = "Licencje w starej cenie"
+
 [labels.pl.model.equipment_software_tool.field.name]
 label = "Nazwa"
 description = "Jak nazywa się narzędzie"
@@ -666,6 +669,26 @@ description = "Czy narzędzie jest opłacane: aktywne, anulowane"
 active = "Aktywne"
 cancelled = "Anulowane"
 
+[labels.pl.model.equipment_software_tool.field.price_followed]
+label = "Cena przejęta"
+description = "Czy przydzielone licencje mają obecną cenę narzędzia"
+
+[labels.pl.model.equipment_software_tool.field.seats_followed]
+label = "Liczba licencji przejęta"
+description = "Czy przydzielone licencje mają obecną liczbę licencji narzędzia"
+
+[labels.pl.model.equipment_software_tool.field.billing_followed]
+label = "Rozliczenie przejęte"
+description = "Czy przydzielone licencje mają obecne rozliczenie narzędzia"
+
+[labels.pl.model.equipment_software_tool.field.seats_behind]
+label = "Licencje ze starą ceną"
+description = "Czy przydzielone licencje mają jeszcze starą cenę narzędzia"
+
+[labels.pl.model.equipment_software_tool.field.seat_warning]
+label = "Ostrzeżenie o licencjach"
+description = "Informuje, gdy przydzielone licencje mają jeszcze starą cenę narzędzia"
+
 [labels.pl.model.equipment_software_tool.action.give_seat]
 label = "Przyznaj licencję"
 description = "Przyznaje pracownikowi licencję od dziś; ma ona cenę wynikającą z ceny narzędzia"
@@ -691,6 +714,15 @@ message = "Niektóre osoby nadal mają miejsce: najpierw zakończ ich miejsca."
 label = "Wznów"
 description = "Ponownie opłaca anulowane narzędzie"
 done = "Narzędzie jest znowu aktywne"
+
+[labels.pl.model.equipment_software_tool.action.change_price]
+label = "Zmień cenę"
+description = "Zmień cenę, rozliczenie lub liczbę licencji; przydzielone licencje zmieniają się razem z nimi"
+confirm = "Licencje, które ludzie mają teraz, przyjmują nową cenę, poza ceną ustaloną dla jednej osoby. Zakończone licencje zachowują to, ile kosztowały."
+done = "Cena została zmieniona"
+
+[labels.pl.model.equipment_software_tool.action.change_price.assert.paying_for_price]
+message = "Narzędzie jest anulowane: najpierw je przywróć."
 
 [labels.pl.model.equipment_software_seat]
 name = "Licencja na oprogramowanie"
@@ -723,6 +755,58 @@ description = "Narzędzie, którego dotyczy licencja"
 [labels.pl.model.equipment_software_seat.field.own_price]
 label = "Własna cena"
 description = "Ile miesięcznie kosztuje licencja tej osoby, gdy cena jest inna. Puste: licencja ma cenę wynikającą z ceny narzędzia"
+
+[labels.pl.model.equipment_software_seat.field.tool_total]
+label = "Cena całkowita narzędzia"
+description = "Cena narzędzia za wszystkie jego licencje, tak jak licencja ją ostatnio przejęła"
+
+[labels.pl.model.equipment_software_seat.field.tool_seats]
+label = "Licencje narzędzia"
+description = "Za ile licencji płaciło narzędzie, tak jak licencja to ostatnio przejęła"
+
+[labels.pl.model.equipment_software_seat.field.tool_billing]
+label = "Rozliczenie narzędzia"
+description = "Jak często narzędzie było rozliczane, tak jak licencja to ostatnio przejęła: miesięcznie, rocznie"
+
+[labels.pl.model.equipment_software_seat.field.tool_billing.options]
+monthly = "Miesięcznie"
+yearly = "Rocznie"
+
+[labels.pl.model.equipment_software_seat.field.cost]
+label = "Koszt"
+description = "Ile licencja kosztuje miesięcznie lub ile kosztowała w chwili zakończenia: kwota, którą sumuje raport"
+
+[labels.pl.model.equipment_software_seat.field.cost_now]
+label = "Koszt teraz"
+description = "Ile licencja kosztuje teraz miesięcznie: jej cena, dopóki osoba ją ma, nic po jej zakończeniu"
+
+[labels.pl.model.equipment_software_seat.field.open_tool_id]
+label = "Narzędzie, dopóki przydzielona"
+description = "Narzędzie, dopóki osoba ma licencję"
+
+[labels.pl.model.equipment_software_seat.field.tool_name]
+label = "Nazwa narzędzia przy aktualizacji"
+description = "Nazwa narzędzia w chwili aktualizacji pakietu; użyta raz, aby powiązać starsze licencje z ich narzędziem"
+
+[labels.pl.model.equipment_software_seat.field.ended_total]
+label = "Cena całkowita na koniec"
+description = "Cena narzędzia za wszystkie jego licencje w dniu, w którym licencja się zakończyła"
+
+[labels.pl.model.equipment_software_seat.field.ended_seats]
+label = "Licencje na koniec"
+description = "Za ile licencji płaciło narzędzie w dniu, w którym licencja się zakończyła"
+
+[labels.pl.model.equipment_software_seat.field.ended_billing]
+label = "Rozliczenie na koniec"
+description = "Jak często narzędzie było rozliczane w dniu, w którym licencja się zakończyła: miesięcznie, rocznie"
+
+[labels.pl.model.equipment_software_seat.field.ended_billing.options]
+monthly = "Miesięcznie"
+yearly = "Rocznie"
+
+[labels.pl.model.equipment_software_seat.field.price]
+label = "Cena"
+description = "Ile licencja kosztuje miesięcznie: cena ustalona dla tej osoby, a jeśli jej nie ma, cena jednej licencji narzędzia"
 
 [labels.pl.model.equipment_software_seat.field.price_source]
 label = "Źródło ceny"

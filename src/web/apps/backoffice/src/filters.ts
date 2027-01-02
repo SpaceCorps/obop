@@ -449,10 +449,15 @@ export function optionFields(model: ModelMeta, fields: FieldMeta[]): FieldMeta[]
   return [...(first ? [first] : []), ...selects.filter((f) => f !== first)].slice(0, 3);
 }
 
-/** The yes/no fields offered as filters: up to two, not `active` (it has Archived). */
+/**
+ * The yes/no fields offered as filters: up to two, not `active` (it has Archived) and not a field
+ * the module hides (`ui.hidden`: a helper of a formula, which no list or form shows either).
+ */
 export const boolFields = (fields: FieldMeta[]) =>
   fields
-    .filter((f) => f.kind === "bool" && f.name !== "active" && !PRIVATE.has(f.class))
+    .filter(
+      (f) => f.kind === "bool" && f.name !== "active" && !f.ui?.hidden && !PRIVATE.has(f.class),
+    )
     .slice(0, 2);
 
 // ---- saved filters: the part of `where` the browser reads ----------------------------------------

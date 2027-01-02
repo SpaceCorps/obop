@@ -586,6 +586,9 @@ label = "Käyttämättömiä lisenssejä"
 [labels.fi.model.equipment_software_tool.filter.prices_do_not_match]
 label = "Hinnat eivät täsmää"
 
+[labels.fi.model.equipment_software_tool.filter.seats_at_an_old_price]
+label = "Lisenssit vanhalla hinnalla"
+
 [labels.fi.model.equipment_software_tool.field.name]
 label = "Nimi"
 description = "Työkalun nimi"
@@ -666,6 +669,26 @@ description = "Maksetaanko työkalusta: aktiivinen, irtisanottu"
 active = "Aktiivinen"
 cancelled = "Irtisanottu"
 
+[labels.fi.model.equipment_software_tool.field.price_followed]
+label = "Hinta päivitetty"
+description = "Onko annetuilla lisensseillä työkalun nykyinen hinta"
+
+[labels.fi.model.equipment_software_tool.field.seats_followed]
+label = "Lisenssimäärä päivitetty"
+description = "Onko annetuilla lisensseillä työkalun nykyinen lisenssimäärä"
+
+[labels.fi.model.equipment_software_tool.field.billing_followed]
+label = "Laskutus päivitetty"
+description = "Onko annetuilla lisensseillä työkalun nykyinen laskutus"
+
+[labels.fi.model.equipment_software_tool.field.seats_behind]
+label = "Lisenssit vanhalla hinnalla"
+description = "Onko annetuilla lisensseillä vielä työkalun vanha hinta"
+
+[labels.fi.model.equipment_software_tool.field.seat_warning]
+label = "Lisenssivaroitus"
+description = "Kertoo, kun annetuilla lisensseillä on vielä työkalun vanha hinta"
+
 [labels.fi.model.equipment_software_tool.action.give_seat]
 label = "Anna lisenssi"
 description = "Anna työntekijälle lisenssi tästä päivästä alkaen; se noudattaa työkalun hintaa"
@@ -691,6 +714,15 @@ message = "Joillakuilla on vielä paikka: päätä heidän paikkansa ensin."
 label = "Ota uudelleen käyttöön"
 description = "Maksa irtisanotusta työkalusta taas"
 done = "Työkalu on taas aktiivinen"
+
+[labels.fi.model.equipment_software_tool.action.change_price]
+label = "Muuta hintaa"
+description = "Muuta hintaa, laskutusta tai lisenssien määrää; annetut lisenssit seuraavat mukana"
+confirm = "Lisenssit, jotka ihmisillä on nyt, noudattavat uutta hintaa, paitsi yhdelle henkilölle asetettu hinta. Päättyneet lisenssit säilyttävät sen, mitä ne maksoivat."
+done = "Hinta on muutettu"
+
+[labels.fi.model.equipment_software_tool.action.change_price.assert.paying_for_price]
+message = "Työkalu on irtisanottu: ota se ensin uudelleen käyttöön."
 
 [labels.fi.model.equipment_software_seat]
 name = "Ohjelmistolisenssi"
@@ -723,6 +755,58 @@ description = "Työkalu, johon lisenssi kuuluu"
 [labels.fi.model.equipment_software_seat.field.own_price]
 label = "Oma hinta"
 description = "Mitä tämän henkilön lisenssi maksaa kuukaudessa, kun hinta poikkeaa. Tyhjä: lisenssi noudattaa työkalun hintaa"
+
+[labels.fi.model.equipment_software_seat.field.tool_total]
+label = "Työkalun kokonaishinta"
+description = "Työkalun hinta kaikista lisensseistä sellaisena kuin lisenssi sen viimeksi sai"
+
+[labels.fi.model.equipment_software_seat.field.tool_seats]
+label = "Työkalun lisenssit"
+description = "Kuinka monesta lisenssistä työkalu maksoi, sellaisena kuin lisenssi sen viimeksi sai"
+
+[labels.fi.model.equipment_software_seat.field.tool_billing]
+label = "Työkalun laskutus"
+description = "Kuinka usein työkalu laskutettiin, sellaisena kuin lisenssi sen viimeksi sai: kuukausittain, vuosittain"
+
+[labels.fi.model.equipment_software_seat.field.tool_billing.options]
+monthly = "Kuukausittain"
+yearly = "Vuosittain"
+
+[labels.fi.model.equipment_software_seat.field.cost]
+label = "Kustannus"
+description = "Mitä lisenssi maksaa kuukaudessa tai mitä se maksoi päättyessään: summa, jonka raportti laskee yhteen"
+
+[labels.fi.model.equipment_software_seat.field.cost_now]
+label = "Kustannus nyt"
+description = "Mitä lisenssi maksaa nyt kuukaudessa: sen hinta niin kauan kuin henkilöllä on se, ei mitään, kun se on päättynyt"
+
+[labels.fi.model.equipment_software_seat.field.open_tool_id]
+label = "Työkalu, kun lisenssi on käytössä"
+description = "Työkalu niin kauan kuin henkilöllä on lisenssi"
+
+[labels.fi.model.equipment_software_seat.field.tool_name]
+label = "Työkalun nimi päivityksessä"
+description = "Työkalun nimi, kun paketti päivitettiin; käytetty kerran vanhempien lisenssien liittämiseen työkaluunsa"
+
+[labels.fi.model.equipment_software_seat.field.ended_total]
+label = "Kokonaishinta päättyessä"
+description = "Työkalun hinta kaikista lisensseistä päivänä, jona lisenssi päättyi"
+
+[labels.fi.model.equipment_software_seat.field.ended_seats]
+label = "Lisenssit päättyessä"
+description = "Kuinka monesta lisenssistä työkalu maksoi päivänä, jona lisenssi päättyi"
+
+[labels.fi.model.equipment_software_seat.field.ended_billing]
+label = "Laskutus päättyessä"
+description = "Kuinka usein työkalu laskutettiin päivänä, jona lisenssi päättyi: kuukausittain, vuosittain"
+
+[labels.fi.model.equipment_software_seat.field.ended_billing.options]
+monthly = "Kuukausittain"
+yearly = "Vuosittain"
+
+[labels.fi.model.equipment_software_seat.field.price]
+label = "Hinta"
+description = "Mitä lisenssi maksaa kuukaudessa: tälle henkilölle asetettu hinta, muuten työkalun yhden lisenssin hinta"
 
 [labels.fi.model.equipment_software_seat.field.price_source]
 label = "Hinnan lähde"
