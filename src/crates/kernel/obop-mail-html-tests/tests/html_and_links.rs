@@ -92,7 +92,7 @@ fn only_http_https_and_mailto_become_links() {
     );
     let wanted = [
         "http://example.com/a",
-        "HTTPS://example.com/b",
+        "https://example.com/b",
         "mailto:c@example.com",
         "mailto:d@example.com",
         "https://example.com/e",
@@ -129,4 +129,91 @@ fn the_scheme_is_checked_after_the_values_are_in() {
     let vars = values(&[("url", " https://example.com/?q=John Smith\n"), ("s", "")]);
     let r = template(Format::Markdown, body, &vars, None);
     assert_eq!(r.links[0], "https://example.com/?q=John%20Smith");
+}
+
+#[test]
+fn an_address_that_two_readers_would_take_for_different_hosts_makes_no_link() {
+    for url in [
+        r"https://bank.example\@evil.example/pay",
+        r"https://bank.example\.evil.example/pay",
+        r"https://evil.example\bank.example",
+        r"HTTP://bank.example\@evil.example",
+        "https://bank.example@evil.example/pay",
+        "https://user:secret@example.com/",
+        "https://bank.example%2F.evil.example/",
+        "https://exa\u{202E}mple.com/",
+    ] {
+        let vars = values(&[("u", url)]);
+        let r = template(Format::Markdown, "[Pay]({{u}})", &vars, None);
+        assert!(r.links.is_empty(), "{url:?}: {:?}", r.links);
+        assert!(hrefs(html(&r)).is_empty(), "{url:?}: {}", html(&r));
+        assert_eq!(r.refused_links.len(), 1, "{url:?}");
+        assert!(r.refused_links[0].is_ascii(), "{url:?}");
+        assert_eq!(r.text, "Pay", "{url:?}");
+    }
+    // The same written straight into the Markdown, where "\\" is one backslash.
+    for body in [
+        r"[Pay](https://bank.example\\@evil.example/pay)",
+        r"<https://bank.example\@evil.example/pay>",
+    ] {
+        let r = markdown(body);
+        assert!(r.links.is_empty(), "{body}: {:?}", r.links);
+        assert!(hrefs(html(&r)).is_empty(), "{body}: {}", html(&r));
+        assert_eq!(
+            r.refused_links,
+            [r"https://bank.example\@evil.example/pay"],
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn the_href_the_list_and_the_plain_part_hold_the_same_address() {
+    for (given, written) in [
+        ("https://example.com", "https://example.com/"),
+        ("HTTPS://EXAMPLE.com:443/A", "https://example.com/A"),
+        (
+            r"https://example.com/a\b?c=d\e",
+            "https://example.com/a%5Cb?c=d%5Ce",
+        ),
+        (
+            "https://[::1]:8080/x[1]|{y}",
+            "https://[::1]:8080/x[1]|%7By%7D",
+        ),
+        (
+            "https://example.com/?a=[1]&b='2'#{3}",
+            "https://example.com/?a=[1]&b=%272%27#{3}",
+        ),
+        (
+            "https://b\u{FC}cher.example/\u{FC}",
+            "https://xn--bcher-kva.example/%C3%BC",
+        ),
+        (
+            "https://example.com/x\u{202E}gpj.exe",
+            "https://example.com/x%E2%80%AEgpj.exe",
+        ),
+        (
+            "mailto:a@example.com?subject=\"<x>\" y",
+            "mailto:a@example.com?subject=%22%3Cx%3E%22%20y",
+        ),
+        (
+            r#"mailto:"a\b"@example.com"#,
+            "mailto:%22a%5Cb%22@example.com",
+        ),
+    ] {
+        let vars = values(&[("u", given)]);
+        let r = template(Format::Markdown, "[Pay]({{u}})", &vars, None);
+        assert_eq!(r.links, [written], "{given:?}");
+        assert_eq!(hrefs(html(&r)), r.links, "{given:?}: {}", html(&r));
+        assert_eq!(r.text, format!("Pay ({written})"), "{given:?}");
+        assert!(r.refused_links.is_empty(), "{given:?}");
+    }
+    // An address written as itself is not said twice for the "/" after a site.
+    let r =
+        markdown("See <https://example.com> and [https://example.com/a](https://example.com/b).");
+    assert_eq!(hrefs(html(&r)), r.links);
+    assert_eq!(
+        r.text,
+        "See https://example.com and https://example.com/a (https://example.com/b)."
+    );
 }

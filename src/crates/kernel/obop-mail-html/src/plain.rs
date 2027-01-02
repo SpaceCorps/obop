@@ -76,6 +76,14 @@ impl Writer {
     }
 }
 
+/// Whether the text of a link already says where it goes: the address itself, the mail address
+/// of a `mailto:`, or a site without the `/` that a URL parser writes after it.
+fn says(text: &str, url: &str) -> bool {
+    text == url
+        || url.strip_prefix("mailto:") == Some(text)
+        || (url.strip_suffix('/') == Some(text) && url.matches('/').count() == 3)
+}
+
 pub(crate) fn write(events: &[Event<'_>]) -> String {
     let mut w = Writer::default();
     // The next number of each open list; `None` for bullets.
@@ -136,8 +144,7 @@ pub(crate) fn write(events: &[Event<'_>]) -> String {
                 }
                 TagEnd::Link => {
                     if let Some((url, text)) = links.pop()
-                        && text != url
-                        && url.strip_prefix("mailto:") != Some(text.as_str())
+                        && !says(&text, url)
                     {
                         w.write(&format!(" ({url})"));
                     }

@@ -27,7 +27,7 @@ pub struct Layout<'a> {
     pub footer: &'a str,
 }
 
-fn escape(s: &str) -> String {
+pub(crate) fn escape(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
         .replace('>', "&gt;")

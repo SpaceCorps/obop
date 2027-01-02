@@ -11,6 +11,7 @@ description = "The HTML and plain text of a mail, from plain text or Markdown, w
 [dependencies]
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
 ammonia = "4.2.9"
+url = "2.5.8"
 
 [lints]
 workspace = true

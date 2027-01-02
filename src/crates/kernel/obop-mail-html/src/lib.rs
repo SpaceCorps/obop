@@ -3,9 +3,11 @@
 //!
 //! Nobody hands in HTML. Raw HTML in Markdown shows as text, a remote picture becomes a link,
 //! a link goes to `http`, `https` or `mailto` only, and the plain text is written from the same
-//! parsed tree as the HTML. A template's `{{name}}` values are put into that tree after it was
+//! parsed tree as the HTML. A link's address is written one way, as a URL parser reads it, and one
+//! with a user name, a password or a backslash before its path makes no link. A template's `{{name}}` values are put into that tree after it was
 //! parsed, so a value is text wherever it lands and never makes Markdown or markup of its own.
 
+mod address;
 mod markdown;
 mod plain;
 mod shell;
@@ -45,9 +47,11 @@ pub struct Rendered {
     /// `None` for a plain body without a layout.
     pub html: Option<String>,
     pub text: String,
-    /// Every address the HTML links to, once each, in the order of first appearance.
+    /// Every address the HTML links to, once each, in the order of first appearance, written as
+    /// in the `href`.
     pub links: Vec<String>,
-    /// Addresses that a link or a picture named and that no link was made of.
+    /// Addresses that a link or a picture named and that no link was made of, with everything
+    /// that is not visible ASCII percent-encoded.
     pub refused_links: Vec<String>,
 }
 

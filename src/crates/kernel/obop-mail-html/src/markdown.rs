@@ -1,11 +1,12 @@
 //! Markdown to a checked tree of events, and the HTML of that tree.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 
 use pulldown_cmark::{CodeBlockKind, CowStr, Event, LinkType, Options, Parser, Tag, TagEnd};
 use pulldown_cmark::{TextMergeStream, html as pulldown_html};
 
+use crate::address;
+use crate::shell::escape;
 use crate::values::{Marks, mark};
 
 /// Deeper nesting than any letter needs; the HTML steps after this recurse.
@@ -26,30 +27,6 @@ enum Open {
     Dropped,
 }
 
-/// The address as it goes into the message: no space at either end, and a space or a control
-/// character inside it (a value can hold them) percent-encoded.
-fn tidy(url: &str) -> String {
-    let mut out = String::with_capacity(url.len());
-    for c in url.trim().chars() {
-        if c.is_whitespace() || c.is_control() {
-            for b in c.encode_utf8(&mut [0u8; 4]).bytes() {
-                let _ = write!(out, "%{b:02X}");
-            }
-        } else {
-            out.push(c);
-        }
-    }
-    out
-}
-
-/// Only these addresses become links.
-fn allowed(url: &str) -> bool {
-    let lower = url.to_ascii_lowercase();
-    ["http://", "https://", "mailto:"]
-        .iter()
-        .any(|s| lower.len() > s.len() && lower.starts_with(s))
-}
-
 fn remember(list: &mut Vec<String>, url: &str) {
     if !url.is_empty() && !list.iter().any(|u| u == url) {
         list.push(url.to_string());
@@ -68,18 +45,25 @@ impl Builder {
         CowStr::from(self.marks.fill(s).into_owned())
     }
 
+    /// Add to the size of the tree.
+    fn charge(&mut self, size: usize) -> Result<(), String> {
+        self.size += size;
+        if self.size > crate::MAX_PART_CHARS {
+            return Err("the message is too long".into());
+        }
+        Ok(())
+    }
+
     fn push(&mut self, event: Event<'static>) -> Result<(), String> {
         let text = match &event {
             Event::Text(t) | Event::Code(t) => t.len(),
             Event::Start(Tag::Link {
                 dest_url, title, ..
             }) => dest_url.len() + title.len(),
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(info))) => info.len(),
             _ => 0,
         };
-        self.size += EVENT_COST + text;
-        if self.size > crate::MAX_PART_CHARS {
-            return Err("the message is too long".into());
-        }
+        self.charge(EVENT_COST + text)?;
         if text > 0 && matches!(event, Event::Text(_) | Event::Code(_)) {
             for open in &mut self.open {
                 if let Open::Kept { has_text, .. } = open {
@@ -93,19 +77,24 @@ impl Builder {
 
     /// A link, or a picture, which is shown as a link to it.
     fn link(&mut self, kind: LinkType, dest: &str, title: &str) -> Result<(), String> {
-        let mut url = tidy(&self.marks.fill(dest));
+        let filled = self.marks.fill(dest);
+        // Counted before it is read, and whether or not a link comes of it: a value can be large
+        // and one reference can be used many times.
+        self.charge(filled.len())?;
+        let mut written = address::tidy(&filled);
         if kind == LinkType::Email {
-            url = format!("mailto:{url}");
+            written = format!("mailto:{written}");
         }
         // A link inside a link does not exist in HTML: the outer one stays.
-        let nested = self.open.iter().any(|o| matches!(o, Open::Kept { .. }));
-        if nested || !allowed(&url) {
-            if !nested {
-                remember(&mut self.tree.refused_links, &url);
-            }
+        if self.open.iter().any(|o| matches!(o, Open::Kept { .. })) {
             self.open.push(Open::Dropped);
             return Ok(());
         }
+        let Some(url) = address::canonical(&written) else {
+            remember(&mut self.tree.refused_links, &written);
+            self.open.push(Open::Dropped);
+            return Ok(());
+        };
         remember(&mut self.tree.links, &url);
         let title = self.fill(title);
         self.push(Event::Start(Tag::Link {
@@ -209,11 +198,33 @@ pub(crate) fn parse(
     Ok(b.tree)
 }
 
+/// The start of a link, written here: the writer of pulldown-cmark would percent-encode the
+/// address once more (the brackets of an IPv6 host among others), and the `href` is to be the
+/// listed string itself.
+fn anchor(event: Event<'static>) -> Event<'static> {
+    match event {
+        Event::Start(Tag::Link {
+            dest_url, title, ..
+        }) => {
+            let title = if title.is_empty() {
+                String::new()
+            } else {
+                format!(" title=\"{}\"", escape(&title))
+            };
+            Event::InlineHtml(CowStr::from(format!(
+                "<a href=\"{}\"{title}>",
+                escape(&dest_url)
+            )))
+        }
+        other => other,
+    }
+}
+
 /// The HTML of a tree. The sanitiser is the second guard: whatever it was handed, only these
 /// elements and addresses come out.
 pub(crate) fn html(events: Vec<Event<'static>>, accent: &str) -> Result<String, String> {
     let mut raw = String::new();
-    pulldown_html::push_html(&mut raw, events.into_iter());
+    pulldown_html::push_html(&mut raw, events.into_iter().map(anchor));
     let link = format!("color:{}", crate::shell::accent(accent)?);
     let mut cleaner = ammonia::Builder::empty();
     cleaner

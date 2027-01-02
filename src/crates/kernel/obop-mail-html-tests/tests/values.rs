@@ -95,3 +95,32 @@ fn a_missing_value_or_open_braces_are_refused_as_for_a_plain_template() {
         assert_eq!(ask("Hi {{name"), "the template has {{ without }}");
     }
 }
+
+#[test]
+fn a_value_that_is_not_written_out_counts_towards_the_size_too() {
+    let big = "x".repeat(400_000);
+    let vars = values(&[("v", &big)]);
+    // The info of a code fence and an address that no link is made of, three times over.
+    for body in [
+        "~~~{{v}}\n~~~\n".repeat(3),
+        "[a]({{v}}) ".repeat(3),
+        format!("{}\n\n[r]: {{{{v}}}}\n", "[a][r] ".repeat(3)),
+        "[a](https://example.com/{{v}}/../../x) ".repeat(3),
+    ] {
+        let content = Content {
+            format: Format::Markdown,
+            body: &body,
+            values: Some(&vars),
+        };
+        assert_eq!(
+            render(&content, None).unwrap_err(),
+            "the message is too long",
+            "{}",
+            &body[..20]
+        );
+    }
+    // Once is within the size.
+    for body in ["~~~{{v}}\n~~~\n", "[a]({{v}})"] {
+        template(Format::Markdown, body, &vars, None);
+    }
+}
