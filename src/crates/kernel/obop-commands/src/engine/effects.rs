@@ -12,6 +12,11 @@
 //! sign-on provider, the settings, the logs) is changed by its own commands alone, with their
 //! guards and their audit: an effect on it is refused when it runs, and the install gate refuses
 //! it before.
+//!
+//! An effect runs none of the guards or wrappers that a module puts on a command, not even those
+//! of the action that a `set_state` effect starts. A module whose rules on a model no effect may
+//! pass by says so (`Dispatcher::refuse_effects`), and that model is then refused in the same two
+//! places. Rules that a module adds without saying so are not run for an effect.
 
 use super::access::{Gate, creator_blocked};
 use super::computed::Computer;

@@ -742,6 +742,13 @@ pub fn install(d: &Arc<Dispatcher>, rt: &Arc<Runtime>) {
         true,
         provider_policy_input(rt.clone(), false),
     );
+
+    // An action effect of a package runs none of the guards above, so none writes these records:
+    // which provider is enabled, whose a connection is and with which credential, and what was
+    // consented to are decided by these commands alone.
+    for model in ["connection", "provider_policy", "consent"] {
+        d.refuse_effects(model);
+    }
 }
 
 fn model_static(m: &str) -> &'static str {

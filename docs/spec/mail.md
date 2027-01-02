@@ -35,6 +35,8 @@ CLI: `obop call outbound_mail send to=a@example.com subject=Hi body=Text`; REST 
 
 **Agents and mail servers.** A mail server names where every later message and the relay's stored password go, so an agent (an agent token, also one scoped to `mail.admin`) only proposes `mail_server.create`, `update` and `delete`, and a person approves the plan; the same holds for `mail_template.create`, `update` and `delete`, since a template decides the text of every later message of its kind; `test_send`, `send` and `retry` need approval too. A change of the host without a new password forgets the stored password (`password_set` becomes false), so a password is never sent to a relay it was not entered for.
 
+**No action effect writes these records.** An effect runs none of the rules above, so an action of a package cannot create or change a `mail_server`, an `outbound_mail` or a `mail_template`: refused at install and again when the effect runs (docs/MODULES.md 3.8).
+
 **Retiring a server.** A server is switched off (`enabled` false), not deleted: the generated `delete` is refused while any message of the log names the server ("still referenced by outbound_mail"), and the log keeps finished messages for the retention period (90 days by default).
 
 **Choosing the server.** The server named in the call; else an enabled server whose kinds list the message kind; else the enabled default server; else the one enabled server that lists no kinds, when there is exactly one such server (an enabled server that lists kinds only ever sends those kinds); else the call is refused ("no mail server is set up"). The server is fixed on the message when it is queued.
