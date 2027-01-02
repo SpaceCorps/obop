@@ -132,7 +132,28 @@ const dealLine = model("deal_line", [
   field("deal_id", { kind: "ref", to: "deal", required: true }),
   field("quantity", { kind: "number", required: true }),
 ]);
-const models = [lead, order, line, person, visit, task, deal, dealLine, contact, company];
+/** Its fields are in groups, which fold when they are empty. */
+const site = model(
+  "site",
+  [
+    field("memo"),
+    field("city"),
+    field("owner_id", { kind: "ref", to: "person" }),
+    field("plan", { kind: "file", model: "site" }),
+  ],
+  {
+    ui: {
+      title: "{name}",
+      section: [
+        { label: "Main", fields: ["name", "memo"] },
+        { label: "Place", fields: ["city"] },
+        { label: "Who", fields: ["owner_id"] },
+        { label: "Plan", fields: ["plan"] },
+      ],
+    },
+  },
+);
+const models = [lead, order, line, person, visit, task, deal, dealLine, contact, company, site];
 const module: ModuleMeta = { id: "m", name: "M", models };
 const app = { id: "m", name: "M", color: "#000000", module } as unknown as App;
 let question: string | null = null;
@@ -2465,5 +2486,256 @@ describe("the form of a new record goes on as that of the record it made", () =>
     // The button that was pressed is off now, and a key pressed on it would go nowhere.
     const panel = container.querySelector(".record");
     expect(document.activeElement).toBe(way === "Create" ? panel : box("name"));
+  });
+});
+
+describe("a new form that is replaced while its create is on its way", () => {
+  const go = async (to: string) => {
+    await act(async () => void (location.hash = `#/m/${to}`));
+    await settle();
+  };
+  const press = async (el: HTMLElement) => {
+    await act(async () => el.click());
+    await settle();
+  };
+  const named = (text: string, among = ".main button") =>
+    [...document.querySelectorAll<HTMLElement>(among)].find((x) => x.textContent!.includes(text))!;
+  /** Another day of the calendar: its form takes the place of the one before. */
+  const day = (n: number) => press(container.querySelectorAll<HTMLElement>("button.daynum")[n]!);
+  const begin = async (to: string) => {
+    history.replaceState(null, "", "#/m/lead?view=list");
+    history.pushState(null, "", `#/m/${to}`);
+    function Page() {
+      const [route, to] = useRoute();
+      const m = models.find((x) => x.name === route.model)!;
+      return <ModelPage key={m.name} app={app} model={m} route={route} go={to} />;
+    }
+    await draw(<Page />);
+  };
+  const first = async (late?: () => Promise<void>) => {
+    await begin("lead?view=calendar");
+    await press(named("Month"));
+    await day(10);
+    await type("name", "First");
+    held = [];
+    await ctrlS();
+    await late?.();
+    await day(11);
+  };
+  const second = () => type("name", "Second");
+  const at = (id: string) => location.hash.includes(`id=${id}`);
+  const question = "Your changes are not saved yet.";
+
+  it.each<[string, () => Promise<void>, string]>([
+    ["the form of another day", async () => {}, "new"],
+    ["a record that is there", () => go("lead?view=calendar&id=r1"), "r1"],
+    ["a new record of another model", () => go("contact?view=list&id=new"), "new"],
+  ])("asks before it leaves what is typed in %s", async (_what, then, id) => {
+    await first();
+    await then();
+    await second();
+    const place = location.hash;
+    await answer();
+    expect([asked, location.hash, box("name").value]).toEqual([[question], place, "Second"]);
+    expect([at(id), document.activeElement, said]).toEqual([true, box("name"), ["Lead created"]]);
+    await ctrlS();
+    expect(sent.map(([, body]) => body.name)).toEqual(["First", "Second"]);
+  });
+
+  it("goes to the record when the person discards what is typed", async () => {
+    await first();
+    await second();
+    reply = true;
+    await answer();
+    expect([asked, at("made1"), box("name").value]).toEqual([[question], true, "First"]);
+  });
+
+  it("goes to the record when nothing is typed, in the same place of the history", async () => {
+    await first();
+    const places = history.length;
+    await answer();
+    expect([asked, at("made1"), history.length]).toEqual([[], true, places]);
+  });
+
+  it("stores what was typed in it before it was replaced", async () => {
+    await first(() => type("memo", "late"));
+    await second();
+    await answer();
+    expect(sent.slice(1)).toEqual([["lead.update", { id: "made1", memo: "late" }]]);
+    expect([asked, box("name").value, box("memo").value]).toEqual([[question], "Second", ""]);
+  });
+
+  it("is not taken for the form of the record when something in it is refused", async () => {
+    await first(() => type("memo", "late"));
+    refuse = "lead.memo is too short";
+    unread = [];
+    await answer();
+    // Until the record is read there is no form: one that looks new would make a second record.
+    expect([at("made1"), container.querySelector(".record")]).toEqual([true, null]);
+  });
+
+  it.each(["first", "second"])("waits for the form that is saving too, the %s first", async (w) => {
+    await first();
+    await second();
+    await ctrlS();
+    await type("memo", "more");
+    const [one, two] = held!;
+    held = null;
+    await act(async () => (w === "first" ? one : two)!());
+    await settle();
+    expect([at("made1"), box("name").value, box("memo").value]).toEqual([false, "Second", "more"]);
+    await act(async () => (w === "first" ? two : one)!());
+    await settle();
+    expect(asked).toEqual([]);
+    expect(tables.lead!.slice(1)).toMatchObject([
+      { name: "First" },
+      { name: "Second", memo: "more" },
+    ]);
+  });
+
+  it.each([
+    ["refused", "lead.name is taken", ""],
+    ["sent for approval", "", "plan1"],
+  ])("leaves the other form alone when it is %s", async (_what, no, asks) => {
+    refuse = no;
+    plan = asks;
+    proposed = ["create"];
+    await first();
+    await second();
+    await answer();
+    expect([asked, box("name").value, said.length]).toEqual([[], "Second", 1]);
+    expect(container.querySelector(".record [role=alert]")).toBeNull();
+  });
+
+  it("makes the lines of a copy, and opens the line that was asked for in no other form", async () => {
+    await begin("quote?view=list&id=q1");
+    await press(container.querySelector<HTMLElement>('.record [aria-label="More actions"]')!);
+    await press(named("Duplicate", '[role="menuitem"]'));
+    held = [];
+    await click("Add a line");
+    await press(named("New"));
+    await second();
+    await answer();
+    const lines = () => document.querySelector('.lines-sheet, [id^="ln-quote_line-new-"]');
+    expect([asked, box("name").value, lines()]).toEqual([[question], "Second", null]);
+    await ctrlS();
+    expect([at("made2"), lines()]).toEqual([true, null]);
+    expect(sent.map(([command]) => command)).toEqual([
+      "quote.create",
+      "quote_line.bulk_create",
+      "quote.create",
+    ]);
+  });
+});
+
+describe("the groups of a new record once it is made", () => {
+  const groups = () =>
+    [...container.querySelectorAll<HTMLElement>(".fsec-head button")].map(
+      (b) => `${b.firstChild!.nextSibling!.textContent} ${b.getAttribute("aria-expanded")}`,
+    );
+  const start = async () => {
+    await open(site, "new");
+    await type("name", "Roof");
+    await type("city", "Oslo");
+    expect(groups().every((g) => g.endsWith("true"))).toBe(true);
+    held = [];
+  };
+  const shown = (who: boolean, plan: boolean) => [
+    "Main true",
+    "Place true",
+    `Who ${who}`,
+    `Plan ${plan}`,
+  ];
+
+  it("fold when they are empty, as when the record is opened", async () => {
+    await start();
+    await ctrlS();
+    await answer();
+    expect(groups()).toEqual(shown(false, false));
+    await open(site, "made0");
+    expect(groups()).toEqual(shown(false, false));
+  });
+
+  it("stay open around the focus, and then until the record is left", async () => {
+    await start();
+    await act(async () => box("owner_id").focus());
+    await ctrlS();
+    await answer();
+    expect([groups(), document.activeElement]).toEqual([shown(true, false), box("owner_id")]);
+    await act(async () => box("name").focus());
+    await type("memo", "call");
+    await ctrlS();
+    expect(groups()).toEqual(shown(true, false));
+  });
+
+  it("stay open when something could not be saved", async () => {
+    await start();
+    await ctrlS();
+    await type("memo", "late");
+    refuse = "site.memo is too short";
+    await answer();
+    expect(groups()).toEqual(shown(true, true));
+  });
+
+  it("stay open under a dialog, which is opened from one of them", async () => {
+    await start();
+    await ctrlS();
+    await createFrom(box("owner_id"));
+    await type("name", "Delta");
+    await answer();
+    expect([dialogOpen(), box("name").value, groups()]).toEqual([true, "Delta", shown(true, true)]);
+  });
+
+  it("stay open around a record that is being made in a picker", async () => {
+    await start();
+    await ctrlS();
+    await type("owner_id", "Nobody");
+    await act(async () =>
+      [...document.querySelectorAll('.rp-pop [role="option"]')]
+        .find((o) => o.textContent!.startsWith("Create “"))!
+        .dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true })),
+    );
+    await settle();
+    const [made, person] = held!;
+    held = null;
+    await act(async () => made!());
+    await settle();
+    expect(groups()).toEqual(shown(true, false));
+    await act(async () => person!());
+    await settle();
+    expect(box("owner_id").value).toBe("Nobody");
+  });
+
+  it.each(["is on its way", "failed"])("stay open around a file that %s", async (what) => {
+    let failed = () => {};
+    vi.stubGlobal(
+      "XMLHttpRequest",
+      class {
+        upload = {};
+        onerror = () => {};
+        open() {}
+        setRequestHeader() {}
+        abort() {}
+        send() {
+          failed = () => this.onerror();
+        }
+      },
+    );
+    await start();
+    const input = container.querySelector<HTMLInputElement>(".record input[type=file]")!;
+    Object.defineProperty(input, "files", { value: [new File(["x"], "plan.txt")] });
+    await act(async () => input.dispatchEvent(new Event("change", { bubbles: true })));
+    if (what === "failed") await act(async () => failed());
+    await ctrlS();
+    await answer();
+    expect(groups()).toEqual(shown(false, true));
+  });
+
+  it("do not fold at a later save, when one of them was emptied", async () => {
+    tables.site = [{ id: "s1", name: "Roof", city: "Oslo" }];
+    await open(site, "s1");
+    await type("city", "");
+    await ctrlS();
+    expect(groups()[1]).toBe("Place true");
   });
 });

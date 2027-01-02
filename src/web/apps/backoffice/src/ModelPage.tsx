@@ -514,13 +514,13 @@ export function ModelPage({
     if (form.made.id !== route.id) form.made = { id: "new", key: "" };
   }
   const newKey = `new-${form.turn}-${copyOf?.id}-${JSON.stringify(newValues)}`;
-  const made = (id: string) => {
-    form.made = { id, key: newKey };
+  const made = (id: string, here: boolean) => {
+    if (here) form.made = { id, key: newKey };
     // A list in its default order shows the newest first: a new record is on the first page.
     const first = paging && !state.sort && listDefault[0]?.dir === "desc";
     // The new form's address is replaced by the record's: Back leaves it and does not open
     // an empty new form again (R16).
-    put({ id, ...(first ? { page: "" } : {}) }, true, true);
+    put({ id, ...(first ? { page: "" } : {}) }, true, here);
   };
   // Until that record is read, its form goes on with what the save answered.
   const selected = route.id === "new" || (form.made.id === route.id && !found) ? "new" : found;

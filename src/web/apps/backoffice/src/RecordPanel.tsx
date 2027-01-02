@@ -91,9 +91,10 @@ type Props = {
   /**
    * Called when the new record `id` was made. This form goes on as that record's, so it is to stay,
    * with its key. Without it `onSaved` comes, and this form goes on only while something in it could
-   * not be saved or is still open over it; `nav.made` tells until then.
+   * not be saved or is still open over it; `nav.made` tells until then. `here`: this form is still
+   * there. Another one may have taken its place before the answer came, and must not be lost.
    */
-  onMade?: (id: string) => void;
+  onMade?: (id: string, here: boolean) => void;
   /** The ids of the list the record was opened from, in its order, for the pager. */
   siblings?: readonly string[];
   /** Open another record of the same model (the pager). */
@@ -150,6 +151,9 @@ function tellNav() {
 
 /** A control that owns the arrow keys (a select opens on Alt+Down, a text moves its caret). */
 const OWNS_KEYS = "input, select, textarea, [contenteditable], [role=combobox], [role=listbox]";
+
+/** What keeps an empty group of fields open: the focus, a file on its way, or one that failed. */
+const IN_USE = ":focus, [role=progressbar], [role=alert]";
 
 /**
  * A record link whose record is gone or hidden from the person says so and drops the id, instead
@@ -748,6 +752,11 @@ export function RecordPanel({
       const all = id !== null && !fresh?.say;
       // Before the record's form is there, which opens the line; none opens under a dialog.
       if (all && !covered) more?.(id!);
+      // Its empty groups fold now, as those of any record, but for one that is in use.
+      if (creating && all && !covered)
+        for (const key of shownSections)
+          if (!panel.current?.querySelector(`[data-group="${key}"] :is(${IN_USE})`))
+            shownSections.delete(key);
       // Drawn at once: who waited for this save (a way out, the next save) finds what is unsaved
       // now. What was sent leaves the draft, and what was typed since stays in it.
       flushSync(() => {
@@ -774,7 +783,7 @@ export function RecordPanel({
           panel.current?.focus({ preventScroll: true });
           panel.current?.scrollTo?.({ top: 0 });
         }
-        if (onMade) onMade(fresh.row.id);
+        if (onMade) onMade(fresh.row.id, !!panel.current);
         else unfinished.current = fresh.row.id;
         return all ? id : null;
       }

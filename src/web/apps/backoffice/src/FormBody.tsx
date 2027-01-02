@@ -394,7 +394,7 @@ export function FormBody(p: FormBodyProps) {
       );
     const head = `fsec-${model.name}-${s.key}`;
     return (
-      <section key={s.key} className="fsec" aria-labelledby={head}>
+      <section key={s.key} className="fsec" aria-labelledby={head} data-group={s.key}>
         <h3 className="fsec-head">
           <button
             type="button"
