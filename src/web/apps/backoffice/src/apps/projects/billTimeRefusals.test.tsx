@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import { companyDay, formatDate } from "../../format.ts";
 import { decodeState } from "../../query.ts";
 import { href, parse } from "../../route.ts";
+import { write } from "../../sessionGuard.ts";
 import { BillTimeAction, lastMonth } from "./BillTime.tsx";
 
 const data = vi.hoisted(() => ({
@@ -674,6 +675,65 @@ describe("the invoice that the preview shows", () => {
       expect(asked()).toEqual(["preview", "create"]);
       expect(data.notify).not.toHaveBeenCalled();
       expect(location.hash).toBe("#/crm/lead");
+    });
+
+    describe("in a browser that blocks storage", () => {
+      beforeEach(() => {
+        vi.spyOn(globalThis, "sessionStorage", "get").mockImplementation(() => {
+          throw new DOMException("denied", "SecurityError");
+        });
+        // What the app does at a sign-in, and with "" at a sign-out.
+        write("obop-token", "t");
+      });
+      afterEach(() => {
+        vi.restoreAllMocks();
+        write("obop-token", "");
+      });
+
+      it("is made, said and linked", async () => {
+        leave();
+        await release();
+        await release();
+        expect(asked()).toEqual(["preview", "create"]);
+        expect(data.notify.mock.calls).toEqual([
+          [
+            "Draft invoice created",
+            "ok",
+            { action: { label: "Open", href: "#/invoicing/invoice?id=i1" } },
+          ],
+        ]);
+        expect(location.hash).toBe("#/crm/lead");
+      });
+
+      it.each(["check", "invoice"])("says that the %s was refused", async (what) => {
+        leave();
+        if (what === "invoice") await release();
+        bill = refused("the project is closed");
+        await release();
+        expect(asked()).toEqual(what === "check" ? ["preview"] : ["preview", "create"]);
+        expect(data.notify.mock.calls).toEqual([[expect.stringContaining("closed"), "error"]]);
+      });
+
+      it.each(["", "another"])("says nothing to the next person (session: %j)", async (token) => {
+        leave();
+        write("obop-token", token);
+        await release();
+        expect(asked()).toEqual(["preview"]);
+        expect(data.notify).not.toHaveBeenCalled();
+      });
+
+      it.each([
+        ["made", () => {}],
+        ["refused", () => (bill = refused("the project is closed"))],
+      ])("says nothing to the next person once it is %s", async (_, change) => {
+        await release();
+        change();
+        leave();
+        write("obop-token", "");
+        await release();
+        expect(asked()).toEqual(["preview", "create"]);
+        expect(data.notify).not.toHaveBeenCalled();
+      });
     });
   });
 

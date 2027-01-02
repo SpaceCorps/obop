@@ -5,6 +5,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { write } from "../../sessionGuard.ts";
 import { QuoteFromLead } from "./QuoteFromLead.tsx";
 
 const data = vi.hoisted(() => ({
@@ -184,6 +185,50 @@ describe("a lead that was left while the server works", () => {
     leave();
     await answer(reply);
     expect(data.notify.mock.calls).toEqual([[expect.stringContaining(text), "error"]]);
+    expect(location.hash).toBe(ELSEWHERE);
+  });
+});
+
+describe("in a browser that blocks storage", () => {
+  beforeEach(() => {
+    vi.spyOn(globalThis, "sessionStorage", "get").mockImplementation(() => {
+      throw new DOMException("denied", "SecurityError");
+    });
+    // What the app does at a sign-in, and with "" at a sign-out.
+    write("obop-token", "t");
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    write("obop-token", "");
+  });
+
+  it.each([
+    ["a quotation", made, ["Quotation created", "ok", { action: { label: "Open", href: QUOTE } }]],
+    ["a refusal", refused, [expect.stringContaining("the lead is closed"), "error"]],
+  ])("says %s to a person who left the lead", async (_, reply, said) => {
+    show({ id: "l2" });
+    choose();
+    press("Create quotation");
+    leave();
+    await answer({ kind: "ok", value: {} });
+    await answer(reply);
+    expect(data.run.mock.calls).toEqual([keep, create("l2")]);
+    expect(data.notify.mock.calls).toEqual([said]);
+    expect(location.hash).toBe(ELSEWHERE);
+  });
+
+  it.each([
+    ["a quotation", "", made],
+    ["a refusal", "", refused],
+    ["a quotation", "other", made],
+    ["a refusal", "other", refused],
+  ])("says nothing about %s after a sign-out (session: %j)", async (_, token, reply) => {
+    show({ id: "l1", party_id: "c1" });
+    press("New quotation");
+    leave();
+    write("obop-token", token);
+    await answer(reply);
+    expect(data.notify).not.toHaveBeenCalled();
     expect(location.hash).toBe(ELSEWHERE);
   });
 });

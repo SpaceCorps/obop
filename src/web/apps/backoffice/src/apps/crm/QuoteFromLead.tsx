@@ -3,7 +3,7 @@
 // customer asks for one first and keeps it (`lead.update`), so the next quotation needs no question.
 // Both are plain commands: `obop call sale_order create lead_id=…` on the command line,
 // `POST /api/sale_order/create {"lead_id": …}` over REST and the MCP tool `sale_order__create`.
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Button, Dialog, t } from "@obop/ui";
 import type { Reply } from "../../api.ts";
 import { useData } from "../../data.tsx";
@@ -11,6 +11,7 @@ import type { Edit } from "../../edit.ts";
 import type { RecordExtProps } from "../../extensions.ts";
 import { RefPicker } from "../../fields.tsx";
 import { serverMessage } from "../../serverMessage.ts";
+import { useLateAnswer } from "../../sessionGuard.ts";
 
 const ORDER = "sale_order";
 
@@ -26,14 +27,7 @@ export function QuoteFromLead({ row, fields, busy }: RecordExtProps) {
   const [working, setWorking] = useState(false);
   // The lead can be left while the server works (each lead has a button of its own), also by signing
   // out: then the next person is told nothing.
-  const here = useRef(true);
-  useEffect(() => {
-    here.current = true;
-    return () => {
-      here.current = false;
-    };
-  }, []);
-  const signedIn = () => here.current || sessionStorage.getItem("obop-token") === d.token;
+  const { here, signedIn } = useLateAnswer(d.token);
   // Only where Sales can link a quotation to a lead and the person may make one.
   if (!order?.can_create || !order.fields.some((f) => f.name === "lead_id")) return null;
   if (row.stage === "lost") return null;

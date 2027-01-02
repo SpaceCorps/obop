@@ -111,7 +111,7 @@ import { MissedPage } from "./MissedPage.tsx";
 import { customizePage, pageTitle } from "./pageTitle.ts";
 import { applyTheme, resolveTheme } from "./theme.ts";
 import { applyBrandToPage } from "./brandPage.ts";
-import { clearInstanceTheme, sessionCounter } from "./sessionGuard.ts";
+import { clearInstanceTheme, read, sessionCounter, write } from "./sessionGuard.ts";
 
 // The big screens load on demand, so the first paint is small and a route shows a skeleton while its
 // code arrives.
@@ -130,23 +130,6 @@ function RouteSkeleton() {
       <Skeleton rows={8} cols={4} />
     </section>
   );
-}
-
-function read(key: string): string {
-  try {
-    return sessionStorage.getItem(key) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-function write(key: string, v: string) {
-  try {
-    if (v) sessionStorage.setItem(key, v);
-    else sessionStorage.removeItem(key);
-  } catch {
-    /* storage unavailable: the session lasts until reload */
-  }
 }
 
 function recentApps(): string[] {

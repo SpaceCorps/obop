@@ -1,6 +1,7 @@
 // Work that begins for one session (a read of the metadata and the settings after sign-in) may
 // finish after the person signed out. What it read belongs to the old session and must not be
 // applied to the sign-in screen that follows (K25).
+import { useEffect, useRef } from "react";
 
 export type SessionCounter = {
   /** The session now: keep it when work starts. */
@@ -20,6 +21,45 @@ export function sessionCounter(): SessionCounter {
     },
     live: (at) => at === n,
   };
+}
+
+/** What the browser refused to store or to remove, by key: the session then lasts until reload. */
+const unstored = new Map<string, string>();
+
+/** What the session holds under `key`, "" when that is nothing. Never throws. */
+export function read(key: string): string {
+  try {
+    return unstored.get(key) ?? sessionStorage.getItem(key) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/** Store `v` under `key` for the session; "" removes it, as a sign-out does. Never throws. */
+export function write(key: string, v: string) {
+  try {
+    if (v) sessionStorage.setItem(key, v);
+    else sessionStorage.removeItem(key);
+    unstored.delete(key);
+  } catch {
+    unstored.set(key, v);
+  }
+}
+
+/**
+ * For an answer that comes late: whether the component that asked is still on the page (`here`), and
+ * whether the person who asked, whose `token` it is, is still signed in. The next person is not told.
+ */
+export function useLateAnswer(token: string) {
+  const here = useRef(true);
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+    };
+  }, []);
+  const signedIn = () => here.current || read("obop-token") === token;
+  return { here, signedIn };
 }
 
 /** Variables and attributes the theme of a signed-in instance puts on the page root. */
