@@ -85,6 +85,10 @@ name = "Ruch magazynowy"
 plural = "Ruchy magazynowe"
 description = "Przemieszczenie produktu między lokalizacjami albo do firmy lub z firmy"
 
+[labels.pl.model.inventory_move.field.owner]
+label = "Osoba odpowiedzialna"
+description = "Nazwa użytkownika osoby odpowiedzialnej. Domyślnie jest to osoba, która utworzyła wpis. Kierownicy mogą przypisać wpis innej osobie."
+
 [labels.pl.model.inventory_move.guard]
 message = "Zrealizowanego lub anulowanego ruchu nie można zmienić. Utwórz nowy ruch, aby skorygować stan."
 

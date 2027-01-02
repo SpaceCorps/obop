@@ -786,6 +786,10 @@ name = "Personligt Google-konto"
 plural = "Personliga Google-konton"
 description = "Läsåtkomst till din Gmail och din primära Google-kalender"
 
+[labels.sv.model.personal_google.field.calendar_only]
+label = "Endast kalender"
+description = "Begär bara kalenderåtkomst vid anslutning"
+
 [labels.sv.model.personal_google.field.query]
 label = "Sökning"
 description = "Sökuttryck för Gmail"

@@ -57,6 +57,7 @@ export function UploadArea({
   }, [text, token]);
 
   const plan = check.state === "plan" ? check.plan : null;
+  const suggestions = plan?.steps.find((s) => s.id === plan.root)?.suggested_migrations;
   const work = plan?.steps.filter((s) => s.action !== "skip").length ?? 0;
   const nm = (m: string) => namedBy(nameOf, m, plan?.steps.find((s) => s.id === m)?.name);
   return (
@@ -137,6 +138,21 @@ export function UploadArea({
                 : t("Core {version} is running.", { version: plan.core_version })}
             </Notice>
             {plan.blockers.length > 0 && <BlockerList blockers={plan.blockers} nameOf={nm} />}
+            {!plan.ok && suggestions && suggestions.length > 0 && (
+              <div>
+                <Button
+                  variant="secondary"
+                  onClick={() => {
+                    setFileName("");
+                    setPasting(true);
+                    setCheck({ state: "checking" });
+                    setText(text.trimEnd() + "\n\n" + suggestions.join("\n\n") + "\n");
+                  }}
+                >
+                  {t("Add suggested migrations to draft")}
+                </Button>
+              </div>
+            )}
             {plan.steps.length > 0 && <PlanSteps plan={plan} nameOf={nm} />}
             {plan.warnings.length > 0 && (
               <Notice tone="warning" title={t("Worth knowing")}>

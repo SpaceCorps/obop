@@ -786,6 +786,10 @@ name = "Henkilökohtainen Google-tili"
 plural = "Henkilökohtaiset Google-tilit"
 description = "Oman Gmail-postin ja ensisijaisen Google-kalenterin lukuoikeus"
 
+[labels.fi.model.personal_google.field.calendar_only]
+label = "Vain kalenteri"
+description = "Pyydä yhdistettäessä pääsy vain kalenteriin"
+
 [labels.fi.model.personal_google.field.query]
 label = "Hakuehto"
 description = "Gmailin hakulauseke"

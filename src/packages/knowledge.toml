@@ -1,8 +1,8 @@
 [module]
 id = "knowledge"
-version = "0.2.3"
+version = "0.2.4"
 name = "Knowledge"
-description = "A wiki: articles arranged in a tree through a parent article, with a draft, published, archived flow, a visibility setting and tags. Visibility is a label for the UI and for people to respect; the platform has no row-level permissions yet, so everyone with the Knowledge groups can read every article."
+description = "A wiki: articles arranged in a tree through a parent article, with a draft, published, archived flow, a visibility setting and tags. Private articles require their owner or a manager. Workspace and public articles remain visible to all readers."
 author = "SpaceCorps"
 summary = "A wiki: articles in a tree with a draft, published, archived flow, visibility and tags."
 license = "AGPL-3.0-only"
@@ -13,13 +13,18 @@ categories = ["productivity"]
 maturity = "beta"
 requires_core = "^0.2.2"
 home = "knowledge_article"
-changelog = "0.2.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.2.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). Clearer screens: an article opens with its title, parent and body first and the body shown as formatted text until you edit it, with the details folded below, saved filters and safer action buttons. A new article is for the workspace and names the person who writes it unless they say otherwise. Publishing now stamps the day it was first published; that date is set by the server only."
+changelog = "0.2.3: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.2.2: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). Clearer screens: an article opens with its title, parent and body first and the body shown as formatted text until you edit it, with the details folded below, saved filters and safer action buttons. A new article is for the workspace and names the person who writes it unless they say otherwise. Publishing now stamps the day it was first published; that date is set by the server only. 0.2.4: Private articles require their owner or a manager. Workspace and public articles remain visible to all readers."
 
 [[model]]
 name = "knowledge_article"
 description = "An article of the knowledge base"
 read_group = "knowledge.user"
 write_group = "knowledge.user"
+
+  [model.access]
+  own = "owner"
+  see_all_group = "knowledge.manager"
+  public_field = "open_to_all"
 
   [model.ui]
   title = "{title}"
@@ -47,6 +52,22 @@ write_group = "knowledge.user"
   [[model.ui.filter]]
   label = "Drafts"
   where = "state = draft"
+
+  [[model.field]]
+  name = "owner"
+  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  class = "internal"
+  personal_data = true
+  default = "$user"
+
+  [[model.field]]
+  name = "open_to_all"
+  description = "Whether everyone with the app role may access this record"
+  class = "none"
+  kind = "bool"
+  computed = 'visibility == "workspace" || visibility == "public"'
+    [model.field.ui]
+    hidden = true
 
   [[model.field]]
   name = "title"

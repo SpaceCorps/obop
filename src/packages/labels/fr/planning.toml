@@ -79,6 +79,14 @@ open = "Non publié"
 published = "Publié"
 confirmed = "Confirmé"
 
+[labels.fr.model.planning_shift.field.owner]
+label = "Responsable"
+description = "Identifiant du membre du personnel affecté si sa fiche est liée, sinon celui de la personne qui a créé la fiche."
+
+[labels.fr.model.planning_shift.field.open_to_all]
+label = "Accessible à tous"
+description = "Toute personne disposant du rôle requis dans l’application peut-elle accéder à cette fiche ?"
+
 [labels.fr.model.planning_shift.action.publish]
 label = "Publier"
 description = "Publie le créneau auprès de l’employé affecté, ou de tout le monde s’il est à pourvoir"

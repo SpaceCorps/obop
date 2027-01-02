@@ -208,6 +208,10 @@ name = "Zamówienie internetowe"
 plural = "Zamówienia internetowe"
 description = "Zamówienie złożone w sklepie internetowym"
 
+[labels.pl.model.ecommerce_order.field.owner]
+label = "Osoba odpowiedzialna"
+description = "Nazwa użytkownika osoby odpowiedzialnej. Domyślnie jest to osoba, która utworzyła wpis. Kierownicy mogą przypisać wpis innej osobie."
+
 [labels.pl.model.ecommerce_order.guard]
 message = "Zamówienia dostarczonego, anulowanego lub ze zwrotem środków nie można zmienić; można zmienić tylko kontrahenta i numer przesyłki."
 

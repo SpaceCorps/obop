@@ -735,11 +735,6 @@ impl Auth {
             return Err(MfaError::BadPassword);
         }
         self.check_second_factor(name, code, recovery)?;
-        // An administrator who signs in without Microsoft keeps that ability while accounts depend
-        // on it (D91): turning the app off is refused when it is the last working factor.
-        if self.passkeys_checked(name)?.is_empty() {
-            self.guard_break_glass(name, false)?;
-        }
         let keep = session.map(token_hash);
         // Written before the factor goes: if ending the sessions is then refused, the repeat knows.
         let previous = self.owe_revocation(name, "mfa_disable", keep.as_deref())?;
@@ -793,11 +788,6 @@ impl Auth {
             MfaError::Invalid(m) | MfaError::Unavailable(m) => m,
             other => format!("{other:?}"),
         })?;
-        // The operator is the way out of a lockout and of a compromised account, so this is a
-        // warning and not a refusal (D91): the line says what the reset leaves.
-        let warning = self
-            .guard_break_glass(&name, true)
-            .map_err(|e| format!("{e:?}"))?;
         let passkeys = self.clear_passkeys(&name).map_err(|e| format!("{e:?}"))?;
         self.clear_factor(&name).map_err(|e| format!("{e:?}"))?;
         let ch = Change::new(&name, "reset", "operator", "reset from the command line");
@@ -807,10 +797,7 @@ impl Auth {
             &name,
             "reset",
             "operator",
-            &format!(
-                "reset from the command line; {passkeys} passkey(s) removed{}",
-                warning.map(|w| format!("; {w}")).unwrap_or_default()
-            ),
+            &format!("reset from the command line; {passkeys} passkey(s) removed"),
         );
         Ok(())
     }
@@ -862,6 +849,7 @@ impl MfaApi for Auth {
             "limited": p.mfa_limited,
             "password_change_required": u["must_change_password"].as_bool() == Some(true),
             "is_admin": p.groups.contains(ADMIN_GROUP),
+            "can_export_business": p.is_person() && p.holds_directly("api.export_owner"),
             "require_admins": self.require_mfa_for_admins().map_err(MfaError::Unavailable)?,
             "require_all": self.require_mfa_for_all().map_err(MfaError::Unavailable)?,
         }))
@@ -1063,9 +1051,6 @@ impl MfaApi for Auth {
                 "{target} has no two-factor to reset"
             )));
         }
-        // The reset takes every second factor of the account: while accounts depend on Microsoft,
-        // two administrators keep a sign-in of their own (D91).
-        self.guard_break_glass(&target, false)?;
         let previous = self.owe_revocation(&target, "mfa_reset", None)?;
         let before = obop_storage::fault::change_count();
         let passkeys = match self.clear_passkeys(&target) {

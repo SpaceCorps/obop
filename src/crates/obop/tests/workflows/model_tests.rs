@@ -550,7 +550,7 @@ fn receiving_a_purchase_order_creates_stock_moves_the_warehouse_then_validates()
     ));
     approve(&app, &chief, &plan).unwrap();
     // Receiving needs the right to make stock moves; without it nothing happens.
-    let only_purchase = user("p", &["purchase.user"]);
+    let only_purchase = user("buyer", &["purchase.user"]);
     let e = run(
         &app,
         &only_purchase,
@@ -804,13 +804,18 @@ fn timesheets_are_private_to_their_worker() {
         "mia",
         &["timesheets.user", "timesheets.manager", "projects.user"],
     );
+    let project = id(&ok(
+        &app,
+        &boss,
+        "projects_project.create",
+        json!({"name":"Team", "members":"ann,bob,mia"}),
+    ));
     let task = id(&ok(
         &app,
-        &user("a", &["projects.user"]),
+        &boss,
         "projects_task.create",
-        json!({"title": "t"}),
+        json!({"title": "t","project_id":project}),
     ));
-    let _ = boss;
     let entry = |who: &Principal| {
         id(&ok(
             &app,
@@ -912,7 +917,7 @@ fn agents_only_propose_approving_or_refusing_expenses_and_time_entries() {
     // Timesheets.
     let task = id(&ok(
         &app,
-        &user("a", &["projects.user"]),
+        &user("bob", &["projects.user"]),
         "projects_task.create",
         json!({"title": "t"}),
     ));
@@ -1130,7 +1135,7 @@ fn confirming_a_sale_order_creates_the_invoice_and_posting_numbers_it() {
         "sam",
         &["base.user", "sales.user", "invoicing.user", "product.user"],
     );
-    let plain_sales = user("pam", &["base.user", "sales.user"]);
+    let plain_sales = user("sam", &["base.user", "sales.user"]);
     let finance = user("fin", &["invoicing.user", "invoicing.manager"]);
     let party = id(&ok(&app, &sales, "party.create", json!({"name": "Acme"})));
     let order = id(&ok(

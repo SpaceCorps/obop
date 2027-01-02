@@ -31,3 +31,7 @@ description = "Allekirjoitetun asiakirjan osoite DocuSeal-palvelimella; avaamine
 [labels.fi.model.sign_docuseal_event.field.completed_at]
 label = "Valmistui"
 description = "Milloin allekirjoittaja sai DocuSealin mukaan allekirjoituksen valmiiksi, DocuSealin kirjoittamassa muodossa"
+
+[labels.fi.model.sign_docuseal_event.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."

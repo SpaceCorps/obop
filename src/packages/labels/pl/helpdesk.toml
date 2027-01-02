@@ -39,6 +39,10 @@ name = "Zgłoszenie"
 plural = "Zgłoszenia"
 description = "Zgłoszenie klienta do pomocy technicznej"
 
+[labels.pl.model.helpdesk_ticket.field.open_to_all]
+label = "Dostęp dla wszystkich"
+description = "Czy każdy z odpowiednią rolą w aplikacji ma dostęp do tego wpisu?"
+
 [labels.pl.model.helpdesk_ticket.guard]
 message = "Zamkniętego zgłoszenia nie można zmienić. Otwórz nowe zgłoszenie, jeśli problem powróci."
 

@@ -8,6 +8,9 @@ license.workspace = true
 repository.workspace = true
 
 [dependencies]
+obop-outbound.workspace = true
+obop-connector-core.workspace = true
+serde = { version = "1", features = ["derive"] }
 obop-pkg-catalog.workspace = true
 obop-pkg-manifest.workspace = true
 obop-types.workspace = true
@@ -19,7 +22,7 @@ toml = "1"
 serde_json = "1"
 
 [dev-dependencies]
-serde = { version = "1", features = ["derive"] }
+obop-outbound = { workspace = true, features = ["test-support"] }
 obop-storage = { workspace = true, features = ["test-support"] }
 
 [lints]

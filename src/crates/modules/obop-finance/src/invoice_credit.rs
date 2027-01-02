@@ -192,12 +192,14 @@ fn takes_back(b: &dyn Backend, credit: &str, mid: &str) -> Result<bool, String> 
     Ok(false)
 }
 
-/// The number of an invoice as a message names it (its id while it has none).
+/// Ledger messages may name posted invoices. Never identify a private draft
+/// by its id (or a number assigned by an import) in an accounting refusal.
 fn number_of(b: &dyn Backend, id: &str) -> Result<String, String> {
-    let n = get(b, "invoice", id)?
+    Ok(get(b, "invoice", id)?
+        .filter(|f| text(f, "state") == "posted")
         .map(|f| text(&f, "number"))
-        .unwrap_or_default();
-    Ok(if n.is_empty() { id.to_string() } else { n })
+        .filter(|n| !n.is_empty())
+        .unwrap_or_else(|| "[unavailable]".to_string()))
 }
 
 /// Build the plan. Reads only; every refusal is in words.
@@ -216,10 +218,12 @@ pub fn plan(env: Env<'_>, p: &Principal, i: &Input) -> Result<Planned, String> {
     if i.invoice.is_empty() {
         return Err("invoice is required (its id or number)".into());
     }
+    let actor = Actor::of(p);
     let invoices = list("invoice")?;
     let hits: Vec<_> = invoices
         .iter()
         .filter(|(id, f)| *id == i.invoice || text(f, "number") == i.invoice)
+        .filter(|(id, _)| env.d.record_visible(env.store, &actor, "invoice", id))
         .collect();
     let (iid, inv) = match hits.as_slice() {
         [(id, f)] => (id.clone(), f.clone()),
@@ -669,12 +673,13 @@ fn line_create(b: &dyn Backend, _: &str, x: &Args) -> Result<(), String> {
     }
 }
 
-fn line_change(b: &dyn Backend, x: &Args) -> Result<bool, String> {
+fn on_credit(b: &dyn Backend, x: &Args) -> Result<bool, String> {
     let Some(line) = get(b, "invoice_line", &given(x, "id"))? else {
         return Ok(false);
     };
-    Ok(draft_note(b, &text(&line, "invoice_id"))?.is_some()
-        || draft_note(b, &given(x, "invoice_id"))?.is_some())
+    // Only the stored parent matters for deletion. Never consult another draft
+    // named in a stray invoice_id on a delete request.
+    Ok(draft_note(b, &text(&line, "invoice_id"))?.is_some())
 }
 
 fn line_update(b: &dyn Backend, _: &str, x: &Args) -> Result<(), String> {
@@ -682,14 +687,14 @@ fn line_update(b: &dyn Backend, _: &str, x: &Args) -> Result<(), String> {
     let changes = ["invoice_id", "product_id", "quantity", "unit_price_minor"]
         .iter()
         .any(|k| differs(x, &stored, k));
-    match changes && line_change(b, x)? {
+    match changes && (on_credit(b, x)? || draft_note(b, &given(x, "invoice_id"))?.is_some()) {
         true => Err(LINES_FIXED.into()),
         false => Ok(()),
     }
 }
 
 fn line_delete(b: &dyn Backend, _: &str, x: &Args) -> Result<(), String> {
-    match line_change(b, x)? {
+    match on_credit(b, x)? {
         true => Err(LINES_FIXED.into()),
         false => Ok(()),
     }
@@ -714,6 +719,14 @@ fn cancel_note(
     run: &dyn Fn(&Value) -> Result<Value, String>,
 ) -> Result<Value, String> {
     let id = map_of(input).map(|x| given(x, "id")).unwrap_or_default();
+    // The linked journal entry can change before the generated cancel runs.
+    // Check access first, even on an implicit cancellation through update.
+    if !env
+        .d
+        .record_visible(env.store, &Actor::of(p), "invoice", &id)
+    {
+        return Err(obop_commands::errors::no_record("invoice", &id));
+    }
     let b = env.store.backend();
     let Some((lid, link)) = draft_note(&*b, &id)? else {
         return run(input);
@@ -931,8 +944,17 @@ fn tie(d: &Arc<Dispatcher>, store: &Store) {
             "invoicing",
             command,
             true,
-            Box::new(move |_, input| {
+            Box::new(move |p, input| {
                 if let (Some(x), Some(d)) = (map_of(input), dw.upgrade()) {
+                    // Let the ordinary reference check answer for missing and hidden
+                    // parents alike. The credit-note guard would reveal their kind.
+                    let parent = given(x, "invoice_id");
+                    if matches!(command, "invoice_line.create" | "invoice_line.update")
+                        && !parent.is_empty()
+                        && !d.record_visible(&st, &Actor::of(p), "invoice", &parent)
+                    {
+                        return Ok(Verdict::default());
+                    }
                     check(&*st.backend(), &d.currency(), x)?;
                 }
                 Ok(Verdict::default())
@@ -940,13 +962,16 @@ fn tie(d: &Arc<Dispatcher>, store: &Store) {
         );
     }
     // Ahead of the generated guard, which would name the lines the note cannot lose.
-    let st = store.clone();
+    let (st, dw) = (store.clone(), Arc::downgrade(d));
     d.prepend_guard(
         "invoicing",
         "invoice.delete",
         true,
-        Box::new(move |_, input| {
-            if let Some(x) = map_of(input) {
+        Box::new(move |p, input| {
+            if let Some(x) = map_of(input)
+                && let Some(d) = dw.upgrade()
+                && d.record_visible(&st, &Actor::of(p), "invoice", &given(x, "id"))
+            {
                 note_delete(&*st.backend(), x)?;
             }
             Ok(Verdict::default())

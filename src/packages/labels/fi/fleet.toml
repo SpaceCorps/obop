@@ -61,6 +61,10 @@ in_service = "Käytössä"
 maintenance = "Huollossa"
 retired = "Poistettu käytöstä"
 
+[labels.fi.model.fleet_vehicle.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
+
 [labels.fi.model.fleet_vehicle.action.dispatch]
 label = "Ota käyttöön"
 description = "Ota vapaana oleva ajoneuvo käyttöön"
@@ -105,6 +109,10 @@ description = "Kuljettajan tila: aktiivinen, poissa ajosta"
 [labels.fi.model.fleet_vehicle_driver.field.state.options]
 active = "Aktiivinen"
 suspended = "Poissa ajosta"
+
+[labels.fi.model.fleet_vehicle_driver.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
 
 [labels.fi.model.fleet_vehicle_driver.action.suspend]
 label = "Siirrä pois ajosta"

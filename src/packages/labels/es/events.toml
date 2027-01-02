@@ -40,6 +40,14 @@ name = "Evento"
 plural = "Eventos"
 description = "Un evento: un concierto, una charla, una conferencia o cualquier otro encuentro con un nombre, una hora, un programa y una lista de asistentes."
 
+[labels.es.model.events_event.field.owner]
+label = "Responsable"
+description = "Nombre de usuario de la persona responsable. Por defecto, se asigna a quien crea el registro. Los responsables de gestión pueden reasignarlo."
+
+[labels.es.model.events_event.field.members]
+label = "Miembros"
+description = "Nombres de usuario de las personas que trabajan en este registro, separados por comas"
+
 [labels.es.model.events_event.guard]
 message = "Un evento finalizado o cancelado no se puede modificar."
 

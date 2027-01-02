@@ -1,0 +1,73 @@
+[labels.fi.module]
+name = "Kalenteri"
+description = "Oma aikataulu, tiimin saatavuus ja kokousehdotukset."
+summary = "Suunnittele kokouksia ja etsi vapaita aikoja"
+
+[labels.fi.model.calendar]
+name = "Kalenteri"
+plural = "Kalenterit"
+description = "Oma kalenteri ja jaettu saatavuus"
+
+[labels.fi.model.calendar.field.profile]
+label = "Profiili"
+description = "Työaika, aikavyöhyke ja jakaminen"
+
+[labels.fi.model.calendar.field.directory]
+label = "Hakemisto"
+description = "Saatavuutensa jakavat henkilöt"
+
+[labels.fi.model.calendar.field.people]
+label = "Osallistujat"
+description = "Muiden osallistujien tilinimet"
+
+[labels.fi.model.calendar.field.day]
+label = "Ensimmäinen päivä"
+description = "Ensimmäinen paikallinen päivä muodossa VVVV-KK-PP"
+
+[labels.fi.model.calendar.field.duration]
+label = "Kesto"
+description = "Kokouksen kesto minuutteina"
+
+[labels.fi.model.calendar.field.start]
+label = "Alku"
+description = "Alkuaika Unix-sekunteina"
+
+[labels.fi.model.calendar.field.title]
+label = "Otsikko"
+description = "Kokouksen otsikko"
+
+[labels.fi.model.calendar.field.agenda]
+label = "Ohjelma"
+description = "Omat tapahtumat ja jaetut varaukset"
+
+[labels.fi.model.calendar.field.slots]
+label = "Vapaat ajat"
+description = "Vapaat alkuajat Unix-sekunteina"
+
+[labels.fi.model.calendar.field.unavailable]
+label = "Ei voitu tarkistaa"
+description = "Kalenterit, joita ei voitu tarkistaa"
+
+[labels.fi.model.calendar.field.account]
+label = "Tili"
+description = "Tilin nimi"
+
+[labels.fi.model.calendar.action.settings]
+label = "Asetukset"
+description = "Näytä oma profiili ja saatavuutensa jakavat henkilöt"
+
+[labels.fi.model.calendar.action.configure]
+label = "Määritä"
+description = "Aseta aikavyöhyke, työaika minuutteina keskiyöstä ja jakaminen Google mukaan lukien"
+
+[labels.fi.model.calendar.action.week]
+label = "Viikko"
+description = "Näytä seitsemän päivää ja kestoon sekä osallistujille sopivat ajat"
+
+[labels.fi.model.calendar.action.book]
+label = "Varaa"
+description = "Tarkista kaikki kalenterit uudelleen ja varaa kokous"
+
+[labels.fi.model.calendar.action.cancel]
+label = "Peru"
+description = "Peru kokoukseni tunnisteella"

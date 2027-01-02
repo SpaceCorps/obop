@@ -1,6 +1,6 @@
 [module]
 id = "email_marketing"
-version = "0.4.0"
+version = "0.4.1"
 name = "Email Marketing"
 description = "Mailing lists, the contacts on them with their consent status and date, and campaigns with a draft, scheduled, sent flow. No email is sent: marking a campaign sent only records it as sent, and it needs a human approval from a manager; agents may only propose it. Campaign statistics are numbers entered or imported, not computed. Contacts are personal data: keep consent_status and consent_date accurate and never mail a contact that is not opted_in."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["email", "campaigns", "newsletters", "consent"]
 categories = ["marketing"]
 maturity = "beta"
 requires_core = "^0.2.2"
-changelog = "Refused since 0.4.0: an email address that is not one, the same address twice on a list (where a list already has one twice, remove one entry before editing the other), a campaign scheduled without a day, a sender address or content, and a count below zero or above the number sent. 0.4.0: a mailing list entry can name a contact record, whose name and email address are copied in. 0.3.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Campaigns. Send and Send now read Mark as sent and show as one entry that asks first, because no email is sent; marking a campaign sent dates it today. A sent or cancelled campaign can no longer be changed except for its statistics, which show once it is sent. A new contact starts with consent pending."
+changelog = "Refused since 0.4.0: an email address that is not one, the same address twice on a list (where a list already has one twice, remove one entry before editing the other), a campaign scheduled without a day, a sender address or content, and a count below zero or above the number sent. 0.4.0: a mailing list entry can name a contact record, whose name and email address are copied in. 0.3.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.3.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on Campaigns. Send and Send now read Mark as sent and show as one entry that asks first, because no email is sent; marking a campaign sent dates it today. A sent or cancelled campaign can no longer be changed except for its statistics, which show once it is sent. A new contact starts with consent pending. 0.4.1: Managers can see all records. Assign owner logins to existing records before ordinary users can see them. Add team logins to members to share a record and its children."
 home = "email_marketing_campaign"
 
 [module.dependencies]
@@ -23,6 +23,11 @@ name = "email_marketing_list"
 description = "A mailing list contacts can belong to"
 read_group = "email_marketing.user"
 write_group = "email_marketing.manager"
+
+  [model.access]
+  own = "owner"
+  see_all_group = "email_marketing.manager"
+  shared_with = "members"
 
   [model.ui]
   title = "{name}"
@@ -36,6 +41,19 @@ write_group = "email_marketing.manager"
   model = "email_marketing_contact"
   via = "list_id"
   shape = "list"
+
+  [[model.field]]
+  name = "owner"
+  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  class = "internal"
+  personal_data = true
+  default = "$user"
+
+  [[model.field]]
+  name = "members"
+  description = "Logins of people working on this record, separated by commas"
+  class = "internal"
+  personal_data = true
 
   [[model.field]]
   name = "name"
@@ -62,6 +80,9 @@ name = "email_marketing_contact"
 description = "A person on a mailing list"
 read_group = "email_marketing.user"
 write_group = "email_marketing.user"
+
+  [model.access]
+  via = "list_id"
 
   [model.ui]
   title = "{name} | {email}"
@@ -143,6 +164,9 @@ name = "email_marketing_campaign"
 description = "One mailing to a list"
 read_group = "email_marketing.user"
 write_group = "email_marketing.user"
+
+  [model.access]
+  via = "list_id"
 
   [model.ui]
   title = "{name}"

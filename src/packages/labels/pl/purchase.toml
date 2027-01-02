@@ -37,6 +37,10 @@ name = "Zamówienie zakupu"
 plural = "Zamówienia zakupu"
 description = "Zamówienie u dostawcy na dostawę towarów lub usług"
 
+[labels.pl.model.purchase_order.field.owner]
+label = "Osoba odpowiedzialna"
+description = "Nazwa użytkownika osoby odpowiedzialnej. Domyślnie jest to osoba, która utworzyła wpis. Kierownicy mogą przypisać wpis innej osobie."
+
 [labels.pl.model.purchase_order.guard]
 message = "Potwierdzonego, przyjętego lub anulowanego zamówienia nie można zmienić, z wyjątkiem notatek, oczekiwanej daty i lokalizacji przyjęcia."
 

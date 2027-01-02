@@ -229,7 +229,7 @@ export const fr: Messages = {
     openPoints: [
       {
         title: "Essayer en ligne",
-        body: "Essayez obop gratuitement sur un serveur de SpaceCorps : une instance d’essai sans carte bancaire, supprimée à la fin de l’essai. Elle sert à essayer obop, pas à stocker de vraies données. Un hébergement payant sur des serveurs dédiés est prévu, mais pas encore proposé.",
+        body: "Essayez obop gratuitement sur un serveur de SpaceCorps : une instance d’essai sans carte bancaire, supprimée à la fin de l’essai. Elle sert à essayer obop, pas à stocker de vraies données. Un hébergement payant sur des machines virtuelles partagées et dédiées est prévu, mais pas encore proposé.",
       },
       {
         title: "Auto-hébergé",
@@ -241,9 +241,9 @@ export const fr: Messages = {
       },
     ],
     pricingTitle: "Utilisation gratuite. Hébergement prévu.",
-    pricingSub: `obop est gratuit et open source : exploitez-le vous-même sur votre propre serveur. Si vous préférez ne pas le faire, un hébergement dédié est prévu à partir de ${eur(HOSTING.servers[0].eur)} par mois. Rien n’est facturé aujourd’hui.`,
+    pricingSub: `Tarifs mensuels prévus à partir de ${eur(HOSTING.servers[0].sharedEur)} sur une machine virtuelle partagée et de ${eur(HOSTING.servers[0].eur)} sur une machine dédiée.`,
     pricingFine:
-      "Prix prévus par serveur et par mois, hors TVA. L’hébergement n’est pas encore proposé ni facturé.",
+      "Prix prévus par instance et par mois, hors TVA. L’hébergement n’est pas encore proposé ni facturé.",
     pricingCta: "Voir les prix d’hébergement prévus",
     faqTitle: "Questions",
     faq: [
@@ -257,7 +257,7 @@ export const fr: Messages = {
       },
       {
         q: "Combien cela coûte-t-il ?",
-        a: `obop est gratuit, y compris si vous l’hébergez vous-même. Un hébergement sur un serveur dédié pour vous seul est prévu à partir de ${eur(HOSTING.servers[0].eur)} par mois, plus ${eur(HOSTING.extraStorage.eur)} par tranche supplémentaire de ${HOSTING.extraStorage.blockGb} Go de stockage, mais il n’est pas encore proposé ni facturé et les prix peuvent changer.`,
+        a: `Les deux formules incluent obop et PostgreSQL. Tarifs mensuels prévus à partir de ${eur(HOSTING.servers[0].sharedEur)} sur une machine virtuelle partagée et de ${eur(HOSTING.servers[0].eur)} sur une machine dédiée. Chaque formule comprend ${HOSTING.servers[0].storageGb} Go de stockage NVMe. Chaque tranche de ${HOSTING.extraStorage.blockGb} Go supplémentaires coûte ${eur(HOSTING.extraStorage.eur)} par mois hors TVA.`,
       },
       {
         q: "Où sont stockées mes données ?",
@@ -300,9 +300,14 @@ export const fr: Messages = {
     ownGuide: "Configurer votre connexion IA",
     hosted: "Hébergement géré",
     hostedLead:
-      "Un serveur pour votre équipe, sans frais par utilisateur. Chaque offre inclut des jetons IA tous les mois sans supplément.",
+      "Chaque serveur inclut des crédits IA mensuels partagés par toute l’équipe. Aucun frais par utilisateur. Prix hors taxes.",
+    sharedVm: "Machine virtuelle partagée",
+    dedicatedVm: "Machine virtuelle dédiée",
+    vmGuide:
+      "Sur une machine partagée, votre instance obop fonctionne aux côtés de celles d’autres entreprises. Une machine dédiée est réservée à votre entreprise.",
     serverTitle: "Comparer les tarifs mensuels",
-    guidance: "Un seul prix mensuel pour toute l’équipe. Aucun frais par membre ou par visiteur.",
+    guidance:
+      "Chaque serveur inclut des crédits IA mensuels partagés par toute l’équipe. Aucun frais par utilisateur. Prix hors taxes.",
     staff: "Membres de l’équipe",
     clients: "Clients ou visiteurs par mois",
     visitorsHint:
@@ -317,9 +322,9 @@ export const fr: Messages = {
     regular: "Régulier",
     daily: "Quotidien",
     usage:
-      "Nous estimons la consommation mensuelle par personne à 1 jeton obop pour un usage occasionnel, 2 pour un usage régulier et 5 pour un usage quotidien. Elle varie selon la tâche.",
+      "Nous comptons 1 crédit par personne et par mois pour un usage occasionnel, 2 pour un usage régulier et 5 pour un usage quotidien. Le coût dépend du modèle et de la tâche.",
     more: "utilisateurs de l’IA en plus",
-    details: "Détails du serveur et jetons IA",
+    details: "Détails du serveur et crédits IA",
     basis:
       "Chaque moyenne se base sur l’équipe indiquée. Les effectifs et le trafic sont des estimations pour une activité stable. Les pics peuvent demander plus de capacité.",
     invalid: "Saisissez des nombres entiers, avec au moins une personne et zéro visiteur ou plus.",
@@ -330,19 +335,20 @@ export const fr: Messages = {
     enough: "Assez pour toute l’équipe à ce rythme.",
     shortfall: "Besoin supplémentaire si tout le monde utilise l’IA à ce rythme",
     recommended: "Recommandé",
-    tokens: "Jetons IA",
-    includedTokens: "Jetons IA inclus",
+    tokens: "Crédits IA",
+    includedTokens: "Crédits inclus",
     monthly: "Par mois",
-    aiTitle: "Besoin de plus d’IA ?",
+    aiTitle: "Packs de crédits IA",
     optional: "Facultatif",
     aiLead:
-      "Les options augmentent le volume mensuel partagé. Les exemples tiennent compte de la fréquence choisie.",
+      "Sélectionnez des packs pour estimer le montant d’un achat ponctuel en USD. Prix hors taxes.",
     estimate: "Estimation mensuelle",
-    extra: "Jetons en plus",
-    total: "Total de jetons IA",
-    enterprise: "Entreprise",
+    extra: "Crédits en plus",
+    total: "Total des crédits IA",
+    enterprise: "Business",
+    oneTime: "Achat ponctuel",
     custom:
-      "Tarif sur mesure pour les équipes ayant besoin de plus de capacité ou d’un volume de jetons personnalisé.",
+      "Ajoutez un contrat sur mesure à toute offre Team. Installation, dépannage et développement de modules sur mesure à 200 USD par heure hors taxes.",
     selfHostTitle: "Auto-hébergement gratuit",
     unit: "Go",
     plans: hostedPlans({
@@ -371,18 +377,18 @@ export const fr: Messages = {
       ],
     }),
     plannedBadge: "Prévu, pas encore proposé ni facturé",
-    note: `Prix prévus en euros par serveur et par mois, hors TVA. Stockage NVMe supplémentaire : ${eur(HOSTING.extraStorage.eur)} par tranche de ${HOSTING.extraStorage.blockGb} Go et par mois. Ce sont des prévisions, ni une offre ni un contrat.`,
+    note: `Chaque formule comprend ${HOSTING.servers[0].storageGb} Go de stockage NVMe. Chaque tranche de ${HOSTING.extraStorage.blockGb} Go supplémentaires coûte ${eur(HOSTING.extraStorage.eur)} par mois hors TVA.`,
     selfHostBody:
       "obop n’a pas d’édition payante ni de fonctions réservées : chaque application, l’API REST, MCP et la ligne de commande sont dans la version gratuite AGPL-3.0-only. Vous l’exploitez vous-même avec SQLite ou PostgreSQL.",
     faqTitle: "Questions sur les tarifs",
     faq: [
       {
         q: "Que comprend chaque serveur ?",
-        a: `Votre serveur dédié héberge obop et PostgreSQL. Chaque taille inclut ${HOSTING.servers[0].storageGb} Go de stockage NVMe, toutes les applications et des jetons mensuels. Aucun frais par utilisateur.`,
+        a: `Les deux formules incluent obop et PostgreSQL. Chaque taille inclut ${HOSTING.servers[0].storageGb} Go de stockage NVMe, toutes les applications et des crédits IA mensuels. Aucun frais par utilisateur.`,
       },
       {
-        q: "Comment fonctionnent les jetons IA ?",
-        a: "Votre équipe partage les jetons du serveur. Un abonnement facultatif en ajoute chaque mois. Ces volumes sont indicatifs et peuvent changer avant le lancement.",
+        q: "Comment fonctionnent les crédits IA ?",
+        a: "Chaque dollar de frais d’API du modèle consomme 2 crédits. Le solde mensuel partagé est réinitialisé au renouvellement. Les crédits achetés sont conservés.",
       },
     ],
     cta: "Héberger obop vous-même",

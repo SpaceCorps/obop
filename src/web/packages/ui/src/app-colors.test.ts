@@ -21,7 +21,7 @@ describe("every app that ships", () => {
     .filter((f) => f.endsWith(".toml"))
     .map((f) => f.slice(0, -5));
   const builtIn = ["base", "product", "crm", "sales", "invoicing", "connectors", "mileage"];
-  const native = ["platform", "files", "jobs", "mail", "ai"];
+  const native = ["platform", "files", "jobs", "mail", "ai", "calendar"];
 
   it("has a glyph of its own or of the app it extends, not the generic one (U054)", () => {
     expect(packages.length).toBeGreaterThan(20);

@@ -183,20 +183,18 @@ const ownership = [
         </div>
         <div class="hosted">
           <h3>{{ locale === "en" ? "Hosted for you, planned" : m.home.pricingTitle }}</h3>
-          <p>
-            {{
-              locale === "en"
-                ? "A dedicated server for one business. Hosting is planned."
-                : m.home.pricingSub
-            }}
-          </p>
+          <p>{{ m.home.pricingSub }}</p>
           <dl>
-            <div v-for="(server, i) in servers(m).slice(0, 3)" :key="server.team">
+            <div v-for="server in servers(m)" :key="server.name">
               <dt>
-                <span>{{ m.pricing.team }} · {{ server.team }}</span>
-                <small>{{ m.pricing.traffic }} · {{ server.traffic }}</small>
+                <span>{{ server.name }}</span>
+                <small>{{ server.credits }} {{ m.pricing.tokens }}</small>
               </dt>
-              <dd>{{ server.price }}{{ m.pricing.plans[i + 1]?.period }}</dd>
+              <dd>
+                <span v-for="offer in server.offers" :key="offer.kind">
+                  {{ offer.label }} <strong>{{ offer.price }}</strong>
+                </span>
+              </dd>
             </div>
           </dl>
           <p class="model-note">{{ m.home.pricingFine }}</p>

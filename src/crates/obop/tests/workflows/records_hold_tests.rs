@@ -82,7 +82,12 @@ fn act(app: &App, p: &Principal, cmd: &str, rec: &str) -> J {
 #[test]
 fn a_submitted_time_entry_is_fixed_and_an_approved_one_is_reopened_by_a_manager() {
     let app = app_with(&["projects", "timesheets"]);
-    let project = create(&app, &admin(), "projects_project", json!({"name": "Web"}));
+    let project = create(
+        &app,
+        &admin(),
+        "projects_project",
+        json!({"name": "Web","members":"bob,kim"}),
+    );
     let task = create(
         &app,
         &admin(),
@@ -258,7 +263,7 @@ fn an_order_follows_a_bill_of_materials_of_its_own_product_in_whole_positive_num
         &app,
         &root,
         "manufacturing_order",
-        json!({"bom_id": of_chair, "quantity": 5}),
+        json!({"bom_id": of_chair, "quantity": 5,"owner":"mia"}),
     );
 
     // Another product's bill would leave an order that makes chairs from a table's parts.

@@ -40,6 +40,14 @@ name = "Tapahtuma"
 plural = "Tapahtumat"
 description = "Tapahtuma: konsertti, luento, konferenssi tai muu tilaisuus, jolla on nimi, aika, ohjelma ja osallistujaluettelo."
 
+[labels.fi.model.events_event.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
+
+[labels.fi.model.events_event.field.members]
+label = "Jäsenet"
+description = "Tietuetta käsittelevien henkilöiden käyttäjätunnukset pilkuilla erotettuina"
+
 [labels.fi.model.events_event.guard]
 message = "Pidettyä tai peruutettua tapahtumaa ei voi muuttaa."
 

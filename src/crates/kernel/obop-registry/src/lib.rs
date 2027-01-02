@@ -568,8 +568,8 @@ impl ModelDef {
     }
 
     /// Whether the platform keeps the change history of this model and so offers the generated
-    /// command `history`: the command layer has switched it on (`ext.history.enabled`; none does
-    /// yet), the package did not turn it off, and the model has no action of its own called
+    /// command `history`: the command layer has switched it on (`ext.history.enabled`),
+    /// the package did not turn it off, and the model has no action of its own called
     /// `history` (a package installed before the name was taken keeps its action, and so has no
     /// generated command of that name).
     pub fn history_on(&self) -> bool {
@@ -711,7 +711,7 @@ pub const RESERVED_MODELS: [&str; 5] = [
 /// some of these tables. Neither sees a name built at run time, and N17 lists the other gaps.
 /// (`obop_record` and `obop_record_change` are the SQL tables of the SQLite and PostgreSQL stores:
 /// not models, listed because the name is the program's.)
-pub const INTERNAL_TABLES: [&str; 70] = [
+pub const INTERNAL_TABLES: [&str; 72] = [
     "auth_external",
     "auth_mfa_token",
     "auth_passkey",
@@ -724,6 +724,8 @@ pub const INTERNAL_TABLES: [&str; 70] = [
     "auth_user",
     "bank_matching",
     "bulk_idempotency",
+    "calendar_meeting",
+    "calendar_preferences",
     "community_audit",
     "community_category",
     "community_member",
@@ -894,6 +896,8 @@ pub const MATURITIES: [&str; 3] = ["stable", "beta", "experimental"];
 /// "not declared".
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ModuleMeta {
+    /// Public release notes of this version, displayed alongside the module summary.
+    pub changelog: String,
     /// Semantic version. Built-in modules version with the core.
     pub version: String,
     /// One line for the card, at most 140 characters.
@@ -963,6 +967,7 @@ impl ModuleMeta {
         let (major, minor) = (parts.next().unwrap_or("0"), parts.next().unwrap_or("0"));
         Self {
             version: v.to_string(),
+            changelog: String::new(),
             summary: summary.to_string(),
             author: "SpaceCorps".into(),
             authors: Vec::new(),

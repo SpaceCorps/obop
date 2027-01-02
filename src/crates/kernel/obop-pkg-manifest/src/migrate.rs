@@ -851,6 +851,9 @@ pub fn count_stored_breaches(
 pub struct DataPlan {
     pub changes: Vec<Change>,
     pub steps: Vec<Step>,
+    /// Complete rename steps for the upload editor. No step runs until the
+    /// administrator adds it to the manifest and confirms a fresh plan.
+    pub suggested_migrations: Vec<String>,
     /// Breaking changes no step resolves, in words.
     pub blockers: Vec<String>,
     pub warnings: Vec<String>,
@@ -871,6 +874,7 @@ pub fn plan_data(old: &Manifest, new: &Manifest, count: &dyn Fn(&str) -> usize) 
     let from = old.semver();
     let steps = steps_for(new, &from);
     let mut changes = diff(old, new);
+    let mut suggested_migrations = Vec::new();
     let mut blockers = Vec::new();
     let mut warnings = Vec::new();
     for c in &mut changes {
@@ -881,6 +885,42 @@ pub fn plan_data(old: &Manifest, new: &Manifest, count: &dyn Fn(&str) -> usize) 
         // A model with no records has nothing a change could leave invalid.
         if count(&c.model) == 0 {
             c.resolved_by = Some(format!("no {} records exist yet", c.model));
+            continue;
+        }
+        if c.kind == "field_removed" && obop_registry::RESERVED_FIELDS.contains(&field.as_str()) {
+            // These names become system fields on the first write after upgrade.
+            // A confirmed drop would discard the package's original value.
+            let rename = steps
+                .iter()
+                .find(|s| s.model == c.model && s.field == field && s.op == "rename_field");
+            if let Some(step) = rename {
+                c.resolved_by = Some(step.summary());
+            } else {
+                let base = obop_registry::rename_hint(&field);
+                let mut to = base.to_owned();
+                for i in 2.. {
+                    if field_of(old, &c.model, &to).is_none() {
+                        break;
+                    }
+                    to = format!("{base}_{i}");
+                }
+                let toml = format!(
+                    "[[migration]]\nfrom = \"={}\"\nop = \"rename_field\"\nmodel = \"{}\"\nfield = \"{field}\"\nto = \"{to}\"",
+                    old.module.version, c.model
+                );
+                let advice = if field_of(new, &c.model, &to).is_some() {
+                    suggested_migrations.push(toml.clone());
+                    format!("Move the values of {}.{field} to `{to}`", c.model)
+                } else {
+                    format!(
+                        "Rename {}.{field} to `{to}` in the model and its references",
+                        c.model
+                    )
+                };
+                blockers.push(format!(
+                    "{advice}. Preserve the existing values with this step:\n{toml}"
+                ));
+            }
             continue;
         }
         let resolver: Option<&Step> = match c.kind {
@@ -944,6 +984,10 @@ pub fn plan_data(old: &Manifest, new: &Manifest, count: &dyn Fn(&str) -> usize) 
     // Steps that do not match anything in the old version are harmless but worth a word.
     for s in &steps {
         let old_has = field_of(old, &s.model, &s.field).is_some();
+        if !old_has && obop_registry::RESERVED_FIELDS.contains(&s.field.as_str()) {
+            blockers.push(format!("migration: {}.{} belongs to the platform in version {}. Restrict the migration to the old versions that declared this field", s.model, s.field, old.module.version));
+            continue;
+        }
         match s.op.as_str() {
             "rename_field" | "drop_field" if !old_has => warnings.push(format!(
                 "migration: {} has no field {} in version {}; the step does nothing",
@@ -980,6 +1024,7 @@ pub fn plan_data(old: &Manifest, new: &Manifest, count: &dyn Fn(&str) -> usize) 
     DataPlan {
         changes,
         steps,
+        suggested_migrations,
         blockers,
         warnings,
     }
@@ -1191,7 +1236,24 @@ pub fn build_ops(backend: &dyn Backend, steps: &[Step]) -> Result<Vec<Op>, Strin
             match s.op.as_str() {
                 "rename_field" => {
                     let to = s.to.as_deref().ok_or("rename_field without a target")?;
+                    if obop_registry::RESERVED_FIELDS.contains(&to) {
+                        // The inverse of a legacy rename runs after the old model has
+                        // been registered without tracking. Replace the platform stamp,
+                        // even when the business field is empty.
+                        let v = e.cur.get(&s.field).cloned().unwrap_or(J::Null);
+                        set(e, to, v);
+                        set(e, &s.field, J::Null);
+                        continue;
+                    }
                     if let Some(v) = e.cur.get(&s.field).cloned().filter(|v| !v.is_null()) {
+                        if obop_registry::RESERVED_FIELDS.contains(&s.field.as_str())
+                            && !is_empty(e.cur.get(to))
+                        {
+                            return Err(format!(
+                                "{} {}: cannot move {} into occupied field {to}",
+                                s.model, rec_id, s.field
+                            ));
+                        }
                         // Into a decimal or datetime field a value goes in its canonical text.
                         if let Some(n) = series.zip(v.as_str()).and_then(|(f, t)| number_in(f, t)) {
                             highest = highest.max(n);

@@ -85,6 +85,10 @@ name = "Movimiento"
 plural = "Movimientos de stock"
 description = "Un movimiento de un producto entre ubicaciones, o hacia dentro o fuera de la empresa"
 
+[labels.es.model.inventory_move.field.owner]
+label = "Responsable"
+description = "Nombre de usuario de la persona responsable. Por defecto, se asigna a quien crea el registro. Los responsables de gestión pueden reasignarlo."
+
 [labels.es.model.inventory_move.guard]
 message = "Un movimiento hecho o cancelado no se puede modificar. Crea un movimiento nuevo para corregir el stock."
 

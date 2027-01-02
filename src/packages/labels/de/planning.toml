@@ -79,6 +79,14 @@ open = "Nicht veröffentlicht"
 published = "Veröffentlicht"
 confirmed = "Bestätigt"
 
+[labels.de.model.planning_shift.field.owner]
+label = "Verantwortliche Person"
+description = "Zuständig ist die zugeordnete Arbeitskraft, sofern sie verknüpft ist. Andernfalls gilt der Benutzername der Person, die den Eintrag angelegt hat."
+
+[labels.de.model.planning_shift.field.open_to_all]
+label = "Für alle zugänglich"
+description = "Dürfen alle mit der entsprechenden App-Rolle auf diesen Eintrag zugreifen?"
+
 [labels.de.model.planning_shift.action.publish]
 label = "Veröffentlichen"
 description = "Die Schicht dem zugewiesenen Mitarbeiter bekannt geben, bei einer offenen Schicht allen"

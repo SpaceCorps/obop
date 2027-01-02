@@ -7,6 +7,10 @@ name = "Myyntilasku"
 plural = "Myyntilaskut"
 description = "Asiakkaalle osoitettu lasku; mikään toiminto ei palauta kirjattua laskua luonnokseksi eikä peruuta sitä"
 
+[labels.fi.model.invoice.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
+
 [labels.fi.model.invoice.guard]
 message = "Kirjattua tai peruutettua laskua ei voi muuttaa."
 

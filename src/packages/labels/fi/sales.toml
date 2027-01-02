@@ -7,6 +7,10 @@ name = "Tarjous / tilaus"
 plural = "Tarjoukset ja tilaukset"
 description = "Asiakkaalle tehty tarjous tai vahvistettu tilaus"
 
+[labels.fi.model.sale_order.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
+
 [labels.fi.model.sale_order.guard]
 message = "Vahvistettua tilausta ei voi muuttaa. Korjaa se peruuttamalla tilaus."
 

@@ -42,6 +42,10 @@ name = "Abonnement"
 plural = "Abonnements"
 description = "Das laufende Abonnement eines Kunden zu einem Tarif"
 
+[labels.de.model.subscriptions_subscription.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
+
 [labels.de.model.subscriptions_subscription.guard]
 message = "Ein gekündigtes Abonnement kann nicht geändert werden. Schließen Sie stattdessen ein neues ab."
 

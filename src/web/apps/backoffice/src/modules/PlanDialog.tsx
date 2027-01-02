@@ -68,7 +68,7 @@ export function BlockerList({
         <li key={`${b.module}-${b.kind}-${i}`}>
           <strong>{blockerTitle(b.kind)}</strong>
           <span className="hint"> · {nameOf(b.module)}</span>
-          <p>{b.message}</p>
+          <p style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{b.message}</p>
         </li>
       ))}
     </ul>

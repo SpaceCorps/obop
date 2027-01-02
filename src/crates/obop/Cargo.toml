@@ -55,6 +55,8 @@ obop-connectors.workspace = true
 tokio = { version = "1.53", features = ["rt-multi-thread", "macros", "signal"] }
 serde_json = "1"
 sha2 = "0.11"
+base64 = "0.22"
+tar = { version = "0.4", default-features = false }
 # `obop upload --url`: the one command that is a client of a running instance.
 ureq = "3"
 
@@ -71,7 +73,6 @@ workspace = true
 obop-cli = { workspace = true, features = ["test-support"] }
 obop-import-oas = { workspace = true, features = ["test-support"] }
 obop-sie.workspace = true
-base64 = "0.22"
 uuid = { version = "1", features = ["v7"] }
 rusqlite = { version = "0.41", features = ["bundled"] }
 # This crate's own tests use the test kit, so that `cargo test` runs them without a flag.

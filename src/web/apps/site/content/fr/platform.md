@@ -44,14 +44,14 @@ Les changements d’état sont des actions nommées. Une action peut exiger un g
 
 Toutes appellent le même répartiteur : les contrôles des droits, le masquage et les approbations sont donc identiques.
 
-## Ce qu’elle n’est pas (encore)
+## Avant la mise en service
 
-Sachez-le avant de vous engager :
+Vérifiez les droits, le stockage et les paramètres de votre installation.
 
-- Il n’y a pas de niveaux de code au-delà des paquets déclaratifs (ni composants WebAssembly ni applications distantes), donc un paquet d’application n’exécute aucun code qui lui soit propre et ne peut pas déclarer d’appels vers d’autres systèmes, mais il peut déclarer des totaux calculés et des actions qui modifient d’autres enregistrements de la même base de données.
-- Seules certaines applications (par exemple Notes de frais, Feuilles de temps, les demandes de congé de Ressources humaines, Documents et Tableaux de bord) limitent les enregistrements qu’une personne voit. CRM, Ventes et Facturation ne le font pas.
-- Le journal de sécurité enregistre par exemple les événements de compte, de connexion, de paramètres de sécurité, de modules et de signature, mais ce n’est pas un historique des modifications des enregistrements de l’entreprise.
-- La tâche d’export prévue pour les données de toute une entreprise n’est pas réalisée. Une liste s’exporte en CSV depuis l’application web (jusqu’à 20 000 enregistrements), et `obop backup --plain` écrit les enregistrements et les fichiers téléversés d’une base de données dans un fichier non chiffré (les valeurs de courte durée, comme les sessions, en sont exclues ; les secrets restent chiffrés, mais si vous n’avez pas défini `OBOP_SECRET_KEY`, la clé qu’obop a générée pour eux se trouve dans le fichier).
-- Un plan de contrôle n’active pas les sauvegardes planifiées des instances qu’il crée (si vous faites tourner une instance vous-même, vous pouvez les activer).
+- Un paquet peut vérifier un entier avec WebAssembly ou envoyer certains champs à une application distante par webhook HTTPS signé. L’opérateur doit autoriser chaque commande pour la version concernée. Les composants nécessitent un environnement isolé.
+- Dans CRM, Ventes et Facturation, les droits dépendent du propriétaire et du rôle de responsable. Les lignes suivent leur commande ou facture. Les répertoires et les livres comptables sont partagés selon les rôles. Attribuez les anciens enregistrements à la mise à jour.
+- L’historique indique qui a modifié quels champs et quand. Vous devez disposer de droits de lecture sur l’enregistrement et sur chaque champ au moment de la consultation. L’historique enregistre et affiche les anciennes et nouvelles valeurs uniquement pour les champs de type choix, oui/non ou entier qui sont stockés, sans données personnelles et de classe `none`. Pour les autres champs, seul le nom apparaît. Les agents ne voient aucune valeur dans l’historique. Les lectures ordinaires en sont exclues. Les événements de compte figurent dans le journal de sécurité.
+- Après une nouvelle connexion, le propriétaire disposant de `api.export_owner` peut exporter les enregistrements et les fichiers. Protégez l’archive. Chaque export CSV est limité à 20 000 lignes. Utilisez des sauvegardes chiffrées pour la restauration. Sans `OBOP_SECRET_KEY`, `obop backup --plain` peut inclure la clé générée.
+- Le plan de contrôle programme des sauvegardes quotidiennes lorsque l’opérateur définit `OBOP_INSTANCE_BACKUP_DIR`. Utilisez un stockage persistant, conservez les clés à part et testez la restauration.
 
 La [feuille de route](/roadmap/) indique ce qui est réalisé et ce qui ne l’est pas.

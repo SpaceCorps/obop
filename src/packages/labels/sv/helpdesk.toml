@@ -39,6 +39,10 @@ name = "Ärende"
 plural = "Ärenden"
 description = "En supportförfrågan från en kund"
 
+[labels.sv.model.helpdesk_ticket.field.open_to_all]
+label = "Öppen för alla"
+description = "Har alla med rätt roll i appen åtkomst till posten?"
+
 [labels.sv.model.helpdesk_ticket.guard]
 message = "Ett stängt ärende kan inte ändras. Öppna ett nytt ärende om problemet kommer tillbaka."
 

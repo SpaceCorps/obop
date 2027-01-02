@@ -1,6 +1,6 @@
 [module]
 id = "website"
-version = "0.6.0"
+version = "0.6.1"
 name = "Website"
 description = "Content for a public website: pages with a slug and a draft, published, archived flow, navigation menu items, blog posts with a byline and a publish date, translations of both, and the form submissions visitors send in. When the instance runs with the public site enabled it serves the published content to visitors as a server-rendered website with SEO and no login; only the fields marked public are ever visible to them. Publishing makes content public and needs a human approval, agents may only propose it. Senders are personal data and are never public."
 author = "SpaceCorps"
@@ -12,7 +12,7 @@ keywords = ["website", "cms", "blog", "seo"]
 categories = ["marketing"]
 maturity = "beta"
 requires_core = "^0.2.2"
-changelog = "0.6.0: a menu entry can be placed in the footer of every page instead of the menu at the top (empty keeps it in the menu), for pages such as the terms, the privacy policy and the right of withdrawal. 0.5.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.5.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on an overview; pages and posts link to where they are seen on the site, and their content is edited as Markdown. Publishing a page or a post dates it today when it has no date yet. The menu is shown as a tree, and the newest form submissions come first. An archived page or post can no longer be changed."
+changelog = "0.6.0: a menu entry can be placed in the footer of every page instead of the menu at the top (empty keeps it in the menu), for pages such as the terms, the privacy policy and the right of withdrawal. 0.5.2: the quick filters of the lists are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). 0.5.1: form sections, the questions before an action and the notes after it are translated into German, French, Polish, Finnish, Swedish and Spanish (machine-drafted). The app opens on an overview; pages and posts link to where they are seen on the site, and their content is edited as Markdown. Publishing a page or a post dates it today when it has no date yet. The menu is shown as a tree, and the newest form submissions come first. An archived page or post can no longer be changed. 0.6.1: Published pages and posts stay visible to all editors. Managers assign incoming form messages to a login."
 home = "overview"
 
 [[model]]
@@ -20,6 +20,11 @@ name = "website_page"
 description = "A page of the website"
 read_group = "website.user"
 write_group = "website.user"
+
+  [model.access]
+  own = "owner"
+  see_all_group = "website.manager"
+  public_field = "open_to_all"
 
   [model.ui]
   title = "{title}"
@@ -57,6 +62,22 @@ write_group = "website.user"
   gone_value = "archived"
   fields = ["title", "slug", "body", "seo_title", "seo_description", "published_on", "cover_image", "cover_alt"]
   order_by = "title"
+
+  [[model.field]]
+  name = "owner"
+  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  class = "internal"
+  personal_data = true
+  default = "$user"
+
+  [[model.field]]
+  name = "open_to_all"
+  description = "Whether everyone with the app role may access this record"
+  class = "none"
+  kind = "bool"
+  computed = 'state == "published"'
+    [model.field.ui]
+    hidden = true
 
   [[model.field]]
   name = "title"
@@ -227,6 +248,11 @@ description = "A blog post"
 read_group = "website.user"
 write_group = "website.user"
 
+  [model.access]
+  own = "owner"
+  see_all_group = "website.manager"
+  public_field = "open_to_all"
+
   [model.ui]
   title = "{title}"
   subtitle = "{byline}"
@@ -260,6 +286,22 @@ write_group = "website.user"
   fields = ["title", "slug", "byline", "summary", "body", "tags", "published_on", "cover_image", "cover_alt"]
   order_by = "published_on"
   order_dir = "desc"
+
+  [[model.field]]
+  name = "owner"
+  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  class = "internal"
+  personal_data = true
+  default = "$user"
+
+  [[model.field]]
+  name = "open_to_all"
+  description = "Whether everyone with the app role may access this record"
+  class = "none"
+  kind = "bool"
+  computed = 'state == "published"'
+    [model.field.ui]
+    hidden = true
 
   [[model.field]]
   name = "title"
@@ -372,6 +414,10 @@ description = "A message a visitor sent through a form on the site"
 read_group = "website.user"
 write_group = "website.user"
 
+  [model.access]
+  own = "owner"
+  see_all_group = "website.manager"
+
   [model.ui]
   title = "{sender_name} · {form_name} | {sender_email} · {form_name}"
   subtitle = "{submitted_on}"
@@ -390,6 +436,13 @@ write_group = "website.user"
   submit = true
   submit_fields = ["sender_name", "sender_email", "sender_phone", "message", "consent_given"]
   rate_limit_per_hour = 10
+
+  [[model.field]]
+  name = "owner"
+  description = "Login of the person responsible. Defaults to the creator. Managers can reassign it."
+  class = "internal"
+  personal_data = true
+  default = "$user"
 
   [[model.field]]
   name = "form_name"
@@ -481,6 +534,9 @@ description = "A page translated into another language; the public site shows it
 read_group = "website.user"
 write_group = "website.user"
 
+  [model.access]
+  via = "page_id"
+
   [model.ui]
   title = "{title}"
   subtitle = "{lang}"
@@ -545,6 +601,9 @@ name = "website_blog_post_translation"
 description = "A blog post translated into another language"
 read_group = "website.user"
 write_group = "website.user"
+
+  [model.access]
+  via = "post_id"
 
   [model.ui]
   title = "{title}"

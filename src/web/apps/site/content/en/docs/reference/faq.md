@@ -33,11 +33,11 @@ Open _Customize_, then _Modules_, then the _Marketplace_ tab, and install one. F
 
 ### Can I write my own app?
 
-Yes, as one text file. A package can declare computed totals, numbered fields and actions that change other records. There is no code tier yet, so it runs no code of its own and cannot declare calls to other systems. See the [module manifest reference](/docs/reference/module-manifest/).
+Yes, as one text file. A package can declare computed totals, numbered fields and actions that change other records. An operator can approve a specific command to run an integer check in an isolated WebAssembly component or send selected fields to a remote app in a signed HTTPS request. See the [module manifest reference](/docs/reference/module-manifest/).
 
 ### Can my app calculate totals?
 
-Yes, simple ones. A field can be computed from the record's own fields and its lines, for example `sum(lines.amount)` or `quantity * unit_price`, and cannot then be edited. Packages are declarative on purpose, so administrators can install them safely: the expression language is deliberately small and cannot call anything. CEL expressions and WebAssembly extensions are planned.
+Yes, simple ones. A field can be computed from the record's own fields and its lines, for example `sum(lines.amount)` or `quantity * unit_price`, and cannot then be edited. Computed fields use a small expression language without external calls. A WebAssembly check runs as a separate command with an explicit operator grant.
 
 ### What happens to my data if I uninstall an app?
 
@@ -75,11 +75,11 @@ Where you run obop: each instance keeps its records in its own database (SQLite 
 
 ### How do I back up?
 
-Run `obop backup --db URL --out DIR`: a consistent copy taken while the server runs, sealed (encrypted) when a key is set, which `obop restore` reads back; see the [CLI reference](/docs/reference/cli/) and [Self-hosting and operations](/docs/reference/self-hosting/). `OBOP_BACKUP_SCHEDULE` together with `OBOP_BACKUP_DIR` makes `obop serve` take backups on a timer. Point-in-time recovery is not run by obop; your database server needs its own for that. A control plane does not switch on scheduled backups of the instances it creates.
+Run `obop backup --db URL --out DIR`: a consistent copy taken while the server runs, sealed (encrypted) when a key is set, which `obop restore` reads back; see the [CLI reference](/docs/reference/cli/) and [Self-hosting and operations](/docs/reference/self-hosting/). `OBOP_BACKUP_SCHEDULE` together with `OBOP_BACKUP_DIR` makes `obop serve` take backups on a timer. Point-in-time recovery is not run by obop; your database server needs its own for that. The control plane schedules daily instance backups when the operator sets `OBOP_INSTANCE_BACKUP_DIR` and provides persistent storage.
 
 ### Can I export everything?
 
-Your database is yours. A list exports as CSV from the web app, and `obop backup --plain` writes every record of a database as gzip JSON Lines. The planned export job for a whole business is not built.
+With a recent personal sign-in and the direct `api.export_owner` grant, use **Export business** under Customize → Security or `obop business export --output business.tar --wait`. The downloaded TAR includes business records and uploaded files across roles. Keep it private. It is unencrypted and excludes account credentials. A list exports as CSV up to 20,000 rows. Use sealed backups for recovery.
 
 ### Which languages is the website in?
 

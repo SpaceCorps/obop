@@ -40,6 +40,14 @@ name = "Veranstaltung"
 plural = "Veranstaltungen"
 description = "Eine Veranstaltung: ein Konzert, ein Vortrag, eine Konferenz oder eine andere Zusammenkunft mit einem Namen, einer Zeit, einem Programm und einer Teilnehmerliste."
 
+[labels.de.model.events_event.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
+
+[labels.de.model.events_event.field.members]
+label = "Mitwirkende"
+description = "Benutzernamen der Personen, die an diesem Eintrag arbeiten, durch Kommas getrennt"
+
 [labels.de.model.events_event.guard]
 message = "Eine abgeschlossene oder abgesagte Veranstaltung kann nicht geändert werden."
 

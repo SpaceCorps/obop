@@ -20,6 +20,14 @@ description = "Ce que reçoivent les inscrits"
 label = "Ouverte aux inscriptions"
 description = "Indique si les visiteurs peuvent s’inscrire eux-mêmes"
 
+[labels.fr.model.email_marketing_list.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."
+
+[labels.fr.model.email_marketing_list.field.members]
+label = "Membres"
+description = "Identifiants des personnes qui travaillent sur cette fiche, séparés par des virgules"
+
 [labels.fr.model.email_marketing_contact]
 name = "Contact"
 plural = "Contacts"

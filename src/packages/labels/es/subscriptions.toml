@@ -42,6 +42,10 @@ name = "Suscripción"
 plural = "Suscripciones"
 description = "La suscripción recurrente de un cliente a un plan"
 
+[labels.es.model.subscriptions_subscription.field.owner]
+label = "Responsable"
+description = "Nombre de usuario de la persona responsable. Por defecto, se asigna a quien crea el registro. Los responsables de gestión pueden reasignarlo."
+
 [labels.es.model.subscriptions_subscription.guard]
 message = "Una suscripción cancelada no se puede modificar. Inicia una suscripción nueva."
 

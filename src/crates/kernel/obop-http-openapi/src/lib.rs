@@ -549,6 +549,19 @@ pub fn instance(base: &str, modules: &[ModuleInfo]) -> J {
                     one.clone(),
                 ),
             );
+            if model.can_history {
+                paths.insert(format!("/api/{name}/history"),op(
+                    "history", &format!("Changes to one {name}, newest first"),
+                    Some(json_body(json!({"type":"object","required":["id"],"properties":{
+                        "id":{"type":"string"}, "limit":{"type":"integer","minimum":1,"maximum":200},
+                        "after":{"type":"integer","minimum":1,"description":"Last seq returned on the previous page"}
+                    }}))),
+                    ok(json!({"type":"object","properties":{"value":{"type":"array","items":{"type":"object","properties":{
+                        "seq":{"type":"integer"},"at":{"type":"string"},"op":{"type":"string"},"actor":{"type":"string"},
+                        "row_version":{"type":"integer"},"changed":{"type":"array","items":{"type":"string"}}
+                    }}}}}), "Record changes."),
+                ));
+            }
             if model.can_create {
                 paths.insert(
                     format!("/api/{name}/create"),

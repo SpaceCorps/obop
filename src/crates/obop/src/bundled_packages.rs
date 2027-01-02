@@ -196,8 +196,16 @@ impl Maker<'_> {
             String::new()
         };
         for f in fields {
-            // Computed values, numbers and read-only fields (D95) are the system's to give.
-            if f.computed || f.sequence || f.hints.as_ref().is_some_and(|h| h.readonly) {
+            // Directly seeded handovers and seats need the same parent link
+            // that the action would supply. Their access follows that parent.
+            let action_parent = matches!(
+                (model, f.name),
+                ("equipment_assignment", "item_id") | ("equipment_software_seat", "tool_id")
+            );
+            if f.computed
+                || f.sequence
+                || (!action_parent && f.hints.as_ref().is_some_and(|h| h.readonly))
+            {
                 continue;
             }
             let v = match f.kind {
@@ -1409,7 +1417,10 @@ fn every_label_file_passes_the_check_command() {
             }
         }
     }
-    assert_eq!(files.len(), 6 * 40);
+    assert_eq!(
+        files.len(),
+        LANGS.len() * (App::new().modules.len() + all_manifests().len())
+    );
     let refs: Vec<&str> = files.iter().map(String::as_str).collect();
     assert!(modules_check_files(&refs, true).is_ok());
 }

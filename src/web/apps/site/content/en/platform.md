@@ -44,14 +44,14 @@ State changes are named actions. An action can need a stricter group and can nee
 
 All of them call the same dispatcher, so permission checks, masking and approvals are identical.
 
-## What it is not (yet)
+## Before you deploy
 
-Be aware before you commit:
+Check the permissions, storage and operator settings for your installation.
 
-- There are no code tiers beyond declarative packages (no WebAssembly components or remote apps), so an app package runs no code of its own and cannot declare calls to other systems, though it can declare computed totals and actions that change other records in the same database.
-- Only some apps (for example Expenses, Timesheets, HR leave requests, Documents and Dashboards) limit which records a person sees. CRM, Sales and Invoicing do not.
-- The security log records, for example, account, sign-in, security-setting, module and signing events, but it is not a history of changes to business records.
-- The planned export job for a whole business is not built. A list exports as CSV from the web app (up to 20,000 records), and `obop backup --plain` writes the records and uploaded files of a database to an unencrypted file (short-lived values such as sessions are left out; secrets stay sealed, but if you did not set `OBOP_SECRET_KEY`, the key obop generated for them is in the file).
-- A control plane does not switch on scheduled backups of the instances it creates (if you run an instance yourself, you can turn them on).
+- Packages can request a WebAssembly check of an integer or send selected fields to a remote app by signed HTTPS webhook. Each command needs explicit operator approval for that package version. A component needs an isolated host.
+- CRM, Sales and Invoicing limit records by owner and manager role. Order and invoice lines follow their parent. Shared directories and accounting books remain visible to their respective roles. Assign existing records when upgrading.
+- On a tracked record, open Change history to see who changed what and when. You need current read access to the record and each field. History saves and shows old and new values only for stored, non-personal choice, yes/no and integer fields with class `none`. Other changes show only the field name. Agents never see values in history. Ordinary reads are excluded. The security log covers account and security events separately.
+- A business owner with `api.export_owner` can export records and files after signing in again. Protect the downloaded archive. A list still exports up to 20,000 rows as CSV. Use sealed backups for recovery. `obop backup --plain` can include the generated secret key when `OBOP_SECRET_KEY` is unset.
+- The control plane schedules daily backups when the operator sets `OBOP_INSTANCE_BACKUP_DIR`. Provide persistent storage, keep the keys separately and test a restore.
 
 The [roadmap](/roadmap/) lists what is built and what is not.

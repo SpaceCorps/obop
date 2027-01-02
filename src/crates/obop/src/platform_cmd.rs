@@ -27,11 +27,13 @@ pub(crate) fn make_provisioner(
         "local" => {
             let exe = std::env::current_exe().map_err(|e| e.to_string())?;
             let dir = std::env::var("OBOP_DATA_DIR").unwrap_or_else(|_| "obop-instances".into());
-            Ok(Arc::new(provision::Local::new(
-                exe,
-                dir.into(),
-                instance_static.map(String::from),
-            )))
+            let mut local =
+                provision::Local::new(exe, dir.into(), instance_static.map(String::from));
+            let (root, schedule) = backup_policy()?;
+            if let Some(root) = root {
+                local = local.with_backups(root.into(), schedule);
+            }
+            Ok(Arc::new(local))
         }
         "sliplane" => {
             let image = if std::env::var("OBOP_USE_CONTROL_IMAGE").as_deref() == Ok("1") {
@@ -49,15 +51,15 @@ pub(crate) fn make_provisioner(
                 },
                 _ => return Err("set OBOP_IMAGE or OBOP_REPO".into()),
             };
+            let (backup_dir, backup_schedule) = backup_policy()?;
             let cfg = sliplane::Config {
                 account: env("SLIPLANE_ACCOUNT")?,
                 project_id: env("OBOP_SLIPLANE_PROJECT")?,
                 server_id: env("OBOP_SLIPLANE_SERVER")?,
                 source,
                 marketplace_url: std::env::var("OBOP_MARKETPLACE_URL").ok(),
-                backup_dir: std::env::var("OBOP_INSTANCE_BACKUP_DIR")
-                    .ok()
-                    .filter(|d| !d.trim().is_empty()),
+                backup_dir,
+                backup_schedule,
                 poll: sliplane::Config::DEFAULT_POLL,
                 timeout: sliplane::Config::DEFAULT_TIMEOUT,
                 check_reachable: true,
@@ -93,6 +95,45 @@ pub(crate) fn make_provisioner(
         }
         other => Err(format!("unknown provisioner {other}")),
     }
+}
+
+fn backup_policy() -> Result<(Option<String>, String), String> {
+    let backup_dir = std::env::var("OBOP_INSTANCE_BACKUP_DIR")
+        .ok()
+        .filter(|d| !d.trim().is_empty());
+    let backup_schedule = instance_schedule(
+        backup_dir.as_deref(),
+        std::env::var("OBOP_INSTANCE_BACKUP_SCHEDULE")
+            .ok()
+            .as_deref(),
+    )?;
+    Ok((backup_dir, backup_schedule))
+}
+
+fn instance_schedule(dir: Option<&str>, setting: Option<&str>) -> Result<String, String> {
+    let every = setting
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or(if dir.is_some() { "24h" } else { "off" });
+    if every != "off" {
+        if dir.is_none() {
+            return Err("OBOP_INSTANCE_BACKUP_SCHEDULE needs OBOP_INSTANCE_BACKUP_DIR on persistent storage".into());
+        }
+        crate::backup_cli::parse_every(every)
+            .map_err(|why| format!("OBOP_INSTANCE_BACKUP_SCHEDULE: {why}"))?;
+    }
+    Ok(every.to_owned())
+}
+
+#[test]
+fn managed_backups_need_storage_and_have_an_independent_timer() {
+    let dir = Some("/persistent/backups");
+    assert_eq!(instance_schedule(dir, None).unwrap(), "24h");
+    assert_eq!(instance_schedule(None, None).unwrap(), "off");
+    assert_eq!(instance_schedule(dir, Some("off")).unwrap(), "off");
+    assert_eq!(instance_schedule(dir, Some(" 90m ")).unwrap(), "90m");
+    assert!(instance_schedule(dir, Some("1s")).is_err());
+    assert!(instance_schedule(None, Some("12h")).is_err());
 }
 
 pub(super) fn platform_serve(

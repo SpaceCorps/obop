@@ -8,6 +8,10 @@ name = "Trabajo"
 plural = "Trabajos"
 description = "Un trabajo in situ para un cliente"
 
+[labels.es.model.field_service_job.field.owner]
+label = "Responsable"
+description = "Nombre de usuario del empleado asignado si está vinculado al registro. En caso contrario, se usa el de quien creó el registro."
+
 [labels.es.model.field_service_job.guard]
 message = "Un trabajo firmado, terminado o cancelado no se puede modificar. Un responsable del servicio de campo puede retirar la firma de un trabajo firmado con «Cambiar tras la firma»; para uno terminado, programa un trabajo de seguimiento."
 

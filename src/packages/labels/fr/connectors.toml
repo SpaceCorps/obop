@@ -786,6 +786,10 @@ name = "Compte Google personnel"
 plural = "Comptes Google personnels"
 description = "Accès en lecture à votre messagerie Gmail et à votre agenda Google principal"
 
+[labels.fr.model.personal_google.field.calendar_only]
+label = "Calendrier uniquement"
+description = "Demander uniquement l’accès au calendrier à la connexion"
+
 [labels.fr.model.personal_google.field.query]
 label = "Requête"
 description = "Expression de recherche Gmail"

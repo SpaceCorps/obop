@@ -50,6 +50,10 @@ name = "Valmistustilaus"
 plural = "Valmistustilaukset"
 description = "Määräys valmistaa tuotetta tietty määrä"
 
+[labels.fi.model.manufacturing_order.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
+
 [labels.fi.model.manufacturing_order.guard]
 message = "Valmista tai peruutettua valmistustilausta ei voi muuttaa."
 

@@ -39,8 +39,12 @@ export function homeMirror(m: Messages, prefix: string, apps: App[], signUp: boo
   out.push("", `## ${h.openTitle}`, "", h.openBody, "");
   for (const p of h.openPoints) out.push(`- **${p.title}.** ${p.body}`);
   out.push("", `## ${h.pricingTitle}`, "", h.pricingSub, "");
-  for (const p of m.pricing.plans.slice(0, 4))
-    out.push(`- **${p.name}**: ${p.price}${p.period}. ${p.blurb}`);
+  const own = m.pricing.plans[0]!;
+  out.push(`- **${own.name}** · ${own.price}. ${own.blurb}`);
+  for (const s of servers(m))
+    out.push(
+      `- **${s.name}** · ${s.credits} ${m.pricing.tokens} · ${s.offers.map((o) => o.label + " " + o.price).join(" · ")}`,
+    );
   out.push("", `*${h.pricingFine}*`, "", `[${h.pricingCta}](${prefix}/pricing/)`, "");
   out.push(`## ${h.faqTitle}`, "");
   for (const f of h.faq) out.push(`### ${f.q}`, "", f.a, "");
@@ -104,24 +108,28 @@ export function pricingMirror(m: Messages): string {
     "",
     `*${p.plannedBadge}*`,
     "",
+    p.vmGuide,
     p.hostedLead,
     "",
     `### ${p.serverTitle}`,
     "",
-    p.guidance,
     p.basis,
     p.usage,
     "",
   ];
-  servers(m).forEach((s) =>
+  for (const s of servers(m)) {
     out.push(
-      `- **${p.team} ${s.team}** · ${p.traffic} ${s.traffic} · ${p.perPerson} ${s.perPerson} · ${p.coverage} ≈ ${Math.floor(s.tokens / rates.regular)} · ${s.vcpu} vCPU · ${s.ram} RAM · ${s.storage} NVMe · ${s.tokens} ${p.tokens} · ${s.price}${period}`,
-    ),
-  );
+      `- **${s.name}** · ${p.team} ${s.team} · ${p.traffic} ${s.traffic} · ${p.coverage} ≈ ${Math.floor(s.credits / rates.regular)} · ${s.storage} NVMe · ${s.credits} ${p.tokens}`,
+    );
+    for (const o of s.offers) {
+      const specs = o.kind === "dedicated" ? ` · ${s.vcpu} vCPU · ${s.ram} RAM` : "";
+      out.push(`  - ${o.label} · ${o.price}${period} · ${p.perPerson} ${o.perPerson}${specs}`);
+    }
+  }
   out.push("", p.note, "", `### ${p.aiTitle} (${p.optional})`, "", p.aiLead, "");
   for (const a of additions)
     out.push(
-      `- ≈ ${Math.floor(a.tokens / rates.regular)} ${p.more} · +${a.tokens} ${p.tokens} · $${a.usd}${period}`,
+      `- ≈ ${Math.floor(a.credits / rates.regular)} ${p.more} · +${a.credits} ${p.tokens} · $${a.usd} (${p.oneTime})${a.discount ? ` · −${a.discount}%` : ""}`,
     );
   out.push(
     "",

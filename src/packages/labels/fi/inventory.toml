@@ -85,6 +85,10 @@ name = "Varastotapahtuma"
 plural = "Varastotapahtumat"
 description = "Tuotteen siirtyminen varastopaikasta toiseen, varastoon tai sieltä pois"
 
+[labels.fi.model.inventory_move.field.owner]
+label = "Vastuuhenkilö"
+description = "Vastuuhenkilön käyttäjätunnus. Oletuksena on tietueen luoja. Esihenkilöt voivat vaihtaa vastuuhenkilöä."
+
 [labels.fi.model.inventory_move.guard]
 message = "Valmista tai peruutettua varastotapahtumaa ei voi muuttaa. Korjaa saldo uudella tapahtumalla."
 

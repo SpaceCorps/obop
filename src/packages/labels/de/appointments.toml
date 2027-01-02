@@ -34,6 +34,10 @@ name = "Termin"
 plural = "Termine"
 description = "Eine Buchung einer Ressource zu einer bestimmten Zeit"
 
+[labels.de.model.appointments_appointment.field.owner]
+label = "Verantwortliche Person"
+description = "Benutzername der verantwortlichen Person. Zunächst ist das die Person, die den Eintrag angelegt hat. Die Leitung kann den Eintrag neu zuweisen."
+
 [labels.de.model.appointments_appointment.guard]
 message = "Ein stattgefundener, abgesagter oder versäumter Termin kann nicht geändert werden. Buchen Sie stattdessen einen neuen."
 

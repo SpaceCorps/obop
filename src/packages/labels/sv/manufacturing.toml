@@ -50,6 +50,10 @@ name = "Tillverkningsorder"
 plural = "Tillverkningsorder"
 description = "Ett uppdrag att tillverka ett visst antal av en produkt"
 
+[labels.sv.model.manufacturing_order.field.owner]
+label = "Ansvarig"
+description = "Användarnamn för den ansvariga personen. Den som skapar posten blir ansvarig från början. Chefer kan utse en annan ansvarig."
+
 [labels.sv.model.manufacturing_order.guard]
 message = "En klar eller annullerad tillverkningsorder kan inte ändras."
 

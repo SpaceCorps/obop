@@ -7,6 +7,10 @@ name = "Devis / Commande"
 plural = "Devis et commandes"
 description = "Un devis ou une commande confirmée pour un client"
 
+[labels.fr.model.sale_order.field.owner]
+label = "Responsable"
+description = "Identifiant de la personne responsable. Par défaut, il s’agit de la personne qui crée la fiche. Les gestionnaires peuvent la réattribuer."
+
 [labels.fr.model.sale_order.guard]
 message = "Une commande confirmée ne peut pas être modifiée. Annulez-la pour la corriger."
 

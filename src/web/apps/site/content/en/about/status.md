@@ -19,7 +19,7 @@ It does not check an instance that is not in its list.
 
 ## What it does not promise
 
-There is no service level agreement, no uptime target and no support commitment. A control plane does not switch on scheduled backups of the instances it creates (the program can take them, and an instance you run yourself can turn them on).
+There is no service level agreement, no uptime target and no support commitment. The control plane schedules daily instance backups when the operator sets `OBOP_INSTANCE_BACKUP_DIR` and provides persistent storage.
 
 ## If something is down
 

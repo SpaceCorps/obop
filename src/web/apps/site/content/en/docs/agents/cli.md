@@ -31,7 +31,7 @@ lead.search              Like list, but returns {rows, total} with the count bef
 lead.update              Update fields of a record
 ```
 
-This output is shortened. The real list has every command the token may use; for `lead` it also has `lead.bulk_create`, `lead.mark_lost`, `lead.mark_won` and `lead.reopen`.
+This output is shortened. The real list has every command the token may use; for `lead` it also has `lead.bulk_create`, `lead.history`, `lead.mark_lost`, `lead.mark_won` and `lead.reopen`.
 
 ## Call a command
 

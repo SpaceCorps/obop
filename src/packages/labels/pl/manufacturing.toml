@@ -50,6 +50,10 @@ name = "Zlecenie produkcyjne"
 plural = "Zlecenia produkcyjne"
 description = "Polecenie wyprodukowania określonej ilości produktu"
 
+[labels.pl.model.manufacturing_order.field.owner]
+label = "Osoba odpowiedzialna"
+description = "Nazwa użytkownika osoby odpowiedzialnej. Domyślnie jest to osoba, która utworzyła wpis. Kierownicy mogą przypisać wpis innej osobie."
+
 [labels.pl.model.manufacturing_order.guard]
 message = "Wykonanego lub anulowanego zlecenia produkcyjnego nie można zmienić."
 

@@ -380,7 +380,7 @@
     }
     if (params.get("q")) run(params.get("q").trim());
   }
-  // The estimate never submits the selection. Server fees and AI subscriptions use
+  // The estimate never submits the selection. Server fees and one-time AI packs use
   // different currencies, so the two amounts stay separate.
   const pricing = doc.querySelector(".pricing .calculator");
   if (pricing) {
@@ -389,14 +389,12 @@
     const rows = Array.from(pricing.querySelectorAll("tbody tr"));
     const packs = pricing.querySelectorAll(".pack");
     const balance = find(".balance");
-    for (const row of rows) {
-      row.addEventListener("click", (event) => {
-        if (!event.target.closest("input,label")) row.querySelector("input").click();
-      });
-    }
     const updateEstimate = () => {
-      const active = find("input[name=server]:checked")?.closest("tr");
+      const offer = find("input[name=server]:checked");
+      const active = offer?.closest("tr");
       if (!active) return;
+      find(".vm-type").textContent = offer.dataset.vm;
+      find(".average").textContent = offer.dataset.average;
       const server = active.dataset;
       const staff = Number(server.team);
       const coverage = (tokens) => Math.floor(tokens / Number(pace.value));
@@ -404,6 +402,7 @@
         row.classList.toggle("selected", row === active);
         row.querySelector(".included-users").textContent = coverage(Number(row.dataset.tokens));
       }
+      find(".plan-name").textContent = server.name;
       find(".team-size").textContent = server.team;
       find(".traffic").textContent = server.visitors;
       let usd = 0;
@@ -411,14 +410,16 @@
       for (const pack of packs) {
         const input = pack.querySelector("input");
         const tokens = Number(input.dataset.tokens);
-        pack.querySelector("strong span").textContent = coverage(tokens);
+        pack.querySelector(".pack-coverage span").textContent = coverage(tokens);
         if (input.checked) {
           usd += Number(input.dataset.usd);
           extra += tokens;
         }
       }
       const users = coverage(Number(server.tokens) + extra);
-      find(".amount").textContent = server.price + (usd ? " + $" + usd : "");
+      find(".amount").textContent = offer.dataset.price;
+      find(".pack-price").hidden = !usd;
+      find(".pack-price strong").textContent = "$" + usd;
       find(".base-tokens").textContent = server.tokens;
       find(".addon-cost").hidden = !extra;
       find(".addon-cost strong").textContent = "+" + extra;

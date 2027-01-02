@@ -6,6 +6,11 @@ declare module "*?raw" {
 // Style sheets imported for their effect.
 declare module "*.css";
 
+declare module "*.png" {
+  const url: string;
+  export default url;
+}
+
 // `import.meta.glob`, for the lazy language catalogues and the registrations of extensions.ts (the
 // app does not pull in vite/client).
 interface ImportMeta {

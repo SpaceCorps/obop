@@ -2,6 +2,7 @@
 // invoice books its journal entry right away, and the journal, receivable account, revenue account,
 // tax and VAT account it is booked with. Read with `invoice_posting_setting.get`, saved with
 // `invoice_posting_setting.update` (accounting.manager); the server checks every record it names.
+// Only what was changed is sent: the server keeps the rest, which a colleague may have changed.
 import { useEffect, useMemo, useState } from "react";
 import { Button, Card, Notice, Select, Skeleton, Switch, t, useWorded } from "@obop/ui";
 import { call, search, type Row } from "../../api.ts";
@@ -9,8 +10,16 @@ import { useData } from "../../data.tsx";
 import { serverMessage } from "../../serverMessage.ts";
 import "./accounting.css";
 
-const KEYS = ["journal", "receivable_account", "revenue_account", "tax", "vat_account"] as const;
-type Key = (typeof KEYS)[number];
+/** The settings that name a record, and its model. */
+const MODELS = {
+  journal: "accounting_journal",
+  receivable_account: "accounting_account",
+  revenue_account: "accounting_account",
+  tax: "accounting_tax",
+  vat_account: "accounting_account",
+};
+type Key = keyof typeof MODELS;
+const KEYS = Object.keys(MODELS) as Key[];
 type Settings = Record<Key, string> & { book_on_post: boolean; ready: boolean; missing: string[] };
 
 const label = (r: Row) =>
@@ -58,14 +67,13 @@ export function BookingSettings() {
 
   const set = (k: Key | "book_on_post", v: string | boolean) =>
     setForm((f) => (f ? ({ ...f, [k]: v } as Settings) : f));
-  const dirty = !!form && !!saved && KEYS.concat().some((k) => form[k] !== saved[k]);
-  const changed = dirty || (!!form && !!saved && form.book_on_post !== saved.book_on_post);
+  const changed =
+    form && saved ? (["book_on_post", ...KEYS] as const).filter((k) => form[k] !== saved[k]) : [];
 
   const save = async () => {
     if (!form) return;
     setBusy(true);
-    const body: Record<string, unknown> = { book_on_post: form.book_on_post };
-    for (const k of KEYS) body[k] = form[k] ?? "";
+    const body = Object.fromEntries(changed.map((k) => [k, form[k]]));
     const r = await call(d.token, "invoice_posting_setting.update", body);
     setBusy(false);
     if (r.kind !== "ok")
@@ -85,6 +93,10 @@ export function BookingSettings() {
       onChange={(e) => set(k, e.target.value)}
     >
       <option value="">{optional ? t("The tax's own account") : t("Not chosen")}</option>
+      {/* A colleague may have chosen one that is not in the list, such as a new account. */}
+      {!!form?.[k] && !rows.some((r) => r.id === form[k]) && (
+        <option value={form[k]}>{d.refText(MODELS[k], form[k])}</option>
+      )}
       {rows.map((r) => (
         <option key={r.id} value={r.id}>
           {label(r)}
@@ -162,7 +174,7 @@ export function BookingSettings() {
                 <Button
                   variant="primary"
                   loading={busy}
-                  disabled={!changed}
+                  disabled={!changed.length}
                   onClick={() => void save()}
                 >
                   {t("Save")}

@@ -13,6 +13,7 @@ import {
 import { search, updateSettings, type Row, type Settings } from "./api.ts";
 import { Icon } from "./ui.tsx";
 import { PersonalGoogle } from "./PersonalGoogle.tsx";
+import { BusinessExport } from "./BusinessExport.tsx";
 import { AgentTokensSection } from "./AgentTokens.tsx";
 import { PasskeysSection } from "./Passkeys.tsx";
 import {
@@ -89,6 +90,7 @@ export function SecurityTab({
       <PersonalGoogle token={token} />
       <ConnectedAppsSection token={token} notify={notify} />
       <AgentTokensSection token={token} notify={notify} />
+      {policy?.can_export_business === true && <BusinessExport key={token} token={token} />}
       <DevicesSection token={token} notify={notify} isAdmin={isAdmin} me={me} />
       {isAdmin && (
         <>

@@ -1,4 +1,5 @@
 import { expect, test, type Api } from "../support/fixtures.ts";
+import { isCommand } from "../support/urls.ts";
 
 // Accounting (wave 2, finance): the app opens on one card per journal, and a bank journal's card
 // leads to the Match transactions screen, where a bank transaction is matched to a payment that is
@@ -151,11 +152,32 @@ test.describe("Accounting: journal cards and matching bank transactions", () => 
       const first = detail.locator(".acc-prop").first();
       await expect(first).toContainText("Already booked on the bank account");
       await expect(first.getByRole("button", { name: "Match", exact: true })).toBeVisible();
+      const writes: string[] = [];
+      page.on("request", (r) => {
+        for (const command of ["update", "match"])
+          if (isCommand(r.url(), "accounting_bank_statement_line", command)) writes.push(command);
+      });
+      // Enter is not for the screen under a dialog, also with the focus on the dialog itself.
+      await page.locator(".acc-rec-card").click();
+      await page.keyboard.press("?");
+      const help = page.getByRole("dialog");
+      await help.getByRole("heading").first().click();
+      await expect(help).toBeFocused();
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Escape");
+      await expect(help).toHaveCount(0);
+      // Enter on the breadcrumb follows the link.
+      await page.locator(".crumbs a").press("Enter");
+      await expect(page).not.toHaveURL(/view=reconcile/);
+      await page.goBack();
+      await expect(first.getByRole("button", { name: "Match", exact: true })).toBeVisible();
+      expect(writes).toEqual([]);
       // Enter takes the first proposal (focus outside any field).
       await page.locator(".acc-rec-card").click();
       await page.keyboard.press("Enter");
       await expect(page.locator(".toast").filter({ hasText: "Matched" })).toBeVisible();
       await expect(page.getByText("All bank transactions are matched")).toBeVisible();
+      expect(writes).toEqual(["update", "match"]);
 
       const after = (
         await api.run("root", "accounting_bank_statement_line.search", {

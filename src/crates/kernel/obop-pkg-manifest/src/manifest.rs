@@ -1,6 +1,6 @@
 //! `obop.toml` for declarative packages (code tier X1, D11): models, fields with data classes,
-//! permission groups and state-transition actions. A package contains no code, so installing
-//! one cannot run anything the registry does not already control.
+//! permission groups and state-transition actions. X3/X4 extensions are explicit and
+//! separately authorised. No extension runs during installation.
 
 use crate::semver::{Req, Version};
 use crate::spdx::{self, LicenseKind};
@@ -15,6 +15,9 @@ use obop_registry::{
 };
 use obop_types::DataClass;
 use serde::Deserialize;
+
+mod extension;
+pub use extension::Extension;
 
 pub const MAX_BYTES: usize = 256 * 1024;
 const MAX_MODELS: usize = 50;
@@ -99,8 +102,7 @@ pub struct Meta {
     /// Optional interoperability, not a dependency, permission or installation decision.
     #[serde(default)]
     pub supported_modules: std::collections::BTreeMap<String, String>,
-    /// Network destinations the package may reach (D41). Declarative packages run no code, so
-    /// this must stay empty; the field exists so the contract is the same for later tiers.
+    /// Exact DNS hosts of the declared remote commands (D41). Empty for X1 and X3.
     #[serde(default)]
     pub network_destinations: Vec<String>,
     /// D95: where the app opens, a model of the package or `"overview"`.
@@ -166,6 +168,9 @@ pub struct ModelM {
     pub field: Vec<FieldM>,
     #[serde(default)]
     pub action: Vec<ActionM>,
+    /// Operator-approved, named record commands. A transition cannot call one as an effect.
+    #[serde(default)]
+    pub extension: Vec<Extension>,
     /// What anonymous visitors may read and submit (D50). Absent: nothing is public.
     pub public: Option<PublicM>,
     /// Row-level access rules (D58). Absent: the groups decide alone.
@@ -1045,6 +1050,11 @@ impl Manifest {
                                             .collect(),
                                     )
                                 })
+                                .chain(
+                                    m.extension
+                                        .iter()
+                                        .map(|e| (e.name.clone(), Default::default())),
+                                )
                                 .collect(),
                             guard_message: m.guard.as_ref().is_some_and(|g| g.message.is_some()),
                             rules: m
@@ -1099,11 +1109,7 @@ impl Manifest {
             return Err("module needs a name and a description".into());
         }
         self.validate_meta()?;
-        if !self.module.network_destinations.is_empty() {
-            return Err(
-                "declarative packages run no code and may not declare network destinations".into(),
-            );
-        }
+        self.validate_extensions()?;
         if self.model.len() > MAX_MODELS
             || self.model.iter().map(|m| m.field.len()).sum::<usize>() > MAX_FIELDS
         {
@@ -2108,6 +2114,7 @@ impl Manifest {
                     .into_iter()
                     .chain(m.field.iter().filter_map(|f| f.group.clone()))
                     .chain(m.action.iter().filter_map(|a| a.group.clone()))
+                    .chain(m.extension.iter().map(|e| e.group.clone()))
                     .chain(
                         m.access
                             .iter()
@@ -2125,6 +2132,7 @@ impl Manifest {
     pub fn module_meta(&self) -> ModuleMeta {
         let m = &self.module;
         ModuleMeta {
+            changelog: m.changelog.clone(),
             version: m.version.clone(),
             summary: m.summary.clone(),
             author: m.author.clone(),
@@ -2777,6 +2785,7 @@ impl Manifest {
                 }
                 commands.push(c);
             }
+            commands.extend(m.extension.iter().map(Extension::command));
             let access = m.access.as_ref().map(|a| Access {
                 own: a.own.as_deref().map(intern),
                 via: a.via.as_deref().map(intern),
@@ -3056,7 +3065,7 @@ impl Manifest {
             name: self.module.name.clone(),
             description: self.module.description.clone(),
             models,
-            network_destinations: vec![],
+            network_destinations: self.module.network_destinations.clone(),
             translations: std::sync::Arc::new(translations),
             meta: self.module_meta(),
         };

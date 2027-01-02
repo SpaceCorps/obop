@@ -948,6 +948,7 @@ impl Installer {
         // on: a module of the program can no longer register under it (K57).
         let public = d.as_package(&module.id, || {
             d.register_crud(module, &self.store);
+            crate::extensions::register(&d, module, m, &self.store);
             self.ours
                 .lock()
                 .unwrap_or_else(|e| e.into_inner())
@@ -1062,6 +1063,8 @@ impl Installer {
             if s.action == StepAction::Skip {
                 continue;
             }
+            plan.warnings
+                .extend(crate::extensions::review(&s.manifest, &*self.backend)?);
             match self.id_conflict(dispatcher.as_deref(), &s.id) {
                 Some(IdConflict::Program) => plan.blockers.push(resolve::Blocker {
                     module: s.id.clone(),
@@ -1434,7 +1437,13 @@ impl Installer {
                 }
             }
         }
-        if let Err(e) = self.backend.apply_checked(&ops) {
+        let ctx = obop_storage::ctx::current()
+            .unwrap_or_else(|| obop_storage::WriteCtx::new(by, "system", "module.upgrade"));
+        let applied_batch = {
+            let _migration = obop_storage::ctx::scope(ctx.path("migration"));
+            self.backend.apply_checked(&ops)
+        };
+        if let Err(e) = applied_batch {
             self.unwind(done);
             return Err(match e {
                 ApplyError::Conflict { reason, .. } => Failure::Retry(reason),
@@ -1938,7 +1947,13 @@ impl Installer {
             id: id.to_string(),
             fields: f,
         });
-        if let Err(e) = self.backend.apply_checked(&ops) {
+        let ctx = obop_storage::ctx::current()
+            .unwrap_or_else(|| obop_storage::WriteCtx::new(by, "system", "module.rollback"));
+        let applied_batch = {
+            let _migration = obop_storage::ctx::scope(ctx.path("migration"));
+            self.backend.apply_checked(&ops)
+        };
+        if let Err(e) = applied_batch {
             self.unwind(vec![undo]);
             return Err(match e {
                 ApplyError::Conflict { reason, .. } => Failure::Retry(reason),
@@ -2505,11 +2520,14 @@ impl Installer {
             "uninstall_blockers",
             views::blockers_value(&blocker.into_iter().collect::<Vec<_>>()),
         );
-        let warnings: Vec<String> = ctx
-            .installed
-            .get(&p.id)
-            .map(Manifest::warnings)
-            .unwrap_or_default();
+        let mut warnings = Vec::new();
+        if let Some(installed) = ctx.installed.get(&p.id) {
+            warnings.extend(installed.warnings());
+            match crate::extensions::review(installed, &*self.backend) {
+                Ok(notes) => warnings.extend(notes),
+                Err(_) => warnings.push("Extension grants could not be checked.".into()),
+            }
+        }
         put(
             "warnings",
             Value::List(warnings.iter().map(|x| views::text(x)).collect()),
@@ -2655,6 +2673,7 @@ impl Installer {
                 put("installable", Value::Bool(installable));
                 put("blockers", views::blockers_value(&blockers));
                 let meta = ModuleMeta {
+                    changelog: l.changelog.clone(),
                     version: l.version.clone(),
                     summary: l.summary.clone(),
                     author: l.author.clone(),
@@ -2854,6 +2873,56 @@ fn effect_target_problems(d: &Dispatcher, module: &Module) -> Vec<String> {
         }
     }
     out
+}
+
+/// Direct personal grant required to request and retrieve a business archive.
+pub const EXPORT_OWNER: &str = "api.export_owner";
+
+// Build this model before validating translations, including in the admin
+// registry used by the installer. The application supplies the job handlers.
+fn business_model() -> ModelDef {
+    let field = |key, description| {
+        FieldDef::new(key, description, DataClass::Internal, false, EXPORT_OWNER)
+    };
+    ModelDef {
+        name: "business",
+        description: "Private export of this business for the person holding api.export_owner",
+        read_group: EXPORT_OWNER,
+        write_group: EXPORT_OWNER,
+        access: None,
+        ext: obop_registry::ModelExt {
+            commands_only: true,
+            ..Default::default()
+        },
+        fields: vec![
+            field("state", "running, ready or failed"),
+            field("expires_at", "Time the download expires in UTC"),
+            field("chunks", "Number of parts of the TAR file").kind(FieldKind::Number),
+            field("part", "Zero-based part number").kind(FieldKind::Number),
+            field("bytes", "Size of the TAR file in bytes").kind(FieldKind::Number),
+            field("sha256", "SHA-256 of the entire TAR file"),
+            field("data", "One part in base64, for the requesting person only"),
+            field("wait", "Wait for completion in this process").kind(FieldKind::Bool),
+        ],
+        commands: vec![
+            CommandDef::new(
+                "export",
+                "Start a private export with a fresh session. Pass wait=true for a local CLI call",
+                EXPORT_OWNER,
+            )
+            .of_model(),
+            CommandDef::new(
+                "status",
+                "Check an export by id with the session that requested it",
+                EXPORT_OWNER,
+            ),
+            CommandDef::new(
+                "download",
+                "Read part of a ready TAR by id and zero-based part",
+                EXPORT_OWNER,
+            ),
+        ],
+    }
 }
 
 /// Registry metadata of the admin commands. The models are virtual: they have no stored
@@ -3229,7 +3298,7 @@ pub fn admin_module() -> Module {
                     f("user", "The account the event is about"),
                     f(
                         "kind",
-                        "What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_copy_link_issued, sign_copy_link_revoked, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused, setup_open, setup_refused, setup_complete, record_bulk_created, record_bulk_updated, record_bulk_deleted, schedule_created, schedule_paused, schedule_resumed, schedule_deleted, queue_paused, queue_resumed, job_revived, layout_applied, layout_reverted, module_erase, job_ran_as, job_account_refused, ai_autonomy_set, ai_configured, ai_turn, file_place_used, files_moved",
+                        "What happened: enrol_begin, enrol_confirm, disable, reset, recovery_regenerate, recovery_used, code_failed, lockout, limited_session, login_refused, password_change, password_change_failed, password_reset, sessions_revoked, user_disable, user_enable, settings_change, module_install, module_update, module_rollback, module_uninstall, instance_update_requested, instance_update_finished, instance_update_failed, instance_rollback_requested, oauth_authorize, oauth_denied, oauth_revoked, oauth_refresh_reuse, oauth_code_reuse, device_registered, device_renamed, device_revoked, device_limit, mileage_route_read, mileage_discard_stuck, passkey_register, passkey_rename, passkey_remove, passkey_used, passkey_login, passkey_failed, passkey_clone, passkey_passwordless, oidc_provider_configured, oidc_provider_cleared, oidc_bind, oidc_unbind, oidc_sso_only, oidc_start, oidc_login, oidc_refused, oidc_cancelled, oidc_error, sign_link_issued, sign_link_revoked, sign_link_restored, sign_copy_link_issued, sign_copy_link_revoked, sign_signed, sign_refused, plan_lost, user_create, user_groups, user_offboard, agent_token_issued, agent_token_revoked, drive_connected, drive_connect_failed, drive_disconnected, drive_import, drive_import_failed, drive_create, drive_create_failed, drive_upload, drive_upload_failed, plan_proposed, plan_approved, plan_rejected, plan_failed, plan_expired, migration_run, migration_rollback, drill_recorded, storage_attested, brand_configured, brand_cleared, mail_private_network, storage_index_dropped, service_account_created, service_account_groups, service_account_limits, service_account_disabled, service_account_enabled, service_account_retired, service_key_issued, service_key_imported, service_key_revoked, service_key_used, service_key_refused, setup_open, setup_refused, setup_complete, record_bulk_created, record_bulk_updated, record_bulk_deleted, schedule_created, schedule_paused, schedule_resumed, schedule_deleted, queue_paused, queue_resumed, job_revived, layout_applied, layout_reverted, module_erase, job_ran_as, job_account_refused, ai_autonomy_set, ai_configured, ai_turn, file_place_used, files_moved, export_requested, export_ready, export_failed, export_download, extension_started, extension_succeeded, extension_failed",
                     ),
                     f(
                         "actor",
@@ -3258,6 +3327,7 @@ pub fn admin_module() -> Module {
             // The approvals inbox (D97): the five commands run in the dispatcher, bound by
             // `register_admin`.
             obop_commands::plans::model_def(),
+            business_model(),
         ],
         network_destinations: vec![],
         description: String::new(),
@@ -3806,7 +3876,7 @@ mod tests {
         let store = Store::new();
         let (d, _) = setup(&store);
         call(&d, &admin(), "marketplace_listing.install", by_id("fleet")).unwrap();
-        let agent = Principal::agent("bot", &["fleet.user"], &["fleet.user"]);
+        let agent = Principal::agent("u/agent", &["fleet.user"], &["fleet.user"]);
         let owner = Principal::user("u", &["fleet.user", "fleet.manager"]);
         call(
             &d,
@@ -4656,6 +4726,12 @@ write_group = \"fine.user\"
     /// field, until an upgrade has to rename it.
     #[test]
     fn a_package_installed_before_a_name_was_reserved_still_loads_and_its_upgrade_is_refused() {
+        for (old_name, new_name) in [("created_at", "recorded_at"), ("row_version", "revision")] {
+            exercise_legacy_rename(old_name, new_name);
+        }
+    }
+
+    fn exercise_legacy_rename(old_name: &str, new_name: &str) {
         let package = |version: &str, field: &str| {
             format!(
                 r#"
@@ -4691,7 +4767,7 @@ write_group = "gadget.manager"
         );
         assert!(!d.has_model("gadget_item"));
         // An instance that has had it since before: the stored record, as the installer writes it.
-        let old = package("0.1.0", "created_at");
+        let old = package("0.1.0", old_name);
         let record: Fields = [
             ("manifest".to_string(), J::from(old.as_str())),
             ("version".to_string(), J::from("0.1.0")),
@@ -4711,18 +4787,53 @@ write_group = "gadget.manager"
         assert_eq!(mine.module.models.len(), 1, "the contents are not emptied");
         // The data it belongs to is writable with its own field: the name is not read-only there.
         assert!(
-            !mine.module.models[0].is_system_field("created_at"),
+            !mine.module.models[0].is_system_field(old_name),
             "an installed package's own field stays its own"
         );
         // An upgrade that keeps the name is refused; renaming it lets the upgrade through.
         let e = inst2
-            .install(&package("0.1.1", "created_at"), "upload", "root")
+            .install(&package("0.1.1", old_name), "upload", "root")
             .unwrap_err();
-        assert!(e.contains("`created_at`"), "{e}");
+        assert!(e.contains(old_name), "{e}");
+        let db = store.backend();
+        db.insert(
+            "gadget_item",
+            "one",
+            &[(old_name.to_owned(), J::from("legacy"))]
+                .into_iter()
+                .collect(),
+        )
+        .unwrap();
+        let upgrade = package("0.1.1", new_name);
+        let advice = inst2.install(&upgrade, "upload", "root").unwrap_err();
+        let (_, step) = advice.split_once("[[migration]]").expect(&advice);
+        let preview = inst2
+            .preview(Request::Manifest(&upgrade))
+            .unwrap()
+            .to_json();
+        assert_eq!(
+            preview["steps"][0]["suggested_migrations"][0],
+            format!("[[migration]]{step}")
+        );
         let renamed = inst2
-            .install(&package("0.1.1", "recorded_at"), "upload", "root")
+            .install(&format!("{upgrade}\n[[migration]]{step}"), "upload", "root")
             .unwrap();
         assert_eq!(renamed.version, "0.1.1");
+        assert_eq!(
+            db.get("gadget_item", "one").unwrap().unwrap()[new_name],
+            "legacy"
+        );
+        assert!(d2.only_reads("gadget_item.history"));
+        let history = db
+            .history(&obop_storage::HistoryQuery::of("gadget_item", "one", 1))
+            .unwrap();
+        assert_eq!(history[0].actor, "root");
+        assert_eq!(history[0].via["path"], "migration");
+        inst2.rollback("gadget", "root").unwrap();
+        assert_eq!(
+            db.get("gadget_item", "one").unwrap().unwrap()[old_name],
+            "legacy"
+        );
     }
 
     /// `history` became a generated command name (D75). A package that was installed with an
@@ -5152,8 +5263,18 @@ write_group = "gadget.manager"
             e.contains("helpdesk_ticket (1)") && e.contains(&ticket),
             "{e}"
         );
-        // An agent only proposes the delete; it still needs a human.
+        // The agent must first be able to see the ticket. Even after assignment
+        // it can only propose the delete.
         let bot = Principal::agent("b", &["helpdesk.agent"], &["helpdesk.agent"]);
+        let e = handler_error(call(&d, &bot, "helpdesk_ticket.delete", by_id(&ticket)));
+        assert!(e.contains("record_not_found"), "{e}");
+        call(
+            &d,
+            &manager,
+            "helpdesk_ticket.update",
+            Value::map([("id", Value::text(&ticket)), ("assignee", Value::text("b"))]),
+        )
+        .unwrap();
         assert!(matches!(
             call(&d, &bot, "helpdesk_ticket.delete", by_id(&ticket)),
             Err(CallError::ApprovalRequired { .. })
