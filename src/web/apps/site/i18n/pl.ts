@@ -308,7 +308,7 @@ export const pl: Messages = {
     onPrem: "W całości na miejscu",
     onPremBody:
       "Uruchom obop i bazę danych we własnej infrastrukturze. Skontaktuj się z nami, aby omówić wdrożenie, wsparcie i indywidualną wycenę.",
-    onPremCta: "Porozmawiaj z nami",
+    onPremCta: "Umów 30-minutową rozmowę",
     serverTitle: "Porównaj ceny miesięczne",
     guidance:
       "Każdy serwer obejmuje miesięczną pulę kredytów AI dla całego zespołu. Bez opłat za użytkownika. Ceny netto.",

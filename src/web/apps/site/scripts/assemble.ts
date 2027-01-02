@@ -33,7 +33,7 @@ import {
 import { changelogMarkdown, loadChangelog } from "./lib/changelog.ts";
 import { industries } from "./lib/industries.ts";
 import { isMain } from "./lib/main.ts";
-import { appsIndexMirror, homeMirror, pricingMirror } from "./lib/mirror.ts";
+import { appsIndexMirror, bookingLink, homeMirror, pricingMirror } from "./lib/mirror.ts";
 import { mockupMirror } from "./lib/mockup.ts";
 import {
   CORE_VERSION,
@@ -468,7 +468,7 @@ export function assemble(): PageRecord[] {
         section: raw.fm["section"] ?? (isDoc ? "docs" : "page"),
         body,
         // A design preview is HTML on the page and one line in the Markdown copy.
-        mirror: mockupMirror(body),
+        mirror: mockupMirror(body).replace("<BookingLink />", bookingLink(m.pricing)),
         fallback,
         editPath: guide ? "docs/MODULES.md" : raw.file,
         extra: {

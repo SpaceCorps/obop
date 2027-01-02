@@ -309,7 +309,7 @@ export const fi: Messages = {
     onPrem: "Kokonaan omissa tiloissa",
     onPremBody:
       "Käytä obopia ja sen tietokantaa omassa ympäristössäsi. Ota yhteyttä ja pyydä tarjous asennuksesta ja tuesta.",
-    onPremCta: "Ota yhteyttä",
+    onPremCta: "Varaa 30 minuutin tapaaminen",
     serverTitle: "Vertaa kuukausihintoja",
     guidance:
       "Jokainen palvelin sisältää kuukausittaiset tekoälykrediitit koko tiimille. Ei käyttäjäkohtaisia maksuja. Hintoihin lisätään alv.",

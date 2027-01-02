@@ -303,7 +303,7 @@ export const en: Messages = {
     onPrem: "Fully on-premises",
     onPremBody:
       "Run obop and its database on your own infrastructure. Talk to us about deployment, support and a custom quote.",
-    onPremCta: "Talk to us",
+    onPremCta: "Book a 30-minute call",
     serverTitle: "Compare monthly prices",
     guidance:
       "Each plan includes monthly credits for the whole team. No per-user fees. Prices exclude VAT.",

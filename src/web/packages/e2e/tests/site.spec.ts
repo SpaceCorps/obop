@@ -1773,7 +1773,10 @@ test.describe("website without JavaScript", () => {
         servers(m).flatMap((s) => s.offers.map((o) => `${o.vcpu} vCPU · ${o.ram} RAM`)),
       );
       await expect(page.locator(".on-prem")).toContainText(m.pricing.onPrem);
-      await expect(page.locator(".on-prem a")).toHaveAttribute("href", "/contact/#on-premises");
+      await expect(page.locator(".on-prem a")).toHaveAttribute(
+        "href",
+        "https://calendar.app.google/CDzAfkLyurVYpe6R6",
+      );
       await expect(page.locator(".pricing")).toContainText(m.pricing.note);
       // textContent joins adjacent table cells ("Par personne" + "Team" contains "sonnet").
       await expect(page.locator(".pricing")).not.toContainText(/sliplane|haiku|sonnet|US\$/i, {
@@ -1972,14 +1975,21 @@ test.describe("website behaviour with JavaScript", () => {
     await expect(page.locator(".doc-markdown a")).toHaveAttribute("href", "/docs/agents/mcp.md");
   });
 
-  test("on-premises quotes go to the commercial contact instructions", async ({ page }) => {
-    for (const path of ["/", "/pricing/"]) {
+  test("on-premises calls link directly to the SpaceCorps calendar", async ({ page }) => {
+    const schedule = "https://calendar.app.google/CDzAfkLyurVYpe6R6";
+    for (const path of ["/", "/pricing/", "/contact/"]) {
       await page.goto(base() + path);
-      await page.locator(".on-prem a").click();
-      await expect(page).toHaveURL(base() + "/contact/#on-premises");
-      await expect(page.locator("#on-premises")).toBeVisible();
-      await expect(page.getByText("GitHub issues are public.", { exact: true })).toBeVisible();
+      const link = page.locator("main .booking a");
+      await expect(link).toHaveAccessibleName(messages.en.pricing.onPremCta);
+      await expect(link).toHaveAttribute("href", schedule);
+      await expect(link).toHaveAttribute("rel", "noreferrer");
+      await expect(page.locator("main .booking")).toContainText("Google Calendar");
+      await expect(page.locator('a[href*="issues/new?title=Commercial"]')).toHaveCount(0);
     }
+    await expect(page.locator("#on-premises")).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Schedule a call with SpaceCorps" }),
+    ).toHaveAttribute("href", schedule);
   });
 
   test("pricing uses the chosen team size and a separate shared AI budget", async ({ page }) => {

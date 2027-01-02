@@ -308,7 +308,7 @@ export const fr: Messages = {
     onPrem: "Entièrement sur site",
     onPremBody:
       "Hébergez obop et sa base de données sur votre infrastructure. Contactez-nous pour discuter du déploiement, de l’assistance et obtenir un devis personnalisé.",
-    onPremCta: "Nous contacter",
+    onPremCta: "Réserver un appel de 30 min",
     serverTitle: "Comparer les tarifs mensuels",
     guidance:
       "Chaque serveur inclut des crédits IA mensuels partagés par toute l’équipe. Aucun frais par utilisateur. Prix hors taxes.",
