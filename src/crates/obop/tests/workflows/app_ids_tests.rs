@@ -87,6 +87,7 @@ fn a_package_cannot_take_the_id_of_any_module_the_real_app_has() {
     ids.extend(app.modules.iter().map(|m| m.id.clone()));
     for expected in [
         "base",
+        "calendar",
         "connectors",
         "crm",
         "invoicing",
